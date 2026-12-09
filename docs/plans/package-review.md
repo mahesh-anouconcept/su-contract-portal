@@ -47,6 +47,8 @@ The owner asked: are there good, reliable modules that fit, so we don't build wh
 
 ## Decisions for the owner
 
+**Owner approved on 10 December 2026** ("ok" to the recommendation): points 1 and 2 below. Each package is installed only in the task that uses it, after re-checking its Packagist page at install time.
+
 1. **Approve these 8 packages,** each installed only in the task that uses it: `lunarphp/stripe`, `spatie/laravel-model-states`, `barryvdh/laravel-dompdf`, `spatie/laravel-backup`, `spatie/laravel-health`, `stechstudio/filament-impersonate`, `tapp/filament-auditing`, `calcinai/xero-php`. Plus `pxlrbt/filament-excel`, only if Filament's built-in export isn't enough.
 2. **Agree to build only the pieces no reliable package covers:**
    - approvals;

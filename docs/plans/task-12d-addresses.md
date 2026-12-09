@@ -73,5 +73,7 @@ As you type, it suggests matching Australian addresses. Picking one fills every 
 
 ## Owner decisions
 
+**Decided 10 December 2026:** option A, G-NAF in our own database. Before building, confirm the Neon plan's storage allows about 3–5 GB.
+
 1. The suggestion source: **A, G-NAF in our database (recommended)**, B (Google), or C.
 2. The `people.manage-addresses` client permission is in the registry. Admins get it only if the contract's ceiling allows it.
