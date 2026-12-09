@@ -226,6 +226,8 @@ it('refuses even a super admin editing super_admin, naming a role super_admin, o
 
     expect(fn () => $this->roles->saveRole($super, Role::SUPER_ADMIN, null, [], $by))->toThrow(StaffRoleRefused::class, 'can’t be changed')
         ->and(fn () => $this->roles->saveRole(null, Role::SUPER_ADMIN, null, [], $by))->toThrow(StaffRoleRefused::class, 'reserved')
+        ->and(fn () => $this->roles->saveRole(null, 'admin', null, [], $by))->toThrow(StaffRoleRefused::class, 'reserved')
+        ->and(fn () => $this->roles->saveRole(Role::query()->where('name', 'Order desk')->sole(), 'staff', null, [], $by))->toThrow(StaffRoleRefused::class, 'reserved')
         ->and(fn () => $this->roles->saveRole(null, 'Restorers', null, ['restore.any'], $by))->toThrow(StaffRoleRefused::class, 'doesn’t exist')
         ->and(fn () => $this->roles->saveRole(null, 'Bypass', null, ['Restore:Staff'], $by))->toThrow(StaffRoleRefused::class, 'doesn’t exist');
 });

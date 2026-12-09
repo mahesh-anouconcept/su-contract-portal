@@ -44,7 +44,7 @@ class RoleResource extends ShieldRoleResource
                         ->label('Name')
                         ->required()
                         ->maxLength(255)
-                        ->notIn([Role::SUPER_ADMIN])
+                        ->notIn([Role::SUPER_ADMIN, ...StaffRoles::LEGACY_LUNAR_ROLES])
                         ->unique(ignoreRecord: true, modifyRuleUsing: fn ($rule) => $rule->where('guard_name', Role::GUARD)),
                     TextInput::make('description')
                         ->label('What this role is for')

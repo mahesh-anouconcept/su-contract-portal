@@ -151,8 +151,9 @@ final class StaffRoles
                 $this->assertMayChange($role, $by);
             }
 
-            if ($name === Role::SUPER_ADMIN) {
-                throw new StaffRoleRefused('That name is reserved for the super admin role.');
+            // Reserved: super_admin, and Lunar's old role names, which staff:seed-roles removes on every deploy.
+            if (in_array($name, [Role::SUPER_ADMIN, ...self::LEGACY_LUNAR_ROLES], true)) {
+                throw new StaffRoleRefused('That name is reserved. Choose another name.');
             }
 
             $permissions = array_values(array_unique($permissions));
