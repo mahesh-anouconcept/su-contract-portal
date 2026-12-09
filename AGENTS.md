@@ -52,7 +52,7 @@ One private B2B platform that runs every Southern Uniforms contract portal.
    - Escaped Blade output only. `{!! !!}` needs lead approval and a sanitiser.
    - Eloquent or the query builder with bindings. No raw SQL without lead review.
    - Form Requests validate every input.
-   - Signed URLs for links, Fortify for sign-in, hashing for passwords, encryption for secrets.
+   - Signed URLs for links, Filament's built-in sign-in and MFA, hashing for passwords, encryption for secrets.
 4. **Money is computed on the server only.**
    - Never trust amounts from the browser. Store money as integer cents.
    - Verify Stripe webhook signatures.
@@ -83,8 +83,9 @@ One private B2B platform that runs every Southern Uniforms contract portal.
 - **One task, one branch, one worktree.**
   - Branch names: `claude/<task>` or `codex/<task>`.
   - Codex works in its own git worktree, so files never clash.
-- **Ownership is in TASKS.md.**
-  - Only edit files inside your task's listed paths.
+- **Ownership:** `TASKS.md` says who owns each task. The task's approved pull request plan lists its file paths.
+  - Only edit files inside those paths.
+  - Before the plan is approved, an agent may only write the plan document itself.
   - Shared files (`composer.json`, `routes/*`, `config/*`, `bootstrap/*`, base layouts, `AGENTS.md`) are changed only by the lead, or with the lead's written OK in the task.
 - **Workflow:**
   1. Open a **draft** pull request whose description is the plan: what, who may use it, what could go wrong, the tests.
