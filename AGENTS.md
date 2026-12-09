@@ -17,6 +17,12 @@ One private B2B platform that runs every Southern Uniforms contract portal.
 - **Hosting:** cPanel. There are no long-running workers: queues run from cron.
 - **Budget:** free and open source only. No paid packages, plugins or services without the owner's written approval.
 
+## Local setup (owner's Mac)
+
+- **Laravel Herd** serves the site at https://su-contract-portal.test, with this project pinned to PHP 8.3 (the cPanel version).
+- **Always run PHP through Herd:** `herd php artisan …` and `herd composer …`. A plain `php` command uses Herd's global version (8.5), not 8.3.
+- **Database:** local PostgreSQL 17. `su_portal` for development, `su_portal_test` for tests.
+
 ## Non-negotiable rules
 
 1. **Security first.**
