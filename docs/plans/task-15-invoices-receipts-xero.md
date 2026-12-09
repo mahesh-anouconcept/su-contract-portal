@@ -102,3 +102,15 @@ The Xero connection, push and token handling are removed from launch scope. `cal
    - Re-running the job after a crash finds every source already billed and does nothing.
 2. **Numbers are given out at Send,** from the locked counter row in the same transaction. A discarded draft leaves no gap. Credit notes have their own series.
 3. **Receipts use the order number plus a suffix** (no second counter).
+
+## Owner decision (10 December 2026): details are set in the portal, not given in advance
+
+- **Business details screen** (staff panel, Settings, super admin or `Update:Settings`):
+  - legal name, ABN, address, email, phone, logo;
+  - bank details for payment;
+  - invoice number prefix and format;
+  - GST wording;
+  - footer text.
+
+  It is stored as one audited settings record, with no package, and every change keeps its before and after values. Invoices and receipts read it when they're **sent**, and each sent PDF keeps a copy of what it showed. The build ships placeholders ("Your business name", "ABN 00 000 000 000") that the admin replaces. Sending an invoice is refused while any placeholder remains.
+- **Payment terms are per contract,** from the Invoices block (task 8): days until due, set when the contract is built. A contract-level default comes from the business details (for example 14 days) and can be changed per contract.
