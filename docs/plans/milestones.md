@@ -65,7 +65,6 @@ Every task gets a short plan (what, who, what could go wrong, tests) and a Claud
 | --- | --- |
 | Sun 20 Dec | cPanel access and server details (PHP version, cron, shared hosting or own server) |
 | Mon 21 Dec | Stripe test keys, ShipStation and Australia Post sandbox access |
-| Mon 28 Dec | Invoice details: ABN, numbering, payment terms, GST wording (Xero parked for version 2) |
 | Sat 9 Jan | Live keys for Stripe, ShipStation and Australia Post |
 
 ## How we stay on time
