@@ -78,6 +78,38 @@ One private B2B platform that runs every Southern Uniforms contract portal.
     - AHA / rule of three: no abstraction before the third duplicate.
     - SOLID, and no copy-paste.
 
+## Speed at scale (built in from the start)
+
+The app must stay fast with years of data: many contracts, tens of thousands of people, millions of audit rows.
+
+- **No N+1 queries.**
+  - Outside production, lazy loading of our own models throws (`AppServiceProvider`). Eager-load with `with()`.
+  - Vendor models only log a warning.
+- **Every list is paginated.** No unbounded `->get()` or `->all()` on tables that grow. Long logs and exports use cursor or `lazyById` paging.
+- **Indexes:**
+  - Every foreign key and every column used in a filter or sort is indexed.
+  - Contract-owned tables lead with `contract_id`, for example `(contract_id, status, created_at)`.
+  - A migration that adds a filter adds its index.
+- **Search** uses PostgreSQL full-text or `pg_trgm` indexes, never `LIKE '%term%'` on large tables.
+- **Heavy work goes to the queue** (exports, emails, image conversions, PDFs). It runs from cron, and pages never wait for it.
+- **Caching:**
+  - Read-heavy contract settings, the contract engine's decisions, are cached per contract and cleared on change, with tests.
+  - Cache keys always include `contract_id`.
+- **Slow queries** (300 ms or more) are logged with their SQL but never their values. The alerts task emails a daily summary.
+- **Tests:**
+  - Each list page gets a query-count budget test, so the number of queries does not grow with the number of rows.
+  - Before go-live, a load test runs on a synthetic seed (50 contracts, 20,000 people, 1 million audit rows, 200,000 orders).
+- **Database:** use Neon's Sydney region (closest to our users) through its pooled connection.
+
+## File storage (Cloudflare R2, owner approved 9 December 2026)
+
+- **The office Cloudflare account:** an R2 bucket holds the second copy of archives and backups, and later large files (product images, PDFs) if the server gets tight.
+  - R2's free tier is 10 GB, with no download fees.
+  - Set a usage alert in Cloudflare so it never quietly becomes paid.
+- **Laravel's `s3` disk** works with R2. It needs `league/flysystem-aws-s3-v3`, the package Laravel documents for this, which must be verified and approved under rule 7 when the archive task starts.
+- **Buckets are private.** Files are served through signed, expiring URLs or through our own controllers that run the policy and contract checks. Never through a public bucket URL.
+- **R2 keys** live only in `.env`, with placeholders in `.env.example`. They are separate keys per environment, each limited to its own bucket.
+
 ## How we work together
 
 - **One task, one branch, one worktree.**
@@ -186,6 +218,7 @@ A task is done only when all of these pass locally and in CI:
 - Audited? Reversible, or with a compensating action?
 - Tests prove refusals, not just successes?
 - Any duplication, unused code, speculative abstraction or new package?
+- Fast at scale? No N+1, lists paginated, filters indexed, heavy work queued?
 - Any loose ends: TODOs, swallowed exceptions, missing failure paths, unhandled time zones (Australia/Sydney)?
 
 ## Commits
