@@ -33,14 +33,26 @@ final class ClientPermissions
 
     public const VIEW_ACTIVITY = 'activity.view';
 
+    /** Plain-language labels, in registry order. */
+    public const LABELS = [
+        self::ORDER_OWN => 'Order uniforms for themselves',
+        self::ORDER_FOR_OTHERS => 'Order for other people',
+        self::VIEW_ORDERS => 'See their team’s orders',
+        self::APPROVE_ORDERS => 'Approve their team’s orders',
+        self::VIEW_PEOPLE => 'See their team',
+        self::INVITE_PEOPLE => 'Invite people and resend invitations',
+        self::ASSIGN_ROLES => 'Change people’s roles',
+        self::DEACTIVATE_PEOPLE => 'Deactivate and reactivate people',
+        self::VIEW_ALLOWANCES => 'See their team’s allowances',
+        self::REQUEST_ALLOWANCES => 'Request allowance changes',
+        self::VIEW_REPORTS => 'See reports',
+        self::VIEW_ACTIVITY => 'See their team’s activity',
+    ];
+
     /** @return list<string> */
     public static function all(): array
     {
-        return [
-            self::ORDER_OWN, self::ORDER_FOR_OTHERS, self::VIEW_ORDERS, self::APPROVE_ORDERS,
-            self::VIEW_PEOPLE, self::INVITE_PEOPLE, self::ASSIGN_ROLES, self::DEACTIVATE_PEOPLE,
-            self::VIEW_ALLOWANCES, self::REQUEST_ALLOWANCES, self::VIEW_REPORTS, self::VIEW_ACTIVITY,
-        ];
+        return array_keys(self::LABELS);
     }
 
     /**

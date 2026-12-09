@@ -7,7 +7,7 @@ use App\Auth\RestoreGrants;
 use App\Auth\StaffAccounts;
 use App\Auth\StaffInvitations;
 use App\Auth\StaffRoles;
-use App\Filament\Staff\Outcome;
+use App\Filament\Outcome;
 use App\Filament\Staff\Resources\Roles\RoleResource;
 use App\Filament\Staff\Resources\Staff\Pages\ManageStaff;
 use App\Models\Role;

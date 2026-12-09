@@ -2,7 +2,10 @@
 
 namespace App\Auth;
 
+use App\Models\Contract;
+use App\Models\Membership;
 use App\Models\StaffRestoreGrant;
+use App\Support\ContractContext;
 use Closure;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -22,6 +25,9 @@ final class RestoreGrants
     public const STEP_UP_GRANT = 'grant-restore';
 
     public const STEP_UP_REVOKE = 'revoke-restore';
+
+    /** Allowing or stopping a client main admin's restore (one action name: the code is for this change only). */
+    public const STEP_UP_CLIENT = 'client-restore';
 
     public function __construct(private readonly StepUp $stepUp) {}
 
@@ -68,6 +74,35 @@ final class RestoreGrants
 
             $this->write(fn () => $grant->forceFill(['revoked_at' => now(), 'revoked_by' => $by->getKey()])->save());
         });
+    }
+
+    /**
+     * Allows or stops restore for a contract's main client admin: super admins only, with a fresh
+     * code, for that contract only. Never delegable: no client action reads or writes this flag.
+     */
+    public function setClientRestore(Membership $target, bool $allowed, Staff $by): void
+    {
+        $contract = Contract::query()->findOrFail($target->contract_id);
+
+        app(ContractContext::class)->run($contract, fn () => DB::transaction(function () use ($target, $allowed, $by): void {
+            $fresh = $by->is(Auth::guard(StaffRoles::GUARD)->user()) ? Staff::query()->find($by->getKey()) : null;
+
+            if ($fresh === null || ! PanelAccess::isActiveSuperAdmin($fresh)) {
+                throw new StaffRoleRefused('Only a super admin can change who may restore.');
+            }
+
+            if (! $this->stepUp->consume(StaffRoles::GUARD, self::STEP_UP_CLIENT, $target->getKey())) {
+                throw new StaffRoleRefused('Enter a fresh code from your authenticator app to change who may restore.');
+            }
+
+            $locked = Membership::query()->whereKey($target->getKey())->lockForUpdate()->firstOrFail();
+
+            if ($allowed && (! $locked->is_main_admin || ! $locked->isActive())) {
+                throw new StaffRoleRefused('Only a contract’s active main admin can be allowed to restore.');
+            }
+
+            $locked->forceFill(['can_restore' => $allowed])->save();
+        }));
     }
 
     /** Runs a grants-table write with the transaction-local database flag on. */

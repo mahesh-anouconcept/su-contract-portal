@@ -12,10 +12,12 @@ use App\Models\User;
 use App\Support\ContractContext;
 use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthentication;
 use Filament\Facades\Filament;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Livewire\Livewire;
 use Lunar\Admin\Models\Staff;
 use PragmaRX\Google2FAQRCode\Google2FA;
 use Tests\TestCase;
@@ -237,4 +239,31 @@ function actAs(Membership $membership): Membership
     test()->actingAs(User::query()->findOrFail($membership->user_id), 'web');
 
     return $membership;
+}
+
+/**
+ * Submits a table action straight to the server, the way a crafted Livewire request would, even
+ * when the screen hides it from this person, and asserts the server refused to mount it (so its
+ * code never ran) and sent no success message.
+ */
+function assertTableActionRefused(string $page, string $name, Model $record, array $data = []): void
+{
+    $component = Livewire::test($page)
+        ->call('mountAction', $name, [], ['table' => true, 'recordKey' => (string) $record->getKey()]);
+
+    expect($component->instance()->mountedActions)->toBe([]);
+
+    $component->set('mountedActions.0.data', $data)->call('callMountedAction');
+    expect(session('filament.notifications'))->toBeNull();
+}
+
+/** The same for a page's header action. */
+function assertHeaderActionRefused(string $page, string $name, array $data = []): void
+{
+    $component = Livewire::test($page)->call('mountAction', $name);
+
+    expect($component->instance()->mountedActions)->toBe([]);
+
+    $component->set('mountedActions.0.data', $data)->call('callMountedAction');
+    expect(session('filament.notifications'))->toBeNull();
 }

@@ -7,12 +7,15 @@ use App\Filament\Auth\AuditedAppAuthentication;
 use App\Filament\Auth\Login;
 use App\Filament\Auth\RequestPasswordReset;
 use App\Filament\Auth\ResetPassword;
+use App\Filament\Client\Resources\People\PeopleResource;
+use App\Filament\Client\Resources\Roles\ClientRoleResource;
 use App\Http\Middleware\ClientPanelAccess;
 use App\Http\Middleware\UsePanelGuard;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
+use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Illuminate\Auth\Events\Login as SignedIn;
@@ -53,6 +56,8 @@ class ClientPanelProvider extends PanelProvider
             ->favicon(fn (): string => asset('images/brand/icon.png'))
             ->colors(['primary' => '#242256'])
             ->login(Login::class)
+            ->pages([Dashboard::class])
+            ->resources([PeopleResource::class, ClientRoleResource::class])
             ->passwordReset(RequestPasswordReset::class, ResetPassword::class)
             ->multiFactorAuthentication(AuditedAppAuthentication::make()->recoverable(), isRequired: true)
             ->middleware([UsePanelGuard::class], isPersistent: true)

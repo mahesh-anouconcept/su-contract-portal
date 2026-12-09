@@ -3,6 +3,8 @@
 use App\Auth\ClientAccess;
 use App\Auth\ClientAccessRefused;
 use App\Auth\ClientPermissions as P;
+use App\Auth\RestoreGrants;
+use App\Auth\StaffRoleRefused;
 use App\Models\ClientRole;
 use App\Models\Contract;
 use App\Models\Membership;
@@ -163,4 +165,25 @@ it('has the database refuse cross-contract links, two main admins, and restore o
         ->and(fn () => Membership::query()->whereKey($m->id)->toBase()->update(['client_role_id' => $a['userRole']->id]))->toThrow(QueryException::class)
         ->and(fn () => Membership::query()->whereKey($m->id)->toBase()->update(['is_main_admin' => true]))->toThrow(QueryException::class)
         ->and(fn () => Membership::query()->whereKey($m->id)->toBase()->update(['can_restore' => true]))->toThrow(QueryException::class);
+});
+
+it('lets only a super admin with a fresh code allow restore, for a contract’s main admin only', function () {
+    $w = $this->w;
+    $grants = app(RestoreGrants::class);
+    $owner = $w['owner'];
+    auth('web')->logout();
+
+    $admin = signedIn(superAdmin());
+    expect(fn () => $grants->setClientRestore($owner, true, $admin))->toThrow(StaffRoleRefused::class, 'fresh code');
+
+    stepUp($admin, RestoreGrants::STEP_UP_CLIENT, $owner->id);
+    $grants->setClientRestore($owner, true, $admin);
+    expect($owner->fresh()->can_restore)->toBeTrue();
+
+    stepUp($admin, RestoreGrants::STEP_UP_CLIENT, $w['eastAdmin']->id, steps: 1);
+    expect(fn () => $grants->setClientRestore($w['eastAdmin'], true, $admin))->toThrow(StaffRoleRefused::class, 'main admin');
+
+    $staff = signedIn(staffWith(['Create:Membership']));
+    expect(fn () => $grants->setClientRestore($owner, false, $staff))->toThrow(StaffRoleRefused::class, 'super admin');
+    expect($owner->fresh()->can_restore)->toBeTrue();
 });

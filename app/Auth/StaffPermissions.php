@@ -42,6 +42,12 @@ final class StaffPermissions
         ],
     ];
 
+    /**
+     * Permissions used by actions that have no staff screen of their own yet, so Shield doesn't
+     * generate them. Create:Membership moves to the people directory screen (task 11A).
+     */
+    public const ACTION_ONLY = ['Create:Membership'];
+
     /** @return list<string> */
     public static function names(): array
     {

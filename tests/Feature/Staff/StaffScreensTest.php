@@ -182,33 +182,6 @@ it('hides change, deactivate and restore actions on the person\'s own row, and r
         ->assertTableActionHidden('deactivate', $other);
 });
 
-/**
- * Submits a table action straight to the server, the way a crafted Livewire request would, even
- * when the screen hides it from this person, and asserts the server refused to mount it (so its
- * code never ran) and sent no success message.
- */
-function assertTableActionRefused(string $page, string $name, Staff|Role $record, array $data = []): void
-{
-    $component = Livewire::test($page)
-        ->call('mountAction', $name, [], ['table' => true, 'recordKey' => (string) $record->getKey()]);
-
-    expect($component->instance()->mountedActions)->toBe([]);
-
-    $component->set('mountedActions.0.data', $data)->call('callMountedAction');
-    expect(session('filament.notifications'))->toBeNull();
-}
-
-/** The same for a page's header action. */
-function assertHeaderActionRefused(string $page, string $name, array $data = []): void
-{
-    $component = Livewire::test($page)->call('mountAction', $name);
-
-    expect($component->instance()->mountedActions)->toBe([]);
-
-    $component->set('mountedActions.0.data', $data)->call('callMountedAction');
-    expect(session('filament.notifications'))->toBeNull();
-}
-
 it('refuses each staff action submitted without its permission, and changes nothing', function () {
     $target = staffMember();
     $pending = staffMember(['activated_at' => null], mfa: false);
