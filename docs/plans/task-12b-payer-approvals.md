@@ -132,3 +132,7 @@ The side exits are `rejected`, `approval_expired`, `payment_expired` and `cancel
   - a check keeps the total requested for a line at or below what was paid on it.
 
   A second partial cancellation of the same line is a new cause, so it is refunded. A retry of the same cause is refused.
+
+## Owner decision (10 December 2026)
+
+Order states use **`spatie/laravel-model-states`** (approved; package review in PR #14), not our own transition table. The allowed-transitions map from Revision 1 point 3 is written as the package's transition configuration. Every transition still runs in a transaction, under the lock order and with an audit row.
