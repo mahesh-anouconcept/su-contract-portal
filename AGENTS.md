@@ -109,6 +109,11 @@ One private B2B platform that runs every Southern Uniforms contract portal.
      - **When Codex is unavailable** (owner decision, 10 December 2026): a fresh Fable review stands in for the other agent's approval. The owner's OK may be given once, in writing, for a whole stack of pull requests. Codex reviews merged work after the fact when it returns. The reviewer must not be the session that wrote or fixed the code. Record the review on the pull request.
      - The lead presses merge, including on Claude-authored pull requests, but only once all three are recorded.
      - Without the other agent's approval, nothing merges, whoever wrote it.
+- **Review order for Claude's pull requests (steps 2 and 7), to keep Codex rounds few:**
+  1. A fresh Claude subagent reviews first: one that has not seen the code, given the code and the plan, not the author's conclusions. Opus for security-critical work.
+  2. Fix what it finds, then review again with a **new** subagent. Repeat until one approves.
+  3. Then Codex does **one** final review, read-only, on the final head. If it raises anything, fix it and ask Codex to re-check only those points.
+  - Mark each Claude review on the pull request as **"Interim review (Claude subagent); Codex re-review pending"**. It never replaces Codex's approval.
 - **Trials (`trial/*` branches) are experiments and are never merged.**
   - They may install packages for evaluation only.
   - Their findings are written up on the pull request.
