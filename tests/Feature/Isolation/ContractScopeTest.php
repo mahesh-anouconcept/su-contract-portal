@@ -117,6 +117,20 @@ describe('two contracts', function () {
         inContract($this->a, fn () => $contractB->accounts()->{$method}(['name' => 'Smuggled']));
     })->with(['createQuietly', 'forceCreateQuietly'])->throws(LogicException::class);
 
+    it('refuses reloading after an unsaved key change (it would fetch another contract’s row)', function () {
+        $models = inContract($this->a, fn () => Account::all());
+        $models->first()->id = $this->accountB->id;
+
+        inContract($this->a, fn () => $models->fresh());
+    })->throws(ContractMismatch::class);
+
+    it('refuses relationship touches, even through a variable', function () {
+        inContract($this->a, function () {
+            $children = $this->accountA->children();
+            $children->touch();
+        });
+    })->throws(LogicException::class, 'Relationship bulk updates');
+
     it('refuses creates inside withoutEvents()', function () {
         inContract($this->a, fn () => Account::withoutEvents(fn () => Account::create(['name' => 'Silent'])));
     })->throws(LogicException::class);
@@ -153,6 +167,13 @@ describe('audited writes', function () {
         config(['audit.drivers.database.connection' => 'audit_elsewhere']);
         inContract($this->a, fn () => $this->accountA->update(['name' => 'Split commit']));
     })->throws(LogicException::class, 'audit connection');
+
+    it('refuses deleting a record with unsaved changes (the audit would record them as the before-image)', function () {
+        inContract($this->a, function () {
+            $this->accountA->name = 'Unsaved';
+            $this->accountA->delete();
+        });
+    })->throws(LogicException::class, 'before deleting');
 
     it('refuses deleting a row that changed since it was loaded', function () {
         inContract($this->a, function () {

@@ -3,6 +3,10 @@
 namespace App\Models\Concerns;
 
 use App\Exceptions\StaleRecord;
+use App\Models\Relations\GuardedBelongsTo;
+use App\Models\Relations\GuardedHasMany;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Events\NullDispatcher;
 use LogicException;
 
@@ -36,6 +40,11 @@ trait AuditedWrites
     public function delete(): ?bool
     {
         $this->assertAuditable();
+
+        if ($this->isDirty()) {
+            // The delete audit records the in-memory values, so unsaved edits would forge the before-image.
+            throw new LogicException('Save or discard changes to '.static::class.' before deleting it.');
+        }
 
         return $this->getConnection()->transaction(function (): ?bool {
             if ($this->exists) {
@@ -78,6 +87,39 @@ trait AuditedWrites
     public function saveOrIgnore(array $options = [], array|string|null $uniqueBy = null): never
     {
         $this->refuseQuietWrite();
+    }
+
+    /**
+     * Relationships of audited models refuse touch() and rawUpdate(), which skip events.
+     *
+     * @template TRelatedModel of Model
+     * @template TDeclaringModel of Model
+     *
+     * @param  Builder<TRelatedModel>  $query
+     * @param  TDeclaringModel  $parent
+     * @param  string  $foreignKey
+     * @param  string  $localKey
+     * @return GuardedHasMany<TRelatedModel, TDeclaringModel>
+     */
+    protected function newHasMany(Builder $query, Model $parent, $foreignKey, $localKey)
+    {
+        return new GuardedHasMany($query, $parent, $foreignKey, $localKey);
+    }
+
+    /**
+     * @template TRelatedModel of Model
+     * @template TDeclaringModel of Model
+     *
+     * @param  Builder<TRelatedModel>  $query
+     * @param  TDeclaringModel  $child
+     * @param  string  $foreignKey
+     * @param  string  $ownerKey
+     * @param  string  $relation
+     * @return GuardedBelongsTo<TRelatedModel, TDeclaringModel>
+     */
+    protected function newBelongsTo(Builder $query, Model $child, $foreignKey, $ownerKey, $relation)
+    {
+        return new GuardedBelongsTo($query, $child, $foreignKey, $ownerKey, $relation);
     }
 
     /** Checks before creating a record. Models that need more (contract ownership) override it. */

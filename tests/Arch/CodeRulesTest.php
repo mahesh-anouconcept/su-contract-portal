@@ -11,4 +11,4 @@ arch('env() is only read in config files')
 arch('the application uses strict, explicit models')
     ->expect('App\Models')
     ->toExtend('Illuminate\Database\Eloquent\Model')
-    ->ignoring(['App\Models\Concerns', 'App\Models\Scopes', 'App\Models\Contracts', 'App\Models\Collections']);
+    ->ignoring(['App\Models\Concerns', 'App\Models\Scopes', 'App\Models\Contracts', 'App\Models\Collections', 'App\Models\Relations']);

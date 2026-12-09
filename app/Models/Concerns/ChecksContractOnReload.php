@@ -17,7 +17,7 @@ trait ChecksContractOnReload
      */
     public function fresh($with = []): ?static
     {
-        $this->assertInCurrentContract();
+        $this->assertReloadable();
         $fresh = parent::fresh($with);
         $fresh?->assertInCurrentContract();
 
@@ -26,7 +26,7 @@ trait ChecksContractOnReload
 
     public function refresh(): static
     {
-        $this->assertInCurrentContract();
+        $this->assertReloadable();
         parent::refresh();
         $this->assertInCurrentContract();
 
@@ -35,7 +35,7 @@ trait ChecksContractOnReload
 
     public function refreshForUpdate(): static
     {
-        $this->assertInCurrentContract();
+        $this->assertReloadable();
         parent::refreshForUpdate();
         $this->assertInCurrentContract();
 
@@ -49,6 +49,19 @@ trait ChecksContractOnReload
     public function newCollection(array $models = []): ContractCollection
     {
         return new ContractCollection($models);
+    }
+
+    /**
+     * Reloads look the row up by the current key, so an unsaved key change could fetch another
+     * contract's row: refused, as is a record of another contract.
+     */
+    public function assertReloadable(): void
+    {
+        if ($this->isDirty($this->getKeyName())) {
+            throw new ContractMismatch('Save or discard the key change before reloading.');
+        }
+
+        $this->assertInCurrentContract();
     }
 
     public function assertInCurrentContract(): void

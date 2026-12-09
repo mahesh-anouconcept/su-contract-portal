@@ -16,6 +16,8 @@ return [
     ],
     'app/Audit/AuditChain.php' => [
         ['$connection = $audit->getConnection();', 'Needed to check the transaction level and lock the chain head on the audit connection.'],
+        ['$connection = (new Audit)->getConnection();', 'Audit connection for the verification snapshot.'],
+        ["\$connection->statement('set transaction isolation level repeatable read, read only');", 'Static statement: verification reads rows and head from one consistent, read-only snapshot.'],
         ["\$head = (new Audit)->getConnection()->table('audit_chain_head')->where('id', 1)->value('hash');", 'Query builder read of the chain head on the audit connection. No raw SQL.'],
     ],
     'database/migrations/2026_12_09_080200_create_audits_table.php' => [

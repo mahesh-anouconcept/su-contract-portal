@@ -55,6 +55,23 @@ class AuditChain
      */
     public function problem(): ?string
     {
+        $connection = (new Audit)->getConnection();
+
+        // Inside a caller's transaction the isolation level cannot change; check as-is.
+        if ($connection->transactionLevel() > 0) {
+            return $this->problemInSnapshot();
+        }
+
+        // One consistent snapshot, so a write committing mid-check is never mistaken for tampering.
+        return $connection->transaction(function () use ($connection): ?string {
+            $connection->statement('set transaction isolation level repeatable read, read only');
+
+            return $this->problemInSnapshot();
+        });
+    }
+
+    private function problemInSnapshot(): ?string
+    {
         $previous = '';
 
         foreach ($this->rows() as $audit) {

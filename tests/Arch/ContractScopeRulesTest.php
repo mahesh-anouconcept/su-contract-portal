@@ -11,7 +11,11 @@ $banned = [
         '/(\w+Quietly|saveOrIgnore|withoutEvents|unsetEventDispatcher)\s*\(/',
         ['app/Models/Concerns/AuditedWrites.php'],
     ],
-    'relationship touches and raw updates (unscoped, no events)' => ['/rawUpdate\s*\(|\)\s*->\s*touch\s*\(|\$touches\s*=/', []],
+    // Also refused at runtime: audited models' relations are GuardedHasMany/GuardedBelongsTo.
+    'relationship touches and raw updates (unscoped, no events)' => [
+        '/rawUpdate\s*\(|\)\s*->\s*touch\s*\(|\$touches\s*=/',
+        ['app/Models/Concerns/AuditedWrites.php', 'app/Models/Relations/GuardedHasMany.php', 'app/Models/Relations/GuardedBelongsTo.php'],
+    ],
     'serialised models in jobs (restored without scopes)' => ['/SerializesModels/', []],
 ];
 

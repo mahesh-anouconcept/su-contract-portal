@@ -6,4 +6,6 @@ namespace App\Models\Contracts;
 interface ContractOwned
 {
     public function assertInCurrentContract(): void;
+
+    public function assertReloadable(): void;
 }
