@@ -133,3 +133,16 @@
 8. **Requests from client admins:** the `allowance_adjustment_requests` table (requester, person, group, quantity, reason, status). SU staff approve a request, which posts the `adjust`. The flow is small, and it keeps an audit trail instead of email.
 9. **Reset time:** 03:30 Australia/Sydney (02:00 doesn't exist on the daylight-saving change day). The catch-up stays.
 10. Entries store the contract version from 12C (the dependency is now listed).
+
+## Revision 2 (interim re-review: 2 blocking, both accepted)
+
+1. **One reserve entry per unit,** as the design says ("reserve −1 per unit"). A line of 3 funded units posts three `reserve −1` entries. This replaces Revision 1 point 5 and the quantity-based release:
+   - **A release reverses one unit entry:** unique (`reverses_entry_id`) for `release`. A retry or a double click finds the unit already released and does nothing. Cancelling 1 of 3 releases exactly one chosen unit.
+   - **A return reverses one unit entry,** under the same unique key for `return`. It is allowed only if that unit was dispatched and not released. "Returned ≤ dispatched − released" then holds by construction.
+   - **A `cover` is one entry per unit too,** linked to the paid line's unit.
+   - **A trigger checks** that every `release` or `return` points at a `reserve` of the same account. A partial unique index allows at most one reversal per reserve.
+   - The old unique (order line, `reserve`) index is dropped.
+2. **An adjustment that ends:**
+   - **If a reset happened since the adjust was posted:** post nothing (the reset already expired it).
+   - **Otherwise:** expire `unused = max(0, min(adjusted quantity, available))`, so units are taken from the adjustment first.
+   - A test crosses a reset: adjust +2 until 30 Apr, reset on 1 Mar, then nothing is expired on 30 Apr.
