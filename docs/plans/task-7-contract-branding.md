@@ -36,3 +36,22 @@
 ## Not now
 - Custom domains per client (for example `uniforms.aeralife.com`): they need DNS and SSL work on the host. Possible later.
 - Per-client fonts.
+
+## Revision 1 (Codex plan review: 6 points, all accepted)
+1. **No guessable addresses.**
+   - The sign-in address is `/c/{entry_key}/login`. The `entry_key` is a random 24-character key per contract, not a readable name, and the super admin can **rotate** it (audited). That is simpler than a signed link, and it can be reset per contract.
+   - An unknown or old key shows the same plain Southern Uniforms sign-in page. The readable slug is dropped.
+2. **Logos are served only:**
+   - on the branded sign-in page, for that entry key, with the image's address carrying the key, or
+   - after sign-in, through a route that checks the person's membership of the active contract.
+
+   No route serves a logo by contract ID or name alone.
+3. **The guest brand lookup is separate from contract context.**
+   - The branded sign-in page only reads the brand. It never sets `ContractContext`.
+   - After the password and MFA are checked, membership of *that* contract is verified before any context is set.
+   - Test: a member of contract A who signs in through B's address gets no session for B.
+4. **Image size limits.**
+   - Before decoding, the image header must show a maximum of 2000×2000 pixels and 4 million pixels in total.
+   - The 1 MB limit applies at the upload endpoint, including Livewire's temporary upload.
+5. **No script injection.** Both colours must match exactly `^#[0-9A-Fa-f]{6}$` on the server. Display names are escaped everywhere, and there is no raw output anywhere in branding.
+6. **PDF branding** moves to the task that creates order PDFs. Task 7 brands the panel and emails.
