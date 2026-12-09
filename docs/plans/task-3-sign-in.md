@@ -123,3 +123,7 @@ Roles and permissions (task 4), the client panel's pages, and the serious action
    - With no staff at all, it creates the pending first admin and its invitation.
    - With exactly one pending, never-activated admin and no active staff, `--reissue` revokes that admin's invitation and issues a new one.
    - In every other state it refuses. It runs in the console only, every run is audited (with the actor recorded as `console`), and it prints the link only to the terminal.
+
+## Revision 3 (Codex round 3)
+- **Client invitations move to task 4,** together with the contract membership that proves an invitee belongs to the contract. Task 3 builds only `staff_invitations` and the staff accept, resend and first-admin flows. Revision 2 point 1 becomes the design that task 4 implements.
+- Task 3 still delivers the client panel shell, which stays closed to everyone. It also delivers the `web` password broker with its no-enumeration request page and the `User` auditing.
