@@ -1,0 +1,194 @@
+<?php
+
+namespace App\Auth;
+
+use App\Auth\Notifications\ClientInvited;
+use App\Models\Account;
+use App\Models\Contract;
+use App\Models\Membership;
+use App\Models\User;
+use App\Models\UserInvitation;
+use App\Support\ContractContext;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\URL;
+use Lunar\Admin\Models\Staff;
+use SensitiveParameter;
+
+/**
+ * Client invitations: the link a new client person uses to set their password. Issued only for an
+ * existing, pending membership, by a client admin who may see that person, or by Southern
+ * Uniforms staff for a contract's main admin. The signed link carries the contract, so a guest's
+ * request runs inside that contract and never reads another contract's invitations.
+ */
+final class ClientInvitations
+{
+    public const RESENDS_PER_HOUR = 3;
+
+    public const STAFF_PERMISSION = 'Create:Membership';
+
+    public function __construct(
+        private readonly ClientAccess $access,
+        private readonly ContractContext $context,
+    ) {}
+
+    /** A client admin adds a person and sends their invitation. */
+    public function inviteNew(string $name, string $email, int $accountId, int $roleId, Membership $by): Membership
+    {
+        return DB::transaction(function () use ($name, $email, $accountId, $roleId, $by): Membership {
+            $membership = $this->access->addPerson($name, $email, $accountId, $roleId, $by);
+            $this->send($membership, createdBy: $by);
+
+            return $membership;
+        });
+    }
+
+    /** A client admin sends a pending person a new link (the old one stops working). */
+    public function resend(Membership $target, Membership $by): void
+    {
+        DB::transaction(function () use ($target, $by): void {
+            [$actor, $locked] = $this->access->lockActorAndTarget($by, $target, ClientPermissions::INVITE_PEOPLE);
+            $this->send($locked, createdBy: $actor);
+        });
+    }
+
+    /**
+     * Southern Uniforms staff add a contract's main client admin and send their invitation. Refused
+     * while the contract already has an active main admin.
+     */
+    public function inviteMainAdmin(Contract $contract, string $name, string $email, int $accountId, Staff $by): Membership
+    {
+        return $this->context->run($contract, fn (): Membership => DB::transaction(function () use ($name, $email, $accountId, $by): Membership {
+            $staff = $by->is(Auth::guard(StaffRoles::GUARD)->user()) ? Staff::query()->find($by->getKey()) : null;
+
+            if ($staff === null || ! PanelAccess::isActiveStaffWithMfa($staff) || ! app(StaffRoles::class)->permissionsOf($staff)->contains(self::STAFF_PERMISSION)) {
+                throw new AuthorizationException('You don’t have permission to do that.');
+            }
+
+            if (Membership::query()->where('is_main_admin', true)->whereNull('deactivated_at')->lockForUpdate()->exists()) {
+                throw new ClientAccessRefused('This contract already has a main admin.');
+            }
+
+            if (! Account::query()->whereKey($accountId)->exists()) {
+                throw new ClientAccessRefused('Choose one of this contract’s accounts.');
+            }
+
+            if (User::query()->where('email', $email)->exists()) {
+                throw new ClientAccessRefused('That email already has an account.');
+            }
+
+            $user = new User;
+            $user->forceFill(['name' => $name, 'email' => $email, 'password' => bin2hex(random_bytes(32))])->save();
+
+            $membership = new Membership;
+            $membership->forceFill(['user_id' => $user->getKey(), 'account_id' => $accountId, 'is_main_admin' => true])->save();
+            $this->send($membership, createdBy: null, staff: $staff);
+
+            return $membership;
+        }));
+    }
+
+    /**
+     * The invitation a token belongs to in the current contract, if it is current (not used or
+     * revoked, possibly expired) and its person is still pending. Null for every other token.
+     */
+    public function current(#[SensitiveParameter] string $token): ?UserInvitation
+    {
+        $invitation = UserInvitation::query()->active()->where('token_hash', $this->hash($token))->first();
+        $user = $invitation === null ? null : User::query()->find($invitation->membership?->user_id);
+
+        return $user !== null && $user->getAttribute('activated_at') === null ? $invitation : null;
+    }
+
+    /** Sets the password and activates the person. False if the link is not current or has expired. */
+    public function accept(#[SensitiveParameter] string $token, #[SensitiveParameter] string $password): bool
+    {
+        $found = $this->current($token);
+
+        if ($found === null || $found->hasExpired()) {
+            return false;
+        }
+
+        return DB::transaction(function () use ($found, $password): bool {
+            $membership = Membership::query()->whereKey($found->membership_id)->lockForUpdate()->firstOrFail();
+            $user = User::query()->whereKey($membership->user_id)->lockForUpdate()->firstOrFail();
+            $invitation = UserInvitation::query()->whereKey($found->getKey())->lockForUpdate()->first();
+
+            if ($invitation === null || $invitation->used_at !== null || $invitation->revoked_at !== null
+                || $invitation->hasExpired() || $user->getAttribute('activated_at') !== null || ! $membership->isActive()) {
+                return false;
+            }
+
+            $user->forceFill(['password' => $password, 'activated_at' => now()])->save();
+            $invitation->forceFill(['used_at' => now()])->save();
+
+            return true;
+        });
+    }
+
+    /**
+     * "Send me a new link" from a current, expired link: to the email on file only, at most 3 times
+     * an hour. False if the token may not resend at all.
+     */
+    public function resendExpired(#[SensitiveParameter] string $token): bool
+    {
+        $found = $this->current($token);
+
+        if ($found === null || ! $found->hasExpired()) {
+            return false;
+        }
+
+        $key = 'client-invitation:resend:'.$found->membership_id;
+
+        if (! RateLimiter::tooManyAttempts($key, self::RESENDS_PER_HOUR)) {
+            RateLimiter::hit($key, 3600);
+            DB::transaction(fn () => $this->send(Membership::query()->findOrFail($found->membership_id), createdBy: null, replacing: $found));
+        }
+
+        return true;
+    }
+
+    /**
+     * Revokes the person's active link and sends a new one, under the membership's row lock. With
+     * $replacing, does nothing unless that invitation is still the active one.
+     */
+    private function send(Membership $membership, ?Membership $createdBy, ?Staff $staff = null, ?UserInvitation $replacing = null): void
+    {
+        $locked = Membership::query()->whereKey($membership->getKey())->lockForUpdate()->firstOrFail();
+        $user = User::query()->findOrFail($locked->user_id);
+
+        if ($user->getAttribute('activated_at') !== null || ! $locked->isActive()) {
+            throw new ClientAccessRefused('Only people who haven’t set their password yet can be sent an invitation.');
+        }
+
+        $active = UserInvitation::query()->active()->where('membership_id', $locked->getKey())->lockForUpdate()->get();
+
+        if ($replacing !== null && $active->first()?->getKey() !== $replacing->getKey()) {
+            return;
+        }
+
+        foreach ($active as $old) {
+            $old->forceFill(['revoked_at' => now()])->save();
+        }
+
+        $token = bin2hex(random_bytes(40));
+        $invitation = new UserInvitation;
+        $invitation->forceFill([
+            'membership_id' => $locked->getKey(),
+            'token_hash' => $this->hash($token),
+            'expires_at' => now()->addHours(UserInvitation::LIFETIME_HOURS),
+            'created_by_membership_id' => $createdBy?->getKey(),
+            'created_by_staff_id' => $staff?->getKey(),
+        ])->save();
+
+        $url = URL::signedRoute('client-invitation.show', ['contract' => $this->context->id(), 'token' => $token]);
+        $user->notifyNow(new ClientInvited($url, $this->context->contract()->name));
+    }
+
+    private function hash(#[SensitiveParameter] string $token): string
+    {
+        return hash('sha256', $token);
+    }
+}

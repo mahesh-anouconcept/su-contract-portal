@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Auth\PanelAccess;
 use App\Models\Concerns\AuditedWrites;
 use Database\Factories\UserFactory;
 use Filament\Auth\MultiFactor\App\Concerns\InteractsWithAppAuthentication;
@@ -54,10 +55,10 @@ class User extends Authenticatable implements AuditableContract, FilamentUser, H
         ];
     }
 
-    /** The client panel stays closed to everyone until task 4 adds roles. */
+    /** Deny by default: PanelAccess decides (activated, active membership, open contract). */
     public function canAccessPanel(Panel $panel): bool
     {
-        return false;
+        return PanelAccess::allows($this, $panel);
     }
 
     /**

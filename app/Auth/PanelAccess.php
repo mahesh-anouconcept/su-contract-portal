@@ -11,8 +11,8 @@ use Lunar\Admin\Models\Staff;
 /**
  * Who may enter each panel, deny by default. Lunar's Staff::canAccessPanel() allows everyone,
  * so sign-in, password reset, the panel gate and the panel middleware all ask this class instead.
- * Lunar's `admin` column decides nothing: staff need at least one role. The client panel stays
- * closed until task 4B.
+ * Lunar's `admin` column decides nothing: staff need at least one role. Client people need an
+ * activated account, an active membership and a live (or ending) contract.
  */
 final class PanelAccess
 {
@@ -25,6 +25,7 @@ final class PanelAccess
     {
         return match ($panel->getId()) {
             self::STAFF_PANEL => self::isActiveStaff($person),
+            self::CLIENT_PANEL => ClientMembership::openContractOf($person) !== null,
             default => false,
         };
     }

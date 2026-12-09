@@ -25,6 +25,12 @@ final class StaffPermissions
                 'Update:Staff' => 'Change staff roles, deactivate and reactivate staff',
             ],
         ],
+        'Client people' => [
+            'description' => 'People in client contracts: who can sign in to each contract’s portal.',
+            'permissions' => [
+                'Create:Membership' => 'Invite a contract’s main client admin',
+            ],
+        ],
         'Roles' => [
             'description' => 'The roles staff can hold, and what each role allows.',
             'permissions' => [

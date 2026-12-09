@@ -209,7 +209,7 @@ final class ClientAccess
     public function assignRole(Membership $target, int $roleId, Membership $by): void
     {
         DB::transaction(function () use ($target, $roleId, $by): void {
-            [$actor, $locked] = $this->actorAndTarget($by, $target, ClientPermissions::ASSIGN_ROLES);
+            [$actor, $locked] = $this->lockActorAndTarget($by, $target, ClientPermissions::ASSIGN_ROLES);
             $role = $this->assertAssignable($actor, $roleId);
             $locked->forceFill(['client_role_id' => $role->getKey()])->save();
         });
@@ -219,7 +219,7 @@ final class ClientAccess
     public function moveAccount(Membership $target, int $accountId, Membership $by): void
     {
         DB::transaction(function () use ($target, $accountId, $by): void {
-            [$actor, $locked] = $this->actorAndTarget($by, $target, mainAdminOnly: true);
+            [$actor, $locked] = $this->lockActorAndTarget($by, $target, mainAdminOnly: true);
             $this->assertAccountInSubtree($actor, $accountId);
             $locked->forceFill(['account_id' => $accountId])->save();
         });
@@ -229,7 +229,7 @@ final class ClientAccess
     public function setActive(Membership $target, bool $active, Membership $by): void
     {
         DB::transaction(function () use ($target, $active, $by): void {
-            [, $locked] = $this->actorAndTarget($by, $target, ClientPermissions::DEACTIVATE_PEOPLE);
+            [, $locked] = $this->lockActorAndTarget($by, $target, ClientPermissions::DEACTIVATE_PEOPLE);
 
             if ($locked->isActive() === $active) {
                 return;
@@ -259,10 +259,11 @@ final class ClientAccess
 
     /**
      * Locks the actor and the target in ascending id, then checks the actor may act on the target.
+     * For use inside a transaction.
      *
      * @return array{Membership, Membership}
      */
-    private function actorAndTarget(Membership $by, Membership $target, ?string $permission = null, bool $mainAdminOnly = false): array
+    public function lockActorAndTarget(Membership $by, Membership $target, ?string $permission = null, bool $mainAdminOnly = false): array
     {
         if (! $this->signedInIs($by)) {
             throw new AuthorizationException('You don’t have permission to do that.');
