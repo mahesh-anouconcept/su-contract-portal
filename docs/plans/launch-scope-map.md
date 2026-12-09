@@ -89,6 +89,7 @@ Status on 10 December 2026: 31 days to launch. Owner decision: everything ships 
 | 12A | Allowance ledger: reserve, release, refund back, yearly reset | Contract engine |
 | 12B | Payer split per line, approval chains (over-allowance, manager) | Contract engine |
 | 12C | Delivery rules, checkout fields, contract version recorded on each order | Contract engine |
+| 12D | People's addresses (the person, admins above them, staff), the add-your-address prompt, address suggestions everywhere | Contract engine, shop |
 | 13A | Storefront: catalogue, product page, cart screens (6B pricing), checkout | Shop |
 | 13B | Ordering for others (admins, sub-agents, bulk), my orders, approvals inbox, client admin views | Shop |
 | 14 | Stripe payments, verified idempotent webhooks, refunds (card and allowance) | Money |

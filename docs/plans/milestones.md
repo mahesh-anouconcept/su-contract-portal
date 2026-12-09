@@ -11,7 +11,7 @@ Streams: **A**, engine and money; **B**, shop; **C**, back office and operations
 Every task gets a short plan (what, who, what could go wrong, tests) and a Claude review before any new building starts. This lets three streams build without waiting on each other.
 
 - [x] **Thu 10:** milestones agreed; plans for 4B (client memberships and roles), 12A (allowance ledger), 12B (payer split and approvals). **Done**, and ahead: 4B built (PR #17, 330 tests green; its interim review is running). 12A and 12B plans have had three review rounds (PRs #15 and #16).
-- [ ] **Fri 11:** plans for 12C (delivery, checkout fields, contract versions), 13A (storefront and checkout), 13B (my orders, ordering for others, approvals inbox, client admin views), 14 (Stripe and refunds).
+- [ ] **Fri 11:** plans for 12C (delivery, checkout fields, contract versions; 12D addresses plan already written), 13A (storefront and checkout), 13B (my orders, ordering for others, approvals inbox, client admin views), 14 (Stripe and refunds).
 - [ ] **Sat 12:** plans for 11A (orders desk, people, search), 11B (dashboards, reports, activity log), 15 (invoices and receipts), 16 (order changes, ShipStation, tracking).
 - [ ] **Sun 13:** plans for 17 (emails), 18 (staff catalogue screens), 19 (recycle bin and restore), 20 (deploy, operations, load test). Claude takes over 6A from Codex (Codex is out).
 - [ ] **Checkpoint 1 (Sun 13):** every plan written and reviewed; 4A done; data model checked across all plans (orders, ledger, invoices) so the tasks fit together.
@@ -33,7 +33,7 @@ Every task gets a short plan (what, who, what could go wrong, tests) and a Claud
 - [ ] **Tue 22:** A: 14 continues (webhooks, refunds). B: 13A done (catalogue, cart, checkout). C: 16 continues.
 - [ ] **Wed 23:** A: 14 done. B: 13B starts. C: 16 continues (tracking, partial shipments).
 - [ ] **Thu 24:** A: 12C delivery, checkout fields, contract versions. B: 13B continues. C: 16 done.
-- [ ] **Fri 25:** A: 12C done. B: 13B continues. C: 17 emails start.
+- [ ] **Fri 25:** A: 12C done; 12D addresses and suggestions. B: 13B continues. C: 17 emails start.
 - [ ] **Sat 26:** A: 15 invoices starts. B: 13B done. C: 17 done.
 - [ ] **Sun 27:** A: 15 continues. B: first end-to-end run per contract type, with fixes. C: 10 speed rules in place.
 - [ ] **Checkpoint 3 (Sun 27):** an employee can order, pay by card or allowance, and get a confirmation email; staff can ship it and track it.
