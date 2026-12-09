@@ -24,16 +24,27 @@ One private B2B platform that runs every Southern Uniforms contract portal.
    - No record is reachable without an ownership check.
 2. **Client separation.**
    - Every client-owned model has `contract_id` (NOT NULL, foreign key) and a global scope.
+   - **Contract context:**
+     - Middleware resolves it for web and Livewire requests, before any record loads.
+     - Queued jobs carry `contract_id` explicitly, set the context on start and clear it on finish.
+     - A request or job with missing or invalid context is refused.
+   - **Related records must belong to the same contract.** Enforce this with a validation rule on every create and attach, and with composite foreign keys where practical.
    - Every update or delete checks ownership again.
    - Never chain `orWhere` outside a grouped closure.
-   - Every new model gets a two-client test (see Testing).
+   - Every new model gets a two-client test, covering both ID-based access and cross-contract create and attach (see Testing).
 3. **Use Laravel's tools; never write your own security.**
    - Escaped Blade output only. `{!! !!}` needs lead approval and a sanitiser.
    - Eloquent or the query builder with bindings. No raw SQL without lead review.
    - Form Requests validate every input.
    - Signed URLs for links, Fortify for sign-in, hashing for passwords, encryption for secrets.
-4. **Money is computed on the server only.** Never trust amounts from the browser. Verify Stripe webhook signatures. Store money as integer cents.
-5. **Every change is audited.** owen-it/laravel-auditing on every model, recording before and after values. The audit table is append-only.
+4. **Money is computed on the server only.**
+   - Never trust amounts from the browser. Store money as integer cents.
+   - Verify Stripe webhook signatures.
+   - **Webhooks are idempotent.** Store each Stripe event ID under a unique constraint and process it inside a database transaction. Payment state only moves through allowed transitions, so a duplicate or out-of-order event changes nothing.
+5. **Every change is audited.**
+   - owen-it/laravel-auditing on every model, recording before and after values.
+   - **The audit table is append-only at the database level:** the app's database user has no UPDATE or DELETE on it.
+   - **Bulk and query-builder writes to audited models are forbidden,** unless the code writes the audit entries explicitly and a test proves it.
 6. **Serious actions need a fresh one-time code (TOTP step-up):** restore, contract deletion, archive restore, granting the restore permission.
 7. **No new package** without:
    - checking it on its official Packagist and GitHub pages
@@ -60,7 +71,7 @@ One private B2B platform that runs every Southern Uniforms contract portal.
   - Only edit files inside your task's listed paths.
   - Shared files (`composer.json`, `routes/*`, `config/*`, `bootstrap/*`, base layouts, `AGENTS.md`) are changed only by the lead, or with the lead's written OK in the task.
 - **Workflow:**
-  1. Write the plan in the PR description: what, who may use it, what could go wrong, the tests.
+  1. Open a **draft** pull request whose description is the plan: what, who may use it, what could go wrong, the tests.
   2. The other agent reviews the plan.
   3. Write tests first, including "must be refused" tests.
   4. Build.
@@ -68,13 +79,35 @@ One private B2B platform that runs every Southern Uniforms contract portal.
   6. Open the pull request.
   7. The other agent reviews.
   8. Fix and re-review.
-  9. The lead merges after CI is green, the cross-review is done and the owner gives OK.
+  9. Merge only when CI is green, the other agent has approved and the owner has given OK, all recorded on the pull request.
+     - The lead presses merge, including on Claude-authored pull requests, but only once all three are recorded.
+     - Without the other agent's approval, nothing merges, whoever wrote it.
+- **Trials (`trial/*` branches) are experiments and are never merged.**
+  - They may install packages for evaluation only.
+  - Their findings are written up on the pull request.
+  - Anything adopted is rebuilt properly in a normal task, after the owner approves its packages.
 - **Never:**
   - push to `main`
-  - merge your own pull request
+  - merge a pull request that lacks the other agent's approval
   - force-push someone else's branch
   - skip or weaken a failing test
 - **Staying current:** rebase on `main` before asking for review. Migrations are timestamped. Never edit a migration that is already merged; add a new one.
+
+## Deployment (cPanel)
+
+- **Document root:** the domain points at `public/`. Code, `.env` and `storage/` stay outside the web root.
+- **Production release script only:**
+  1. Take a backup or Neon branch first.
+  2. `composer install --no-dev --optimize-autoloader`
+  3. `php artisan migrate --force`
+  4. `php artisan config:cache route:cache view:cache event:cache`
+  5. `php artisan queue:restart`
+- **Never in production:** `composer setup`, `key:generate` or migrations run by hand.
+- **Cron:**
+  - `php artisan schedule:run` every minute.
+  - Queue work is scheduled as `queue:work --stop-when-empty --max-time=50` with `withoutOverlapping()`.
+  - The job timeout stays shorter than the queue's `retry_after`.
+- **Alerts:** failed jobs and a growing queue backlog email the super admin. A daily health check confirms that cron ran.
 
 ## Testing (definition of done)
 
