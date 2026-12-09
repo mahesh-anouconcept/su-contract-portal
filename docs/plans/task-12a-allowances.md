@@ -111,3 +111,25 @@
 
 1. Does an allowance follow a person if they move branch? **Default: yes.** The allowance belongs to the person within the contract.
 2. Department and employment type come from the "Staff details to collect" block (8). **Default:** stored on the membership as values from per-contract lists.
+
+## Revision 1 (interim plan review: 6 blocking, 8 non-blocking; all accepted)
+
+1. **One lock order, shared with 12B:**
+   1. (SU actions only) the staff actor is re-read, **without** 4A's global staff-access lock;
+   2. the order row;
+   3. every allowance account the order touches, in ascending id, taken up front by `lockAccounts(ids)`.
+
+   `reserve`, `release`, `cover`, `returnUnit` and the reset job all follow it. The reset job locks each account row before it works out the `expire` amount. A test submits two carts with the same groups in opposite order, and both must finish without a deadlock.
+2. **A release or return after a reset:** if the reserve's period has already ended, the `release` (or `return`) is posted together with a matching `expire` for the same amount, so the new period never gains units. A test crosses a reset: reserve on 28 Feb, reset on 1 Mar, reject on 3 Mar, and the balance is unchanged.
+3. **`expire` entries are defined:**
+   - Entries get a `source` (`reset`, `adjust_end`, `release_after_reset`) and `reverses_entry_id`.
+   - The unique (account, period start, type) index is partial: reset entries only.
+   - Zero-quantity expiries are skipped, and a negative balance is never expired.
+   - When an adjust ends, it expires min(the adjusted amount still unused, available). The daily job posts these, after the resets.
+4. **Returns are guarded:** under the account lock, a return is allowed only on a dispatched, employer-funded line, and only while the line's returns so far are fewer than its funded units. "Used" takes returns off.
+5. **Partial release** (cancelling 1 of 3 back-ordered units): `release(orderLine, qty)`. A check by trigger keeps the total released at or below the reserved amount. Edits that add quantity create a new line in the revision.
+6. `allowance_group_products` gets unique (contract_id, product): a product counts in one group only.
+7. **Permissions:** SU actions use the dedicated `Adjust:Allowance` permission (adjust and cover), not `Update:Contract`. When the SU "assigned contracts" scope exists, these actions check it.
+8. **Requests from client admins:** the `allowance_adjustment_requests` table (requester, person, group, quantity, reason, status). SU staff approve a request, which posts the `adjust`. The flow is small, and it keeps an audit trail instead of email.
+9. **Reset time:** 03:30 Australia/Sydney (02:00 doesn't exist on the daylight-saving change day). The catch-up stays.
+10. Entries store the contract version from 12C (the dependency is now listed).
