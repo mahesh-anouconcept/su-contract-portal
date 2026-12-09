@@ -11,9 +11,11 @@ Only edit files inside your task's paths. Shared files (`composer.json`, `routes
 | 1b | Laravel Boost, model/effort and handoff rules | Claude | Codex | Done (PR #3) | |
 | 2 | Lunar trial | Codex | Claude | Done (PR #2, never merged) | |
 | 5 | Contracts, contract scope, audit trail | Claude | Codex | Done (PR #5) | |
-| 6A | Lunar 1.5 install, panel locked, contract customer group, `contract_products`, guarded price service | Codex | Claude | Plan in review (PR #6) | Branch `codex/lunar-adopt`: Codex revises plan per lead review, then tests first |
-| 3 | Sign-in on Filament 4 for both guards (`staff`: Lunar panel; `web`: client panel), app-code MFA, step-up one-time code, expiring invites | Claude | Codex | Planned | After 6A lands (needs the panel) |
-| 4 | Roles and levels (spatie per guard), see-down-not-sideways, non-delegable restore permission | Claude | Codex | Planned | After 3 |
+| 6A | Lunar 1.5 install, panel locked, contract customer group, `contract_products`, guarded price service | Codex (lead fixed review findings while Codex was out) | Claude | Built; interim review APPROVE; CI green (PR #6) | Codex re-review of PR #6, then owner OK, then merge |
+| 3 | Sign-in on Filament 4 for both guards (`staff`: Lunar panel; `web`: client panel), app-code MFA, step-up one-time code, staff invitations; audit actor follows the entry point's guard | Claude | Codex | Plan approved (PR #8) | Build on branch `claude/sign-in`, stacked on `codex/lunar-adopt` |
+| 4 | Roles and levels (spatie per guard), see-down-not-sideways, non-delegable restore permission, client memberships and invitations, audited permission seed, cached-boot panel test | Claude | Codex | Planned | After 3 |
 | 6B | Cart pricing stage and cart guards | Codex | Claude | Planned | After 6A |
 
 Paths per task are listed in each task's pull request plan.
+
+**Codex is out of credits (from 9 December 2026).** Interim reviews are done by fresh Claude subagents and recorded on each pull request. Nothing merges until Codex re-reviews, oldest pull request first: #6, then #10.
