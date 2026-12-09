@@ -11,5 +11,5 @@ echo "== Code style (Pint)";         $PHP vendor/bin/pint --test
 echo "== Static analysis (Larastan)"; $PHP vendor/bin/phpstan analyse --no-progress --memory-limit=1G
 echo "== Tests (Pest)";               $PHP artisan test
 echo "== Package audit";              $COMPOSER audit --locked
-echo "== Secret scan (gitleaks)";     gitleaks git --redact --no-banner .
+echo "== Secret scan (gitleaks)";     gitleaks git --redact --no-banner --log-opts="--all -m" .
 echo "All checks passed."

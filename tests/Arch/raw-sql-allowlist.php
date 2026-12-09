@@ -1,4 +1,4 @@
 <?php
 
-// path relative to the project root => why raw SQL is needed (lead-reviewed).
+// "path relative to project root" => ['count' => number of raw SQL calls, 'reason' => why (lead-reviewed)].
 return [];
