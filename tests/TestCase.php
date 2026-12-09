@@ -20,8 +20,10 @@ abstract class TestCase extends BaseTestCase
         $connection = $app['db']->connection();
 
         // A read/write, direct or pooled split could send the wipe somewhere the check below never looked.
+        // Checked on the raw config: Laravel strips read/write from the resolved connection config.
+        $raw = (array) $app['config']->get('database.connections.'.$connection->getName());
         foreach (['read', 'write', 'direct', 'pooled'] as $split) {
-            if ($connection->getConfig($split) !== null) {
+            if (array_key_exists($split, $raw)) {
                 throw new RuntimeException("Refusing to run tests: the test connection must not define a [{$split}] connection.");
             }
         }
