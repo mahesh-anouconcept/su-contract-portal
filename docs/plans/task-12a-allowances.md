@@ -163,3 +163,32 @@
    - Unique (paid line, `unit_no`), with `unit_no` ≤ quantity.
    - The `cover` entry and its `refund_requests` row (the cause is the cover entry's id) are written in one transaction, under the order and account locks.
 4. **The refund total** (≤ the amount paid on the line) is checked under the order-row lock and by a trigger. A CHECK constraint can't sum across rows.
+
+## Owner decisions (10 December 2026)
+
+1. **An allowance moves with the person** when they change branch. It belongs to the person within the contract.
+2. **"I paid, then got more allowance": every scenario**, as follows.
+
+### Paid by card, then given more allowance
+
+**The rule (approved design):** by default, extra allowance is **forward-only**. It counts for future orders, and past card payments stay as they are. A refund happens only through **"Cover a paid order"**. Southern Uniforms staff do this, never the client or the employee, with the client's approval recorded.
+
+| Scenario | What happens |
+| --- | --- |
+| **1. Paid, not yet shipped, and the admin adds allowance** | Forward-only by default. If the person or their admin asks, SU staff can cover the line now, with the same steps as scenario 2. Nothing has shipped, so nothing changes in the warehouse. |
+| **2. Paid and delivered; extra allowance given; the person phones asking for a refund** | SU staff open the order (11A) and choose **"Cover this item"** on the paid line, picking how many units. The system checks: the line was paid by card; it is within the contract's cover window (60 days from delivery by default); the client's approval is recorded (the admin's adjustment request, or a note naming who approved it); the person has that many units available now. Then, in one transaction: a `cover −1` entry per unit, the line's payer changes from employee to employer for those units, and a refund request is written. The refund goes back to the **original card** for those units' price including GST, through Stripe (14). It appears on the employer's next invoice as an adjustment line (15). The person gets a refund email. Every step is audited. |
+| **3. Outside the cover window** | Covering is refused, with a plain message. The extra allowance still counts for future orders. |
+| **4. Paid for 3, given 1 more** | Only 1 unit is covered and refunded. The other 2 stay paid by the person. |
+| **5. The same request clicked twice, or a second phone call** | Each unit can be covered only once (unique per paid line and unit, revision 3). The second attempt does nothing and says so. |
+| **6. The allowance was added for the next period** | Covering uses units available **now**. If none are available yet, it is refused until the new period starts (and only if still within the window). |
+| **7. The person returned the item** | A returned paid item gets a normal return refund (16), not a cover. A covered item that is later returned gives its unit back to the allowance, not money to the person. |
+| **8. The card refund fails** (for example, the card was closed) | The refund request is marked failed. SU staff get an alert. Staff record the alternative refund (for example, a bank transfer) on the request, with a reference. The allowance entries stay, because the person was owed the refund. |
+| **9. The admin says "only refund if the employer pays"** | That is what covering means: the employer pays for the covered units through its invoice. |
+
+**Who can do what:**
+- Only SU staff with `Adjust:Allowance` can cover.
+- Client admins can **request** a cover through an allowance adjustment request, by ticking "apply to paid order".
+- Employees can only ask (by phone or email).
+- Both directions are tested.
+
+**Tests:** scenarios 1 to 8, end to end, including the invoice adjustment line and the single refund.
