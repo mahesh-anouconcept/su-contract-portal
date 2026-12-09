@@ -15,6 +15,8 @@ Only edit files inside your task's paths. Shared files (`composer.json`, `routes
 | 3 | Sign-in on Filament 4 for both guards (`staff`: Lunar panel; `web`: client panel), app-code MFA, step-up one-time code, staff invitations; audit actor follows the entry point's guard | Claude | Codex | Plan approved (PR #8) | Build on branch `claude/sign-in`, stacked on `codex/lunar-adopt` |
 | 4 | Roles and levels (spatie per guard), see-down-not-sideways, non-delegable restore permission, client memberships and invitations, audited permission seed, cached-boot panel test | Claude | Codex | Planned | After 3 |
 | 6B | Cart pricing stage and cart guards | Codex | Claude | Planned | After 6A |
+| 10 | Speed rules and R2 storage rules | Claude | Codex | Interim review APPROVE (PR #10) | Codex re-review, then owner OK, then merge |
+| 7 | Contract branding (client logo, colours, signed sign-in link) | Claude | Codex | Plan approved (PR #9) | After 3 and 4 |
 
 Paths per task are listed in each task's pull request plan.
 
