@@ -46,3 +46,8 @@
 ## Depends on
 
 - 4B, 12A to 12C, 13A, 16 (tracking and cancel), 17 (emails).
+
+## Revision 1 (interim plan review, accepted)
+
+- **Exports use Filament 4's built-in export.** Its download is authorised for the person who ran it. This replaces the custom signed email link, which worked for anyone holding it. The export job carries `contract_id` and sets the contract context.
+- **Kept for launch** (the owner decided everything ships on 10 January): bulk orders for several wearers, bulk approve and the spend summary.

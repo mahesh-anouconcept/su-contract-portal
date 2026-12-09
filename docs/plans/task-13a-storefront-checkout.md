@@ -78,3 +78,17 @@
 - 12A to 12D.
 - 14 (card).
 - 17 (emails).
+
+## Revision 1 (interim plan review: 2 blocking, accepted)
+
+1. **Lunar's order tables get contract scope** (rulebook rule 2). This is done in 13A, before any order exists:
+   - `contract_id` (NOT NULL), `BelongsToContract`, and composite same-contract foreign keys go on `lunar_orders`, `lunar_order_lines`, `lunar_order_addresses`, `lunar_transactions` and `stripe_payment_intents`. This matches what 6B does for carts.
+   - Two-client tests by ID, list, relation and export for each table.
+   - **Background work sets the context explicitly:**
+     - jobs (the sweep, the refund sender, exports) go through contracts one at a time and set the context, as the 12A reset job does;
+     - webhooks resolve the contract from the payment intent's metadata, check it matches the order's, then set the context (14).
+2. **Lunar's create-order action needs a billing address and a shipping option:**
+   - a zero-cost **"Contract delivery"** shipping option is registered;
+   - the billing address comes from the payer: the person's address, or the account's for employer-only orders.
+
+   A test runs Lunar's own validation.

@@ -79,3 +79,31 @@
 
 - 12B (states, refund requests), 13A (checkout), 16 (cancel and returns).
 - The owner's Stripe **test** keys, by 21 December.
+
+## Revision 1 (interim plan review: 4 blocking, accepted; the add-on was re-checked against its source)
+
+**What we use from `lunarphp/stripe`:** only its webhook event builder (signature check), its Stripe client set-up and its card form. **What we don't use:** its intent creation, its `authorize()`, its update-order-from-intent and its webhook route. The source showed four problems:
+- the intent amount is the **whole cart total**, so a mixed allowance-and-card order would be charged in full or refused;
+- it writes Lunar's own order status;
+- it overwrites order addresses;
+- it swallows cancel errors and sends refunds without an idempotency key.
+
+Its route at `stripe/webhook` is disabled (the path is overridden to one never registered with Stripe). A test proves that route never changes an order.
+
+1. **Our own payment intent:**
+   - amount = the **card total only**, in AUD cents, from the server;
+   - metadata `order_id` and `contract_id`;
+   - created with an idempotency key per order.
+
+   Order states live in their own column (`spatie/laravel-model-states`), never Lunar's `status`. `sync_addresses` is off, so the 12C address copy is never overwritten. Cancel and refund call the Stripe client directly, then re-fetch the intent to read its real status.
+2. **Our own webhook route and controller,** registered with Stripe for `payment_intent.succeeded`, `payment_intent.payment_failed`, `payment_intent.canceled` and `charge.refunded`. It is processed inside the request, with no queue.
+3. **One transaction per event:** insert the `stripe_events` row, lock the order, make the transition. On any error everything rolls back and Stripe gets a 5xx, so it retries. A duplicate event ID returns 200 only when its earlier processing committed.
+4. **Refunds are exactly once:**
+   - The states are `pending`, then `sent` (the Stripe refund ID is saved in the same commit as the call's result), then `done` (on `charge.refunded`), or `failed`.
+   - Each refund carries `refund_request_id` in its Stripe metadata. **Before any retry,** the job lists the payment intent's refunds and matches on that metadata, so a crash after the call never refunds twice, even after Stripe's 24-hour idempotency memory.
+   - After 20 hours without success, a request goes to `failed` for staff to reconcile.
+   - **The cap counts** `pending`, `sent` and `done`, plus failed requests with a recorded bank-transfer refund.
+   - A `charge.refunded` with no matching request (a refund made in the Stripe dashboard) alerts staff.
+5. **This replaces 12B's Checkout Session wording:** one sweep, **every minute, at 60 minutes**. It is the only sweep, replacing 12B's hourly 70-minute sweep.
+   - Stripe's `processing` status counts as "not expired yet".
+   - When the sweep confirms a payment, a late success webhook finds the order already moved on and records nothing twice.
