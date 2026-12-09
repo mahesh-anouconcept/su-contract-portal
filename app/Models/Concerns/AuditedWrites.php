@@ -49,8 +49,10 @@ trait AuditedWrites
         return $this->getConnection()->transaction(function (): ?bool {
             if ($this->exists) {
                 $this->guardWrite();
-                // The delete audit records the loaded values, so they must be the row's real values.
-                $this->assertNotStale(array_keys($this->getRawOriginal()));
+                // The delete audit records the in-memory values: they must be the row's real values,
+                // and all of them, even if the record was loaded with only some columns.
+                $row = $this->lockedCurrentRow(array_keys($this->getRawOriginal()));
+                $this->setRawAttributes($row->getRawOriginal(), true);
             }
 
             return parent::delete();
@@ -157,7 +159,18 @@ trait AuditedWrites
      */
     private function assertNotStale(array $columns): void
     {
-        $current = $this->newQuery()->whereKey($this->getKey())->lockForUpdate()->first($columns);
+        $this->lockedCurrentRow($columns);
+    }
+
+    /**
+     * Locks the row, checks the given columns still hold the values this instance loaded, and
+     * returns the whole current row.
+     *
+     * @param  list<string>  $columns
+     */
+    private function lockedCurrentRow(array $columns): Model
+    {
+        $current = $this->newQuery()->whereKey($this->getKey())->lockForUpdate()->first();
 
         if ($current === null) {
             throw new StaleRecord;
@@ -168,5 +181,7 @@ trait AuditedWrites
                 throw new StaleRecord;
             }
         }
+
+        return $current;
     }
 }

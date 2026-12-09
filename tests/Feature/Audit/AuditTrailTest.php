@@ -39,6 +39,15 @@ it('records before and after values, tied to the record’s contract', function 
         ->and($audits->pluck('contract_id')->unique()->all())->toBe([$this->a->id]);
 });
 
+it('records the full before-image when deleting a partly loaded record', function () {
+    $account = inContract($this->a, fn () => Account::factory()->create(['name' => 'Full name']));
+
+    inContract($this->a, fn () => Account::select('id', 'contract_id')->findOrFail($account->id)->delete());
+
+    $deleted = inContract($this->a, fn () => Audit::where('event', 'deleted')->firstOrFail());
+    expect($deleted->old_values)->toMatchArray(['name' => 'Full name', 'who_orders' => 'people']);
+});
+
 it('cannot read another contract’s audit rows', function () {
     inContract($this->b, fn () => Account::factory()->create());
     $foreignAuditId = DB::table('audits')->where('contract_id', $this->b->id)->value('id');
