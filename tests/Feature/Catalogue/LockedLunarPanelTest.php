@@ -1,6 +1,6 @@
 <?php
 
-use App\Lunar\Http\DenyLunarPanelAccess;
+use App\Lunar\Http\StaffPanelAccess;
 use App\Lunar\LunarPanelServiceProvider;
 use App\Models\User;
 use Filament\Facades\Filament;
@@ -9,70 +9,116 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Testing\TestResponse;
 use Livewire\Livewire;
 use Livewire\Mechanisms\HandleComponents\ComponentContext;
+use Lunar\Admin\Filament\Pages\Dashboard;
 use Lunar\Admin\Filament\Resources\ProductResource\Pages\ListProducts;
 use Lunar\Admin\Models\Staff;
 use Spatie\Permission\Models\Permission;
 
-it('registers the staff panel without vendor sign-in, provisioning or PDF routes', function () {
-    $panel = Filament::getPanel('lunar');
-    expect($panel->getAuthGuard())->toBe('staff')
-        ->and($panel->hasLogin())->toBeFalse()
-        ->and(Route::has('lunar.pdf.download'))->toBeFalse()
-        ->and(Route::has('filament.lunar.auth.login'))->toBeFalse()
-        ->and(Artisan::all())->not->toHaveKey('lunar:create-admin')
-        ->and(Artisan::all())->not->toHaveKey('lunar:install')
-        ->and(Staff::count())->toBe(0);
-});
-
-it('refuses panel and resource access even for a staff admin', function (string $identity) {
-    if ($identity === 'client') {
-        $this->actingAs(User::factory()->create(), 'web');
-    }
-    if ($identity === 'staff') {
-        $staff = Staff::factory()->create(['admin' => true]);
-        $staff->givePermissionTo('catalog:manage-products');
-        $this->actingAs($staff, 'staff');
-    }
-
-    $this->get('/lunar')->assertForbidden();
-    $this->get('/lunar/products')->assertForbidden();
-    $this->get('/lunar/products/100/edit')->assertForbidden();
-    $this->get('/lunar/login')->assertNotFound();
-    $this->get('/lunar/pdf/download')->assertNotFound();
+/** Posts a Livewire update for a component first rendered on the given panel page. */
+function lunarLivewireUpdate(string $component, string $path): TestResponse
+{
     $original = request();
-    $panelRequest = Request::create(url('/lunar/products'));
+    $panelRequest = Request::create(url($path));
     $route = Route::getRoutes()->match($panelRequest);
     $panelRequest->setRouteResolver(fn () => $route);
     app()->instance('request', $panelRequest);
     Filament::setCurrentPanel(Filament::getPanel('lunar'));
 
     try {
-        $component = Livewire::new(ListProducts::class);
-        $context = new ComponentContext($component);
-        \Livewire\trigger('dehydrate', $component, $context);
-        $snapshot = Livewire::snapshot($component, $context);
+        $instance = Livewire::new($component);
+        $context = new ComponentContext($instance);
+        \Livewire\trigger('dehydrate', $instance, $context);
+        $snapshot = Livewire::snapshot($instance, $context);
     } finally {
         app()->instance('request', $original);
         Filament::setCurrentPanel(null);
     }
 
-    $this->postJson(Livewire::getUpdateUri(), ['components' => [[
+    return test()->postJson(Livewire::getUpdateUri(), ['components' => [[
         'snapshot' => json_encode($snapshot, JSON_THROW_ON_ERROR),
         'updates' => [],
         'calls' => [],
-    ]]], ['X-Livewire' => 'true'])->assertForbidden();
+    ]]], ['X-Livewire' => 'true']);
+}
 
-    expect(Gate::allows('access-lunar-staff-panel'))->toBeFalse()
-        ->and(Livewire::getPersistentMiddleware())->toContain(DenyLunarPanelAccess::class);
-})->with(['guest', 'client', 'staff']);
+it('registers the staff panel with sign-in, password reset and required MFA, but no registration, profile, provisioning or PDF routes', function () {
+    $panel = Filament::getPanel('lunar');
 
-it('denies authorized vendor staff independently at the panel gate', function () {
-    $this->actingAs(Staff::factory()->create(['admin' => true]), 'staff');
-    $this->withoutMiddleware(DenyLunarPanelAccess::class);
+    expect($panel->getAuthGuard())->toBe('staff')
+        ->and($panel->hasLogin())->toBeTrue()
+        ->and($panel->hasPasswordReset())->toBeTrue()
+        ->and($panel->getAuthPasswordBroker())->toBe('staff')
+        ->and($panel->hasRegistration())->toBeFalse()
+        ->and($panel->hasProfile())->toBeFalse()
+        ->and($panel->isMultiFactorAuthenticationRequired())->toBeTrue()
+        ->and(Route::has('lunar.pdf.download'))->toBeFalse()
+        ->and(Artisan::all())->not->toHaveKey('lunar:create-admin')
+        ->and(Artisan::all())->not->toHaveKey('lunar:install')
+        ->and(Livewire::getPersistentMiddleware())->toContain(StaffPanelAccess::class);
 
+    $this->get('/lunar/register')->assertNotFound();
+    $this->get('/lunar/pdf/download')->assertNotFound();
+});
+
+it('sends guests and client users to the staff sign-in, and refuses their Livewire updates', function (string $identity) {
+    if ($identity === 'client') {
+        $this->actingAs(User::factory()->create(), 'web');
+    }
+
+    $this->get('/lunar')->assertRedirect('/lunar/login');
+    $this->get('/lunar/products')->assertRedirect('/lunar/login');
+    $this->get('/lunar/products/100/edit')->assertRedirect('/lunar/login');
+    lunarLivewireUpdate(ListProducts::class, '/lunar/products')->assertUnauthorized();
+})->with(['guest', 'client']);
+
+it('refuses staff who are not activated admins, even with a stored catalogue permission', function (array $attributes) {
+    $staff = staffMember($attributes);
+    $staff->givePermissionTo('catalog:manage-products');
+    $this->actingAs($staff, 'staff');
+
+    $this->get('/lunar')->assertForbidden();
     $this->get('/lunar/products')->assertForbidden();
+    $this->get('/lunar/multi-factor-authentication/set-up')->assertForbidden();
+    lunarLivewireUpdate(ListProducts::class, '/lunar/products')->assertForbidden();
+})->with([
+    'non-admin staff' => [['admin' => false]],
+    'pending admin' => [['activated_at' => null]],
+]);
+
+it('sends an admin without MFA to set it up before anything else', function () {
+    $this->actingAs(staffMember(mfa: false), 'staff');
+
+    $this->get('/lunar')->assertRedirect('/lunar/multi-factor-authentication/set-up');
+    $this->get('/lunar/products')->assertRedirect('/lunar/multi-factor-authentication/set-up');
+    $this->get('/lunar/multi-factor-authentication/set-up')->assertOk();
+    lunarLivewireUpdate(ListProducts::class, '/lunar/products')->assertForbidden();
+    lunarLivewireUpdate(Dashboard::class, '/lunar')->assertForbidden();
+});
+
+it('opens only the empty dashboard to an admin with MFA; every catalogue resource stays locked', function () {
+    $staff = staffMember();
+    $staff->givePermissionTo('catalog:manage-products');
+    $this->actingAs($staff, 'staff');
+
+    $this->get('/lunar')->assertOk();
+    $this->get('/lunar/products')->assertForbidden();
+    $this->get('/lunar/products/100/edit')->assertForbidden();
+    $this->get('/lunar/staff')->assertForbidden();
+    $this->get('/lunar/activities')->assertForbidden();
+    lunarLivewireUpdate(ListProducts::class, '/lunar/products')->assertForbidden();
+    lunarLivewireUpdate(Dashboard::class, '/lunar')->assertOk();
+
+    expect((new Dashboard)->getWidgets())->toBe([]);
+});
+
+it('denies the panel gate to anyone but an activated staff admin', function () {
+    expect(Gate::forUser(staffMember(['admin' => false]))->allows('access-lunar-staff-panel'))->toBeFalse()
+        ->and(Gate::forUser(staffMember(['activated_at' => null]))->allows('access-lunar-staff-panel'))->toBeFalse()
+        ->and(Gate::forUser(User::factory()->create())->allows('access-lunar-staff-panel'))->toBeFalse()
+        ->and(Gate::forUser(staffMember())->allows('access-lunar-staff-panel'))->toBeTrue();
 });
 
 it('refuses generic Filament staff provisioning', function () {

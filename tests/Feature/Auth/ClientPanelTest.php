@@ -1,0 +1,48 @@
+<?php
+
+use App\Filament\Auth\Login;
+use App\Models\User;
+use Filament\Facades\Filament;
+use Livewire\Livewire;
+
+it('registers the client panel on the web guard with sign-in, password reset and required MFA, but no registration', function () {
+    $panel = Filament::getPanel('portal');
+
+    expect($panel->getPath())->toBe('portal')
+        ->and($panel->getAuthGuard())->toBe('web')
+        ->and($panel->hasLogin())->toBeTrue()
+        ->and($panel->hasPasswordReset())->toBeTrue()
+        ->and($panel->hasRegistration())->toBeFalse()
+        ->and($panel->isMultiFactorAuthenticationRequired())->toBeTrue()
+        ->and($panel->isDefault())->toBeFalse();
+
+    $this->get('/portal/login')->assertOk();
+    $this->get('/portal/password-reset/request')->assertOk();
+    $this->get('/portal/register')->assertNotFound();
+});
+
+it('sends guests and staff (a different guard) to the client sign-in', function (string $identity) {
+    if ($identity === 'staff') {
+        $this->actingAs(staffMember(), 'staff');
+    }
+
+    $this->get('/portal')->assertRedirect('/portal/login');
+})->with(['guest', 'staff']);
+
+it('is closed to every client user until roles exist', function () {
+    $this->actingAs(User::factory()->create(), 'web');
+
+    $this->get('/portal')->assertForbidden();
+});
+
+it('refuses client sign-in with the generic failure, even with the right password', function () {
+    $user = User::factory()->create(['password' => 'correct horse battery staple']);
+    usePanel('portal');
+
+    Livewire::test(Login::class)
+        ->fillForm(['email' => $user->email, 'password' => 'correct horse battery staple'])
+        ->call('authenticate')
+        ->assertHasFormErrors(['email']);
+
+    $this->assertGuest('web');
+});
