@@ -178,3 +178,19 @@ it('ends other staff sessions when the password changes', function () {
 it('offers no "remember me", so a cookie can never skip the password and app code', function () {
     Livewire::test(Login::class)->assertFormFieldDoesNotExist('remember');
 });
+
+it('audits staff app MFA enrolment and removal without the secret, and rolls back if the audit fails', function () {
+    $staff = staffMember(mfa: false);
+    $provider = Filament::getPanel('lunar')->getMultiFactorAuthenticationProviders()['app'];
+
+    $provider->saveSecret($staff, 'JBSWY3DPEHPK3PXP');
+    $provider->saveSecret($staff, null);
+
+    $audits = DB::table('audits')->where('auditable_type', 'staff')->orderBy('id')->get();
+    expect($audits->pluck('event')->all())->toBe(['app_authentication_enabled', 'app_authentication_disabled'])
+        ->and($audits->map(fn (object $audit) => $audit->old_values.$audit->new_values)->implode('|'))->not->toContain('JBSWY3DPEHPK3PXP');
+
+    Audit::creating(fn () => throw new RuntimeException('audit unavailable'));
+    expect(fn () => $provider->saveSecret($staff, 'JBSWY3DPEHPK3PXP'))->toThrow(RuntimeException::class);
+    expect(Staff::findOrFail($staff->id)->getAppAuthenticationSecret())->toBeNull();
+});
