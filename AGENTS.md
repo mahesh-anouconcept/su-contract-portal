@@ -256,7 +256,7 @@ A task is done only when all of these pass locally and in CI:
 - Tests prove refusals, not just successes?
 - Any duplication, unused code, speculative abstraction or new package?
 - Fast at scale? No N+1, lists paginated, filters indexed, heavy work queued?
-- URLs follow the URL rules (readable, ULIDs in client URLs, no secrets, named routes)?
+- URLs follow the URL rules (readable, ULID route keys in client URLs, no secrets, named routes)?
 - Any loose ends: TODOs, swallowed exceptions, missing failure paths, unhandled time zones (Australia/Sydney)?
 
 ## Commits
