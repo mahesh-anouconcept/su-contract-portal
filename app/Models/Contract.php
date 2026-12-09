@@ -17,6 +17,7 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property string $name
  * @property ContractStatus $status
  * @property Carbon|null $ends_on
+ * @property list<string>|null $client_ceiling The published client permission ceiling (task 8 sets it; never mass-assigned)
  */
 class Contract extends Model implements AuditableContract
 {
@@ -35,6 +36,7 @@ class Contract extends Model implements AuditableContract
         return [
             'status' => ContractStatus::class,
             'ends_on' => 'date',
+            'client_ceiling' => 'array',
         ];
     }
 

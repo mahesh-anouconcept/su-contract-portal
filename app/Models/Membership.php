@@ -1,0 +1,91 @@
+<?php
+
+namespace App\Models;
+
+use App\Models\Concerns\BelongsToContract;
+use App\Models\Contracts\ContractOwned;
+use Database\Factories\MembershipFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
+use OwenIt\Auditing\Auditable;
+use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
+
+/**
+ * A client person's place in a contract: their account (branch or main account) and role.
+ * Ownership fields (user, account, role, main admin, restore) are never mass-assigned: only the
+ * ClientAccess actions set them.
+ *
+ * @property int $id
+ * @property int $contract_id
+ * @property int $user_id
+ * @property int $account_id
+ * @property int|null $client_role_id
+ * @property bool $is_main_admin
+ * @property bool $can_restore
+ * @property Carbon|null $deactivated_at
+ */
+class Membership extends Model implements AuditableContract, ContractOwned
+{
+    use Auditable;
+    use BelongsToContract;
+
+    /** @use HasFactory<MembershipFactory> */
+    use HasFactory;
+
+    protected $table = 'contract_user';
+
+    /** @var list<string> */
+    protected $fillable = [];
+
+    /** @return array<string, string> */
+    protected function casts(): array
+    {
+        return [
+            'is_main_admin' => 'boolean',
+            'can_restore' => 'boolean',
+            'deactivated_at' => 'datetime',
+        ];
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    /** @return BelongsTo<Account, $this> */
+    public function account(): BelongsTo
+    {
+        return $this->belongsTo(Account::class);
+    }
+
+    /** @return BelongsTo<ClientRole, $this> */
+    public function role(): BelongsTo
+    {
+        return $this->belongsTo(ClientRole::class, 'client_role_id');
+    }
+
+    public function isActive(): bool
+    {
+        return $this->deactivated_at === null;
+    }
+
+    /** The main admin sits above every role. */
+    public function level(): int
+    {
+        return $this->is_main_admin ? ClientRole::MAIN_ADMIN_LEVEL : (int) $this->role?->level;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function transformAudit(array $data): array
+    {
+        $data['contract_id'] = (int) ($this->getRawOriginal('contract_id') ?? $this->getAttribute('contract_id'));
+
+        return $data;
+    }
+}
