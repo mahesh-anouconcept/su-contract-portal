@@ -87,17 +87,23 @@ final class Catalogue
 
     public function unitPrice(int $variantId): ?int
     {
+        $price = $this->price($variantId);
+
+        return $price === null ? null : (int) $price->getRawOriginal('price');
+    }
+
+    /** The contract group's AUD single-unit price row for a selected variant, or null if it has none. */
+    public function price(int $variantId): ?Price
+    {
         $variant = $this->selectedVariants()->findOrFail($variantId);
 
-        $cents = Price::query()
+        return Price::query()
             ->whereIn('customer_group_id', CustomerGroup::query()->select('id')->toBase())
             ->where('priceable_type', $variant->getMorphClass())
             ->where('priceable_id', $variant->id)
             ->whereIn('currency_id', Currency::query()->where('code', 'AUD')->where('decimal_places', 2)->select('id')->toBase())
             ->where('min_quantity', 1)
-            ->toBase()->value('price');
-
-        return $cents === null ? null : (int) $cents;
+            ->first();
     }
 
     /** @return Builder<Product> */

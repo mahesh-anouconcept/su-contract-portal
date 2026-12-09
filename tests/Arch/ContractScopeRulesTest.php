@@ -17,10 +17,13 @@ $banned = [
         ['app/Models/Concerns/AuditedWrites.php', 'app/Models/Relations/GuardedHasMany.php', 'app/Models/Relations/GuardedBelongsTo.php'],
     ],
     'serialised models in jobs (restored without scopes)' => ['/SerializesModels/', []],
-    // Their base query() has no bulk-write guard; app code uses App\Lunar\Models\Price and CustomerGroup.
-    'Lunar base Price and CustomerGroup classes (unguarded bulk writes)' => [
-        '/(?<!App\\\\)Lunar\\\\Models\\\\(Price|CustomerGroup)\\b/',
-        ['app/Lunar/LunarCoreServiceProvider.php', 'app/Lunar/Models/Price.php', 'app/Lunar/Models/CustomerGroup.php'],
+    // Their base query() has no bulk-write guard; app code uses App\Lunar\Models\Price, CustomerGroup, Cart and CartLine.
+    'Lunar base Price, CustomerGroup, Cart and CartLine classes (unguarded bulk writes)' => [
+        '/(?<!App\\\\)Lunar\\\\Models\\\\(Price|CustomerGroup|Cart|CartLine)\\b/',
+        [
+            'app/Lunar/LunarCoreServiceProvider.php', 'app/Lunar/Models/Price.php', 'app/Lunar/Models/CustomerGroup.php',
+            'app/Lunar/Models/Cart.php', 'app/Lunar/Models/CartLine.php',
+        ],
     ],
 ];
 

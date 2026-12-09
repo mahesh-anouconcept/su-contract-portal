@@ -2,19 +2,28 @@
 
 namespace App\Lunar;
 
+use App\Lunar\Models\Cart;
+use App\Lunar\Models\CartLine;
 use App\Lunar\Models\CustomerGroup;
 use App\Lunar\Models\Price;
 use App\Models\Contract;
 use App\Models\Scopes\ContractScope;
 use Closure;
+use Illuminate\Auth\Events\Login;
+use Illuminate\Auth\Events\Logout;
 use Illuminate\Events\Dispatcher;
 use Illuminate\Support\Facades\Schema;
 use LogicException;
 use Lunar\Base\Traits\HasCustomerGroups;
 use Lunar\Console\InstallLunar;
 use Lunar\Facades\ModelManifest;
+use Lunar\Listeners\CartSessionAuthListener;
 use Lunar\LunarServiceProvider;
+use Lunar\Models\Cart as LunarCart;
+use Lunar\Models\CartLine as LunarCartLine;
 use Lunar\Models\Collection;
+use Lunar\Models\Contracts\Cart as CartContract;
+use Lunar\Models\Contracts\CartLine as CartLineContract;
 use Lunar\Models\Contracts\CustomerGroup as CustomerGroupContract;
 use Lunar\Models\Contracts\Price as PriceContract;
 use Lunar\Models\Currency;
@@ -36,13 +45,24 @@ final class LunarCoreServiceProvider extends LunarServiceProvider
 
         ModelManifest::replace(CustomerGroupContract::class, CustomerGroup::class);
         ModelManifest::replace(PriceContract::class, Price::class);
+        ModelManifest::replace(CartContract::class, Cart::class);
+        ModelManifest::replace(CartLineContract::class, CartLine::class);
 
         parent::boot();
 
         // Lunar's base query() uses the base class's scopes, even when it hydrates the override.
         LunarCustomerGroup::addGlobalScope(new ContractScope);
         LunarPrice::addGlobalScope(new ContractScope);
-        $this->refuseBaseClassWrites([LunarPrice::class => Price::class, LunarCustomerGroup::class => CustomerGroup::class]);
+        LunarCart::addGlobalScope(new ContractScope);
+        LunarCartLine::addGlobalScope(new ContractScope);
+        $this->refuseBaseClassWrites([
+            LunarPrice::class => Price::class, LunarCustomerGroup::class => CustomerGroup::class,
+            LunarCart::class => Cart::class, LunarCartLine::class => CartLine::class,
+        ]);
+
+        // Carts belong to a contract member, never to a session: no guest cart is attached or merged at sign-in.
+        $this->removeListener(Login::class, fn (mixed $listener): bool => $listener === [CartSessionAuthListener::class, 'login']);
+        $this->removeListener(Logout::class, fn (mixed $listener): bool => $listener === [CartSessionAuthListener::class, 'logout']);
 
         Contract::saved(function (Contract $contract): void {
             if (Schema::hasColumn('lunar_customer_groups', 'contract_id')) {
