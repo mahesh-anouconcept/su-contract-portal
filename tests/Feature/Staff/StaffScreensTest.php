@@ -461,3 +461,29 @@ it('ends the person\'s other sessions when they set up or remove their authentic
     signedIn($staff->fresh());
     $this->withSession($thisBrowser)->get('/admin')->assertOk();
 });
+
+it('does not bring back a session that a deactivation ended while its app set-up request was waiting', function () {
+    $admin = staffWith(['ViewAny:Staff', 'Update:Staff']);
+    $staff = staffMember(mfa: false);
+    $provider = Filament::getPanel('lunar')->getMultiFactorAuthenticationProviders()['app'];
+
+    // The person's session sends the set-up request; the model was loaded before the lock.
+    $this->flushSession();
+    event(new Login('staff', $staff->fresh(), false));
+    $stale = Staff::query()->findOrFail($staff->id);
+
+    // Meanwhile an admin deactivates them, which ends every earlier session.
+    asStaff($admin, fn () => app(StaffAccounts::class)->deactivate($staff, $admin));
+
+    // The waiting request now saves the secret with its stale model.
+    signedIn($stale);
+    $provider->saveSecret($stale, app(Google2FA::class)->generateSecretKey(16));
+    $session = session()->all();
+
+    // After reactivation, that session is still ended.
+    asStaff($admin, fn () => app(StaffAccounts::class)->reactivate($staff, $admin));
+    $this->flushSession();
+    signedIn($staff->fresh());
+    $this->withSession($session)->get('/admin')->assertRedirect();
+    expect(Auth::guard('staff')->check())->toBeFalse();
+});

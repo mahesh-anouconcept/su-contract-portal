@@ -44,10 +44,15 @@ class AuditedAppAuthentication extends AppAuthentication
      */
     private function endOtherSessions(Staff $staff): void
     {
-        $version = (int) $staff->getAttribute('session_version') + 1;
+        // Read under the staff-access lock (held by saveSecret): the model may predate a deactivation
+        // that advanced the version while this request waited, and that sign-out must stand.
+        $stored = (int) Staff::query()->whereKey($staff->getKey())->lockForUpdate()->value('session_version');
+        $version = $stored + 1;
         $staff->forceFill(['session_version' => $version])->save();
 
-        if (Auth::guard('staff')->id() === $staff->getKey()) {
+        // This session keeps going only if it was still current; a session already ended stays ended.
+        if (Auth::guard('staff')->id() === $staff->getKey()
+            && (int) session()->get(StaffPanelAccess::SESSION_VERSION, 0) === $stored) {
             session()->put(StaffPanelAccess::SESSION_VERSION, $version);
         }
     }

@@ -145,3 +145,7 @@ Non-blocking, both done: deactivation ends existing sessions (`sessions_revoked_
 4. **Setting up or removing the authenticator app** advances the person's session version. Every other session ends; the session that made the change keeps going. A browser that only gave the password can't ride on another browser's MFA setup.
 
 Tests: lock-order cases for resend, revoke and acceptance; `createWithRoles` refuses an existing record; a two-browser MFA test.
+
+## Interim review (Claude subagent; Codex re-review pending)
+
+Codex ran out of credits during round 4. A fresh Claude subagent reviewed the round 3 fixes: (a), (b) and (c) fixed, and (d) partly fixed. **Its finding:** setting up or removing the app advanced the session version from a model loaded before the lock, so a deactivation committed in between could be undone after reactivation. **Fixed:** the version is re-read under the lock, and the current session keeps going only if it was still current. A regression test covers it.
