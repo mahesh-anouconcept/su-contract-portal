@@ -18,7 +18,7 @@ One private B2B platform that runs every Southern Uniforms contract portal.
   - Build and security plan: https://claude.ai/artifact/SqoEASa1Jkt3secoHbjs6Z
   - Interactive demo, the behaviour and design reference: https://claude.ai/artifact/2jPzkMC6ziN56wBwfZiTB5
 - **Deadline:** live by 10 January 2027.
-- **Stack:** Laravel 13, PHP 8.3+, Filament (admin panels), Livewire (staff shop), Lunar 1.5 (products, variants, media, stock, tax, cart and orders; adopted after the trial in PR #2), Fortify, spatie/laravel-permission, Filament Shield, owen-it/laravel-auditing, Laravel Pennant, Stripe.
+- **Stack:** Laravel 13, PHP 8.3+, Filament (admin panels), Livewire (staff shop), Lunar 1.5 (products, variants, media, stock, tax, cart and orders; adopted after the trial in PR #2), Filament 4's built-in sign-in and app-code MFA (not Fortify: one sign-in system), spatie/laravel-permission, Filament Shield, owen-it/laravel-auditing, Laravel Pennant, Stripe.
 - **Reuse first.** Before building anything, look for a maintained, free-licensed (MIT or similar) package that does it. Build only the missing part on top. Anything larger than a small piece of code goes to the owner as a choice between an existing package and building it.
 - **Database:** Neon PostgreSQL. Fallback is MySQL.
 - **Hosting:** cPanel. There are no long-running workers: queues run from cron.
@@ -140,8 +140,9 @@ Work must never depend on one agent being available. All state lives in the repo
   - **When a parent pull request merges, the child is rebased onto `main`.** Its approval, green CI and owner OK must all be on the final rebased head, not on an earlier one.
 - **Running Codex non-interactively from Claude:**
   - Pass `< /dev/null`, wrap it in `timeout`, and use `--sandbox read-only` for reviews.
-  - For builds in a worktree, use `--sandbox workspace-write -c sandbox_workspace_write.network_access=true --add-dir <main repo>/.git` so it can commit.
-  - Claude pushes and opens the pull request, because the non-interactive sandbox cannot use the GitHub login.
+  - For builds in a worktree, use `--sandbox workspace-write -c sandbox_workspace_write.network_access=true`.
+  - The Codex sandbox always keeps `.git` read-only and cannot use the GitHub login. So Codex leaves its changes uncommitted, and Claude commits them (crediting Codex), pushes and opens the pull request.
+  - Each agent's worktree has its own dev and test databases. Codex runs tests with `-c phpunit.codex.xml` (`su_portal_codex_test`), which is local and never committed.
 
 ## Deployment (cPanel)
 
