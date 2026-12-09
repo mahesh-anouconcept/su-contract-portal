@@ -122,3 +122,17 @@ Builds on task 3 (sign-in). It opens both panels, but only to people whose role 
    - **Deferred:** the fresh-code test for each restore operation moves to the task that adds the first restore button. 4A has no restore operation, only grants, which are tested with step-up.
 
 Non-blocking, both done: deactivation ends existing sessions (`sessions_revoked_at`), and templates are seeded only once.
+
+## Build review round 2 (Codex: 4 fixed, 4 partly fixed, 4 new; all accepted)
+
+1. **One staff-access lock, taken first** (`SuperAdminFloor::lock()`). It covers every transaction that changes roles, role permissions, restore grants, invitations with roles, account status or app MFA. The database triggers take the same lock on any change to a staff member's access fields or to a `super_admin` assignment, whether the person is active or not. This fixes three findings:
+   - Both sides of the floor count are serialised, so the MFA-enrolment overlap can't leave one super admin.
+   - Pre-lock authorisation is gone.
+   - The invite and role-change deadlock is gone, because every path takes this lock before its first audit row.
+
+   The per-role row locks are dropped as redundant.
+2. **The actor is re-read under the lock.** Permissions are read from the database, not the permission cache, so a permission removed a moment earlier is already gone.
+3. **`assignOnInvite`** works only for the new, pending, role-less record created by that invitation. Invitations, resend and revoke all check the signed-in actor.
+4. **Session version:** `lunar_staff.session_version` is stored in the session at sign-in, from the row read that signed the person in, and advanced on deactivation. `StaffPanelAccess` runs before the panel access gate and signs out any session with an older version, including while the person is deactivated.
+5. **Refusal tests:** each hidden action submitted to the server is asserted as refused at mount, with no success message and no state change. Resend, reactivate and stop restore are added.
+6. **`FloorRaceTest`** builds a throwaway database with committed fixtures. It runs competing writes from separate PHP processes while the first transaction holds the lock, and drops the database afterwards. It covers the plain demotion and deactivation race, and Codex's MFA-enrolment overlap.
