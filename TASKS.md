@@ -12,7 +12,7 @@ Only edit files inside your task's paths. Shared files (`composer.json`, `routes
 | 2 | Lunar trial | Codex | Claude | Done (PR #2, never merged) | |
 | 5 | Contracts, contract scope, audit trail | Claude | Codex | Done (PR #5) | |
 | 6A | Lunar 1.5 install, panel locked, contract customer group, `contract_products`, guarded price service | Codex (lead fixed review findings while Codex was out) | Claude | Built; interim review APPROVE; CI green (PR #6) | Codex re-review of PR #6, then owner OK, then merge |
-| 3 | Sign-in on Filament 4 for both guards (`staff`: Lunar panel; `web`: client panel), app-code MFA, step-up one-time code, staff invitations; audit actor follows the entry point's guard | Claude | Codex | Plan approved (PR #8) | Build on branch `claude/sign-in`, stacked on `codex/lunar-adopt` |
+| 3 | Sign-in on Filament 4 for both guards (staff at `/admin`, clients at the site root), app-code MFA, step-up one-time code, staff invitations, Southern Uniforms branding | Claude | Codex | Built; interim review APPROVE; CI green (PR #8, stacked on #6) | Codex re-review after #6, then owner OK, then merge |
 | 4 | Roles and levels (spatie per guard), see-down-not-sideways, non-delegable restore permission, client memberships and invitations, audited permission seed, cached-boot panel test | Claude | Codex | Planned | After 3 |
 | 6B | Cart pricing stage and cart guards | Codex | Claude | Planned | After 6A |
 | 10 | Speed rules and R2 storage rules | Claude | Codex | Interim review APPROVE (PR #10) | Codex re-review, then owner OK, then merge |
