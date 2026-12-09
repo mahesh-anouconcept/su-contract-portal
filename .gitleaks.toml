@@ -1,0 +1,4 @@
+title = "SU contract portal secret scan"
+
+[extend]
+useDefault = true
