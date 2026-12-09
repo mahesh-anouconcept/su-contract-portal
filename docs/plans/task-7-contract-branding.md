@@ -59,3 +59,5 @@
 ## Revision 2 (Codex round 2)
 - **Signed and keyed.** The branded sign-in link is a Laravel signed URL (`URL::signedRoute`) that also carries the rotatable entry key. A request is branded only when the signature is valid **and** the key is current. Rotating the key revokes every old link.
 - **Emails embed the logo** as an inline attachment, read from private storage with Laravel's `$message->embed()`. No logo URL or entry key appears in any email, so mail proxies never see the key.
+- **The guest logo address is also signed and keyed.** The branded sign-in page links the logo with its own `URL::signedRoute`, carrying the current entry key. The logo route checks its own signature and the current key.
+  - Refusal tests: an unsigned logo URL with the current key, and a signed logo URL with a rotated key.
