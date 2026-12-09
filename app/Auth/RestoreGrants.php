@@ -85,6 +85,7 @@ final class RestoreGrants
         $contract = Contract::query()->findOrFail($target->contract_id);
 
         app(ContractContext::class)->run($contract, fn () => DB::transaction(function () use ($target, $allowed, $by): void {
+            SuperAdminFloor::lock(); // the actor's roles are re-read after any role change in flight commits
             $fresh = $by->is(Auth::guard(StaffRoles::GUARD)->user()) ? Staff::query()->find($by->getKey()) : null;
 
             if ($fresh === null || ! PanelAccess::isActiveSuperAdmin($fresh)) {

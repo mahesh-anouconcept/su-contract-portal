@@ -192,7 +192,7 @@ final class ClientAccess
             $role = $this->assertAssignable($actor, $roleId);
 
             if (User::query()->where('email', $email)->exists()) {
-                throw new ClientAccessRefused('That email already has an account.');
+                throw new ClientAccessRefused('We can’t invite this email. Contact Southern Uniforms if you need help.');
             }
 
             $user = new User;

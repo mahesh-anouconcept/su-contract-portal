@@ -61,6 +61,7 @@ final class ClientInvitations
     public function inviteMainAdmin(Contract $contract, string $name, string $email, int $accountId, Staff $by): Membership
     {
         return $this->context->run($contract, fn (): Membership => DB::transaction(function () use ($name, $email, $accountId, $by): Membership {
+            SuperAdminFloor::lock(); // the actor's roles are re-read after any role change in flight commits
             $staff = $by->is(Auth::guard(StaffRoles::GUARD)->user()) ? Staff::query()->find($by->getKey()) : null;
 
             if ($staff === null || ! PanelAccess::isActiveStaffWithMfa($staff) || ! app(StaffRoles::class)->permissionsOf($staff)->contains(self::STAFF_PERMISSION)) {
@@ -76,7 +77,7 @@ final class ClientInvitations
             }
 
             if (User::query()->where('email', $email)->exists()) {
-                throw new ClientAccessRefused('That email already has an account.');
+                throw new ClientAccessRefused('We can’t invite this email. Contact Southern Uniforms if you need help.');
             }
 
             $user = new User;

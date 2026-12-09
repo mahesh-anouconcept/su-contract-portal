@@ -2,15 +2,20 @@
 
 use App\Auth\ClientAccess;
 use App\Auth\ClientAccessRefused;
+use App\Auth\ClientInvitations;
 use App\Auth\ClientPermissions as P;
 use App\Auth\RestoreGrants;
 use App\Auth\StaffRoleRefused;
+use App\Http\Middleware\ClientPanelAccess;
 use App\Models\ClientRole;
 use App\Models\Contract;
 use App\Models\Membership;
 use App\Models\User;
+use App\Support\ContractContext;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 
 beforeEach(function () {
     $this->access = app(ClientAccess::class);
@@ -186,4 +191,51 @@ it('lets only a super admin with a fresh code allow restore, for a contract’s 
     $staff = signedIn(staffWith(['Create:Membership']));
     expect(fn () => $grants->setClientRestore($owner, false, $staff))->toThrow(StaffRoleRefused::class, 'super admin');
     expect($owner->fresh()->can_restore)->toBeTrue();
+});
+
+it('takes the staff-access lock before reading the staff actor in client-side staff actions', function (Closure $change) {
+    $w = $this->w;
+    $w['owner']->forceFill(['deactivated_at' => now()])->save();
+    $owner = $w['owner'];
+    auth('web')->logout();
+    Notification::fake();
+    $by = signedIn(superAdmin());
+
+    DB::enableQueryLog();
+    try {
+        $change($by, $w, $owner);
+    } catch (Throwable) {
+        // A refusal still has to come after the lock.
+    }
+    $queries = collect(DB::getQueryLog())->pluck('query')->values();
+    DB::disableQueryLog();
+
+    $lock = $queries->search(fn (string $sql): bool => str_contains($sql, 'pg_advisory_xact_lock'));
+    $firstRead = $queries->search(fn (string $sql): bool => preg_match('/from "(lunar_staff|roles|model_has_roles|permissions)"/', $sql) === 1);
+
+    expect($lock)->not->toBeFalse()->and($lock)->toBeLessThan($firstRead);
+})->with([
+    'invite a main admin' => [fn ($by, $w) => app(ClientInvitations::class)->inviteMainAdmin($w['contract'], 'Olga', 'olga@example.test', $w['main']->id, $by)],
+    'allow client restore' => [fn ($by, $w, $owner) => app(RestoreGrants::class)->setClientRestore($owner, false, $by)],
+]);
+
+it('signs out a client person’s other sessions when they set up or remove their authenticator app', function () {
+    $w = $this->w;
+    $user = User::find($w['eastUser']->user_id);
+    $provider = Filament\Facades\Filament::getPanel('portal')->getMultiFactorAuthenticationProviders()['app'];
+
+    // Two sessions at version 0; the one making the change keeps going.
+    actAs($w['eastUser']);
+    session()->put(ClientPanelAccess::SESSION_VERSION, 0);
+    $provider->saveSecret($user, null);
+
+    expect($user->fresh()->session_version)->toBe(1)
+        ->and(session(ClientPanelAccess::SESSION_VERSION))->toBe(1);
+
+    $user->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+    app(ContractContext::class)->clear();
+    $this->flushSession();
+    $this->actingAs($user->fresh(), 'web');
+    $this->withSession([ClientPanelAccess::SESSION_VERSION => 0])->get('/')->assertRedirect('/login');
+    $this->assertGuest('web');
 });

@@ -99,7 +99,7 @@ class PeopleResource extends Resource
             ->modalWidth(Width::Large)
             ->schema([
                 TextInput::make('name')->label('Name')->required()->maxLength(255),
-                TextInput::make('email')->label('Email')->email()->required()->maxLength(255)->unique(table: 'users', column: 'email'),
+                TextInput::make('email')->label('Email')->email()->required()->maxLength(255),
                 self::accountField(),
                 self::roleField(),
             ])
