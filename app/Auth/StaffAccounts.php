@@ -13,7 +13,8 @@ use Lunar\Admin\Models\Staff;
 
 /**
  * Deactivating and reactivating staff. A deactivated person can't sign in, and every session they
- * already have is signed out on its next request, also after they are reactivated. Their roles and history stay, so reactivating restores them.
+ * already have is signed out on its next request (their session version is advanced), also after
+ * they are reactivated. Their roles and history stay, so reactivating restores them.
  *
  * You can't act on yourself, on a super admin unless you are one, or on anyone holding a
  * permission you don't have. Deactivating a super admin respects the two-super-admin floor
@@ -33,17 +34,21 @@ final class StaffAccounts
 
     private function change(Staff $target, Staff $by, ?CarbonInterface $deactivatedAt): void
     {
-        if (! PanelAccess::isActiveStaffWithMfa($by) || ! $by->is(Auth::guard(StaffRoles::GUARD)->user()) || ! $by->can('Update:Staff')) {
-            throw new AuthorizationException('You don’t have permission to do that.');
-        }
-
         if ($target->is($by)) {
             throw new StaffRoleRefused('You can’t deactivate or reactivate yourself.');
         }
 
         DB::transaction(function () use ($target, $by, $deactivatedAt): void {
-            $target = Staff::query()->whereKey($target->getKey())->lockForUpdate()->firstOrFail();
+            // Under the staff-access lock, the signed-in person is re-read and checked.
+            SuperAdminFloor::lock();
             $roles = app(StaffRoles::class);
+            $by = $by->is(Auth::guard(StaffRoles::GUARD)->user()) ? Staff::query()->find($by->getKey()) : null;
+
+            if ($by === null || ! PanelAccess::isActiveStaffWithMfa($by) || ! $roles->permissionsOf($by)->contains('Update:Staff')) {
+                throw new AuthorizationException('You don’t have permission to do that.');
+            }
+
+            $target = Staff::query()->whereKey($target->getKey())->lockForUpdate()->firstOrFail();
 
             if ($roles->rolesOf($target)->contains(fn (Role $role): bool => $role->isSuperAdmin()) && ! PanelAccess::isActiveSuperAdmin($by)) {
                 throw new StaffRoleRefused('Only a super admin can deactivate or reactivate a super admin.');
@@ -59,7 +64,8 @@ final class StaffAccounts
                 throw new StaffRoleRefused($deactivatedAt === null ? 'This person is already active.' : 'This person is already deactivated.');
             }
 
-            $target->forceFill(['deactivated_at' => $deactivatedAt, ...($deactivatedAt === null ? [] : ['sessions_revoked_at' => $deactivatedAt])])->save();
+            // Deactivation advances the session version, so every session signed in before it ends.
+            $target->forceFill(['deactivated_at' => $deactivatedAt, ...($deactivatedAt === null ? [] : ['session_version' => (int) $target->getAttribute('session_version') + 1])])->save();
 
             StaffAudit::record($target, $deactivatedAt === null ? 'staff_reactivated' : 'staff_deactivated', $by,
                 ['deactivated_at' => $before === null ? null : Carbon::parse($before)->toIso8601String()],

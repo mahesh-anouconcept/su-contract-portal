@@ -3,6 +3,7 @@
 namespace App\Filament\Auth;
 
 use App\Audit\StaffAudit;
+use App\Auth\SuperAdminFloor;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthentication;
 use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthenticationRecovery;
@@ -21,6 +22,10 @@ class AuditedAppAuthentication extends AppAuthentication
     public function saveSecret(HasAppAuthentication $user, #[SensitiveParameter] ?string $secret): void
     {
         DB::transaction(function () use ($user, $secret): void {
+            if ($user instanceof Staff) {
+                SuperAdminFloor::lock(); // enrolling or removing MFA changes who counts as an active super admin
+            }
+
             parent::saveSecret($user, $secret);
 
             if ($user instanceof Staff) {

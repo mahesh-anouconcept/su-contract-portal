@@ -1,6 +1,8 @@
 <?php
 
 use App\Auth\RestoreGrants;
+use App\Auth\StaffAccounts;
+use App\Auth\StaffInvitations;
 use App\Auth\StaffRoleRefused;
 use App\Auth\StaffRoles;
 use App\Auth\SuperAdminFloor;
@@ -8,7 +10,9 @@ use App\Lunar\LunarPanelServiceProvider;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\StaffRestoreGrant;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Lunar\Admin\Models\Staff;
@@ -107,21 +111,44 @@ it('refuses restore grants written anywhere but RestoreGrants, so restore.any st
         ->and(RestoreGrants::holds($target))->toBeTrue();
 });
 
-it('locks every role involved in an assignment, in id order, before reading their permissions', function () {
-    $by = signedIn(staffWith(['Update:Staff', 'ViewAny:Staff']));
+it('takes the staff-access lock before reading the actor, roles or permissions, and before any audit row', function (Closure $change) {
+    $by = signedIn(superAdmin());
     $role = roleWith(['ViewAny:Staff'], 'Viewer');
     $target = staffMember(roles: []);
 
     DB::enableQueryLog();
-    app(StaffRoles::class)->setRoles($target, [$role->id], $by);
-    $queries = collect(DB::getQueryLog())->pluck('query');
+    $change($by, $role, $target);
+    $queries = collect(DB::getQueryLog())->pluck('query')->values();
     DB::disableQueryLog();
 
-    // Rows locked by an open transaction are invisible to a second test connection (they are not
-    // committed), so the lock is checked on the statement itself: the roles are locked FOR UPDATE,
-    // in id order, before the permissions of the requested roles are read.
-    $lock = $queries->search(fn (string $sql): bool => str_contains($sql, 'from "roles"') && str_contains($sql, 'order by "id" asc for update'));
-    $readAfterLock = $queries->slice((int) $lock + 1)->contains(fn (string $sql): bool => str_contains($sql, 'from "permissions"') && str_contains($sql, '"role_has_permissions"."role_id" in'));
+    $lock = $queries->search(fn (string $sql): bool => str_contains($sql, 'pg_advisory_xact_lock'));
+    $firstRead = $queries->search(fn (string $sql): bool => preg_match('/from "(roles|permissions|model_has_roles|audits)"|into "audits"/', $sql) === 1);
 
-    expect($lock)->not->toBeFalse()->and($readAfterLock)->toBeTrue();
+    expect($lock)->not->toBeFalse()->and($lock)->toBeLessThan($firstRead);
+})->with([
+    'change roles' => [fn (Staff $by, Role $role, Staff $target) => app(StaffRoles::class)->setRoles($target, [$role->id], $by)],
+    'save a role' => [fn (Staff $by, Role $role) => app(StaffRoles::class)->saveRole($role, 'Viewer 2', null, ['ViewAny:Staff'], $by)],
+    'invite' => [fn (Staff $by, Role $role) => app(StaffInvitations::class)->inviteNew('new@example.test', 'New', 'Person', [$role->id], $by)],
+    'deactivate' => [fn (Staff $by, Role $role, Staff $target) => app(StaffAccounts::class)->deactivate($target, $by)],
+]);
+
+it('re-reads the actor under the lock: a permission removed before the lock is granted is already gone', function () {
+    $by = signedIn(staffWith(['Create:Role', 'ViewAny:Role']));
+    $held = $by->roles()->sole();
+
+    // Another admin removes Create:Role from the actor's role (committed before this action takes the lock).
+    asStaff(superAdmin(), fn () => app(StaffRoles::class)->saveRole($held, $held->name, null, ['ViewAny:Role'], Auth::guard('staff')->user()));
+
+    expect(fn () => app(StaffRoles::class)->saveRole(null, 'Empty', null, [], $by))->toThrow(AuthorizationException::class)
+        ->and(Role::query()->where('name', 'Empty')->exists())->toBeFalse();
+});
+
+it('gives roles on invitation only to the person being invited, never to an existing record', function () {
+    $by = signedIn(staffWith(['Create:Staff', 'ViewAny:Staff', 'ViewAny:Role']));
+    $existing = staffMember(['activated_at' => null], mfa: false, roles: []);
+    $role = roleWith(['ViewAny:Staff']);
+
+    expect(fn () => DB::transaction(fn () => app(StaffRoles::class)->assignOnInvite(Staff::query()->findOrFail($existing->id), [$role->id], $by)))
+        ->toThrow(StaffRoleRefused::class, 'person being invited')
+        ->and(rolesOf($existing))->toBe([]);
 });

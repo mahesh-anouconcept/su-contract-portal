@@ -63,27 +63,30 @@ final class StaffRoles
      */
     public function setRoles(Staff $target, array $roleIds, Staff $by): void
     {
-        $this->authorize($by, 'Update:Staff');
-
-        DB::transaction(fn () => $this->applyRoles($target, $roleIds, $by));
+        DB::transaction(fn () => $this->applyRoles($target, $roleIds, $this->actor($by, 'Update:Staff')));
     }
 
     /**
-     * Gives a newly invited staff member their first roles, inside the invitation's transaction.
+     * Gives a staff member created by this invitation (inside its transaction) their first roles.
+     * Only for that new, pending, role-less record: changing anyone else's roles needs Update:Staff.
      *
      * @param  list<int>  $roleIds
      */
     public function assignOnInvite(Staff $target, array $roleIds, Staff $by): void
     {
-        $this->authorize($by, 'Create:Staff');
         $this->assertInTransaction();
+        $by = $this->actor($by, 'Create:Staff');
+
+        if (! $target->wasRecentlyCreated || $target->getAttribute('activated_at') !== null || $this->roleIdsOf($target) !== []) {
+            throw new StaffRoleRefused('Roles can only be given here to the person being invited. Use “Change roles” for anyone else.');
+        }
 
         $this->applyRoles($target, $roleIds, $by);
     }
 
     /**
-     * The grant rules and the write. Locks the staff row, then every role involved (in id order),
-     * so a role edited at the same moment is read after that edit commits.
+     * The grant rules and the write, for an actor returned by actor() (the staff-access lock is
+     * held, so every role and permission read here is current until this transaction ends).
      *
      * @param  list<int>  $roleIds
      */
@@ -96,7 +99,6 @@ final class StaffRoles
         }
 
         $target = Staff::query()->whereKey($target->getKey())->lockForUpdate()->firstOrFail();
-        $this->lockRoles([...$roleIds, ...$this->roleIdsOf($target), ...$this->roleIdsOf($by)]);
         $before = $this->rolesOf($target);
         $requested = Role::query()->with('permissions')->where('guard_name', self::GUARD)->whereKey($roleIds)->get();
 
@@ -136,10 +138,8 @@ final class StaffRoles
      */
     public function saveRole(?Role $role, string $name, ?string $description, array $permissions, Staff $by): Role
     {
-        $this->authorize($by, $role === null ? 'Create:Role' : 'Update:Role');
-
         return DB::transaction(function () use ($role, $name, $description, $permissions, $by): Role {
-            $this->lockRoles([...($role === null ? [] : [(int) $role->getKey()]), ...$this->roleIdsOf($by)]);
+            $by = $this->actor($by, $role === null ? 'Create:Role' : 'Update:Role');
 
             if ($role !== null) {
                 $role = Role::query()->with('permissions')->whereKey($role->getKey())->firstOrFail();
@@ -177,14 +177,13 @@ final class StaffRoles
      */
     public function deleteRole(Role $role, Staff $by): void
     {
-        $this->authorize($by, 'Delete:Role');
-
-        if (! Gate::forUser($by)->allows('restore.any')) {
-            throw new StaffRoleRefused('Deleting a role is permanent, so only a super admin or someone allowed to restore can do it.');
-        }
-
         DB::transaction(function () use ($role, $by): void {
-            $this->lockRoles([(int) $role->getKey(), ...$this->roleIdsOf($by)]);
+            $by = $this->actor($by, 'Delete:Role');
+
+            if (! Gate::forUser($by)->allows('restore.any')) {
+                throw new StaffRoleRefused('Deleting a role is permanent, so only a super admin or someone allowed to restore can do it.');
+            }
+
             $role = Role::query()->with('permissions')->whereKey($role->getKey())->firstOrFail();
             $this->assertMayChange($role, $by);
 
@@ -215,6 +214,7 @@ final class StaffRoles
         $this->assertConsole();
 
         DB::transaction(function (): void {
+            SuperAdminFloor::lock();
             $this->removeLegacyRoles();
 
             foreach (StaffPermissions::names() as $name) {
@@ -287,6 +287,7 @@ final class StaffRoles
         $this->assertConsole();
 
         DB::transaction(function () use ($target, $roleNames): void {
+            SuperAdminFloor::lock();
             $before = $this->rolesOf($target);
             $roles = Role::query()->where('guard_name', self::GUARD)->whereIn('name', $roleNames)->get();
 
@@ -386,28 +387,23 @@ final class StaffRoles
     }
 
     /**
-     * The actor must be the person signed in on the staff guard: the one-time codes this action
-     * uses belong to that person, and the audit row names them.
+     * Takes the staff-access lock (SuperAdminFloor::lock, the first lock in every role and staff
+     * access change), then re-reads the actor and checks them under it. The actor must be the
+     * person signed in on the staff guard: the one-time codes this action uses belong to that
+     * person, and the audit row names them. Their permission is read from the database, not the
+     * permission cache, so a permission removed a moment ago is already gone.
      */
-    private function authorize(Staff $by, string $permission): void
+    private function actor(Staff $by, string $permission): Staff
     {
-        if (! PanelAccess::isActiveStaffWithMfa($by) || ! $by->is(Auth::guard(self::GUARD)->user()) || ! $by->can($permission)) {
+        SuperAdminFloor::lock();
+
+        $fresh = $by->is(Auth::guard(self::GUARD)->user()) ? Staff::query()->find($by->getKey()) : null;
+
+        if ($fresh === null || ! PanelAccess::isActiveStaffWithMfa($fresh) || ! $this->permissionsOf($fresh)->contains($permission)) {
             throw new AuthorizationException('You don’t have permission to do that.');
         }
-    }
 
-    /**
-     * Locks role rows in id order, the one order every role action uses.
-     *
-     * @param  list<int>  $roleIds
-     */
-    private function lockRoles(array $roleIds): void
-    {
-        $roleIds = array_values(array_unique($roleIds));
-
-        if ($roleIds !== []) {
-            Role::query()->whereKey($roleIds)->orderBy('id')->lockForUpdate()->pluck('id');
-        }
+        return $fresh;
     }
 
     /** @return list<int> */

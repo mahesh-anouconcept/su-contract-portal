@@ -24,6 +24,20 @@ final class SuperAdminFloor
     /** Fixed key of the transaction-level advisory lock shared by every path that lowers the count. */
     public const LOCK_KEY = 4_104_001;
 
+    /**
+     * The staff-access lock: taken first in every transaction that changes roles, role
+     * permissions, restore grants or a staff member's access (the database triggers take it too).
+     * Held until the transaction ends, so these changes run one after the other.
+     */
+    public static function lock(): void
+    {
+        if (DB::transactionLevel() === 0) {
+            throw new LogicException('The staff-access lock is taken inside a transaction.');
+        }
+
+        DB::select('select pg_advisory_xact_lock(?)', [self::LOCK_KEY]);
+    }
+
     public static function assertCanLose(Staff $staff): void
     {
         if (DB::transactionLevel() === 0) {
@@ -34,7 +48,7 @@ final class SuperAdminFloor
             throw new LogicException('Changes that can lower the number of super admins must run in a transaction.');
         }
 
-        DB::select('select pg_advisory_xact_lock(?)', [self::LOCK_KEY]);
+        self::lock();
 
         if (self::counts($staff) && self::activeCount() <= self::MINIMUM) {
             throw new StaffRoleRefused('At least two active super admins must remain. Make someone else a super admin first.');

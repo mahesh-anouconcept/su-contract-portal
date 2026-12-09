@@ -127,6 +127,28 @@ function roleWith(array $permissions, ?string $name = null): Role
     }
 }
 
+/**
+ * Runs $callback with $by signed in on the staff guard only (the person signed in before, if any,
+ * comes back afterwards). For actions called directly in flows that are otherwise guest pages.
+ *
+ * @template T
+ *
+ * @param  Closure(): T  $callback
+ * @return T
+ */
+function asStaff(Staff $by, Closure $callback): mixed
+{
+    $guard = Auth::guard('staff');
+    $previous = $guard->user();
+    $guard->setUser($by);
+
+    try {
+        return $callback();
+    } finally {
+        $previous === null ? $guard->forgetUser() : $guard->setUser($previous);
+    }
+}
+
 /** Signs the staff member in on the staff guard (the role actions act as the signed-in person) and returns them. */
 function signedIn(Staff $staff): Staff
 {

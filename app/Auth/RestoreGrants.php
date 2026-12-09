@@ -40,14 +40,13 @@ final class RestoreGrants
 
     public function grant(Staff $target, Staff $by): void
     {
-        $this->authorize($by, $target, self::STEP_UP_GRANT);
-
-        if (! PanelAccess::isActiveStaffWithMfa($target)) {
-            throw new StaffRoleRefused('Only active staff with an authenticator app set up can be allowed to restore.');
-        }
-
         DB::transaction(function () use ($target, $by): void {
-            Staff::query()->whereKey($target->getKey())->lockForUpdate()->firstOrFail();
+            $by = $this->authorize($by, $target, self::STEP_UP_GRANT);
+            $target = Staff::query()->whereKey($target->getKey())->lockForUpdate()->firstOrFail();
+
+            if (! PanelAccess::isActiveStaffWithMfa($target)) {
+                throw new StaffRoleRefused('Only active staff with an authenticator app set up can be allowed to restore.');
+            }
 
             if (self::holds($target)) {
                 throw new StaffRoleRefused('This person can already restore.');
@@ -59,9 +58,8 @@ final class RestoreGrants
 
     public function revoke(Staff $target, Staff $by): void
     {
-        $this->authorize($by, $target, self::STEP_UP_REVOKE);
-
         DB::transaction(function () use ($target, $by): void {
+            $by = $this->authorize($by, $target, self::STEP_UP_REVOKE);
             $grant = StaffRestoreGrant::query()->active()->where('staff_id', $target->getKey())->lockForUpdate()->first();
 
             if ($grant === null) {
@@ -80,9 +78,13 @@ final class RestoreGrants
         DB::select("select set_config('app.restore_grants_write', 'off', true)");
     }
 
-    private function authorize(Staff $by, Staff $target, string $action): void
+    /** Under the staff-access lock: the signed-in person, re-read, must be an active super admin. */
+    private function authorize(Staff $by, Staff $target, string $action): Staff
     {
-        if (! PanelAccess::isActiveSuperAdmin($by) || ! $by->is(Auth::guard(StaffRoles::GUARD)->user())) {
+        SuperAdminFloor::lock();
+        $fresh = $by->is(Auth::guard(StaffRoles::GUARD)->user()) ? Staff::query()->find($by->getKey()) : null;
+
+        if ($fresh === null || ! PanelAccess::isActiveSuperAdmin($fresh)) {
             throw new StaffRoleRefused('Only a super admin can change who may restore.');
         }
 
@@ -93,5 +95,7 @@ final class RestoreGrants
         if (! $this->stepUp->consume(StaffRoles::GUARD, $action, $target->getKey())) {
             throw new StaffRoleRefused('Enter a fresh code from your authenticator app to change who may restore.');
         }
+
+        return $fresh;
     }
 }

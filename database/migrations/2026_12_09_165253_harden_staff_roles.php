@@ -10,21 +10,25 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Task 4A, Codex review round 1: the database itself refuses writes that would get around the
  * staff role rules, whichever code path makes them (Eloquent, the query builder or raw SQL).
- * - The two-super-admin floor: any staff update or delete, and any removal of the super_admin role,
- *   that would leave fewer than two other active super admins is refused, under the floor's
- *   advisory lock. Lock order everywhere: the staff row first, then the advisory lock.
+ * - One staff-access advisory lock (SuperAdminFloor::LOCK_KEY) serialises every change to who
+ *   counts as an active super admin: any change to a staff member's activation, deactivation,
+ *   deletion or app MFA, and any change to a super_admin role assignment. The app takes the same
+ *   lock first in every such transaction; these triggers take it too, so no path can skip it.
+ * - The two-super-admin floor: under that lock, a change that would leave fewer than two other
+ *   active super admins is refused. The check reads fresh data after the lock is held.
  * - The super_admin role can't be renamed, moved to another guard or deleted.
  * - No permission can be stored or renamed under a reserved ability name (Spatie's Gate::before
  *   would grant it).
  * - Restore grants change only through App\Auth\RestoreGrants, which sets a transaction-local flag.
- * - `lunar_staff.sessions_revoked_at`: sessions started before it are signed out (set on deactivation).
+ * - `lunar_staff.session_version`: stored in the session at sign-in; deactivation advances it, so every
+ *   older session is signed out.
  */
 return new class extends Migration
 {
     public function up(): void
     {
         Schema::table('lunar_staff', function (Blueprint $table) {
-            $table->timestamp('sessions_revoked_at')->nullable();
+            $table->unsignedInteger('session_version')->default(0);
         });
 
         $lock = SuperAdminFloor::LOCK_KEY;
@@ -33,12 +37,12 @@ return new class extends Migration
             ->map(fn (string $name): string => DB::getPdo()->quote($name))->implode(', ');
 
         DB::unprepared(<<<SQL
-            create or replace function staff_is_active(s lunar_staff) returns boolean language sql stable as \$\$
+            create or replace function staff_is_active(s lunar_staff) returns boolean language sql volatile as \$\$
                 select s.activated_at is not null and s.deactivated_at is null and s.deleted_at is null
                     and coalesce(s.app_authentication_secret, '') <> ''
             \$\$;
 
-            create or replace function staff_holds_super_admin(staff_id bigint) returns boolean language sql stable as \$\$
+            create or replace function staff_holds_super_admin(staff_id bigint) returns boolean language sql volatile as \$\$
                 select exists (
                     select 1 from model_has_roles m join roles r on r.id = m.role_id
                     where m.model_id = staff_id and m.model_type = 'staff'
@@ -58,9 +62,16 @@ return new class extends Migration
 
             create or replace function guard_super_admin_floor_on_staff() returns trigger language plpgsql as \$\$
             begin
-                if staff_is_active(old) and staff_holds_super_admin(old.id)
-                        and (tg_op = 'DELETE' or not staff_is_active(new)) then
-                    perform assert_super_admin_floor(old.id);
+                if tg_op = 'DELETE'
+                        or old.activated_at is distinct from new.activated_at
+                        or old.deactivated_at is distinct from new.deactivated_at
+                        or old.deleted_at is distinct from new.deleted_at
+                        or old.app_authentication_secret is distinct from new.app_authentication_secret then
+                    perform pg_advisory_xact_lock({$lock});
+                    if staff_is_active(old) and staff_holds_super_admin(old.id)
+                            and (tg_op = 'DELETE' or not staff_is_active(new)) then
+                        perform assert_super_admin_floor(old.id);
+                    end if;
                 end if;
                 return coalesce(new, old);
             end;
@@ -69,20 +80,27 @@ return new class extends Migration
             create trigger lunar_staff_super_admin_floor before update or delete on lunar_staff
                 for each row execute function guard_super_admin_floor_on_staff();
 
-            create or replace function guard_super_admin_floor_on_role_removal() returns trigger language plpgsql as \$\$
+            create or replace function guard_super_admin_floor_on_role_change() returns trigger language plpgsql as \$\$
+            declare
+                super_admin_id bigint := (select r.id from roles r where r.name = 'super_admin' and r.guard_name = 'staff');
             begin
-                if old.model_type = 'staff'
-                        and exists (select 1 from roles r where r.id = old.role_id and r.name = 'super_admin' and r.guard_name = 'staff')
-                        and exists (select 1 from lunar_staff s where s.id = old.model_id and staff_is_active(s))
-                        and (tg_op = 'DELETE' or new.role_id <> old.role_id or new.model_id <> old.model_id or new.model_type <> old.model_type) then
+                if (tg_op <> 'DELETE' and new.role_id = super_admin_id) or (tg_op <> 'INSERT' and old.role_id = super_admin_id) then
+                    perform pg_advisory_xact_lock({$lock});
+                end if;
+                if tg_op <> 'INSERT' and old.role_id = super_admin_id and old.model_type = 'staff'
+                        and (tg_op = 'DELETE' or new.role_id <> old.role_id or new.model_id <> old.model_id or new.model_type <> old.model_type)
+                        and exists (select 1 from lunar_staff s where s.id = old.model_id and staff_is_active(s)) then
                     perform assert_super_admin_floor(old.model_id);
                 end if;
-                return coalesce(new, old);
+                if tg_op = 'DELETE' then
+                    return old;
+                end if;
+                return new;
             end;
             \$\$;
 
-            create trigger model_has_roles_super_admin_floor before update or delete on model_has_roles
-                for each row execute function guard_super_admin_floor_on_role_removal();
+            create trigger model_has_roles_super_admin_floor before insert or update or delete on model_has_roles
+                for each row execute function guard_super_admin_floor_on_role_change();
 
             create or replace function protect_super_admin_role() returns trigger language plpgsql as \$\$
             begin
@@ -142,7 +160,7 @@ return new class extends Migration
             drop trigger if exists roles_protect_super_admin on roles;
             drop function if exists protect_super_admin_role();
             drop trigger if exists model_has_roles_super_admin_floor on model_has_roles;
-            drop function if exists guard_super_admin_floor_on_role_removal();
+            drop function if exists guard_super_admin_floor_on_role_change();
             drop trigger if exists lunar_staff_super_admin_floor on lunar_staff;
             drop function if exists guard_super_admin_floor_on_staff();
             drop function if exists assert_super_admin_floor(bigint);
@@ -151,7 +169,7 @@ return new class extends Migration
             SQL);
 
         Schema::table('lunar_staff', function (Blueprint $table) {
-            $table->dropColumn('sessions_revoked_at');
+            $table->dropColumn('session_version');
         });
     }
 };

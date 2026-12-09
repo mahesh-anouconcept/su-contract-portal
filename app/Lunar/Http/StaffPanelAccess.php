@@ -6,13 +6,13 @@ use App\Auth\PanelAccess;
 use Closure;
 use Filament\Facades\Filament;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Runs on every authenticated staff panel request, Livewire updates included (persistent).
- * - A session started before the person's `sessions_revoked_at` (set on deactivation) is signed out.
+ * - Runs before the panel's access gate. A session whose stored session version differs from the
+ *   person's current one (deactivation advances it) is signed out, even while they are deactivated.
  * - Only active staff holding a role on the `staff` guard get past it (Lunar lets any staff in).
  * - Until MFA is enrolled, only the MFA setup page and sign-out are reachable.
  * - With MFA, only the (empty) dashboard, the staff and role screens and the panel's own auth
@@ -21,8 +21,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class StaffPanelAccess
 {
-    /** Session key holding when the staff member signed in (Unix seconds), set on the Login event. */
-    public const SIGNED_IN_AT = 'staff_signed_in_at';
+    /** Session key holding the person's session version at sign-in, set on the Login event. */
+    public const SESSION_VERSION = 'staff_session_version';
 
     /** Route names (after the `filament.lunar.` prefix) reachable before MFA is enrolled. */
     private const BEFORE_MFA = ['auth.multi-factor-authentication.set-up-required', 'auth.logout'];
@@ -71,18 +71,16 @@ final class StaffPanelAccess
         return $next($request);
     }
 
-    /** Did this session start before the person's sessions were revoked? */
+    /**
+     * Was this session signed in under an older session version? The version stored at sign-in
+     * comes from the same row read that signed the person in, so a sign-in racing a deactivation
+     * holds the old version and is refused once the deactivation commits. A session with no
+     * stored version counts as version 0, the version every account starts with.
+     */
     private function sessionRevoked(Request $request, mixed $staff): bool
     {
-        $revokedAt = $staff?->getAttribute('sessions_revoked_at');
-
-        if ($revokedAt === null) {
-            return false;
-        }
-
-        $startedAt = $request->session()->get(self::SIGNED_IN_AT);
-
-        return ! is_int($startedAt) || $startedAt <= Carbon::parse($revokedAt)->getTimestamp();
+        return $staff !== null
+            && (int) $request->session()->get(self::SESSION_VERSION, 0) !== (int) $staff->getAttribute('session_version');
     }
 
     /**

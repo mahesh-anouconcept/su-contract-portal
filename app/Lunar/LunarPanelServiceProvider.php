@@ -119,7 +119,7 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
                 ->pluralModelLabel('roles')
                 ->globallySearchable(false))
             ->middleware([UsePanelGuard::class], isPersistent: true)
-            ->authMiddleware(['can:access-lunar-staff-panel', StaffPanelAccess::class], isPersistent: true))
+            ->authMiddleware([StaffPanelAccess::class, 'can:access-lunar-staff-panel'], isPersistent: true))
             ->register();
     }
 
@@ -144,10 +144,10 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
         $this->guardRoleWrites();
         $this->guardSuperAdminFloor();
 
-        // Sessions started before a deactivation are signed out (StaffPanelAccess).
+        // The session remembers the person's session version; deactivation advances it (StaffPanelAccess).
         Event::listen(SignedIn::class, static function (SignedIn $login): void {
             if ($login->guard === StaffRoles::GUARD) {
-                session()->put(StaffPanelAccess::SIGNED_IN_AT, now()->getTimestamp());
+                session()->put(StaffPanelAccess::SESSION_VERSION, (int) $login->user->getAttribute('session_version'));
             }
         });
         self::prohibitShieldCommands($this->app->runningUnitTests(), $this->app->isProduction());

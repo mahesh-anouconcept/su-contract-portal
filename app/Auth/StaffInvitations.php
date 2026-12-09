@@ -9,6 +9,7 @@ use App\Models\Role;
 use App\Models\StaffInvitation;
 use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
@@ -48,9 +49,11 @@ final class StaffInvitations
      */
     public function inviteNew(string $email, string $firstName, string $lastName, array $roleIds, Staff $by): Staff
     {
-        $this->authorize($by);
-
         return DB::transaction(function () use ($email, $firstName, $lastName, $roleIds, $by): Staff {
+            // The staff-access lock comes first, before the actor is checked and before the first
+            // audit row: the order every role change uses.
+            SuperAdminFloor::lock();
+            $this->authorize($by);
             $staff = $this->createPending($email, $firstName, $lastName, $by);
             app(StaffRoles::class)->assignOnInvite($staff, $roleIds, $by);
             $staff->notifyNow(new StaffInvited((string) $this->issue($staff, $by)));
@@ -255,7 +258,10 @@ final class StaffInvitations
 
     private function authorize(Staff $by): void
     {
-        if (! PanelAccess::isActiveStaffWithMfa($by) || ! $by->can('Create:Staff')) {
+        // The signed-in person, re-read, with the permission read from the database (not the cache).
+        $fresh = $by->is(Auth::guard('staff')->user()) ? Staff::query()->find($by->getKey()) : null;
+
+        if ($fresh === null || ! PanelAccess::isActiveStaffWithMfa($fresh) || ! app(StaffRoles::class)->permissionsOf($fresh)->contains('Create:Staff')) {
             throw new AuthorizationException('Only active staff with MFA and the "Invite staff" permission may manage staff invitations.');
         }
     }

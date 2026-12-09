@@ -183,53 +183,73 @@ it('hides change, deactivate and restore actions on the person\'s own row, and r
 
 /**
  * Submits a table action straight to the server, the way a crafted Livewire request would, even
- * when the screen hides it from this person.
+ * when the screen hides it from this person, and asserts the server refused to mount it (so its
+ * code never ran) and sent no success message.
  */
-function submitTableAction(mixed $component, string $name, Staff|Role $record, array $data = []): void
+function assertTableActionRefused(string $page, string $name, Staff|Role $record, array $data = []): void
 {
-    try {
-        $component->call('mountAction', $name, [], ['table' => true, 'recordKey' => (string) $record->getKey()])
-            ->set('mountedActions.0.data', $data)
-            ->call('callMountedAction');
-    } catch (Throwable) {
-        // A refusal may surface as an exception or as nothing happening; the state checks decide.
-    }
+    $component = Livewire::test($page)
+        ->call('mountAction', $name, [], ['table' => true, 'recordKey' => (string) $record->getKey()]);
+
+    expect($component->instance()->mountedActions)->toBe([]);
+
+    $component->set('mountedActions.0.data', $data)->call('callMountedAction');
+    expect(session('filament.notifications'))->toBeNull();
+}
+
+/** The same for a page's header action. */
+function assertHeaderActionRefused(string $page, string $name, array $data = []): void
+{
+    $component = Livewire::test($page)->call('mountAction', $name);
+
+    expect($component->instance()->mountedActions)->toBe([]);
+
+    $component->set('mountedActions.0.data', $data)->call('callMountedAction');
+    expect(session('filament.notifications'))->toBeNull();
 }
 
 it('refuses each staff action submitted without its permission, and changes nothing', function () {
     $target = staffMember();
+    $pending = staffMember(['activated_at' => null], mfa: false);
+    $deactivated = staffMember(['deactivated_at' => now()]);
+    $granted = staffMember();
+    $admin = signedIn(superAdmin());
+    stepUp($admin, RestoreGrants::STEP_UP_GRANT, $granted->id);
+    app(RestoreGrants::class)->grant($granted, $admin);
+
     $orderDesk = Role::query()->where('name', 'Order desk')->sole();
     $catalogue = Role::query()->where('name', 'Catalogue editor')->sole();
-    $stateOf = fn (): array => [
-        rolesOf($target),
-        Staff::query()->findOrFail($target->id)->getAttribute('deactivated_at'),
-        RestoreGrants::holds($target),
-        DB::table('audits')->where('auditable_type', 'staff')->where('auditable_id', $target->id)->count(),
-    ];
+    $people = [$target, $pending, $deactivated, $granted];
+    $stateOf = fn (): array => collect($people)->map(fn (Staff $person): array => [
+        rolesOf($person),
+        Staff::query()->findOrFail($person->id)->getAttribute('deactivated_at'),
+        RestoreGrants::holds($person),
+        DB::table('audits')->where('auditable_type', 'staff')->where('auditable_id', $person->id)->count(),
+        StaffInvitation::query()->where('staff_id', $person->id)->count(),
+    ])->all();
     $before = $stateOf();
 
-    // Without Update:Staff: change roles, deactivate.
+    // Without Update:Staff: change roles, deactivate, reactivate.
+    $this->flushSession();
     signedIn(staffWith(['ViewAny:Staff', 'Create:Staff']));
-    submitTableAction(Livewire::test(ManageStaff::class), 'changeRoles', $target, ['roles' => [$orderDesk->id, $catalogue->id]]);
-    submitTableAction(Livewire::test(ManageStaff::class), 'deactivate', $target);
-    expect($stateOf())->toBe($before);
+    assertTableActionRefused(ManageStaff::class, 'changeRoles', $target, ['roles' => [$orderDesk->id, $catalogue->id]]);
+    assertTableActionRefused(ManageStaff::class, 'deactivate', $target);
+    assertTableActionRefused(ManageStaff::class, 'reactivate', $deactivated);
 
-    // Without Create:Staff: invite.
+    // Without Create:Staff: invite, resend an invitation.
     $this->flushSession();
     signedIn(staffWith(['ViewAny:Staff', 'Update:Staff']));
-    try {
-        Livewire::test(ManageStaff::class)->call('mountAction', 'invite')
-            ->set('mountedActions.0.data', ['first_name' => 'Eve', 'last_name' => 'Crafted', 'email' => 'eve@example.test', 'roles' => [$orderDesk->id]])
-            ->call('callMountedAction');
-    } catch (Throwable) {
-    }
-    expect(Staff::query()->where('email', 'eve@example.test')->exists())->toBeFalse()->and($stateOf())->toBe($before);
+    assertHeaderActionRefused(ManageStaff::class, 'invite', ['first_name' => 'Eve', 'last_name' => 'Crafted', 'email' => 'eve@example.test', 'roles' => [$orderDesk->id]]);
+    assertTableActionRefused(ManageStaff::class, 'resendInvitation', $pending);
 
-    // Every permission but not a super admin: allow restore (even with a valid code of their own).
+    // Every permission but not a super admin: allow or stop restore, even with a valid code of their own.
     $this->flushSession();
     $strong = signedIn(staffWith(StaffPermissions::names()));
-    submitTableAction(Livewire::test(ManageStaff::class), 'allowRestore', $target, ['code' => totp($strong)]);
-    expect($stateOf())->toBe($before);
+    assertTableActionRefused(ManageStaff::class, 'allowRestore', $target, ['code' => totp($strong)]);
+    assertTableActionRefused(ManageStaff::class, 'stopRestore', $granted, ['code' => totp($strong, 1)]);
+
+    expect($stateOf())->toBe($before)
+        ->and(Staff::query()->where('email', 'eve@example.test')->exists())->toBeFalse();
 });
 
 it('refuses each role action submitted without its permission, and changes nothing', function () {
@@ -237,7 +257,7 @@ it('refuses each role action submitted without its permission, and changes nothi
 
     // Without restore (not a super admin, no grant): delete, even with a valid code.
     $strong = signedIn(staffWith(StaffPermissions::names()));
-    submitTableAction(Livewire::test(ListRoles::class), 'delete', $role, ['code' => totp($strong)]);
+    assertTableActionRefused(ListRoles::class, 'delete', $role, ['code' => totp($strong)]);
     expect(Role::query()->whereKey($role->id)->exists())->toBeTrue();
 
     // Without Update:Role: the edit page refuses to load, so nothing can be saved.
@@ -254,32 +274,41 @@ it('refuses each role action submitted without its permission, and changes nothi
     expect($role->fresh()->name)->toBe('Viewer')->and(Role::query()->count())->toBe($rolesBefore);
 });
 
-it('signs out a deactivated person\'s existing sessions, also after they are reactivated', function () {
+it('signs out a deactivated person\'s existing sessions, while deactivated and after reactivation', function () {
     $admin = signedIn(staffWith(['ViewAny:Staff', 'Update:Staff']));
     $target = staffMember();
+    $signInSession = function (Staff $asRead): array {
+        $this->flushSession();
+        event(new Login('staff', $asRead, false));
 
-    // The target signs in (in their own browser).
-    $this->flushSession();
-    event(new Login('staff', $target, false));
-    $oldSession = session()->all();
+        return session()->all();
+    };
+
+    // One session signed in normally; one whose sign-in read the account just before a deactivation committed.
+    $oldSession = $signInSession($target->fresh());
+    $racingSession = $signInSession($target->fresh());
     signedIn($admin);
-
     app(StaffAccounts::class)->deactivate($target, $admin);
-    $this->travel(1)->seconds();
-    app(StaffAccounts::class)->reactivate($target, $admin);
 
-    // Their old session is signed out on its next request, not let back in.
+    // While deactivated, the old session is signed out (not only refused), so it can't wait for reactivation.
     $this->flushSession();
     signedIn($target->fresh());
     $this->withSession($oldSession)->get('/admin')->assertRedirect();
     expect(Auth::guard('staff')->check())->toBeFalse();
 
-    // A new sign-in after reactivation works.
-    $this->travel(1)->seconds();
+    signedIn($admin);
+    app(StaffAccounts::class)->reactivate($target, $admin);
+
+    // After reactivation, the racing sign-in still holds the old version and is signed out too.
     $this->flushSession();
     signedIn($target->fresh());
-    event(new Login('staff', $target->fresh(), false));
-    $this->get('/admin')->assertOk();
+    $this->withSession($racingSession)->get('/admin')->assertRedirect();
+    expect(Auth::guard('staff')->check())->toBeFalse();
+
+    // A new sign-in after reactivation works.
+    $fresh = $signInSession($target->fresh());
+    signedIn($target->fresh());
+    $this->withSession($fresh)->get('/admin')->assertOk();
 });
 
 it('deactivates after confirmation, refuses that person on their next request, and reactivates them', function () {
@@ -298,7 +327,9 @@ it('deactivates after confirmation, refuses that person on their next request, a
     $target->forceFill(['deactivated_at' => now()])->save();
     $this->flushSession();
     signedIn($target->fresh());
-    $this->get('/admin')->assertForbidden();
+    // Its session predates the deactivation's new session version, so it is signed out, not just refused.
+    $this->get('/admin')->assertRedirect();
+    expect(Auth::guard('staff')->check())->toBeFalse();
 });
 
 it('allows and stops restore for a person with a fresh code, super admins only', function () {
