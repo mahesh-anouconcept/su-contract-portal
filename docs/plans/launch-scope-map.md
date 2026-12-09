@@ -119,6 +119,10 @@ Streams run side by side. Each task gets a short plan, then a Claude review, the
 - **Still unknown:** cPanel access and server details (PHP version, cron, shared hosting or own server). Task 20 needs them by 20 December.
 - **Live services:** ShipStation, Australia Post, Stripe live mode and Xero accounts stay read-only and sandboxed until go-live; the owner sets up their sandbox or test keys.
 
+## Milestones
+
+The day-by-day plan is in `milestones.md`.
+
 ## One master task list
 
 Each branch carries its own copy of `TASKS.md`, so no copy shows the whole product. This map lives on `main` as the master list. Task branches link to it.
