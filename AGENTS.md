@@ -2,7 +2,7 @@
 
 The shared rulebook for every AI agent working in this repository: Claude Code (lead and integrator) and OpenAI Codex. Read this whole file before every task. Where a task brief conflicts with this file, this file wins. Stop and ask the owner.
 
-**Precedence:** the project rules above the `<laravel-boost-guidelines>` block win over Boost's generic guidelines below it. In particular:
+**Precedence:** the project rules above the `<laravel-boost-guidelines>` block win over Boost's generic guidelines below it, and over every Boost skill in `.claude/skills` and `.agents/skills`. For example, a skill's inline validation or bulk-update example never overrides Form Requests or the audit rules. In particular:
 - **Deployment** is cPanel, never Laravel Cloud.
 - **Testing:** our full test requirements apply (both directions of every permission, two-client tests), not "minimal tests".
 - **Documentation:** the feature reference is always updated.
@@ -29,6 +29,9 @@ One private B2B platform that runs every Southern Uniforms contract portal.
 - **Laravel Herd** serves the site at https://su-contract-portal.test, with this project pinned to PHP 8.3 (the cPanel version).
 - **Always run PHP through Herd:** `herd php artisan …` and `herd composer …`. A plain `php` command uses Herd's global version (8.5), not 8.3.
 - **Database:** local PostgreSQL 17. `su_portal` for development, `su_portal_test` for tests.
+- **Laravel Boost MCP** (docs search, schema, logs):
+  - Configured for Claude in `.mcp.json` and for Codex in `.codex/config.toml`. Both run `herd php artisan boost:mcp`.
+  - **Its database tools bypass contract scopes,** so Boost only ever points at local databases holding synthetic data. Never at Neon, staging or anything with real customer data.
 
 ## Non-negotiable rules
 
@@ -121,9 +124,9 @@ Match the model to the work:
 Work must never depend on one agent being available. All state lives in the repository, never only in a chat.
 
 - **Keep state current.**
-  - `TASKS.md` shows each task's status and **Next step**.
+  - `TASKS.md` shows each task's status and **Next step**: branch, last commit and the exact next action.
   - Each pull request description carries a checklist of what is done and what remains.
-  - Commit and push at least at every checklist step, so work is never lost.
+  - **Push work in progress often,** at least every checklist step and before any long run. `WIP:` commits are fine on task branches, and are squashed on merge. Nothing important lives only on one machine's working copy.
 - **If Claude is out:**
   - The owner runs `codex` in the project folder and says: "Read AGENTS.md and TASKS.md and continue the next task."
   - Codex takes over the lead's building tasks except merging. In interactive mode it may commit and push after the owner approves.
@@ -133,6 +136,7 @@ Work must never depend on one agent being available. All state lives in the repo
 - **Merging waits for the real cross-review.**
   - Work continues on new branches based on the unmerged branch (stacked pull requests), so nobody waits.
   - When the missing agent is back, it reviews the pending pull requests oldest first. Then they merge in order.
+  - **When a parent pull request merges, the child is rebased onto `main`.** Its approval, green CI and owner OK must all be on the final rebased head, not on an earlier one.
 - **Running Codex non-interactively from Claude:**
   - Pass `< /dev/null`, wrap it in `timeout`, and use `--sandbox read-only` for reviews.
   - For builds in a worktree, use `--sandbox workspace-write -c sandbox_workspace_write.network_access=true --add-dir <main repo>/.git` so it can commit.
@@ -148,6 +152,8 @@ Work must never depend on one agent being available. All state lives in the repo
   4. `php artisan config:cache route:cache view:cache event:cache`
   5. `php artisan queue:restart`
 - **Never in production:** `composer setup`, `key:generate` or migrations run by hand.
+- **Dev tools never in production:** `--no-dev` keeps Boost, Pest and Larastan off the server.
+  - Production and any shared host also set `BOOST_ENABLED=false` and `APP_DEBUG=false`. If dev packages ever slipped in, debug mode would expose Boost's browser-log endpoint.
 - **Cron:**
   - `php artisan schedule:run` every minute.
   - Queue work is scheduled as `queue:work --stop-when-empty --max-time=50` with `withoutOverlapping()`.
