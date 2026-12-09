@@ -103,6 +103,30 @@ The app must stay fast with years of data: many contracts, tens of thousands of 
   - Before go-live, a load test runs on a synthetic seed (50 contracts, 20,000 people, 1 million audit rows, 200,000 orders).
 - **Database:** use Neon's Sydney region (closest to our users) through its pooled connection.
 
+## URLs (production standard, owner decision 9 December 2026)
+
+Every address a person sees is readable, stable and safe:
+
+- **Structure:**
+  - Clients use the site root (`/login`, `/orders`, `/orders/{order}`).
+  - Southern Uniforms staff use `/admin/...`.
+  - A client's branded entry is `/c/{key}` (task 7).
+  - The API, if one is ever added, lives at `/api/v1/...`.
+  - **No vendor or tool names** (lunar, filament, livewire) in addresses people use.
+- **Style:**
+  - Lowercase, words joined with hyphens (`/delivery-addresses`), plural nouns for collections.
+  - No file extensions, no verbs in the path except for a named action (`/orders/{order}/approve`), and no trailing slash.
+- **Record IDs in client URLs are ULIDs, not counting numbers** (Laravel `HasUlids` or a ULID route key), so nobody can guess the next record.
+  - Staff URLs may use numeric IDs, because they sit behind `/admin`, MFA and policies.
+  - An unguessable ID is never the only protection: policies still run on every request.
+- **Filters, sorting, search and paging use query parameters** (`?status=open&sort=-created&page=2`). Every list view is a shareable link.
+- **No secrets or personal data in addresses.**
+  - Tokens appear only in signed, expiring links (invitations, resets, step-up), and audits store those URLs masked.
+  - No email addresses, names or prices.
+- **Links are generated from named routes** (`route()`), never typed out by hand. Route names are stable and dotted (`orders.show`).
+- **Addresses don't break.** If a public URL changes after go-live, the old one gets a permanent redirect (301) to the new one.
+- **HTTPS only,** with HSTS turned on in production.
+
 ## File storage (Cloudflare R2, owner approved 9 December 2026)
 
 - **The office Cloudflare account:** an R2 bucket holds the second copy of archives and backups, and later large files (product images, PDFs) if the server gets tight.
@@ -221,6 +245,7 @@ A task is done only when all of these pass locally and in CI:
 - Tests prove refusals, not just successes?
 - Any duplication, unused code, speculative abstraction or new package?
 - Fast at scale? No N+1, lists paginated, filters indexed, heavy work queued?
+- URLs follow the URL rules (readable, ULIDs in client URLs, no secrets, named routes)?
 - Any loose ends: TODOs, swallowed exceptions, missing failure paths, unhandled time zones (Australia/Sydney)?
 
 ## Commits
