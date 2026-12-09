@@ -9,6 +9,7 @@
         "php": "^8.3",
         "laravel/framework": "^13.17",
         "laravel/tinker": "^3.0",
+        "lunarphp/lunar": "1.5.0",
         "owen-it/laravel-auditing": "^14.0"
     },
     "require-dev": {
@@ -73,7 +74,10 @@
     },
     "extra": {
         "laravel": {
-            "dont-discover": []
+            "dont-discover": [
+                "lunarphp/core",
+                "lunarphp/lunar"
+            ]
         }
     },
     "config": {
