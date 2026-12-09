@@ -13,7 +13,7 @@ Every task gets a short plan (what, who, what could go wrong, tests) and a Claud
 - [x] **Thu 10:** milestones agreed; plans for 4B (client memberships and roles), 12A (allowance ledger), 12B (payer split and approvals). **Done**, and ahead: 4B built (PR #17, 330 tests green; its interim review is running). 12A and 12B plans have had three review rounds (PRs #15 and #16).
 - [x] **Fri 11:** plans for 12C (delivery, checkout fields, contract versions; 12D addresses plan already written), 13A (storefront and checkout), 13B (my orders, ordering for others, approvals inbox, client admin views), 14 (Stripe and refunds). **Done on Thu 10** (PRs #18 and #19; reviewed in two rounds).
 - [x] **Sat 12:** plans for 11A (orders desk, people, search), 11B (dashboards, reports, activity log), 15 (invoices and receipts), 16 (order changes, ShipStation, tracking). **Done on Thu 10** (PR #20, reviewed; Xero parked for version 2).
-- [ ] **Sun 13:** plans for 17 (emails), 18 (staff catalogue screens), 19 (recycle bin and restore), 20 (deploy, operations, load test). Claude takes over 6A from Codex (Codex is out).
+- [x] **Sun 13:** plans for 17 (emails), 18 (staff catalogue screens), 19 (recycle bin and restore), 20 (deploy, operations, load test). Claude takes over 6A from Codex (Codex is out). Plans **done on Thu 10** (PR #21, reviewed). 6A takeover still to do.
 - [ ] **Checkpoint 1 (Sun 13):** every plan written and reviewed; 4A done; data model checked across all plans (orders, ledger, invoices) so the tasks fit together.
 
 ## Week 2 (Mon 14 – Sun 20 Dec): foundations and the engine
