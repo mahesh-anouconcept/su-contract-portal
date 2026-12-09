@@ -1,59 +1,119 @@
 # Task 6 — Adopt Lunar 1.5
 
-Phase 1 is this plan. Claude opens the draft PR and reviews the plan before implementation.
-Task 6 builds the catalogue and cart pricing boundary on Task 5. Tasks 3 and 4 supply sign-in, membership and roles before people can use it.
+Phase A lands after Task 5 and gives Task 3 a registered, locked staff panel. It also delivers the
+contract catalogue and prices for each group. Phase B adds contract-owned carts and cart pricing.
 
-## Installation and ownership
+## Phase A — Install and lock the staff panel
 
-- Add the stable MIT package `lunarphp/lunar:1.5.0`. It requires `lunarphp/core:1.5.0` through `self.version`, so only the panel package is a direct dependency. Core supports PHP `^8.3` and Laravel `^12.0|^13.0` and needs `bcmath`, `exif` and `intl`. Core also pulls in `lunarphp/nestedset:^1.0`, resolved to `1.0.0` in the trial. [Panel on Packagist](https://packagist.org/packages/lunarphp/lunar) · [Core on Packagist](https://packagist.org/packages/lunarphp/core) · [Nested set on Packagist](https://packagist.org/packages/lunarphp/nestedset) · [Upstream 1.5.0 release](https://github.com/lunarphp/lunar/releases/tag/1.5.0)
-- The trial ran on PHP 8.3.37, Laravel 13.46.0 and PostgreSQL 17 with Filament 4.17.5, Livewire 3.8.14 and Spatie Permission 6.25.0. Review the new lockfile against current `main`, verify PHP 8.3 and extensions on cPanel, and run the platform and dependency audit checks. Use the approved stable release.
-- Lunar's package migrations add catalogue, variants, prices, customer groups and their links, customer records tied to `users`, channels, currencies, media, stock fields and tax tables. They also lay down cart, order, discount and transaction tables. The panel adds a `staff` session guard, staff and 2FA fields, Spatie role and permission tables, and Filament resources for catalogue, sales and settings.
-- Keep the `lunar_` table prefix and the default database connection shared with the audit log. Use new timestamped migrations after Lunar and Task 5 for the ownership columns and constraints. Test both a clean install and an upgrade from Task 5. Seed only the required reference data and synthetic fixtures through the approved setup paths.
-- Ask Claude to own or explicitly approve `composer.json`, `composer.lock`, `app/Providers/AppServiceProvider.php` registration and the required `database/migrations` paths. The implementation stays in `app/Lunar` and `tests/Feature/Catalogue`. The planned lead-approved config overrides are `config/lunar/cart.php` for the guarded price stage and availability check, and `config/lunar/panel.php` to keep Scout off and PDF streaming disabled. Keep database, pricing and auth config defaults. Panel access is set in the provider.
+- Add the approved MIT release `lunarphp/lunar:1.5.0`. It requires `lunarphp/core:1.5.0` through
+  `self.version`. Core supports PHP `^8.3` and Laravel `^12.0|^13.0`, requires `bcmath`, `exif`
+  and `intl`, and brings in `lunarphp/nestedset:^1.0` (trial `1.0.0`).
+  [Panel](https://packagist.org/packages/lunarphp/lunar) · [Core](https://packagist.org/packages/lunarphp/core) · [Nested set](https://packagist.org/packages/lunarphp/nestedset) · [Release](https://github.com/lunarphp/lunar/releases/tag/1.5.0)
+- The trial used PHP 8.3.37, Laravel 13.46.0, PostgreSQL 17, Filament 4.17.5, Livewire 3.8.14 and
+  Spatie Permission 6.25.0. Check the new lockfile against main and verify cPanel's PHP and extensions.
+- Core migrations add catalogue, media, stock, channels, currencies, groups, customers and links to
+  `users`, taxes, carts, orders, discounts and transactions. Keep the `lunar_` prefix for Lunar tables
+  and use the same database connection as the audit log. Add timestamped app migrations after Lunar's.
+- The lead owns or approves `composer.json`, `composer.lock`, provider registration and migration paths.
+  Use `app/Lunar` and `tests/Feature/Catalogue`. Lead-approved overrides are `config/lunar/panel.php`
+  in A (Scout off and PDF streaming off) and `config/lunar/cart.php` in B (pricing and cart guards).
 
-## Catalogue ownership and reads
+### Guard, staff schema and permissions installed by Lunar
 
-- Give each contract exactly one Lunar customer group, with a unique, required `contract_id` foreign key. Give products, variants and prices their own required `contract_id` foreign key. A SKU used by both contracts has separate product and variant records in each. A contract's catalogue consists of its published products and eligible variants.
-- Register application subclasses in `app/Lunar` via Lunar's model manifest. Implement `ContractOwned` and reuse `BelongsToContract` for global read scoping, ownership on writes and reload checks. Apply the same pattern to the customer, cart and cart line rows used by this task. Check the active contract before any lookup, including by ID and through relations. Test that Lunar's own model queries, relation loads and morph resolution use the scoped classes. Add a test that flags direct catalogue model and pricing calls from application code outside `app/Lunar`.
-- Use same-contract composite foreign keys for variant to product, price to group, and cart to customer and line to cart, with unique `(contract_id, id)` keys for the referenced rows. Use an audited model for the customer-to-group link, with a required `contract_id`, a unique customer link and same-contract foreign keys to both records. Provision the group and links through one validated path. For Lunar's polymorphic priceable and purchasable links, allow only the product variant type and verify the variant through the scoped query on every write. Keep ownership and relationship IDs out of mass assignment.
-- The `app/Lunar` catalogue service is the only client entry point for listings, search, product and variant detail, and price lookup. Query with the scope before lookup, apply the same published and availability rules, authorize the operation by policy, and return only the fields the caller may see. A foreign ID behaves like a missing ID. Use scoped database search. Keep vendor endpoints, Scout, standalone media URLs and unscoped exports out of the client path.
-- Web and Livewire entry points resolve `ContractContext` from authenticated membership before record binding, including on Livewire updates. Refuse missing, invalid or archived contracts. Use Form Requests for HTTP inputs and apply equivalent validation and authorization on each Livewire action. Keep external entry points closed until Tasks 3 and 4 provide those identities and permissions. Any future jobs must carry scalar IDs and use `WithContractContext` before loading records.
+- `LunarPanelProvider` sets `auth.guards.staff` to the session driver and `staff` provider at boot.
+  It sets `auth.providers.staff` to Eloquent with `Lunar\Admin\Models\Staff`. There is no staff
+  password broker or reset-token table in these migrations. The `/lunar` panel defaults to its
+  own login, and Filament app MFA with recovery codes is optional until Task 3 requires it.
+- The five staff migrations leave one `lunar_staff` table with `id`, indexed `admin` (default false),
+  indexed `first_name` and `last_name`, unique `email`, nullable `email_verified_at`, `password`,
+  `remember_token`, timestamps and `deleted_at`. The nullable text fields `app_authentication_secret`
+  and `app_authentication_recovery_codes` are encrypted by the Staff model's Filament traits.
+  The final migration drops the old `two_factor_confirmed_at` column.
+- `2023_05_31_100000_create_permission_tables.php` creates missing Spatie tables using its configured
+  names. With defaults these are unprefixed `roles`, `permissions`, `model_has_roles`,
+  `model_has_permissions` and `role_has_permissions`. Roles and permissions are unique on
+  `(name, guard_name)` with teams off. Model pivots key on `(model_type, model_id)` and a role or
+  permission ID. The role-permission pivot keys on both IDs. The migration clears Spatie's cache.
+  Rollback drops all five tables, including any that were present before installation.
+- On `MigrationsEnded` and `NoPendingMigrations`, `EnsureBaseRolesAndPermissions` resolves the panel and
+  seeds `staff`-guard roles `admin` and `staff`. It seeds `settings`, `settings:core`,
+  `settings:manage-staff`, `settings:manage-attributes`, `catalog:manage-products`,
+  `catalog:manage-collections`, `sales:manage-orders`, `sales:manage-customers` and
+  `sales:manage-discounts`, with zero staff accounts or assignments. Its legacy `catalogue:manage-*`
+  renames lack a guard filter. Reserve those legacy names and verify repeat migrations preserve `web` permissions.
+- Register the panel during normal, console and cached boot. Apply unconditional deny middleware to all
+  panel routes and persist it on Livewire. Deny at the panel gate, disable stock login and provisioning
+  (including `lunar:create-admin`), and keep standalone vendor PDF routes disabled. Lunar's default
+  `Staff::canAccessPanel()` allows access, and its Gate callback checks the `admin` flag or permission.
+- Lunar is the Southern Uniforms staff admin for catalogue, contracts and accounts. Task 3 wires
+  sign-in and MFA for both guards, with mandatory Filament app TOTP on `staff` and a separate client
+  panel for client admins and users on `web` with `users`. Task 4 reuses the Spatie tables for both
+  guards and adds guard-specific roles and permissions. Open staff access only after both tasks'
+  controls pass and an explicit staff permission and resource policies govern access.
 
-## Prices and carts
+### Catalogue, prices and audit
 
-- The same server-side price lookup serves catalogue quotes and Lunar cart lines. It filters on contract, exact group, variant type and ID, and AUD currency. Use one `min_quantity = 1` price per variant, group and currency for this task, enforced by a unique key and validation. Return integer cents. Missing prices make a variant unavailable to order. Reject a quote containing any unpriced line.
-- Lunar 1.5 can choose a null-group base price, a default group or another group from a user's linked customers. A base quantity break can also win. Require a group for every application price write and exclude legacy base rows in the query before selection. The guarded stage replaces Lunar's `GetUnitPrice` in `lunar.cart.pipelines.cart_lines` and supplies the exact price to Lunar's line calculation. Do not call Lunar's fallback price resolver from catalogue or cart paths.
-- The cart service looks up the cart by the active contract and authenticated owner, verifies the customer's membership and its one matching contract group, and scopes every line ID to that cart. Authorize each action by policy. Check every stored line before recalculating, including after a product or price changes. Reject foreign, missing, mismatched or ambiguous links and stale unavailable items. Validate variant and quantity before adding or updating a line. Keep Lunar's stock and quantity checks and replace its group-based availability check with the same contract catalogue rules.
-- Disable the native automatic product-to-group pivot sync on the scoped product. The product's contract and publication status decide visibility. Keep legacy group pivots, guest carts, automatic session merges, discounts and direct package cart calls out of the client path. Reprice from current rows in the guarded flow. Browser-supplied prices, groups, customer IDs and totals have no effect on the calculation.
+- Southern Uniforms staff manage one shared catalogue of global Lunar products, variants, media and
+  options. Use Lunar's Product and ProductVariant models directly. Apply manifest overrides only to
+  contract-owned customer groups and prices in A, then carts and lines in B.
+- Use an audited `contract_products` model with `BelongsToContract`, an Eloquent `id` and a unique
+  composite key on `(contract_id, product_id)`. Store selected variants in audited, contract-scoped
+  child rows. Use composite FKs to the parent link and to the product's variant. Only linked, published
+  products and selected variants enter client results. An unlinked item returns 404 by ID, including
+  a custom item selected by another contract.
+- Give each contract one Lunar customer group with a unique, required `contract_id` FK. Give its
+  `lunar_prices` rows a required `contract_id` FK and enforce a same-contract composite FK to its
+  group. Scope both models with `BelongsToContract`. Validate the variant type and its catalogue link
+  on every price write, keeping ownership IDs out of mass assignment.
+- All client listing, search, detail, media and quote reads start with the active contract's catalogue
+  links in `app/Lunar`. Resolve membership and `ContractContext` before binding, including on Livewire
+  updates. Check policies per action, validate with Form Requests or Livewire rules, and refuse missing,
+  invalid or archived contexts. Limit returned fields and authorize media access through the same links.
+  Keep client routes closed until Tasks 3 and 4 supply identity and permissions.
+- Require group and currency, check `min_quantity = 1`, and enforce uniqueness across group,
+  priceable type and ID, currency and minimum quantity. The guarded service filters by contract, exact
+  group, linked variant type and ID, AUD and minimum quantity. It returns integer cents or marks the variant unavailable.
+  Lunar can select a null-group base price, a base tier, a default group or groups from linked customers.
+  The catalogue and cart both use the guarded service exclusively. Defer quantity breaks.
+- Use Task 5's OwenIt auditing and `AuditedWrites` for contract records and links. For global Product,
+  ProductVariant, media and option changes, controlled staff actions write before/after snapshots to the
+  existing OwenIt audit model in the same transaction, with null `contract_id`. Record the actor on
+  the correct guard and derive contract audit IDs from the records. Keep app-role audit grants append-only.
+- Keep native vendor CRUD and association actions closed until audited paths are ready. In particular,
+  guard product creation against Lunar's automatic customer-group pivot sync. Use per-record writes,
+  refuse quiet and bulk writes, and prevent cascades that would skip link audits.
 
-## Audit
+## Phase B — Guard carts and price every line
 
-- Audit `Product`, `ProductVariant`, `Price` and `CustomerGroup`, plus the customer, group links, cart and line records that Task 6 writes. Apply OwenIt auditing to the registered application models. `BelongsToContract` brings in `AuditedWrites`, so writes and Task 5's chained before-and-after records commit on the same connection. Derive the audit's contract ID from the record, record the authenticated actor, and include product attributes, price cents and ownership links. Opt in to structured attribute auditing on the models that need it.
-- Route creates, changes and deletes through validated, policy-checked per-record saves. Audit links as models. Block vendor bulk actions, raw relationship writes, quiet writes and cascading deletes that would skip the audit. Archive through an audited status change where applicable. Treat Lunar's activity log as supplementary and keep the existing append-only audit permissions and chain verification.
+- Scope carts and lines with `BelongsToContract` and required contract FKs. Enforce a same-contract
+  composite FK from line to cart. Find each cart by active contract and authenticated `web` owner,
+  each line within that cart, and the group via the contract. Use the app membership as the identity
+  boundary. Defer Lunar customer provisioning and refuse unexpected cart customer associations.
+- Replace Lunar's `GetUnitPrice` in `lunar.cart.pipelines.cart_lines` with the Phase A lookup. Supply
+  unit prices and tax inputs to Lunar's calculation. Replace group-based availability with the scoped
+  catalogue check and keep quantity and stock validation. Remove default eager loads of variant prices.
+- Authorize every cart action and recheck all stored lines before recalculation. Refuse stale links,
+  missing prices and mismatched groups or variants. Reprice on the server and ignore browser totals.
+  Keep guest carts, automatic session association and merges, and discount processing off this path.
 
-## Staff panel
+## Tests first and release checks
 
-- Register the Lunar panel during normal boot, including console migrations and route caching. Lunar's migration listener resolves the registered panel to initialise its staff permissions. Put an unconditional deny middleware on all panel routes, persistent on Livewire updates, and deny access at the panel gate. Block built-in login and staff provisioning. Keep separately registered vendor routes, including PDF streaming, disabled. No staff account or local environment gets an exception.
-- Once Tasks 3 and 4 land, opening the panel requires an explicit Southern Uniforms staff permission behind the project's sign-in and 2FA. Give each resource and action its own policy and resolve an authorised contract before loading rows. Expose only audited catalogue actions. Client staff and other roles receive a refusal even if they know the panel URL.
+- In A, prove both contracts can see one shared SKU at their own price. Refuse foreign or unlinked
+  products, variants, media, groups and prices in both directions across lists, search, IDs and relations.
+  Check foreign writes and attaches, duplicate prices and the composite FKs. Exercise the price lookup
+  with base, tier and foreign competitors on the vendor schema, then verify final constraints on writes.
+- In A, run clean, upgrade and no-op migrations with synthetic data. Assert the exact staff schema,
+  seeded permissions, unchanged `web` roles and permissions, and no staff provisioning. Test cached
+  routes and config, login, direct resource access and Livewire refusal for guests, clients and even a
+  valid staff fixture with `admin` set. Test allow and deny for each permission before enabling its UI.
+- In B, assert real Lunar quotes in AUD cents. Test foreign carts and lines both ways, foreign variants
+  on owned carts, forged amounts, changed prices and removed links, and missing prices with an
+  other-group price present. Assert failed creates, updates, deletes and attaches leave data unchanged.
+- In both phases, test audit actors, before/after values, scope, rollback on audit failure, and chain integrity.
+  Check vendor migration callbacks for unaudited writes such as weight-unit normalization and use
+  lead-reviewed one-time migrations where needed. Use the cPanel release backup and prefer a forward fix.
+- Run `herd php vendor/bin/pest -c phpunit.codex.xml` on the isolated test database, Pint, Larastan,
+  Composer audit and gitleaks. Require green CI and cross-review. Update the feature reference for
+  each exposed action with its purpose, permissions, reversal and test.
 
-## Tests first
-
-Write failing Pest feature tests in `tests/Feature/Catalogue` before implementation, using Task 5's two-contract setup. Use only the Codex PostgreSQL test database with `herd php vendor/bin/pest -c phpunit.codex.xml` from this worktree.
-
-- **Catalogue and isolation.** A and B each see and price their own rows, including the same SKU with different prices. Both directions refuse the other contract's products, variants, prices and groups in lists, search, by ID, reload and related queries. Cover foreign updates, deletes, creates and attaches, and show that no row or audit was changed. Verify the database rejects mismatched direct foreign-key links.
-- **Cart and fallback.** Quote owned Lunar carts at the expected AUD cents. Refuse foreign cart and line IDs, a foreign variant added to one's own cart, a mismatched or missing customer/group, extra group links and forged input amounts. With a legacy base price, a cheaper base tier and the other contract's price present, use the exact group price or refuse the quote if it is missing. Recalculate after a price change and refuse a removed price or unpublished product already in the cart.
-- **Permissions.** Refuse anonymous users, missing or invalid context, archived contracts, and every role without the applicable permission. Exercise panel login, direct resource URLs and Livewire actions as guests, client users and a valid Lunar staff fixture while locked. Prove the intended catalogue permission allows the operation and retest the staff allow/deny matrix before the panel opens.
-- **Audit and installation.** Verify before and after values, actor, contract, link changes and scoped audit reads. Force audit failure and prove the write rolls back. Exercise quiet and bulk write refusals and verify the chain after changes. Verify clean, upgrade and repeat migrations with a locked panel and a cached route/config build, without mutating or exposing either contract's data or provisioning staff.
-- Run the full isolated Pest suite, Pint, Larastan, Composer audit and gitleaks, then require green CI and cross-review. Update the feature reference with each exposed action, who can use it, its effect, how it can be reversed and its test.
-
-## Risks and release checks
-
-- **Vendor bypasses.** Keep all client calls inside `app/Lunar`. Verify the registered models, morphs and cart stage against the real package. Keep vendor association jobs and global search outside the exposed paths.
-- **Vendor migration listeners.** Check legacy callbacks such as the bulk variant weight-unit update on repeat migrations with records in both contracts. Have the lead replace any callback that queries without context or can change an audited row with a reviewed migration for this installation before release.
-- **Fallback leaks.** Use the exact group, variant and currency on both paths and require a valid group link. Test with competing base and foreign prices.
-- **Permission stack conflicts.** Review the locked dependency resolution and coordinate ownership of the permission migrations with Claude. Verify the `staff` guard and route cache before opening access.
-- **Failed release or destructive rollback.** Rehearse on synthetic PostgreSQL, take the normal cPanel release backup or Neon branch, and keep the panel locked. Prefer a forward migration once data exists. Verify app-role grants on the new tables and the audit log.
-
-## Later tasks
-
-Checkout and order placement, Stripe and refunds, payer splits and allowance accounting, approvals, delivery, and fulfilment stay in their scheduled tasks. Task 6 stops at catalogue access, audited catalogue writes, and guarded cart pricing.
+Checkout, order placement, payment, refunds, allowances, approvals, delivery and fulfilment follow in later tasks.
