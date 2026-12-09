@@ -52,14 +52,37 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * Logs the SQL of slow queries, never their bound values, which may hold personal data.
+     * Logs slow queries with their literals redacted and never their bound values, which may hold
+     * personal data. A logging failure must not turn a query that already ran into an error, so it
+     * is ignored here on purpose.
      */
     private function logSlowQueries(): void
     {
         DB::listen(function (QueryExecuted $query): void {
-            if ($query->time >= self::SLOW_QUERY_MS) {
-                Log::warning('Slow query', ['ms' => $query->time, 'sql' => $query->sql, 'connection' => $query->connectionName]);
+            if ($query->time < self::SLOW_QUERY_MS) {
+                return;
             }
+
+            rescue(function () use ($query): void {
+                $sql = self::redactSql($query->sql);
+
+                Log::warning('Slow query', [
+                    'ms' => $query->time,
+                    'sql' => $sql,
+                    'fingerprint' => hash('sha256', $sql),
+                    'connection' => $query->connectionName,
+                ]);
+            }, report: false);
         });
+    }
+
+    /**
+     * Replaces quoted strings and numbers in SQL with placeholders.
+     */
+    public static function redactSql(string $sql): string
+    {
+        $sql = (string) preg_replace("/'(?:[^']|'')*'/", "'?'", $sql);
+
+        return (string) preg_replace('/(?<![\w"])\d+(?:\.\d+)?\b/', '?', $sql);
     }
 }
