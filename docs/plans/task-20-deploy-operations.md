@@ -71,3 +71,15 @@ Held in the repo as `docs/runbooks/release.md`, with the rollback steps. Product
 - **Mail settings** (the open question from task 17) by 28 December.
 - **Cloudflare R2 account and keys** by 28 December.
 - Live Stripe keys on 9 January.
+
+## Revision 1 (interim plan review, accepted)
+
+1. **Backups never contain secrets:**
+   - File backups include **only** the media and invoice folders in storage. `.env` and the code are excluded explicitly.
+   - A test checks the backup configuration.
+   - R2 keys are **write-only**, with bucket versioning or object lock, so someone who takes over the server can't delete the backups.
+2. **Database dumps:** the hosting check (by 20 December) confirms a `pg_dump` matching Neon's PostgreSQL major version. If there isn't one, Neon's own branches and point-in-time restore are the database backup, and `spatie/laravel-backup` covers files only.
+3. **The release script gains:**
+   - `php artisan down` before `migrate`, and `up` after the caches are rebuilt;
+   - clearing `bootstrap/cache` before `migrate`.
+4. **The restore drill's copy of real data** runs in a locked-down environment. It is destroyed afterwards, and Boost is never pointed at it.

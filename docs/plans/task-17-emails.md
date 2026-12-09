@@ -62,3 +62,10 @@ Emails that carry money, access or a required action cannot be turned off. The r
 
 - **Decide the mail service (SMTP provider) by 28 December.** Open question. Any SMTP works; Postmark or Amazon SES were the design's suggestion. Until then, staging uses a log driver or Mailpit.
 - Give the sending domain's DNS access (SPF, DKIM) by 4 January, so mail is not marked as spam.
+
+## Revision 1 (interim plan review, accepted)
+
+- **Emails with no contract are a named, tested list:** password reset, staff emails, and system and health alerts.
+- **Health, backup and failed-job alerts are sent at once, not queued,** so a stuck queue can't block its own alarm.
+- **Invitation and password-reset emails** are queued encrypted (`ShouldBeEncrypted`), and `failed_jobs` is pruned weekly, so live tokens never sit in the jobs table or in backups.
+- **The approval request** goes to the approver and shows the buyer's lines. This is the one exception to "own data only", and it follows 12B's approver rules.

@@ -55,3 +55,8 @@ Each step ships when its tests pass. Money is integer cents, AUD, GST included.
 ## Owner actions
 
 - Supply the real product list and images, or say who loads them, by 28 December.
+
+## Revision 1 (interim plan review, accepted)
+
+- **Link writes are audited explicitly,** as 4A does for role links: product-to-collection, `contract_products` attach and sync, and variant option values. The audit row (before and after sets) is written in the same transaction.
+- **Images:** an audited media subclass. Reordering loops through the models (no query-builder bulk write), and deletes are audited. Tests cover each.

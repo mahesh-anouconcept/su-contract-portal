@@ -50,3 +50,25 @@
 ## Owner actions
 
 - Confirm who gets restore grants and `can_restore` by 4 January.
+
+## Revision 1 (interim plan review: blocking points accepted)
+
+1. **Codes are bound to the exact record:**
+   - The step-up target is `morph_class:id`, so a code for Address #7 can't restore Membership #7.
+   - Separate actions: `restore`, `rebuild-audit`, `force-delete`, `delete-contract`, `restore-archive`.
+   - A test uses a code confirmed for one record type on another, and it is refused.
+2. **Staff reach other contracts only through 11A's staff reader:**
+   - The reader is limited to the contracts each staff member may access.
+   - **A restore:** load the record, set `ContractContext` from its stored `contract_id`, then re-read it inside that scope in a locked transaction.
+   - **A client restore:** re-read `can_restore`, main-admin status and the contract inside the transaction. Step-up runs on the client guard.
+   - No `withoutGlobalScopes` anywhere.
+3. **Parents and records that carry access:**
+   - **A deleted parent:** restoring a child is **refused**. Restore the parent first, with its own code.
+   - **Memberships come back deactivated.** Their role is re-checked against the ceiling and the restorer's level, `can_restore` and restore grants are cleared, and pending invitations come back revoked.
+   - **Money and ledger rows can't be deleted at all.** Corrections are new entries.
+4. **Rebuilding from the audit log is safe:**
+   - Each model has an allow-list of fields that can be rebuilt. It never includes `contract_id`, credentials, MFA or tokens, access flags, or money.
+   - Values are validated with the model's rules, plus the same-contract relation rule, inside the record's contract.
+   - Gated by `restore.any` plus a fresh code.
+   - Audit rows are read only through the scoped record, never looked up by audit id.
+5. **Soft deletes and unique values:** partial unique indexes (`where deleted_at is null`) for reusable values such as emails and SKUs. A restore that would clash is refused with a clear message.
