@@ -123,3 +123,12 @@ The side exits are `rejected`, `approval_expired`, `payment_expired` and `cancel
 7. **Stale `awaiting_payment` orders:** the hourly job also sweeps orders older than 70 minutes. It confirms each session's status with Stripe, then expires the order, in case the expiry webhook was missed.
 8. **`both` mode:** each step's `expires_at` counts from the start of that step. It is stored in UTC and computed in Australia/Sydney.
 9. Depends on 12C (contract version stored on the order).
+
+## Revision 2 (interim re-review: 1 blocking, accepted)
+
+- **Refund requests are keyed to their cause:**
+  - unique (order line, cause), where the cause is the side exit, cancellation or edit event that triggered it;
+  - each stores its amount in cents;
+  - a check keeps the total requested for a line at or below what was paid on it.
+
+  A second partial cancellation of the same line is a new cause, so it is refunded. A retry of the same cause is refused.
