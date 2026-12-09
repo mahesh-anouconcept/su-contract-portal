@@ -44,3 +44,47 @@ Builds on task 3 (sign-in). It opens both panels, but only to people whose role 
 ## Not now
 - The contract builder blocks (a later task). Roles only need the account tree that already exists.
 - Super admin offline recovery codes (their own task).
+
+## Revision 1 (interim plan review: 7 blocking and 1 non-blocking, all accepted)
+
+1. **Lunar's own staff screens are retired.**
+   - `StaffResource` and its access-control page are removed from the panel, with a test that their routes return 404.
+   - Staff and roles are managed only through our audited actions.
+   - The `lunar_staff.admin` column no longer decides anything. Panel access becomes "activated + MFA + holds at least one role", and nothing writes `admin` any more.
+   - Lunar's base `admin` and `staff` roles are no longer seeded. Their permission names are mapped to our scheme (point 3).
+2. **One `StaffRoles` action does every grant. These rules apply:**
+   - (a) You can only grant permissions you hold yourself. You can only assign a role whose permissions you hold.
+   - (b) Nobody edits their own role assignments, or a role they hold.
+   - (c) The `super_admin` role can't be edited. Assigning it, or any role containing `restore.any`, is limited to super admins and needs `StepUp` (action `grant-restore`).
+   - (d) Every refusal is tested.
+3. **Shield is locked down:**
+   - `policies.methods` drops `restore`, `restoreAny`, `forceDelete` and `forceDeleteAny`. Restore and permanent deletes go only through the one step-up-guarded `restore.any` ability.
+   - `super_admin.define_via_gate = false`, with the intercept gate and `panel_user` off. A test proves no `Gate::before` or `Gate::after` grants anything a stored permission doesn't name.
+   - `shield:super-admin`, `shield:setup --fresh` and `shield:seeder` are refused outside tests.
+   - **One naming scheme, Shield's** (`ViewAny:Product`). Lunar's `canAccess()` permission strings are mapped to it. Each Lunar model's policy is registered explicitly with `Gate::policy`.
+   - `->strictAuthorization()` on the staff panel: a missing policy means deny. A test checks that every resource's model has a policy.
+   - Generated policies are committed and never regenerated in production.
+4. **The two-super-admin floor holds even under races.**
+   - Every path that lowers the count runs in a transaction: role removal, soft-delete, deactivation, and an MFA reset that suspends access.
+   - It takes a Postgres advisory lock (`pg_advisory_xact_lock`, with a fixed key), then counts active super admins (activated, not deleted, MFA enrolled), then writes.
+   - The rule is "never below two once two exist". The first admin invites the second.
+   - Tests: demoting one at a time, a simulated race between two connections, soft-delete and deactivation.
+5. **Pivot changes can't skip the audit.**
+   - Spatie's events are switched on (`permission.events_enabled = true`). A listener on the role/permission attached and detached events throws unless the write happens inside the `StaffRoles` action, which sets a scoped flag.
+   - The action writes one audit row with the before and after sets.
+   - Shield's RoleResource save is overridden to call the action.
+   - The permission cache is cleared after commit.
+   - Tests: a direct `assignRole()` throws, and a forced audit failure rolls the grant back.
+6. **Client roles don't use Spatie or Shield.**
+   - A `client_roles` table: `contract_id` NOT NULL, `BelongsToContract`, audited, an integer `level`, and `permissions` as a JSON list taken from a fixed client permission registry. Catalogue permissions are never in that registry.
+   - The membership table `contract_user` gets `client_role_id` with a composite foreign key `(contract_id, client_role_id)` and `unique(contract_id, user_id)`. The invitation's composite foreign key targets that unique key. A partial unique index allows exactly one main admin per contract.
+   - **The ceiling is applied at check time** (the role's permissions intersected with the contract's ceiling), so lowering a ceiling takes effect immediately.
+   - Tests: a role or account from contract A can't be attached to a membership in contract B, and lowering the ceiling removes access immediately.
+7. **Client restore and levels are defined.**
+   - **Restore:** `contract_user.can_restore` is audited and set only by a super-admin action with step-up. It is allowed only on the main admin's membership and checked against `ContractContext`. It is excluded from the client role builder, and cleared automatically if the person stops being the main admin.
+   - **Levels:** a client admin can create or assign roles only **strictly below** their own level, and only within their own account subtree.
+   - **Moving users between branches** is a main-admin-only, audited action.
+   - **Why the subtree limit:** the owner's rule says branch admins are scoped to their own branch. So "see the people below your level" applies inside your branch, while the main admin's subtree is the whole contract. Visibility still follows access level, not reporting lines.
+8. **Tests and smaller items:**
+   - Tests for self-grant, assigning `super_admin` without step-up, the absence of any `Restore:*` permission, refused Lunar staff routes, and client users never reaching a catalogue write.
+   - `RESERVED_ABILITIES` is extended with `restore.any`.
