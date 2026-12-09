@@ -1,6 +1,7 @@
 <?php
 
 use App\Lunar\Http\DenyLunarPanelAccess;
+use App\Lunar\LunarPanelServiceProvider;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -12,6 +13,7 @@ use Livewire\Livewire;
 use Livewire\Mechanisms\HandleComponents\ComponentContext;
 use Lunar\Admin\Filament\Resources\ProductResource\Pages\ListProducts;
 use Lunar\Admin\Models\Staff;
+use Spatie\Permission\Models\Permission;
 
 it('registers the staff panel without vendor sign-in, provisioning or PDF routes', function () {
     $panel = Filament::getPanel('lunar');
@@ -78,3 +80,8 @@ it('refuses generic Filament staff provisioning', function () {
         ->toThrow(AuthorizationException::class);
     expect(Staff::count())->toBe(0);
 });
+
+it('refuses to store a permission that would open the locked panel through the gate', function (string $name) {
+    expect(fn () => Permission::query()->create(['name' => $name, 'guard_name' => 'staff']))
+        ->toThrow(LogicException::class, 'reserved');
+})->with(LunarPanelServiceProvider::RESERVED_ABILITIES);

@@ -66,6 +66,7 @@ beforeEach(function () {
     $this->groups = [];
     $this->prices = [];
     $this->selections = [];
+    $this->contractProducts = [];
 
     foreach ($this->contracts as $index => $contract) {
         $product = $this->exclusive[$index]->product;
@@ -84,6 +85,7 @@ beforeEach(function () {
             catalogueSelection($this->variants[0]);
             catalogueSelection($this->variants[$index + 1]);
             $this->selections[] = catalogueSelection($this->exclusive[$index]);
+            $this->contractProducts[] = ContractProduct::query()->where('product_id', $this->exclusive[$index]->product_id)->sole();
             $this->prices[] = cataloguePrice($this->variants[0]->id, $group->id, $this->aud->id, 1200 + $index * 700);
         });
     }
@@ -108,6 +110,7 @@ it('isolates lists, search, details, media, groups and prices in each direction'
             ->and(Lunar\Models\CustomerGroup::query()->find($this->groups[$other]->id))->toBeNull()
             ->and($this->prices[$index]->customerGroup()->firstOrFail()->id)->toBe($this->groups[$index]->id)
             ->and(ContractProductVariant::find($this->selections[$other]->id))->toBeNull()
+            ->and(ContractProduct::find($this->contractProducts[$other]->id))->toBeNull()
             ->and(fn () => $this->catalogue->product($foreign->product_id))->toThrow(ModelNotFoundException::class)
             ->and(fn () => $this->catalogue->variant($this->variants[$other + 1]->id))->toThrow(ModelNotFoundException::class)
             ->and(fn () => $this->catalogue->unitPrice($foreign->id))->toThrow(ModelNotFoundException::class)
@@ -118,7 +121,7 @@ it('isolates lists, search, details, media, groups and prices in each direction'
 it('refuses foreign edits, deletes and price or variant attaches in each direction', function (int $index) {
     $other = 1 - $index;
     inContract($this->contracts[$index], function () use ($index, $other) {
-        foreach ([$this->groups[$other], $this->prices[$other], $this->selections[$other]] as $foreign) {
+        foreach ([$this->groups[$other], $this->prices[$other], $this->selections[$other], $this->contractProducts[$other]] as $foreign) {
             expect(fn () => $foreign->save())->toThrow(ContractMismatch::class)
                 ->and(fn () => $foreign->delete())->toThrow(ContractMismatch::class);
         }
@@ -237,6 +240,34 @@ it('blocks bulk and quiet catalogue writes', function () {
             ->and($this->catalogue->unitPrice($this->variants[0]->id))->toBe(1200);
     });
 });
+
+it('refuses writes through Lunar base Price and CustomerGroup classes, even in the owning contract', function (int $index) {
+    $other = 1 - $index;
+    $audits = Audit::withoutGlobalScopes()->count();
+
+    inContract($this->contracts[$index], function () use ($index, $other) {
+        $foreignPrice = (new Lunar\Models\Price)->forceFill([
+            'contract_id' => $this->contracts[$other]->id, 'customer_group_id' => $this->groups[$other]->id,
+            'priceable_type' => ProductVariant::morphName(), 'priceable_id' => $this->variants[0]->id,
+            'currency_id' => $this->aud->id, 'price' => 1, 'min_quantity' => 1,
+        ]);
+        $basePrice = (new Lunar\Models\Price)->newFromBuilder($this->prices[$index]->getAttributes());
+        $baseGroup = (new Lunar\Models\CustomerGroup)->newFromBuilder($this->groups[$index]->getAttributes());
+
+        expect(fn () => $foreignPrice->save())->toThrow(LogicException::class)
+            ->and(fn () => $basePrice->forceFill(['price' => 1])->save())->toThrow(LogicException::class)
+            ->and(fn () => $basePrice->delete())->toThrow(LogicException::class)
+            ->and(fn () => $baseGroup->forceFill(['name' => 'Renamed'])->save())->toThrow(LogicException::class)
+            ->and(fn () => (new Lunar\Models\CustomerGroup)->forceFill(['name' => 'Extra', 'handle' => 'extra'])->save())->toThrow(LogicException::class)
+            // Lunar's own lookups hand back our guarded subclasses.
+            ->and(Lunar\Models\Price::query()->findOrFail($this->prices[$index]->id))->toBeInstanceOf(Price::class)
+            ->and(Lunar\Models\CustomerGroup::query()->findOrFail($this->groups[$index]->id))->toBeInstanceOf(CustomerGroup::class);
+    });
+
+    inContract($this->contracts[$other], fn () => expect(Price::query()->count())->toBe(1));
+    inContract($this->contracts[$index], fn () => expect($this->catalogue->unitPrice($this->variants[0]->id))->toBe(1200 + $index * 700));
+    expect(Audit::withoutGlobalScopes()->count())->toBe($audits);
+})->with([0, 1]);
 
 it('shows media assigned to a shared product only where the assigned variant is selected', function () {
     $image = $this->media[0];

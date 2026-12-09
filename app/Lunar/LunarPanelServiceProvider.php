@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
+use LogicException;
 use Lunar\Admin\LunarPanelProvider;
 use Lunar\Admin\Support\Facades\LunarAccessControl;
 use Lunar\Admin\Support\Facades\LunarPanel;
@@ -51,9 +52,20 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
         // The vendor provider only registers lunar:create-admin.
     }
 
+    /** Abilities that must never be granted by a stored permission until tasks 3 and 4 open the panel. */
+    public const RESERVED_ABILITIES = ['access-lunar-staff-panel', 'write-lunar-catalogue'];
+
     protected function registerPermissionManifest(): void
     {
         Gate::define('access-lunar-staff-panel', static fn (): bool => false);
+
+        // Spatie's Gate::before grants any ability named by a stored permission, which would
+        // override the definition above. Refuse to store a permission with a reserved name.
+        Permission::saving(static function (Permission $permission): void {
+            if (in_array($permission->name, self::RESERVED_ABILITIES, true)) {
+                throw new LogicException("The permission name {$permission->name} is reserved.");
+            }
+        });
     }
 
     protected function registerStateListeners(): void

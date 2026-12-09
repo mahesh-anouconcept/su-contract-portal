@@ -9,14 +9,17 @@ use App\Models\Scopes\ContractScope;
 use Closure;
 use Illuminate\Events\Dispatcher;
 use Illuminate\Support\Facades\Schema;
+use LogicException;
 use Lunar\Base\Traits\HasCustomerGroups;
 use Lunar\Console\InstallLunar;
 use Lunar\Facades\ModelManifest;
 use Lunar\LunarServiceProvider;
+use Lunar\Models\Collection;
 use Lunar\Models\Contracts\CustomerGroup as CustomerGroupContract;
 use Lunar\Models\Contracts\Price as PriceContract;
 use Lunar\Models\Currency;
 use Lunar\Models\CustomerGroup as LunarCustomerGroup;
+use Lunar\Models\Discount;
 use Lunar\Models\Price as LunarPrice;
 use Lunar\Models\Product;
 use Lunar\Observers\CurrencyObserver;
@@ -39,6 +42,7 @@ final class LunarCoreServiceProvider extends LunarServiceProvider
         // Lunar's base query() uses the base class's scopes, even when it hydrates the override.
         LunarCustomerGroup::addGlobalScope(new ContractScope);
         LunarPrice::addGlobalScope(new ContractScope);
+        $this->refuseBaseClassWrites([LunarPrice::class => Price::class, LunarCustomerGroup::class => CustomerGroup::class]);
 
         Contract::saved(function (Contract $contract): void {
             if (Schema::hasColumn('lunar_customer_groups', 'contract_id')) {
@@ -47,8 +51,10 @@ final class LunarCoreServiceProvider extends LunarServiceProvider
         });
 
         $trait = new ReflectionClass(HasCustomerGroups::class);
-        $this->removeListener('eloquent.created: '.Product::class, fn (mixed $listener): bool => $listener instanceof Closure
-            && (new ReflectionFunction($listener))->getFileName() === $trait->getFileName());
+        foreach ([Product::class, Collection::class, Discount::class] as $model) {
+            $this->removeListener('eloquent.created: '.$model, fn (mixed $listener): bool => $listener instanceof Closure
+                && (new ReflectionFunction($listener))->getFileName() === $trait->getFileName());
+        }
 
         // Lunar's currency-sync observer can queue writes after the contract context has ended.
         foreach (['created', 'updated'] as $event) {
@@ -62,6 +68,28 @@ final class LunarCoreServiceProvider extends LunarServiceProvider
         // Native primary-image maintenance quietly updates other media records.
         foreach (['created', 'updated', 'deleted'] as $event) {
             $this->removeListener("eloquent.{$event}: ".config('media-library.media_model'), fn (mixed $listener): bool => $listener === MediaObserver::class.'@'.$event);
+        }
+    }
+
+    /**
+     * Lunar's base Price and CustomerGroup classes have none of our contract guards or auditing.
+     * Any save or delete through them is refused; only our subclasses may write. Bulk writes through
+     * the base classes' query() are kept out of app code by an arch test.
+     *
+     * @param  array<class-string, class-string>  $guarded  base class => our subclass
+     */
+    private function refuseBaseClassWrites(array $guarded): void
+    {
+        $dispatcher = $this->app->make(Dispatcher::class);
+
+        foreach ($guarded as $base => $ours) {
+            foreach (['saving', 'deleting'] as $event) {
+                $dispatcher->listen("eloquent.{$event}: {$base}", function (object $model) use ($ours): void {
+                    if (! $model instanceof $ours) {
+                        throw new LogicException('Write '.$model::class.' records through '.$ours.' so they are contract-checked and audited.');
+                    }
+                });
+            }
         }
     }
 
