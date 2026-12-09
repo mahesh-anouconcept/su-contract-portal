@@ -6,9 +6,7 @@ use App\Exceptions\ContractMismatch;
 use App\Lunar\Catalogue;
 use App\Models\Concerns\BelongsToContract;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\Auth;
 use LogicException;
-use Lunar\Admin\Models\Staff;
 
 trait OwnedCatalogueRecord
 {
@@ -97,13 +95,8 @@ trait OwnedCatalogueRecord
      */
     public function transformAudit(array $data): array
     {
+        // The actor comes from the entry point's guard (App\Audit\EntryPointUserResolver).
         $data['contract_id'] = (int) ($this->getRawOriginal('contract_id') ?? $this->getAttribute('contract_id'));
-
-        $staff = Auth::guard('staff')->user();
-        if ($staff instanceof Staff) {
-            $data['user_type'] = $staff->getMorphClass();
-            $data['user_id'] = $staff->getKey();
-        }
 
         return $data;
     }

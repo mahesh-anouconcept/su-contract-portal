@@ -99,6 +99,14 @@ return [
             'expire' => 60,
             'throttle' => 60,
         ],
+
+        // Southern Uniforms staff (Lunar panel). Lunar registers the `staff` guard and provider.
+        'staff' => [
+            'provider' => 'staff',
+            'table' => 'staff_password_reset_tokens',
+            'expire' => 60,
+            'throttle' => 60,
+        ],
     ],
 
     /*

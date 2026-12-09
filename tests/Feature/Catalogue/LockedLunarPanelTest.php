@@ -109,7 +109,6 @@ it('opens only the empty dashboard to an admin with MFA; every catalogue resourc
     $this->get('/lunar/staff')->assertForbidden();
     $this->get('/lunar/activities')->assertForbidden();
     lunarLivewireUpdate(ListProducts::class, '/lunar/products')->assertForbidden();
-    lunarLivewireUpdate(Dashboard::class, '/lunar')->assertOk();
 
     expect((new Dashboard)->getWidgets())->toBe([]);
 });

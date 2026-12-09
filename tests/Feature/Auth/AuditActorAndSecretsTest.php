@@ -1,5 +1,6 @@
 <?php
 
+use App\Lunar\Models\CustomerGroup;
 use App\Models\Account;
 use App\Models\Audit;
 use App\Models\Contract;
@@ -88,7 +89,7 @@ it('records the client actor for contract catalogue writes on a client entry poi
     $this->actingAs($user, 'web');
     Auth::shouldUse('web');
 
-    $group = inContract($contract, fn () => App\Lunar\Models\CustomerGroup::query()->sole());
+    $group = inContract($contract, fn () => CustomerGroup::query()->sole());
     inContract($contract, fn () => tap($group, fn ($g) => $g->name = 'Renamed')->save());
 
     $audit = DB::table('audits')->where('auditable_type', $group->getMorphClass())->where('event', 'updated')->sole();

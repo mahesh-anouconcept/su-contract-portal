@@ -2,12 +2,15 @@
 
 use App\Auth\Notifications\StaffInvited;
 use App\Auth\StaffInvitations;
+use App\Filament\Auth\Login;
 use App\Models\StaffInvitation;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Testing\TestResponse;
 use Lunar\Admin\Models\Staff;
 
 const INVITE_PASSWORD = 'a long and fresh passphrase';
@@ -40,12 +43,13 @@ function invitationPath(string $url): string
     return (string) parse_url($url, PHP_URL_PATH).'?'.parse_url($url, PHP_URL_QUERY);
 }
 
-function acceptInvitation(string $url, string $password = INVITE_PASSWORD): Illuminate\Testing\TestResponse
+function acceptInvitation(string $url, string $password = INVITE_PASSWORD): TestResponse
 {
     return test()->post(invitationPath($url), ['password' => $password, 'password_confirmation' => $password]);
 }
 
 it('issues a 72-hour link, storing only the token hash, and audits it without the hash', function () {
+    $this->freezeSecond();
     $url = inviteLink($this->invitee, $this->admin);
     $invitation = StaffInvitation::query()->sole();
     $token = basename((string) parse_url($url, PHP_URL_PATH));
@@ -109,7 +113,7 @@ it('then requires MFA setup at sign-in', function () {
     acceptInvitation(inviteLink($this->invitee, $this->admin));
 
     usePanel('lunar');
-    Livewire\Livewire::test(App\Filament\Auth\Login::class)
+    Livewire\Livewire::test(Login::class)
         ->fillForm(['email' => $this->invitee->email, 'password' => INVITE_PASSWORD])
         ->call('authenticate')
         ->assertHasNoFormErrors();
@@ -227,7 +231,7 @@ it('refuses resend from a link that has not expired', function () {
     $token = basename((string) parse_url($url, PHP_URL_PATH));
     Notification::fake();
 
-    $this->post(invitationPath(Illuminate\Support\Facades\URL::signedRoute('staff-invitation.resend', ['token' => $token])))
+    $this->post(invitationPath(URL::signedRoute('staff-invitation.resend', ['token' => $token])))
         ->assertNotFound();
 
     Notification::assertNothingSent();

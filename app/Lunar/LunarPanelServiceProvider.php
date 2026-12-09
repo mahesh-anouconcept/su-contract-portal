@@ -2,8 +2,14 @@
 
 namespace App\Lunar;
 
+use App\Auth\PanelAccess;
+use App\Filament\Auth\AuditedAppAuthentication;
+use App\Filament\Auth\Login;
+use App\Filament\Auth\RequestPasswordReset;
+use App\Filament\Auth\ResetPassword;
+use App\Http\Middleware\UsePanelGuard;
 use App\Lunar\Console\MakePanelUser;
-use App\Lunar\Http\DenyLunarPanelAccess;
+use App\Lunar\Http\StaffPanelAccess;
 use Filament\Commands\MakeUserCommand;
 use Filament\Panel;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
@@ -15,7 +21,9 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
 use LogicException;
+use Lunar\Admin\Filament\Pages\Dashboard;
 use Lunar\Admin\LunarPanelProvider;
+use Lunar\Admin\Models\Staff;
 use Lunar\Admin\Support\Facades\LunarAccessControl;
 use Lunar\Admin\Support\Facades\LunarPanel;
 use Spatie\Permission\Models\Permission;
@@ -29,11 +37,22 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
 
         $this->app->bind(MakeUserCommand::class, MakePanelUser::class);
 
+        LunarPanel::extensions([Dashboard::class => LockedDashboard::class]);
+
         LunarPanel::panel(fn (Panel $panel): Panel => $panel
-            ->login(null)
+            ->brandName('Southern Uniforms staff')
+            ->brandLogo(fn (): string => asset('images/brand/logo.png'))
+            ->darkModeBrandLogo(null)
+            ->favicon(fn (): string => asset('images/brand/icon.png'))
+            ->colors(['primary' => '#242256'])
+            ->login(Login::class)
+            ->passwordReset(RequestPasswordReset::class, ResetPassword::class)
+            ->authPasswordBroker('staff')
+            ->registration(null)
             ->profile(null)
-            ->authMiddleware(['can:access-lunar-staff-panel'], isPersistent: true)
-            ->middleware([DenyLunarPanelAccess::class], isPersistent: true))
+            ->multiFactorAuthentication(AuditedAppAuthentication::make()->recoverable(), isRequired: true)
+            ->middleware([UsePanelGuard::class], isPersistent: true)
+            ->authMiddleware(['can:access-lunar-staff-panel', StaffPanelAccess::class], isPersistent: true))
             ->register();
     }
 
@@ -42,8 +61,11 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
         parent::boot();
 
         $this->callAfterResolving(HttpKernel::class, function (Kernel $kernel): void {
-            $kernel->prependToMiddlewarePriority(DenyLunarPanelAccess::class);
+            $kernel->prependToMiddlewarePriority(UsePanelGuard::class);
         });
+
+        // Lunar logs every changed Staff attribute to its activity log; credentials must never be logged.
+        Staff::addActivitylogExcept(['password', 'remember_token', 'app_authentication_secret', 'app_authentication_recovery_codes']);
     }
 
     /** @param array<class-string> $commands */
@@ -52,12 +74,12 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
         // The vendor provider only registers lunar:create-admin.
     }
 
-    /** Abilities that must never be granted by a stored permission until tasks 3 and 4 open the panel. */
+    /** Abilities that a stored permission must never grant (Spatie's Gate::before would honour one). */
     public const RESERVED_ABILITIES = ['access-lunar-staff-panel', 'write-lunar-catalogue'];
 
     protected function registerPermissionManifest(): void
     {
-        Gate::define('access-lunar-staff-panel', static fn (): bool => false);
+        Gate::define('access-lunar-staff-panel', static fn (mixed $user): bool => PanelAccess::isActiveStaffAdmin($user));
 
         // Spatie's Gate::before grants any ability named by a stored permission, which would
         // override the definition above. Refuse to store a permission with a reserved name.
