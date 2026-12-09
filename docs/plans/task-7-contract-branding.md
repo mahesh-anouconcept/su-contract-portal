@@ -55,3 +55,7 @@
    - The 1 MB limit applies at the upload endpoint, including Livewire's temporary upload.
 5. **No script injection.** Both colours must match exactly `^#[0-9A-Fa-f]{6}$` on the server. Display names are escaped everywhere, and there is no raw output anywhere in branding.
 6. **PDF branding** moves to the task that creates order PDFs. Task 7 brands the panel and emails.
+
+## Revision 2 (Codex round 2)
+- **Signed and keyed.** The branded sign-in link is a Laravel signed URL (`URL::signedRoute`) that also carries the rotatable entry key. A request is branded only when the signature is valid **and** the key is current. Rotating the key revokes every old link.
+- **Emails embed the logo** as an inline attachment, read from private storage with Laravel's `$message->embed()`. No logo URL or entry key appears in any email, so mail proxies never see the key.
