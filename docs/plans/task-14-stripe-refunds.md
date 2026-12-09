@@ -107,3 +107,18 @@ Its route at `stripe/webhook` is disabled (the path is overridden to one never r
 5. **This replaces 12B's Checkout Session wording:** one sweep, **every minute, at 60 minutes**. It is the only sweep, replacing 12B's hourly 70-minute sweep.
    - Stripe's `processing` status counts as "not expired yet".
    - When the sweep confirms a payment, a late success webhook finds the order already moved on and records nothing twice.
+
+## Revision 2 (re-review: 2 blocking, accepted; the add-on is dropped)
+
+1. **We drop `lunarphp/stripe` entirely.** Its card form (`PaymentForm`) creates its own payment intent for the **whole cart** (`StripeManager::createIntent`), so no part of it fits a split-payer order. All that was left was the webhook signature check, which Stripe's official library already does (`\Stripe\Webhook::constructEvent`).
+   - **We use `stripe/stripe-php` directly:** Stripe's official library, MIT, 11.7 million downloads a month. It replaces `lunarphp/stripe` in the approved package list.
+   - **We build a small card form:** a Livewire component that mounts Stripe.js's Payment Element using **our** intent's client secret. The secret is read on the server under the order's policy.
+   - **Lunar transactions** are recorded by our code (`lunar_transactions`, contract-scoped, 13A revision 1).
+   - With the add-on not installed, there is no stray webhook route.
+2. **Late refund failures are caught:**
+   - We subscribe to `refund.updated` and `refund.failed` as well as `charge.refunded`.
+   - Matching is on the refund's own `refund_request_id` metadata, not on the charge's refund list.
+   - Allowed moves: `sent` → `done` or `failed`. A failure alerts staff and counts against the cap only once staff record the alternative refund.
+   - A test covers a refund that fails after it was sent.
+
+Plan rounds end here; the build review checks these in code.
