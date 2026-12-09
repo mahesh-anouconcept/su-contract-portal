@@ -47,7 +47,7 @@ it('signs an admin in with password and app code, and regenerates the session', 
         ->fillForm(['app' => ['code' => totp($staff)]], 'multiFactorChallengeForm')
         ->call('authenticate')
         ->assertHasNoErrors()
-        ->assertRedirect('/lunar');
+        ->assertRedirect('/admin');
 
     $this->assertAuthenticatedAs($staff, 'staff');
     expect(session()->getId())->not->toBe($before);
@@ -59,7 +59,7 @@ it('signs an admin without MFA in, and the panel then forces MFA setup', functio
     staffLogin($staff->email)->assertHasNoFormErrors();
 
     $this->assertAuthenticatedAs($staff, 'staff');
-    $this->get('/lunar')->assertRedirect('/lunar/multi-factor-authentication/set-up');
+    $this->get('/admin')->assertRedirect('/admin/multi-factor-authentication/set-up');
 });
 
 it('refuses a wrong app code', function () {
@@ -168,11 +168,11 @@ it('keeps the account lock per guard', function () {
 it('ends other staff sessions when the password changes', function () {
     $staff = staffMember();
     $this->actingAs($staff, 'staff');
-    $this->get('/lunar')->assertOk();
+    $this->get('/admin')->assertOk();
 
     $staff->forceFill(['password' => 'a different long passphrase'])->save();
 
-    $this->get('/lunar')->assertRedirect('/lunar/login');
+    $this->get('/admin')->assertRedirect('/admin/login');
     $this->assertGuest('staff');
 });
 
@@ -207,7 +207,7 @@ it('writes no credential change when staff sign in and out, even with an outdate
 
     staffLogin($staff->email)->assertHasNoFormErrors();
     $this->assertAuthenticatedAs($staff, 'staff');
-    $this->post('/lunar/logout');
+    $this->post('/admin/logout');
     $this->assertGuest('staff');
 
     expect($credentials())->toBe($before)

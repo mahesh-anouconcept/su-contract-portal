@@ -8,7 +8,7 @@ use Livewire\Livewire;
 it('registers the client panel on the web guard with sign-in, password reset and required MFA, but no registration', function () {
     $panel = Filament::getPanel('portal');
 
-    expect($panel->getPath())->toBe('portal')
+    expect($panel->getPath())->toBe('')
         ->and($panel->getAuthGuard())->toBe('web')
         ->and($panel->hasLogin())->toBeTrue()
         ->and($panel->hasPasswordReset())->toBeTrue()
@@ -16,9 +16,10 @@ it('registers the client panel on the web guard with sign-in, password reset and
         ->and($panel->isMultiFactorAuthenticationRequired())->toBeTrue()
         ->and($panel->isDefault())->toBeFalse();
 
-    $this->get('/portal/login')->assertOk();
-    $this->get('/portal/password-reset/request')->assertOk();
-    $this->get('/portal/register')->assertNotFound();
+    $this->get('/login')->assertOk();
+    $this->get('/password-reset/request')->assertOk();
+    expect(Filament::getPanel('lunar')->getLoginUrl())->toEndWith('/admin/login');
+    $this->get('/register')->assertNotFound();
 });
 
 it('sends guests and staff (a different guard) to the client sign-in', function (string $identity) {
@@ -26,13 +27,13 @@ it('sends guests and staff (a different guard) to the client sign-in', function 
         $this->actingAs(staffMember(), 'staff');
     }
 
-    $this->get('/portal')->assertRedirect('/portal/login');
+    $this->get('/')->assertRedirect('/login');
 })->with(['guest', 'staff']);
 
 it('is closed to every client user until roles exist', function () {
     $this->actingAs(User::factory()->create(), 'web');
 
-    $this->get('/portal')->assertForbidden();
+    $this->get('/')->assertForbidden();
 });
 
 it('refuses client sign-in with the generic failure, even with the right password', function () {
@@ -57,5 +58,5 @@ it('brands both panels as Southern Uniforms', function (string $id) {
         ->and($panel->getFavicon())->toBe(asset('images/brand/icon.png'))
         ->and($panel->getColors()['primary'])->toBe('#242256');
 
-    $this->get("/{$panel->getPath()}/login")->assertOk()->assertSee('images/brand/logo.png');
+    $this->get((string) $panel->getLoginUrl())->assertOk()->assertSee('images/brand/logo.png');
 })->with(['lunar', 'portal']);

@@ -77,7 +77,7 @@ it('switches the entry guard to staff for staff panel requests', function () {
     $this->actingAs(staffMember(), 'staff');
     $this->actingAs(User::factory()->create(), 'web');
 
-    $this->get('/lunar')->assertOk();
+    $this->get('/admin')->assertOk();
 
     expect(Auth::getDefaultDriver())->toBe('staff');
 });

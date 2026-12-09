@@ -60,8 +60,8 @@ it('registers the staff panel with sign-in, password reset and required MFA, but
         ->and(Artisan::all())->not->toHaveKey('lunar:install')
         ->and(Livewire::getPersistentMiddleware())->toContain(StaffPanelAccess::class);
 
-    $this->get('/lunar/register')->assertNotFound();
-    $this->get('/lunar/pdf/download')->assertNotFound();
+    $this->get('/admin/register')->assertNotFound();
+    $this->get('/admin/pdf/download')->assertNotFound();
 });
 
 it('sends guests and client users to the staff sign-in, and refuses their Livewire updates', function (string $identity) {
@@ -69,10 +69,10 @@ it('sends guests and client users to the staff sign-in, and refuses their Livewi
         $this->actingAs(User::factory()->create(), 'web');
     }
 
-    $this->get('/lunar')->assertRedirect('/lunar/login');
-    $this->get('/lunar/products')->assertRedirect('/lunar/login');
-    $this->get('/lunar/products/100/edit')->assertRedirect('/lunar/login');
-    lunarLivewireUpdate(ListProducts::class, '/lunar/products')->assertUnauthorized();
+    $this->get('/admin')->assertRedirect('/admin/login');
+    $this->get('/admin/products')->assertRedirect('/admin/login');
+    $this->get('/admin/products/100/edit')->assertRedirect('/admin/login');
+    lunarLivewireUpdate(ListProducts::class, '/admin/products')->assertUnauthorized();
 })->with(['guest', 'client']);
 
 it('refuses staff who are not activated admins, even with a stored catalogue permission', function (array $attributes) {
@@ -80,10 +80,10 @@ it('refuses staff who are not activated admins, even with a stored catalogue per
     $staff->givePermissionTo('catalog:manage-products');
     $this->actingAs($staff, 'staff');
 
-    $this->get('/lunar')->assertForbidden();
-    $this->get('/lunar/products')->assertForbidden();
-    $this->get('/lunar/multi-factor-authentication/set-up')->assertForbidden();
-    lunarLivewireUpdate(ListProducts::class, '/lunar/products')->assertForbidden();
+    $this->get('/admin')->assertForbidden();
+    $this->get('/admin/products')->assertForbidden();
+    $this->get('/admin/multi-factor-authentication/set-up')->assertForbidden();
+    lunarLivewireUpdate(ListProducts::class, '/admin/products')->assertForbidden();
 })->with([
     'non-admin staff' => [['admin' => false]],
     'pending admin' => [['activated_at' => null]],
@@ -92,11 +92,11 @@ it('refuses staff who are not activated admins, even with a stored catalogue per
 it('sends an admin without MFA to set it up before anything else', function () {
     $this->actingAs(staffMember(mfa: false), 'staff');
 
-    $this->get('/lunar')->assertRedirect('/lunar/multi-factor-authentication/set-up');
-    $this->get('/lunar/products')->assertRedirect('/lunar/multi-factor-authentication/set-up');
-    $this->get('/lunar/multi-factor-authentication/set-up')->assertOk();
-    lunarLivewireUpdate(ListProducts::class, '/lunar/products')->assertForbidden();
-    lunarLivewireUpdate(Dashboard::class, '/lunar')->assertForbidden();
+    $this->get('/admin')->assertRedirect('/admin/multi-factor-authentication/set-up');
+    $this->get('/admin/products')->assertRedirect('/admin/multi-factor-authentication/set-up');
+    $this->get('/admin/multi-factor-authentication/set-up')->assertOk();
+    lunarLivewireUpdate(ListProducts::class, '/admin/products')->assertForbidden();
+    lunarLivewireUpdate(Dashboard::class, '/admin')->assertForbidden();
 });
 
 it('opens only the empty dashboard to an admin with MFA; every resource route stays locked, even with a stored permission', function () {
@@ -104,12 +104,12 @@ it('opens only the empty dashboard to an admin with MFA; every resource route st
     $staff->givePermissionTo('catalog:manage-products');
     $this->actingAs($staff, 'staff');
 
-    $this->get('/lunar')->assertOk();
-    $this->get('/lunar/products')->assertForbidden();
-    $this->get('/lunar/products/100/edit')->assertForbidden();
-    $this->get('/lunar/staff')->assertForbidden();
-    $this->get('/lunar/activities')->assertForbidden();
-    lunarLivewireUpdate(ListProducts::class, '/lunar/products')->assertForbidden();
+    $this->get('/admin')->assertOk();
+    $this->get('/admin/products')->assertForbidden();
+    $this->get('/admin/products/100/edit')->assertForbidden();
+    $this->get('/admin/staff')->assertForbidden();
+    $this->get('/admin/activities')->assertForbidden();
+    lunarLivewireUpdate(ListProducts::class, '/admin/products')->assertForbidden();
 
     expect((new Dashboard)->getWidgets())->toBe([]);
 });
@@ -142,7 +142,7 @@ it('offers no global search or database notifications that could read records fr
     expect($panel->getGlobalSearchProvider())->toBeNull()
         ->and($panel->hasDatabaseNotifications())->toBeFalse();
 
-    foreach (['/lunar' => $staff, '/lunar/multi-factor-authentication/set-up' => staffMember(mfa: false)] as $path => $viewer) {
+    foreach (['/admin' => $staff, '/admin/multi-factor-authentication/set-up' => staffMember(mfa: false)] as $path => $viewer) {
         $this->flushSession();
         $this->actingAs($viewer, 'staff');
         $html = $this->get($path)->assertOk()->assertDontSee('Zebedee')->getContent();

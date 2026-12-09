@@ -40,6 +40,7 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
         LunarPanel::extensions([Dashboard::class => LockedDashboard::class]);
 
         LunarPanel::panel(fn (Panel $panel): Panel => $panel
+            ->path('admin') // readable URLs; the panel id and route names stay `lunar`
             ->brandName('Southern Uniforms')
             ->brandLogo(fn (): string => asset('images/brand/logo.png'))
             ->darkModeBrandLogo(null)

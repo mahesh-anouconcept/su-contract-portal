@@ -106,7 +106,7 @@ it('accepts a valid link: sets the password, activates the account, marks the li
 
     $this->get(invitationPath($url))->assertOk()->assertSee('Set your password')
         ->assertSee('css/filament/filament/app.css')->assertSee('images/brand/logo.png')->assertSee('fi-simple-page');
-    acceptInvitation($url)->assertRedirect('/lunar/login');
+    acceptInvitation($url)->assertRedirect('/admin/login');
 
     $this->invitee->refresh();
     expect(Hash::check(INVITE_PASSWORD, $this->invitee->password))->toBeTrue()
@@ -125,7 +125,7 @@ it('then requires MFA setup at sign-in', function () {
         ->call('authenticate')
         ->assertHasNoFormErrors();
 
-    $this->get('/lunar')->assertRedirect('/lunar/multi-factor-authentication/set-up');
+    $this->get('/admin')->assertRedirect('/admin/multi-factor-authentication/set-up');
 });
 
 it('refuses weak, breached and unconfirmed passwords on acceptance', function () {
@@ -264,7 +264,7 @@ it('records no audit actor for the guest invitation flows, even with a client si
     Auth::shouldUse('web');
     $auditsBefore = DB::table('audits')->max('id');
 
-    acceptInvitation($url)->assertRedirect('/lunar/login');
+    acceptInvitation($url)->assertRedirect('/admin/login');
 
     $rows = DB::table('audits')->where('id', '>', $auditsBefore)->get();
     expect($rows)->not->toBeEmpty()

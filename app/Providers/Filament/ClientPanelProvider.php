@@ -31,7 +31,7 @@ class ClientPanelProvider extends PanelProvider
     {
         return $panel
             ->id(PanelAccess::CLIENT_PANEL)
-            ->path('portal')
+            ->path('') // the site root: /login, /password-reset/...
             ->authGuard('web')
             ->authPasswordBroker('users')
             ->brandName('Southern Uniforms')
