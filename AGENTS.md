@@ -18,7 +18,7 @@ One private B2B platform that runs every Southern Uniforms contract portal.
   - Build and security plan: https://claude.ai/artifact/SqoEASa1Jkt3secoHbjs6Z
   - Interactive demo, the behaviour and design reference: https://claude.ai/artifact/2jPzkMC6ziN56wBwfZiTB5
 - **Deadline:** live by 10 January 2027.
-- **Stack:** Laravel 13, PHP 8.3+, Filament (admin panels), Livewire (staff shop), Lunar 1.5 (products, variants, media, stock, tax, cart and orders; adopted after the trial in PR #2), Fortify, spatie/laravel-permission, Filament Shield, owen-it/laravel-auditing, Laravel Pennant, Stripe.
+- **Stack:** Laravel 13, PHP 8.3+, Filament (admin panels), Livewire (staff shop), Lunar 1.5 (products, variants, media, stock, tax, cart and orders; adopted after the trial in PR #2), Filament 4's built-in sign-in and app-code MFA (not Fortify: one sign-in system), spatie/laravel-permission, Filament Shield, owen-it/laravel-auditing, Laravel Pennant, Stripe.
 - **Reuse first.** Before building anything, look for a maintained, free-licensed (MIT or similar) package that does it. Build only the missing part on top. Anything larger than a small piece of code goes to the owner as a choice between an existing package and building it.
 - **Database:** Neon PostgreSQL. Fallback is MySQL.
 - **Hosting:** cPanel. There are no long-running workers: queues run from cron.
@@ -52,7 +52,7 @@ One private B2B platform that runs every Southern Uniforms contract portal.
    - Escaped Blade output only. `{!! !!}` needs lead approval and a sanitiser.
    - Eloquent or the query builder with bindings. No raw SQL without lead review.
    - Form Requests validate every input.
-   - Signed URLs for links, Fortify for sign-in, hashing for passwords, encryption for secrets.
+   - Signed URLs for links, Filament's built-in sign-in and MFA, hashing for passwords, encryption for secrets.
 4. **Money is computed on the server only.**
    - Never trust amounts from the browser. Store money as integer cents.
    - Verify Stripe webhook signatures.
@@ -83,8 +83,9 @@ One private B2B platform that runs every Southern Uniforms contract portal.
 - **One task, one branch, one worktree.**
   - Branch names: `claude/<task>` or `codex/<task>`.
   - Codex works in its own git worktree, so files never clash.
-- **Ownership is in TASKS.md.**
-  - Only edit files inside your task's listed paths.
+- **Ownership:** `TASKS.md` says who owns each task. The task's approved pull request plan lists its file paths.
+  - Only edit files inside those paths.
+  - Before the plan is approved, an agent may only write the plan document itself.
   - Shared files (`composer.json`, `routes/*`, `config/*`, `bootstrap/*`, base layouts, `AGENTS.md`) are changed only by the lead, or with the lead's written OK in the task.
 - **Workflow:**
   1. Open a **draft** pull request whose description is the plan: what, who may use it, what could go wrong, the tests.
@@ -140,8 +141,9 @@ Work must never depend on one agent being available. All state lives in the repo
   - **When a parent pull request merges, the child is rebased onto `main`.** Its approval, green CI and owner OK must all be on the final rebased head, not on an earlier one.
 - **Running Codex non-interactively from Claude:**
   - Pass `< /dev/null`, wrap it in `timeout`, and use `--sandbox read-only` for reviews.
-  - For builds in a worktree, use `--sandbox workspace-write -c sandbox_workspace_write.network_access=true --add-dir <main repo>/.git` so it can commit.
-  - Claude pushes and opens the pull request, because the non-interactive sandbox cannot use the GitHub login.
+  - For builds in a worktree, use `--sandbox workspace-write -c sandbox_workspace_write.network_access=true`.
+  - The Codex sandbox always keeps `.git` read-only and cannot use the GitHub login. So Codex leaves its changes uncommitted, and Claude commits them (crediting Codex), pushes and opens the pull request.
+  - Each agent's worktree has its own dev and test databases. Codex runs tests with `-c phpunit.codex.xml` (`su_portal_codex_test`), which is local and never committed.
 
 ## Deployment (cPanel)
 
