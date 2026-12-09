@@ -10,6 +10,7 @@ use Closure;
 use Lunar\DataTypes\Price;
 use Lunar\Models\Contracts\CartLine as CartLineContract;
 use Lunar\Models\ProductVariant;
+use Lunar\Models\TaxZone;
 
 /**
  * Replaces Lunar's GetUnitPrice in lunar.cart.pipelines.cart_lines. Every line is priced from the
@@ -32,7 +33,8 @@ final class GuardedUnitPrice
 
         $line->assertInCurrentContract();
         $cart->assertMemberOnly();
-        ContractCart::assertAud($cart);
+        $currency = ContractCart::assertAud($cart);
+        $taxZone = $cart->taxZone;
 
         $price = $this->catalogue->price((int) $line->purchasable_id)
             ?? throw new CartRefused('An item in your cart has no price for your contract. Remove it to continue.');
@@ -44,8 +46,8 @@ final class GuardedUnitPrice
 
         $price->setRelation('priceable', $purchasable);
         $unitQuantity = $purchasable->getUnitQuantity();
-        $line->unitPrice = new Price((int) $price->getRawOriginal('price'), $cart->currency, $unitQuantity);
-        $line->unitPriceInclTax = new Price($price->priceIncTax($cart->taxZone)->value, $cart->currency, $unitQuantity);
+        $line->unitPrice = new Price((int) $price->getRawOriginal('price'), $currency, $unitQuantity);
+        $line->unitPriceInclTax = new Price($price->priceIncTax($taxZone instanceof TaxZone ? $taxZone : null)->value, $currency, $unitQuantity);
 
         return $next($line);
     }

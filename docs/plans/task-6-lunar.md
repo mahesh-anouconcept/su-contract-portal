@@ -117,3 +117,11 @@ contract catalogue and prices for each group. Phase B adds contract-owned carts 
   each exposed action with its purpose, permissions, reversal and test.
 
 Checkout, order placement, payment, refunds, allowances, approvals, delivery and fulfilment follow in later tasks.
+
+## Build notes (Phase B)
+
+- **The cart owner is the membership** (`lunar_carts.membership_id`). It has a composite FK to `contract_user (contract_id, id)`. Lunar's `user_id`, `customer_id`, `merged_id` and `coupon_code` must stay empty (database CHECK). Lunar customer provisioning stays deferred.
+- **Lunar's cart methods are replaced on the app `Cart` model.** `add`, `addLines`, `remove`, `updateLine`, `updateLines`, `clear`, `associate` and `setCustomer` all throw. Lunar's update and clear actions write lines in bulk without audits. `App\Lunar\Cart\ContractCart` writes each line as an audited model instead. It runs Lunar's configured validators: quantity, stock, and the contract catalogue in place of `CartLineAvailability`. It then calls Lunar's `recalculate()`, all in one transaction.
+- **`ApplyDiscounts` is removed** from `lunar.cart.pipelines.cart`. Lunar's `CartSessionAuthListener` (sign-in cart association and merge) is unregistered.
+- **Tax stays Lunar's.** Prices are stored excluding GST, Lunar's default (`stored_inclusive_of_tax` false). GST comes from Lunar's tax zones and classes, so staff must set up the default AU zone and its GST rate.
+- **A removed catalogue link is not blocked in the database.** No FK runs from cart lines to the contract's variant selections, because one would stop staff from unselecting a variant that sits in someone's cart. Instead, recalculation refuses the stale line, and the person removes it.

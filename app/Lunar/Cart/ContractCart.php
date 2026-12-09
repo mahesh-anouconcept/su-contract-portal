@@ -88,13 +88,15 @@ final class ContractCart
         });
     }
 
-    public static function assertAud(Cart $cart): void
+    public static function assertAud(Cart $cart): Currency
     {
         $currency = $cart->currency;
 
         if (! $currency instanceof Currency || $currency->code !== 'AUD' || $currency->decimal_places !== 2) {
             throw new CartRefused('Carts are priced in Australian dollars only.');
         }
+
+        return $currency;
     }
 
     /** The signed-in member, allowed to order (CartPolicy). In a write, their row stays locked. */
@@ -165,6 +167,8 @@ final class ContractCart
         $fresh->assertMemberOnly();
         self::assertAud($fresh);
 
-        return $fresh->recalculate();
+        $fresh->recalculate();
+
+        return $fresh;
     }
 }
