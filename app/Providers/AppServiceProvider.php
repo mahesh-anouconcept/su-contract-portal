@@ -77,11 +77,13 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * Replaces quoted strings and numbers in SQL with placeholders.
+     * Replaces string literals (single-quoted, E'' and dollar-quoted) and numbers in SQL with
+     * placeholders.
      */
     public static function redactSql(string $sql): string
     {
-        $sql = (string) preg_replace("/'(?:[^']|'')*'/", "'?'", $sql);
+        $sql = (string) preg_replace('/\$(\w*)\$.*?\$\1\$/s', "'?'", $sql);
+        $sql = (string) preg_replace("/(?<![\\w])[eE]?'(?:[^'\\\\]|\\\\.|'')*'/", "'?'", $sql);
 
         return (string) preg_replace('/(?<![\w"])\d+(?:\.\d+)?\b/', '?', $sql);
     }

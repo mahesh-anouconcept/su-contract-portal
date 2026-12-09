@@ -68,6 +68,17 @@ it('logs queries from 300 ms with literals redacted and no bound values', functi
     });
 });
 
+it('redacts every PostgreSQL literal form', function (string $sql, string $redacted) {
+    expect(AppServiceProvider::redactSql($sql))->toBe($redacted);
+})->with([
+    'dollar quoted' => ['select $$Jane Citizen$$', "select '?'"],
+    'tagged dollar quoted' => ['select $x$Jane $$ Citizen$x$', "select '?'"],
+    'escape string' => ["select E'Jane\\'s'", "select '?'"],
+    'doubled quote' => ["select 'O''Brien'", "select '?'"],
+    'numbers' => ['select * from t where id = 42 and price > 9.95', 'select * from t where id = ? and price > ?'],
+    'identifiers untouched' => ['select "col1" from t2', 'select "col1" from t2'],
+]);
+
 it('does not log queries under 300 ms', function () {
     Log::spy();
 
