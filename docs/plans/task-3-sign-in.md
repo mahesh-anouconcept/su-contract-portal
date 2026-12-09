@@ -104,3 +104,22 @@ Roles and permissions (task 4), the client panel's pages, and the serious action
    - Replay protection needs a shared cache that supports locks: `CACHE_STORE=database`, which provides the `cache_locks` table on cPanel. A test asserts the store supports locks.
 7. **Account throttling.** A custom sign-in page adds a limit per guard and email address (normalised to lower case): 10 failures per 15 minutes, on top of Filament's per-IP limit. A test proves the lock holds across different IP addresses.
 8. **No user enumeration on password reset.** Custom request pages for both brokers return the same message for known, unknown, pending and ineligible accounts. Tested for both guards.
+
+## Revision 2 (Codex plan review round 2: 8 of 8 addressed, 3 new points, all accepted)
+1. **Invitations are split by owner, so client invitations are contract-scoped.**
+   - `staff_invitations` covers Southern Uniforms staff only. It is global and audited with a null `contract_id`.
+   - `user_invitations` has `contract_id` NOT NULL with a foreign key and uses `BelongsToContract`. A composite foreign key `(contract_id, user_id)` links it to the user's membership in that contract. Memberships arrive in task 4; until then the user link is the only one.
+   - **Guest acceptance and resend:**
+     - The signed URL carries `contract` and `token` as route parameters, and the signature covers both.
+     - Middleware checks the signature first, then loads the contract (refusing if it is missing or Archived) and sets `ContractContext`.
+     - Only then does it look up the invitation by token hash, inside the scope. A token from another contract behaves as unknown.
+     - The context is cleared at the end of the request.
+   - Two-contract tests: contract A's link can't be used with contract B in the URL (the signature fails), and a forged URL is refused.
+2. **Staff credential writes are audited.**
+   - We register our own subclasses of Filament's `ResetPassword` page and of the app-authentication recovery-code flow on the staff panel. Each wraps the vendor write in `DB::transaction` and writes an audit row through OwenIt's `Audit` model, with event `password_reset` or `recovery_code_used` and **no secret values**, in the same transaction.
+   - Users get the same treatment, through `User`'s auditing with secrets excluded.
+   - Tests: each path writes exactly one secret-free audit row, and a forced audit failure rolls back the credential change.
+3. **First-admin recovery.** `php artisan staff:invite-first-admin` has two modes:
+   - With no staff at all, it creates the pending first admin and its invitation.
+   - With exactly one pending, never-activated admin and no active staff, `--reissue` revokes that admin's invitation and issues a new one.
+   - In every other state it refuses. It runs in the console only, every run is audited (with the actor recorded as `console`), and it prints the link only to the terminal.
