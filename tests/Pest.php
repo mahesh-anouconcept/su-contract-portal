@@ -1,12 +1,15 @@
 <?php
 
 use App\Auth\StaffRoles;
+use App\Auth\StepUp;
 use App\Models\Contract;
+use App\Models\Role;
 use App\Support\ContractContext;
 use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthentication;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Lunar\Admin\Models\Staff;
 use PragmaRX\Google2FAQRCode\Google2FA;
 use Tests\TestCase;
@@ -96,4 +99,45 @@ function fakeBreachCheck(): void
 function inContract(Contract $contract, Closure $callback): mixed
 {
     return app(ContractContext::class)->run($contract, $callback);
+}
+
+/** An active super admin with MFA. */
+function superAdmin(array $attributes = []): Staff
+{
+    return staffMember($attributes, roles: ['super_admin']);
+}
+
+/**
+ * A role holding exactly these permissions, saved through StaffRoles by a separate super admin
+ * (who also counts towards the two-super-admin floor).
+ *
+ * @param  list<string>  $permissions
+ */
+function roleWith(array $permissions, ?string $name = null): Role
+{
+    return app(StaffRoles::class)->saveRole(null, $name ?? 'Role '.Str::random(8), null, $permissions, superAdmin());
+}
+
+/** Staff holding one role with exactly these permissions. */
+function staffWith(array $permissions, array $attributes = []): Staff
+{
+    $role = roleWith($permissions);
+    $staff = staffMember($attributes, roles: [$role->name]);
+
+    return $staff;
+}
+
+/**
+ * Confirms a step-up code for $by, who must be signed in on the staff guard. A code works once,
+ * so a second confirmation in one test uses the next time step ($steps).
+ */
+function stepUp(Staff $by, string $action, int $target, int $steps = 0): void
+{
+    expect(app(StepUp::class)->confirm('staff', $action, $target, totp($by, $steps)))->toBeTrue();
+}
+
+/** The role names a staff member holds, read from the database. */
+function rolesOf(Staff $staff): array
+{
+    return Staff::query()->findOrFail($staff->id)->roles()->pluck('name')->sort()->values()->all();
 }

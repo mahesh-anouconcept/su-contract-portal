@@ -23,7 +23,6 @@ use App\Policies\StaffPolicy;
 use BezhanSalleh\FilamentShield\Commands\GenerateCommand;
 use BezhanSalleh\FilamentShield\Commands\InstallCommand;
 use BezhanSalleh\FilamentShield\Commands\PublishCommand;
-use BezhanSalleh\FilamentShield\Commands\SeederCommand;
 use BezhanSalleh\FilamentShield\Commands\SetupCommand;
 use BezhanSalleh\FilamentShield\Commands\SuperAdminCommand;
 use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
@@ -153,15 +152,15 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
     }
 
     /**
-     * Shield commands that would create a gate-bypassing super admin, reseed roles outside our
-     * audited action or regenerate the committed policies. Refused outside tests (the first three)
-     * and in production (the rest).
+     * Shield commands that would create a gate-bypassing super admin, reset roles outside our
+     * audited action or regenerate the committed policies. shield:super-admin and shield:setup are
+     * refused outside tests, the generators in production. (shield:seeder has no off switch, so
+     * App\Console\Commands\RefuseShieldSeeder replaces it everywhere.)
      */
     public static function prohibitShieldCommands(bool $runningTests, bool $production): void
     {
         SuperAdminCommand::prohibit(! $runningTests);
         SetupCommand::prohibit(! $runningTests);
-        SeederCommand::prohibit(! $runningTests);
         GenerateCommand::prohibit($production);
         InstallCommand::prohibit($production);
         PublishCommand::prohibit($production);
