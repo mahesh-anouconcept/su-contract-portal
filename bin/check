@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Runs every release check locally, the same as CI. Usage: bin/check
+set -euo pipefail
+cd "$(dirname "$0")/.."
+HERD_BIN="$HOME/Library/Application Support/Herd/bin"
+[ -d "$HERD_BIN" ] && export PATH="$HERD_BIN:$PATH"
+PHP="${PHP:-herd php}"
+COMPOSER="${COMPOSER_CMD:-herd composer}"
+
+echo "== Code style (Pint)";         $PHP vendor/bin/pint --test
+echo "== Static analysis (Larastan)"; $PHP vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+echo "== Tests (Pest)";               $PHP artisan test
+echo "== Package audit";              $COMPOSER audit --locked
+echo "== Secret scan (gitleaks)";     gitleaks git --redact --no-banner .
+echo "All checks passed."

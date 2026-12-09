@@ -1,0 +1,8 @@
+title = "SU contract portal secret scan"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Placeholder values only"
+paths = ['''\.env\.example$''']
