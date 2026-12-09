@@ -78,6 +78,101 @@ One private B2B platform that runs every Southern Uniforms contract portal.
     - AHA / rule of three: no abstraction before the third duplicate.
     - SOLID, and no copy-paste.
 
+## Speed at scale (built in from the start)
+
+The app must stay fast with years of data: many contracts, tens of thousands of people, millions of audit rows.
+
+- **No N+1 queries.**
+  - Outside production, lazy loading of our own models throws (`AppServiceProvider`). Eager-load with `with()`.
+  - Vendor models only log a warning. In production the guard is off.
+  - Laravel's guard does not catch loops of single-record lookups (`find()` in a loop). The query-count budget tests do.
+- **Every list is paginated.** No unbounded `->get()` or `->all()` on any contract-owned, catalogue, order or log table. Long logs and exports use cursor or `lazyById` paging.
+- **Indexes:**
+  - Every foreign key and every column used in a filter or sort is indexed.
+  - Contract-owned tables lead with `contract_id`, for example `(contract_id, status, created_at)`.
+  - A migration that adds a filter adds its index.
+- **Search** uses PostgreSQL full-text or `pg_trgm` indexes, never `LIKE '%term%'` on large tables.
+- **Heavy work goes to the queue** (exports, emails, image conversions, PDFs). It runs from cron, and pages never wait for it.
+- **Caching:**
+  - Read-heavy contract settings, the contract engine's decisions, are cached per contract and cleared on change, with tests.
+  - **A cache key includes every input that changes the answer:** always `contract_id`, plus the person or role when the decision depends on them.
+  - A cache hit never skips the policy or ownership checks. Those run on every request; only the computed decision is cached.
+- **Slow queries** (300 ms or more) are logged with the line of our code that ran them, never the SQL or its values. The planned alerts task emails a daily summary.
+- **Tests:**
+  - Each list page gets a query-count budget test, so the number of queries does not grow with the number of rows. A list page without one is not done.
+  - Before go-live, a load test runs on a synthetic seed (50 contracts, 20,000 people, 1 million audit rows, 200,000 orders).
+- **Database:** use Neon's Sydney region (closest to our users) through its pooled connection.
+
+## URLs (production standard, owner decision 9 December 2026)
+
+Every address a person sees is readable, stable and safe:
+
+- **Structure:**
+  - Clients use the site root (`/login`, `/orders`, `/orders/{order}`).
+  - Southern Uniforms staff use `/admin/...`.
+  - A client's branded entry is `/c/{key}` (task 7).
+  - The API, if one is ever added, lives at `/api/v1/...`.
+  - **No vendor or tool names** (lunar, filament, livewire) in addresses people use.
+    - Background paths people never type or see are fine: `/livewire/update`, `/livewire/livewire.js`, published asset paths and `/storage`.
+  - The staff panel's path is `admin`, and its resource slugs follow the style below. Filament's default slugs already do.
+  - **Reserved root words:** `admin`, `api`, `c`, `login`, `livewire`, `storage`. No client route may use them.
+- **Style:**
+  - Lowercase, words joined with hyphens (`/delivery-addresses`), plural nouns for collections.
+  - No file extensions, no verbs in the path except for a named action (`/orders/{order}/approve`), and no trailing slash.
+- **Record IDs in client URLs are ULIDs, not counting numbers,** so nobody can guess the next record.
+  - **Pattern:** keep the bigint primary key for foreign keys, composite contract keys and joins.
+  - Add a separate unique, indexed `ulid` column and return it from `getRouteKeyName()`.
+  - **Never** switch primary keys to ULIDs: that widens every key and index (see "Speed at scale").
+  - Staff URLs under `/admin` may show numeric IDs. A numeric ID must never appear in anything a client sees: links, emails, PDFs or exports.
+  - An unguessable ID is never the only protection: policies and contract scopes still run on every request.
+- **Filters, sorting, search and paging use query parameters** (`?status=open&sort=-created&page=2`). Every list view is a shareable link.
+- **No secrets or personal data in addresses.**
+  - Tokens appear only in signed, expiring links (invitations, resets, step-up), and audits store those URLs masked.
+  - No email addresses, names or prices.
+- **Links are generated from named routes** (`route()`), never typed out by hand. Route names are stable and dotted (`orders.show`).
+- **Addresses don't break.** If a public URL changes after go-live, the old one gets a permanent redirect (301) to the new one.
+  - Exception: signed and token links are never redirected, because that breaks the signature.
+  - A rotated `/c/{key}` is meant to stop working. Keys are never reused.
+- **HTTPS only.**
+  - **HSTS is set on the production host only,** never on `.test` or local domains, because browsers remember it per host.
+  - Start with `max-age=31536000` (one year). Add `includeSubDomains` or `preload` only with the owner's approval, because preload is hard to undo.
+  - **Behind cPanel:** configure trusted proxies and force the `https` scheme in production (`URL::forceScheme('https')`). Otherwise `route()` and signed URLs generate `http` links and fail their signature checks.
+
+## UI standard (owner decision 9 December 2026: UI matters as much as function)
+
+- **Design reference:**
+  - The interactive demo (https://claude.ai/artifact/2jPzkMC6ziN56wBwfZiTB5) shows behaviour and layout. The owner's later decisions override it.
+  - The brand is in `docs/brand.md` (navy `#242256`, Scada for client-facing pages).
+  - Staff screens use Filament's components, kept consistent: no one-off styling.
+- **Plain language, written for a layman who understands the contract** (owner's words):
+  - Never show internal names (permission keys, class names, IDs, "lunar").
+  - Every field has a label and short helper text that explains *why* it is asked.
+  - Every refusal explains the reason in plain words.
+- **Every screen has:** an empty state with a next step, a loading state, a confirmation for anything destructive, and success or failure feedback.
+  - Feedback uses Filament's notifications, which slide in small at the right (boss feedback). No raw alerts or "what just happened" drawers.
+- **Lists:** search, sensible filters, paginated, and readable on a laptop. Status shows as a badge with text, never colour alone.
+- **Accessible and responsive:**
+  - WCAG AA contrast, keyboard-usable, labels on every input.
+  - Client pages work on a phone, because staff order on the go.
+- **Definition of done includes a UI check.**
+  - The builder opens every new or changed screen in the browser: signed in, at desktop and narrow widths.
+  - The pull request carries screenshots or a short description of each screen.
+  - The reviewer checks the UI as well as the code.
+- **The contract builder is built in the app and reviewed by the owner on the real screens** (see TASKS.md):
+  - Follow the CMS model the owner chose: Contract → Parts (required parts can't be empty) → Blocks (premade or custom, reusable) → Fields.
+  - No wires or ports.
+  - Reorder by drag and drop within a part.
+  - It is designed in the app itself, not in separate mock-ups (owner, 9 December 2026). The first working version is shown to the owner, and their feedback shapes the next round.
+
+## File storage (Cloudflare R2, owner approved 9 December 2026)
+
+- **The office Cloudflare account:** an R2 bucket holds the second copy of archives and backups, and later large files (product images, PDFs) if the server gets tight.
+  - R2's free tier is 10 GB, with no download fees.
+  - Set a usage alert in Cloudflare so it never quietly becomes paid.
+- **Laravel's `s3` disk** works with R2. It needs `league/flysystem-aws-s3-v3`, the package Laravel documents for this, which must be verified and approved under rule 7 when the archive task starts.
+- **Buckets are private.** Files are served through signed, expiring URLs or through our own controllers that run the policy and contract checks. Never through a public bucket URL.
+- **R2 keys** live only in `.env`, with placeholders in `.env.example`. They are separate keys per environment, each limited to its own bucket.
+
 ## How we work together
 
 - **One task, one branch, one worktree.**
@@ -186,6 +281,9 @@ A task is done only when all of these pass locally and in CI:
 - Audited? Reversible, or with a compensating action?
 - Tests prove refusals, not just successes?
 - Any duplication, unused code, speculative abstraction or new package?
+- Fast at scale? No N+1, lists paginated, filters indexed, heavy work queued?
+- Screens follow the UI standard (plain language, empty, loading and error states, accessible, checked in the browser)?
+- URLs follow the URL rules (readable, ULID route keys in client URLs, no secrets, named routes)?
 - Any loose ends: TODOs, swallowed exceptions, missing failure paths, unhandled time zones (Australia/Sydney)?
 
 ## Commits
