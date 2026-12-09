@@ -13,7 +13,7 @@ Only edit files inside your task's paths. Shared files (`composer.json`, `routes
 | 5 | Contracts, contract scope, audit trail | Claude | Codex | Done (PR #5) | |
 | 6A | Lunar 1.5 install, panel locked, contract customer group, `contract_products`, guarded price service | Codex | Claude | Plan in review (PR #6) | Branch `codex/lunar-adopt`: Codex revises plan per lead review, then tests first |
 | 3 | Sign-in on Filament 4 for both guards (`staff`: Lunar panel; `web`: client panel), app-code MFA, step-up one-time code, expiring invites | Claude | Codex | Built, in review (PR #8, stacked on 6A) | Branch `claude/sign-in`: Codex reviews the build (see plan Build notes); rebase on `main` after 6A merges |
-| 4 | Roles and levels (spatie per guard), see-down-not-sideways, non-delegable restore permission | Claude | Codex | 4A built, docs done; plan approved by interim review (PR #11, stacked on #8) | Branch `claude/roles`: run all checks, mark PR #11 ready, request Codex review of plan and 4A build (interim Claude subagent if Codex is out). Then plan 4B on a new branch stacked on `claude/roles` |
+| 4 | Roles and levels (spatie per guard), see-down-not-sideways, non-delegable restore permission | Claude | Codex | 4A built; Codex build review round 1: CHANGES (7 blocking, 2 non-blocking), posted on PR #11 | Branch `claude/roles`: fix the 7 blocking points from the Codex comment on PR #11 (tick them in the PR checklist as you go), rerun all checks, then ask Codex to re-review. Then plan 4B on a branch stacked on `claude/roles` |
 | 6B | Cart pricing stage and cart guards | Codex | Claude | Planned | After 6A |
 
 Paths per task are listed in each task's pull request plan.
