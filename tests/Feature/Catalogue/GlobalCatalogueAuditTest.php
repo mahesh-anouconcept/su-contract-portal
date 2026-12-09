@@ -17,7 +17,7 @@ it('requires an explicitly authorized staff actor', function (string $identity) 
         $this->actingAs(User::factory()->create(), 'web');
     }
     if ($identity === 'staff') {
-        $this->actingAs(Staff::factory()->create(['admin' => true]), 'staff');
+        $this->actingAs(staffMember(roles: ['super_admin']), 'staff');
     }
 
     expect(fn () => app(GlobalCatalogueWriter::class)->save(new Product))->toThrow(AuthorizationException::class)

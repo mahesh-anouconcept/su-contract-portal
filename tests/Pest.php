@@ -1,5 +1,6 @@
 <?php
 
+use App\Auth\StaffRoles;
 use App\Models\Contract;
 use App\Support\ContractContext;
 use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthentication;
@@ -41,20 +42,26 @@ function projectPhpFiles(array $dirs): array
 }
 
 /**
- * An activated staff member. Admin by default, with app MFA enrolled unless $mfa is false.
+ * An activated staff member with app MFA enrolled (unless $mfa is false), holding the given staff
+ * roles. The default "Order desk" template has no permissions: panel access and nothing else.
  *
  * @param  array<string, mixed>  $attributes
+ * @param  list<string>  $roles
  */
-function staffMember(array $attributes = [], bool $mfa = true): Staff
+function staffMember(array $attributes = [], bool $mfa = true, array $roles = ['Order desk']): Staff
 {
     $staff = Staff::factory()->make(['password' => 'correct horse battery staple']);
     $staff->forceFill([
-        'admin' => true,
         'activated_at' => now(),
         'remember_token' => null, // remember-me is off, so no staff record holds one
         'app_authentication_secret' => $mfa ? app(Google2FA::class)->generateSecretKey(16) : null,
         ...$attributes,
     ])->save();
+
+    if ($roles !== []) {
+        app(StaffRoles::class)->seedRoles();
+        app(StaffRoles::class)->assignFromConsole($staff, $roles);
+    }
 
     return $staff;
 }

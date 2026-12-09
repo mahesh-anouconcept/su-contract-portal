@@ -1,0 +1,55 @@
+<?php
+
+namespace App\Auth;
+
+/**
+ * Every staff permission that may be stored, in Shield's naming scheme (`ViewAny:Staff`), with the
+ * plain-language label and area people see on the roles screen. Raw names are never shown.
+ *
+ * A test keeps this list equal to the permissions Shield generates for the open resources, so a
+ * resource opened in a later task must add its labels here first.
+ */
+final class StaffPermissions
+{
+    /**
+     * Areas in display order. Catalogue, Orders, Customers and Settings join as their screens open.
+     *
+     * @var array<string, array{description: string, permissions: array<string, string>}>
+     */
+    public const AREAS = [
+        'Staff' => [
+            'description' => 'Southern Uniforms staff accounts, their roles and their sign-in access.',
+            'permissions' => [
+                'ViewAny:Staff' => 'See the staff list',
+                'Create:Staff' => 'Invite staff and resend invitations',
+                'Update:Staff' => 'Change staff roles, deactivate and reactivate staff',
+            ],
+        ],
+        'Roles' => [
+            'description' => 'The roles staff can hold, and what each role allows.',
+            'permissions' => [
+                'ViewAny:Role' => 'See roles',
+                'Create:Role' => 'Create roles',
+                'Update:Role' => 'Edit roles',
+                'Delete:Role' => 'Delete roles',
+            ],
+        ],
+    ];
+
+    /** @return list<string> */
+    public static function names(): array
+    {
+        return array_keys(array_merge(...array_column(self::AREAS, 'permissions')));
+    }
+
+    public static function label(string $name): string
+    {
+        foreach (self::AREAS as $area) {
+            if (isset($area['permissions'][$name])) {
+                return $area['permissions'][$name];
+            }
+        }
+
+        return $name;
+    }
+}
