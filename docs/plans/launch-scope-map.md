@@ -4,7 +4,7 @@ The portal is a **complete B2B ecommerce platform**: products, orders, payments,
 
 This map lists every part that must work on launch day (10 January 2027), by who uses it, and the task that builds it. **Gap** means no task covers it yet. Check this map at the start and end of every task.
 
-Status on 10 December 2026: 31 days to launch.
+Status on 10 December 2026: 31 days to launch. Owner decision: everything ships on launch day.
 
 ## 1. Foundations
 
@@ -76,23 +76,48 @@ Status on 10 December 2026: 31 days to launch.
 | Partial shipments, back orders | SU staff | **Gap** | |
 | Emails: order confirmation, approval request and result, shipped with tracking, invoice, receipt (branded per contract) | everyone | **Gap** (7 covers the branding only) | |
 
-## What this means
+## Decision (owner, 10 December 2026)
 
-- **About 30 parts have no task.** Most of the shop, money, back office and delivery is still to plan. That is the bulk of an ecommerce platform.
-- **Lunar already covers much of the core** (orders, order lines, transactions, customers, stock, tax), so many gaps mean "open and extend Lunar's part, contract-aware", not "build from scratch".
-- **31 days is tight for all of it.** The owner needs to choose:
-  - what is required on day one;
-  - what can follow within weeks of launch (likely: Xero export, partial shipments, advanced reports).
-- **Proposed order:**
-  1. Finish the foundations in review (3, 4, 6A).
-  2. Build the shop flow end to end: storefront, cart, checkout, Stripe, allowance ledger, payer split, approvals.
-  3. Orders desk and people directory.
-  4. Invoices and receipts.
-  5. Emails.
-  6. ShipStation.
-  7. Dashboards and reports.
-  8. Deploy and operations, before go-live.
-  9. Load test.
+**Every module must work on launch day.** Nothing is deferred: the whole product is ready on 10 January 2027.
+
+## Tasks for every gap
+
+| # | Task | Covers |
+| --- | --- | --- |
+| 11A | Orders desk, people directory, global search | Back office |
+| 11B | Dashboards, reports and exports, tiered activity log viewer | Back office |
+| 12A | Allowance ledger: reserve, release, refund back, yearly reset | Contract engine |
+| 12B | Payer split per line, approval chains (over-allowance, manager) | Contract engine |
+| 12C | Delivery rules, checkout fields, contract version recorded on each order | Contract engine |
+| 13A | Storefront: catalogue, product page, cart screens (6B pricing), checkout | Shop |
+| 13B | Ordering for others (admins, sub-agents, bulk), my orders, approvals inbox, client admin views | Shop |
+| 14 | Stripe payments, verified idempotent webhooks, refunds (card and allowance) | Money |
+| 15 | Employer invoices per period, recording payment, employee GST receipts, PDFs, Xero export | Money |
+| 16 | Order changes (cancel, edit, returns, exchanges), ShipStation, Australia Post tracking, partial shipments, back orders | Back office, delivery |
+| 17 | Emails: order confirmation, approval request and result, shipped, invoice, receipt; branded per contract | Messages |
+| 18 | Staff catalogue screens: Lunar products, variants, images, stock (audited, opened one by one) | Catalogue |
+| 19 | Recycle bin, restore with step-up, point-in-time recovery | Safety |
+| 20 | Deploy script, cron and queues, alerts, daily health check, backups, load test, go-live rehearsal | Operations |
+
+## Schedule (31 days)
+
+Streams run side by side. Each task gets a short plan, then a Claude review, the build and tests, a Claude review, and one Codex review.
+
+| Dates | Stream A (engine and money) | Stream B (shop) | Stream C (back office and operations) |
+| --- | --- | --- | --- |
+| 10–14 Dec | Finish 4A and 4B, 6A, 3 | 7 branding, 8 builder | 18 staff catalogue screens |
+| 15–21 Dec | 12A allowances, 12B payer and approvals | 6B cart pricing, 13A storefront | 11A orders desk and people |
+| 22–28 Dec | 14 Stripe and refunds, 12C delivery and checkout fields | 13B my orders, approvals, admin views | 16 order changes and ShipStation, 17 emails |
+| 29 Dec – 3 Jan | 15 invoices and receipts | Fixes from end-to-end runs | 11B dashboards and reports, 19 restore |
+| 4–7 Jan | **Feature freeze.** End-to-end test of every contract type (Aeralife-style, SimplyHelp-style, Manor Court-style), load test | | 20 deploy rehearsal on cPanel |
+| 8–10 Jan | Fixes only, go-live | | |
+
+## Risks the owner should know
+
+- **The schedule is tight.** It holds only if three streams run in parallel and reviews keep pace.
+- **Codex has no credits.** Every pull request needs Codex's approval to merge (AGENTS.md). Without credits, about 20 pull requests will be waiting at once by January. Topping up the credits, or a written exception from the owner, is needed this week.
+- **Still unknown:** cPanel access and server details (PHP version, cron, shared hosting or own server). Task 20 needs them by 20 December.
+- **Live services:** ShipStation, Australia Post, Stripe live mode and Xero accounts stay read-only and sandboxed until go-live; the owner sets up their sandbox or test keys.
 
 ## One master task list
 
