@@ -86,3 +86,48 @@ Adding a new premade block means adding one class: reuse without changing the en
 - The engine that *acts* on the blocks: the shop applying allowances, payments and approvals. Each block's behaviour arrives with its feature task. This task stores, validates and shows the setup.
 - Wiring blocks to each other (rejected by the owner).
 - Client-built blocks.
+
+## Revision 1 (interim plan review: 5 blocking and 3 non-blocking points, all accepted)
+
+1. **Contract context on staff pages.**
+   - The contract page authorises `Update:Contract` on the bound contract and sets `ContractContext` in `mount()` and in `boot()`, so it is set on every Livewire request. The contract ID is a `#[Locked]` property.
+   - Parts are loaded only by (the contract in context, the part enum), never by an ID from the browser. The context is cleared at the end of the request.
+   - Tests: a tampered snapshot or contract ID is refused; a payload naming contract B's part while working in A is refused; a missing context fails closed.
+2. **Each block's storage is stated, and nothing is stored twice.**
+   - Settings-only blocks live in `contract_parts.blocks` (jsonb).
+   - Blocks that edit existing data write those tables through their audited models: Contract dates → `contracts.ends_on`; Branches → `Account` rows (same-contract parents); Products → `contract_products` and prices (task 6A).
+   - Migration: `contracts.client_name`, an index on `status`, and a `pg_trgm` index on the name for search.
+   - Engine reads go through one `ContractSettings` reader, cached per `contract_id` and cleared on save, with a test.
+   - Money in block data is integer cents.
+   - Restore works per part snapshot. A restored snapshot is re-validated against the current block classes and needs step-up.
+3. **Strict block validation and stable keys.**
+   - Each block class has `rules()` and a step that keeps only its declared keys. Enums come from the registry, and money is integer cents.
+   - Limits:
+     - at most 20 blocks per part;
+     - singleton blocks (Who pays, Contract dates, Delivery, Access ceiling) allow one each (`maxItems(1)`, enforced on the server too);
+     - the access ceiling accepts only task 4's client permission registry, which has no catalogue permissions.
+   - The server gives every block and every custom field an unchanging ULID `key`, kept across saves. A browser key that doesn't already exist is refused.
+   - Validation runs in `ContractPart`'s save path, so every path is covered.
+   - Tests: extra keys stripped, a duplicate singleton refused, a forged key refused.
+4. **Required parts stay complete while live.**
+   - On a Live or Ending contract, any save or restore that leaves a required part incomplete is refused, with a plain reason.
+   - Publishing (Draft → Live) is a guarded transition: the row is locked and the change audited, and it needs `Publish:Contract`, which is tested separately from `Update:Contract`.
+5. **Product lock with a reason, enforced in the model layer.**
+   - A migration adds a nullable `reason` text column to `audits`, included in the hash chain.
+   - The action sets a scoped `ChangeReason`, and `transformAudit` writes it.
+   - The model guard on `contract_products`, `contract_product_variants` and prices refuses writes for a Live or Ending contract when no reason is given, whatever path the write takes.
+   - Tests in both directions, including a write that doesn't come through the builder.
+   - "Set" is read as the contract being live. The owner will be told.
+6. **Custom labels:** plain strings only, never `HtmlString` or Markdown, and never `allowHtml()`. Labels are limited to 60 characters and 50 choices, with control characters stripped. Tests check a `<script>` label is escaped in the block header and in the publish modal.
+7. **UI:**
+   - Filament's block picker can't show descriptions, so each block's form starts with a one-line plain description. The picker is `searchable()` with `blockPickerColumns(2)`.
+   - Deleting a block asks for confirmation.
+   - Each tab shows a "Required" badge as text.
+   - `persistTabInQueryString()`, so links such as `?tab=delivery` work.
+   - Every part has an empty state with a next step.
+   - The publish confirmation lists who will be able to sign in.
+8. **Smaller items:**
+   - "Needs attention" is dropped for now (YAGNI).
+   - Tests: a query budget for the contracts list, pagination and search, cache clearing, and an audit before and after a reorder.
+   - The Returns and Invoices block shapes are minimal and marked provisional until the tasks that use them.
+   - "Filled in by the client admin" is stored only, until a client screen exists.
