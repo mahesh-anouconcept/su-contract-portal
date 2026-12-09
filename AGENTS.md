@@ -124,7 +124,8 @@ Match the model to the work:
 Work must never depend on one agent being available. All state lives in the repository, never only in a chat.
 
 - **Keep state current.**
-  - `TASKS.md` shows each task's status and **Next step**: branch, last commit and the exact next action.
+  - `TASKS.md` shows each task's status and **Next step**: the branch and the exact next action.
+  - The last commit is always whatever is pushed on that branch (`git log -1 origin/<branch>`). A SHA written into a file goes stale with the next commit.
   - Each pull request description carries a checklist of what is done and what remains.
   - **Push work in progress often,** at least every checklist step and before any long run. `WIP:` commits are fine on task branches, and are squashed on merge. Nothing important lives only on one machine's working copy.
 - **If Claude is out:**
