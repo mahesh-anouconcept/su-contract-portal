@@ -71,7 +71,7 @@ class RoleResource extends ShieldRoleResource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => $query->where('guard_name', Role::GUARD)->withCount(['users', 'permissions']))
+            ->modifyQueryUsing(fn (Builder $query) => $query->where('guard_name', Role::GUARD)->with('permissions')->withCount(['users', 'permissions']))
             ->defaultSort('name')
             ->columns([
                 TextColumn::make('name')

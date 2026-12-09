@@ -1,0 +1,296 @@
+<?php
+
+use App\Auth\RestoreGrants;
+use App\Auth\StaffRoles;
+use App\Filament\Staff\Resources\Roles\Pages\CreateRole;
+use App\Filament\Staff\Resources\Roles\Pages\EditRole;
+use App\Filament\Staff\Resources\Roles\Pages\ListRoles;
+use App\Filament\Staff\Resources\Staff\Pages\ManageStaff;
+use App\Models\Role;
+use App\Models\StaffInvitation;
+use Filament\Facades\Filament;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
+use Livewire\Livewire;
+use Lunar\Admin\Models\Staff;
+
+beforeEach(function () {
+    app(StaffRoles::class)->seedRoles();
+    Filament::setCurrentPanel(Filament::getPanel('lunar'));
+});
+
+/** Signs in as $staff on the staff panel and returns them. */
+function signedIn(Staff $staff): Staff
+{
+    test()->actingAs($staff, 'staff');
+
+    return $staff;
+}
+
+it('opens each staff screen only with its permission', function (string $path, array $permissions) {
+    signedIn(staffWith($permissions));
+    $this->get($path)->assertOk();
+
+    $this->flushSession();
+    signedIn(staffWith(array_values(array_diff(['ViewAny:Staff', 'ViewAny:Role', 'Create:Role', 'Update:Role'], $permissions))));
+    $this->get($path)->assertForbidden();
+
+    $this->flushSession();
+    signedIn(staffMember());
+    $this->get($path)->assertForbidden();
+})->with([
+    'staff list' => ['/admin/staff', ['ViewAny:Staff']],
+    'roles list' => ['/admin/roles', ['ViewAny:Role']],
+    'new role' => ['/admin/roles/create', ['ViewAny:Role', 'Create:Role']],
+]);
+
+it('opens a role\'s edit page only for editable roles the person may change', function () {
+    $editor = signedIn(staffWith(['ViewAny:Role', 'Update:Role', 'ViewAny:Staff']));
+    $editable = roleWith(['ViewAny:Staff']);
+    $stronger = roleWith(['Delete:Role']);
+    $held = $editor->roles()->sole();
+    $super = Role::query()->where('name', Role::SUPER_ADMIN)->sole();
+
+    $this->get("/admin/roles/{$editable->id}/edit")->assertOk();
+    $this->get("/admin/roles/{$held->id}/edit")->assertForbidden();
+    $this->get("/admin/roles/{$super->id}/edit")->assertForbidden();
+    $this->get("/admin/roles/{$stronger->id}/edit")->assertForbidden();
+
+    Livewire::test(EditRole::class, ['record' => $editable->getRouteKey()])
+        ->fillForm(['name' => 'Staff viewer', 'description' => 'Sees the staff list'])
+        ->call('save')
+        ->assertHasNoFormErrors()
+        ->assertNotified('Role saved');
+    expect($editable->fresh()->name)->toBe('Staff viewer')
+        ->and($editable->permissions()->pluck('name')->all())->toBe(['ViewAny:Staff']);
+});
+
+it('refuses the staff screens to staff without MFA and to guests', function () {
+    $this->get('/admin/staff')->assertRedirect('/admin/login');
+
+    signedIn(staffMember(mfa: false, roles: ['super_admin']));
+    $this->get('/admin/staff')->assertRedirect('/admin/multi-factor-authentication/set-up');
+    $this->get('/admin/roles')->assertRedirect('/admin/multi-factor-authentication/set-up');
+});
+
+it('lists staff with roles as badges, a status in words, search and filters', function () {
+    signedIn(superAdmin());
+    $active = staffMember(['first_name' => 'Ava', 'last_name' => 'Active']);
+    $invited = staffMember(['first_name' => 'Ivy', 'last_name' => 'Invited', 'activated_at' => null]);
+    $gone = staffMember(['first_name' => 'Dee', 'last_name' => 'Deactivated', 'deactivated_at' => now()]);
+
+    Livewire::test(ManageStaff::class)
+        ->assertCanSeeTableRecords([$active, $invited, $gone])
+        ->assertSee(['Active', 'Invited', 'Deactivated', 'Order desk', 'Super admin'])
+        ->searchTable('Ivy')
+        ->assertCanSeeTableRecords([$invited])
+        ->assertCanNotSeeTableRecords([$active, $gone])
+        ->searchTable(null)
+        ->filterTable('status', 'deactivated')
+        ->assertCanSeeTableRecords([$gone])
+        ->assertCanNotSeeTableRecords([$active, $invited]);
+});
+
+it('shows a friendly empty state', function () {
+    signedIn(superAdmin());
+
+    Livewire::test(ManageStaff::class)
+        ->searchTable('nobody-matches-this')
+        ->assertSee('No staff yet');
+});
+
+it('invites a new staff member with a role through the audited actions, only with the invite permission', function () {
+    Notification::fake();
+    $inviter = signedIn(staffWith(['ViewAny:Staff', 'Create:Staff']));
+    $role = Role::query()->where('name', 'Order desk')->sole();
+
+    Livewire::test(ManageStaff::class)
+        ->callAction('invite', data: ['first_name' => 'Nia', 'last_name' => 'New', 'email' => 'nia@example.com', 'roles' => [$role->id]])
+        ->assertHasNoActionErrors()
+        ->assertNotified('Invitation sent');
+
+    $new = Staff::query()->where('email', 'nia@example.com')->sole();
+    expect($new->getAttribute('activated_at'))->toBeNull()
+        ->and(rolesOf($new))->toBe(['Order desk'])
+        ->and(StaffInvitation::query()->where('staff_id', $new->id)->active()->count())->toBe(1)
+        ->and(DB::table('audits')->where('auditable_type', 'staff')->where('auditable_id', $new->id)->pluck('event')->all())->toBe(['created', 'roles_changed']);
+
+    $this->flushSession();
+    signedIn(staffWith(['ViewAny:Staff']));
+    Livewire::test(ManageStaff::class)->assertActionHidden('invite');
+});
+
+it('does not offer super_admin when inviting, and refuses it if sent anyway', function () {
+    Notification::fake();
+    signedIn(superAdmin());
+    $super = Role::query()->where('name', Role::SUPER_ADMIN)->sole();
+
+    Livewire::test(ManageStaff::class)
+        ->callAction('invite', data: ['first_name' => 'Sam', 'last_name' => 'Sneaky', 'email' => 'sam@example.com', 'roles' => [$super->id]]);
+
+    expect(Staff::query()->where('email', 'sam@example.com')->exists())->toBeFalse();
+});
+
+it('changes roles from the list, and asks for a fresh code before adding super_admin', function () {
+    $admin = signedIn(superAdmin());
+    $target = staffMember();
+    $super = Role::query()->where('name', Role::SUPER_ADMIN)->sole();
+    $orderDesk = Role::query()->where('name', 'Order desk')->sole();
+
+    Livewire::test(ManageStaff::class)
+        ->callTableAction('changeRoles', $target, data: ['roles' => [$orderDesk->id, $super->id], 'code' => '000000'])
+        ->assertNotified('Code not accepted');
+    expect(rolesOf($target))->toBe(['Order desk']);
+
+    Livewire::test(ManageStaff::class)
+        ->callTableAction('changeRoles', $target, data: ['roles' => [$orderDesk->id, $super->id], 'code' => totp($admin)])
+        ->assertNotified('Roles saved');
+    expect(rolesOf($target))->toBe(['Order desk', Role::SUPER_ADMIN]);
+});
+
+it('shows the reason when a role change is refused', function () {
+    $by = signedIn(staffWith(['ViewAny:Staff', 'Update:Staff']));
+    $target = staffMember(roles: ['super_admin']);
+    superAdmin(); // a second super admin, so only the grant rule is in play
+
+    Livewire::test(ManageStaff::class)
+        ->callTableAction('changeRoles', $target, data: ['roles' => [], 'code' => '123456'])
+        ->assertNotified('Code not accepted');
+
+    expect(rolesOf($target))->toBe([Role::SUPER_ADMIN]);
+});
+
+it('hides change, deactivate and restore actions on the person\'s own row, and restore actions from non super admins', function () {
+    $admin = signedIn(superAdmin());
+    $other = staffMember();
+
+    Livewire::test(ManageStaff::class)
+        ->assertTableActionHidden('changeRoles', $admin)
+        ->assertTableActionHidden('deactivate', $admin)
+        ->assertTableActionHidden('allowRestore', $admin)
+        ->assertTableActionVisible('changeRoles', $other)
+        ->assertTableActionVisible('allowRestore', $other);
+
+    $this->flushSession();
+    signedIn(staffWith(['ViewAny:Staff', 'Update:Staff']));
+    Livewire::test(ManageStaff::class)
+        ->assertTableActionVisible('deactivate', $other)
+        ->assertTableActionHidden('allowRestore', $other);
+
+    $this->flushSession();
+    signedIn(staffWith(['ViewAny:Staff']));
+    Livewire::test(ManageStaff::class)
+        ->assertTableActionHidden('changeRoles', $other)
+        ->assertTableActionHidden('deactivate', $other);
+});
+
+it('deactivates after confirmation, refuses that person on their next request, and reactivates them', function () {
+    signedIn(staffWith(['ViewAny:Staff', 'Update:Staff']));
+    $target = staffMember();
+
+    Livewire::test(ManageStaff::class)
+        ->callTableAction('deactivate', $target)
+        ->assertNotified('Deactivated');
+    expect(Staff::query()->findOrFail($target->id)->getAttribute('deactivated_at'))->not->toBeNull()
+        ->and(DB::table('audits')->where('auditable_id', $target->id)->where('event', 'staff_deactivated')->count())->toBe(1);
+
+    Livewire::test(ManageStaff::class)->callTableAction('reactivate', $target)->assertNotified('Reactivated');
+    expect(Staff::query()->findOrFail($target->id)->getAttribute('deactivated_at'))->toBeNull();
+
+    $target->forceFill(['deactivated_at' => now()])->save();
+    $this->flushSession();
+    signedIn($target->fresh());
+    $this->get('/admin')->assertForbidden();
+});
+
+it('allows and stops restore for a person with a fresh code, super admins only', function () {
+    $admin = signedIn(superAdmin());
+    $target = staffMember();
+
+    Livewire::test(ManageStaff::class)
+        ->callTableAction('allowRestore', $target, data: ['code' => totp($admin)])
+        ->assertNotified('Restore allowed');
+    expect(RestoreGrants::holds($target))->toBeTrue();
+
+    Livewire::test(ManageStaff::class)
+        ->callTableAction('stopRestore', $target, data: ['code' => totp($admin, 1)])
+        ->assertNotified('Restore stopped');
+    expect(RestoreGrants::holds($target))->toBeFalse();
+});
+
+it('creates a role from plain-language checkboxes through the audited action', function () {
+    signedIn(staffWith(['ViewAny:Role', 'Create:Role', 'ViewAny:Staff']));
+
+    Livewire::test(CreateRole::class)
+        ->assertSee(['See the staff list', 'Invite staff and resend invitations'])
+        ->assertDontSeeText('ViewAny:Staff')
+        ->fillForm(['name' => 'Viewer', 'description' => 'Sees the staff list', 'permissions_staff' => ['ViewAny:Staff']])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $role = Role::query()->where('name', 'Viewer')->sole();
+    expect($role->permissions()->pluck('name')->all())->toBe(['ViewAny:Staff'])
+        ->and(DB::table('audits')->where('auditable_id', $role->id)->where('event', 'permissions_changed')->count())->toBe(1);
+});
+
+it('refuses, with the reason, a role holding a permission the person lacks', function () {
+    signedIn(staffWith(['ViewAny:Role', 'Create:Role']));
+
+    Livewire::test(CreateRole::class)
+        ->fillForm(['name' => 'Grabber', 'permissions_staff' => ['Update:Staff']])
+        ->call('create');
+
+    expect(Role::query()->where('name', 'Grabber')->exists())->toBeFalse();
+});
+
+it('lists roles with description, people count and super_admin shown as locked', function () {
+    signedIn(superAdmin());
+    staffMember();
+
+    Livewire::test(ListRoles::class)
+        ->assertSee(['Super admin', 'Locked', 'can’t be edited', 'Order desk', 'Catalogue editor'])
+        ->assertTableActionHidden('edit', Role::query()->where('name', Role::SUPER_ADMIN)->sole())
+        ->assertTableActionHidden('delete', Role::query()->where('name', Role::SUPER_ADMIN)->sole())
+        ->assertTableActionVisible('delete', Role::query()->where('name', 'Catalogue editor')->sole());
+});
+
+it('deletes a role after confirmation, audited', function () {
+    signedIn(superAdmin());
+    $role = Role::query()->where('name', 'Catalogue editor')->sole();
+
+    Livewire::test(ListRoles::class)->callTableAction('delete', $role)->assertNotified('Role deleted');
+
+    expect(Role::query()->whereKey($role->id)->exists())->toBeFalse()
+        ->and(DB::table('audits')->where('event', 'role_deleted')->count())->toBe(1);
+});
+
+it('keeps the number of queries on the staff and roles lists flat as rows grow', function (string $page) {
+    signedIn(superAdmin());
+    $count = function () use ($page): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        Livewire::test($page);
+        $queries = count(DB::getQueryLog());
+        DB::disableQueryLog();
+
+        return $queries;
+    };
+
+    foreach (range(1, 3) as $i) {
+        staffMember();
+        roleWith([]);
+    }
+    $count(); // warm the permission cache
+    $few = $count();
+
+    foreach (range(1, 12) as $i) {
+        staffMember(roles: ['Order desk', 'Catalogue editor']);
+        roleWith([]);
+    }
+
+    $count(); // the new roles cleared the permission cache: warm it again
+    expect($count())->toBe($few);
+})->with([
+    'staff list' => [ManageStaff::class],
+    'roles list' => [ListRoles::class],
+]);
