@@ -11,14 +11,12 @@ use LogicException;
  * Chains every audit row to the one before it: hash = sha256(previous hash + this row's data).
  * The only class allowed to read audits across contracts, to find the previous row and to verify.
  *
- * This is an internal consistency check: it detects a row edited or removed in the middle of the
- * chain. It cannot detect a privileged rebuild of the whole chain or a cut-off tail on its own.
+ * This is an internal consistency check: it detects a row edited or removed, and rows cut from the
+ * end (the stored head no longer matches). It cannot detect a privileged rebuild of the whole chain
+ * on its own; that needs the independent daily checkpoint (alerts task).
  */
 class AuditChain
 {
-    /** Advisory lock key that serialises appends, so the chain never forks. */
-    private const LOCK_KEY = 7_202_612;
-
     /** @var list<string> */
     private const FIELDS = [
         'contract_id', 'user_type', 'user_id', 'event', 'auditable_type', 'auditable_id',
@@ -33,30 +31,44 @@ class AuditChain
             throw new LogicException('Audit rows must be written inside a transaction.');
         }
 
-        $connection->select('select pg_advisory_xact_lock(?)', [self::LOCK_KEY]);
+        // The chain head is one row, locked for the rest of the transaction. Under READ COMMITTED a
+        // second writer waits and then reads the new head; under REPEATABLE READ or SERIALIZABLE it
+        // fails with a serialisation error. Either way two rows can never share a predecessor.
+        $head = $connection->table('audit_chain_head')->where('id', 1)->lockForUpdate();
+        $previous = $head->value('hash');
+
+        if (! is_string($previous)) {
+            throw new LogicException('The audit chain head row is missing.');
+        }
 
         $audit->setCreatedAt($audit->freshTimestamp());
+        $hash = $this->hash($previous, $audit);
+        $audit->setAttribute('hash', $hash);
 
-        $previous = Audit::withoutGlobalScope(ContractScope::class)->latest('id')->value('hash');
-
-        $audit->setAttribute('hash', $this->hash(is_string($previous) ? $previous : '', $audit));
+        $connection->table('audit_chain_head')->where('id', 1)->update(['hash' => $hash]);
     }
 
     /**
-     * Recomputes the chain in insert order.
+     * Recomputes the chain in insert order and compares the end with the stored head.
      *
-     * @return int|null the id of the first row that does not match, or null if the chain is intact
+     * @return string|null what is wrong, or null if the chain is intact
      */
-    public function firstBrokenId(): ?int
+    public function problem(): ?string
     {
         $previous = '';
 
         foreach ($this->rows() as $audit) {
             if (! hash_equals($this->hash($previous, $audit), (string) $audit->getAttribute('hash'))) {
-                return (int) $audit->getKey();
+                return "Audit chain broken at row {$audit->getKey()}.";
             }
 
             $previous = (string) $audit->getAttribute('hash');
+        }
+
+        $head = (new Audit)->getConnection()->table('audit_chain_head')->where('id', 1)->value('hash');
+
+        if ($head !== $previous) {
+            return 'Audit chain head does not match the last row: rows were removed from the end.';
         }
 
         return null;

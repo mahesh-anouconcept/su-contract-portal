@@ -44,6 +44,7 @@ return new class extends Migration
             alter default privileges in schema public grant select, insert, update, delete on tables to {$quoted};
             alter default privileges in schema public grant usage, select on sequences to {$quoted};
             revoke update, delete, truncate on audits from {$quoted};
+            revoke delete, truncate on audit_chain_head from {$quoted};
             SQL);
     }
 

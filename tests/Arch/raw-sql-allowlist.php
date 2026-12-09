@@ -11,12 +11,15 @@ return [
     'app/Models/Concerns/AuditedWrites.php' => [
         ['return $this->getConnection()->transaction(function () use ($options): bool {', 'Connection used only to open a transaction around save and its audit row.'],
         ['return $this->getConnection()->transaction(function (): ?bool {', 'Connection used only to open a transaction around delete and its audit row.'],
-        ['return $this->getConnection()->transaction(', 'Transaction around incrementOrDecrement.'],
-        ['return $this->getConnection()->transaction(', 'Transaction around incrementOrDecrementEach.'],
+        ['return $this->getConnection()->transaction(fn (): mixed => parent::incrementOrDecrement($column, $amount, $extra, $method));', 'Transaction around increment/decrement and its audit row.'],
+        ['return $this->getConnection()->transaction(fn (): mixed => parent::incrementOrDecrementEach($columns, $extra, $method));', 'Transaction around incrementEach/decrementEach and its audit row.'],
     ],
     'app/Audit/AuditChain.php' => [
-        ['$connection = $audit->getConnection();', 'Needed to check the transaction level and take the chain lock on the audit connection.'],
-        ["\$connection->select('select pg_advisory_xact_lock(?)', [self::LOCK_KEY]);", 'Transaction-scoped advisory lock: serialises audit appends so the hash chain cannot fork. Bound parameter, constant key.'],
+        ['$connection = $audit->getConnection();', 'Needed to check the transaction level and lock the chain head on the audit connection.'],
+        ["\$head = (new Audit)->getConnection()->table('audit_chain_head')->where('id', 1)->value('hash');", 'Query builder read of the chain head on the audit connection. No raw SQL.'],
+    ],
+    'database/migrations/2026_12_09_080200_create_audits_table.php' => [
+        ["DB::connection(\$connection)->table('audit_chain_head')->insert(['id' => 1, 'hash' => '']);", 'Query builder insert of the single chain head row. No raw SQL.'],
     ],
     'database/migrations/2026_12_09_080300_make_audits_append_only.php' => [
         ["DB::unprepared(<<<'SQL'", 'Static DDL in up(): append-only trigger function and triggers. No user input.'],

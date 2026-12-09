@@ -52,7 +52,7 @@ class Contract extends Model implements AuditableContract
      */
     public function transformAudit(array $data): array
     {
-        $data['contract_id'] = $this->getKey();
+        $data['contract_id'] = (int) $this->getKey();
 
         return $data;
     }

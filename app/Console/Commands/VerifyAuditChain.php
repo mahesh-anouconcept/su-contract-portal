@@ -13,10 +13,10 @@ class VerifyAuditChain extends Command
 {
     public function handle(AuditChain $chain): int
     {
-        $broken = $chain->firstBrokenId();
+        $problem = $chain->problem();
 
-        if ($broken !== null) {
-            $this->error("Audit chain broken at row {$broken}.");
+        if ($problem !== null) {
+            $this->error($problem);
 
             return self::FAILURE;
         }

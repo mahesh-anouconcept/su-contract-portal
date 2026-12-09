@@ -1,8 +1,10 @@
 <?php
 
+use App\Exceptions\ContractMismatch;
 use App\Models\Account;
 use App\Models\Audit;
 use App\Models\Contract;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 
@@ -46,6 +48,19 @@ it('cannot read another contract’s audit rows', function () {
     });
 });
 
+it('refuses reloading another contract’s audit row', function () {
+    inContract($this->b, fn () => Account::factory()->create());
+    $foreign = inContract($this->b, fn () => Audit::firstOrFail());
+
+    inContract($this->a, fn () => $foreign->fresh());
+})->throws(ContractMismatch::class);
+
+it('keeps the chain valid when contract_id arrives as a padded string', function () {
+    inContract($this->a, fn () => (new Account)->forceFill(['name' => 'Import', 'contract_id' => '00'.$this->a->id])->save());
+
+    expect(Artisan::call('audit:verify'))->toBe(0);
+});
+
 it('refuses changing or deleting audit rows through the model', function (string $action) {
     inContract($this->a, fn () => Account::factory()->create());
     $audit = inContract($this->a, fn () => Audit::firstOrFail());
@@ -84,6 +99,20 @@ it('chains audits across contracts into one verifiable chain', function () {
         ->and(Artisan::call('audit:verify'))->toBe(0);
 });
 
+it('holds the chain head lock until the writing transaction ends, so a second writer cannot fork it', function () {
+    // The test runs in an open transaction that has just appended an audit row.
+    inContract($this->a, fn () => Account::factory()->create());
+
+    config(['database.connections.second_writer' => config('database.connections.pgsql')]);
+    $second = DB::connection('second_writer');
+    $second->statement("set lock_timeout = '200ms'");
+
+    expect(fn () => $second->table('audit_chain_head')->where('id', 1)->lockForUpdate()->value('hash'))
+        ->toThrow(QueryException::class, 'lock timeout');
+
+    $second->disconnect();
+});
+
 it('detects a tampered audit row', function () {
     foreach ([$this->a, $this->b, $this->a] as $contract) {
         inContract($contract, fn () => Account::factory()->create());
@@ -96,4 +125,16 @@ it('detects a tampered audit row', function () {
 
     expect(Artisan::call('audit:verify'))->toBe(1)
         ->and(Artisan::output())->toContain("row {$middle}");
+});
+
+it('detects rows removed from the end of the chain', function () {
+    inContract($this->a, fn () => Account::factory()->count(2)->create());
+    $last = DB::table('audits')->max('id');
+
+    DB::statement('alter table audits disable trigger audits_no_update_delete');
+    DB::table('audits')->where('id', $last)->delete();
+    DB::statement('alter table audits enable trigger audits_no_update_delete');
+
+    expect(Artisan::call('audit:verify'))->toBe(1)
+        ->and(Artisan::output())->toContain('removed from the end');
 });

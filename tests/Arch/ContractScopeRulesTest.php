@@ -8,9 +8,10 @@
 $banned = [
     'withoutGlobalScope' => ['/withoutGlobalScopes?\s*\(/', ['app/Audit/AuditChain.php']],
     'writes that skip model events' => [
-        '/(saveQuietly|deleteQuietly|updateQuietly|forceDeleteQuietly|restoreQuietly|incrementQuietly|decrementQuietly|incrementEachQuietly|decrementEachQuietly|saveOrIgnore|withoutEvents|unsetEventDispatcher)\s*\(/',
+        '/(\w+Quietly|saveOrIgnore|withoutEvents|unsetEventDispatcher)\s*\(/',
         ['app/Models/Concerns/AuditedWrites.php'],
     ],
+    'relationship touches and raw updates (unscoped, no events)' => ['/rawUpdate\s*\(|\)\s*->\s*touch\s*\(|\$touches\s*=/', []],
     'serialised models in jobs (restored without scopes)' => ['/SerializesModels/', []],
 ];
 

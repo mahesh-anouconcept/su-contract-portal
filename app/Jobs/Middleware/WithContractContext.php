@@ -19,9 +19,7 @@ class WithContractContext
         $contract = Contract::query()->find($job->contractId());
 
         if ($contract === null || $contract->status === ContractStatus::Archived) {
-            if (method_exists($job, 'fail')) {
-                $job->fail(new MissingContractContext("Job refused: contract [{$job->contractId()}] is missing or archived."));
-            }
+            $job->fail(new MissingContractContext("Job refused: contract [{$job->contractId()}] is missing or archived."));
 
             return null;
         }

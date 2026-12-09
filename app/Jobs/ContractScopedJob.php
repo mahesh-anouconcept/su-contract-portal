@@ -9,4 +9,12 @@ namespace App\Jobs;
 interface ContractScopedJob
 {
     public function contractId(): int;
+
+    /**
+     * Mark the job as failed (provided by InteractsWithQueue).
+     *
+     * @param  \Throwable|string|null  $exception
+     * @return void
+     */
+    public function fail($exception = null);
 }

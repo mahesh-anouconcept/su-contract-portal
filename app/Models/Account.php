@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\WhoOrders;
 use App\Models\Concerns\BelongsToContract;
+use App\Models\Contracts\ContractOwned;
 use Database\Factories\AccountFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -21,7 +22,7 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property WhoOrders $who_orders
  * @property int|null $parent_id
  */
-class Account extends Model implements AuditableContract
+class Account extends Model implements AuditableContract, ContractOwned
 {
     use Auditable;
     use BelongsToContract;
@@ -60,7 +61,7 @@ class Account extends Model implements AuditableContract
      */
     public function transformAudit(array $data): array
     {
-        $data['contract_id'] = $this->getRawOriginal('contract_id') ?? $this->getAttribute('contract_id');
+        $data['contract_id'] = (int) ($this->getRawOriginal('contract_id') ?? $this->getAttribute('contract_id'));
 
         return $data;
     }

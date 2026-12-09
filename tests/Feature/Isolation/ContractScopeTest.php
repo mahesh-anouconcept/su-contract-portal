@@ -94,6 +94,32 @@ describe('two contracts', function () {
         $foreign = $this->accountB;
         inContract($this->a, fn () => $foreign->{$method}());
     })->with(['fresh', 'refresh', 'refreshForUpdate'])->throws(ContractMismatch::class);
+
+    it('never loads the other contract’s latest data on a refused reload', function () {
+        $stale = $this->accountB;
+        inContract($this->b, fn () => Account::find($stale->id)->update(['name' => 'Newer secret']));
+
+        try {
+            inContract($this->a, fn () => $stale->refresh());
+        } catch (ContractMismatch) {
+        }
+
+        expect($stale->name)->toBe('Shared name');
+    });
+
+    it('refuses Collection::fresh() of another contract’s records', function () {
+        $foreign = inContract($this->b, fn () => Account::all());
+        inContract($this->a, fn () => $foreign->fresh());
+    })->throws(ContractMismatch::class);
+
+    it('refuses quiet creates through a relationship, which would skip ownership and audit', function (string $method) {
+        $contractB = $this->b;
+        inContract($this->a, fn () => $contractB->accounts()->{$method}(['name' => 'Smuggled']));
+    })->with(['createQuietly', 'forceCreateQuietly'])->throws(LogicException::class);
+
+    it('refuses creates inside withoutEvents()', function () {
+        inContract($this->a, fn () => Account::withoutEvents(fn () => Account::create(['name' => 'Silent'])));
+    })->throws(LogicException::class);
 });
 
 describe('no contract context', function () {
@@ -122,6 +148,21 @@ describe('audited writes', function () {
         'saveOrIgnore' => ['saveOrIgnore', []],
         'incrementQuietly' => ['incrementQuietly', ['parent_id']],
     ])->throws(LogicException::class);
+
+    it('refuses a write on a connection other than the audit connection', function () {
+        config(['audit.drivers.database.connection' => 'audit_elsewhere']);
+        inContract($this->a, fn () => $this->accountA->update(['name' => 'Split commit']));
+    })->throws(LogicException::class, 'audit connection');
+
+    it('refuses deleting a row that changed since it was loaded', function () {
+        inContract($this->a, function () {
+            $first = Account::find($this->accountA->id);
+            $second = Account::find($this->accountA->id);
+
+            $first->update(['name' => 'Renamed']);
+            $second->delete();
+        });
+    })->throws(StaleRecord::class);
 
     it('refuses an update when the row changed since it was loaded', function () {
         inContract($this->a, function () {

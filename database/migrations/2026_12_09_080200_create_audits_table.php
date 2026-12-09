@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -36,6 +37,13 @@ return new class extends Migration
             $table->index([$morphPrefix.'_id', $morphPrefix.'_type']);
             $table->index('contract_id');
         });
+
+        // One row holding the latest chain hash; locked by each append so the chain cannot fork.
+        Schema::connection($connection)->create('audit_chain_head', function (Blueprint $table) {
+            $table->unsignedSmallInteger('id')->primary();
+            $table->string('hash', 64)->default(''); // varchar: char() would pad '' with spaces
+        });
+        DB::connection($connection)->table('audit_chain_head')->insert(['id' => 1, 'hash' => '']);
     }
 
     /**
@@ -43,6 +51,8 @@ return new class extends Migration
      */
     public function down(): void
     {
+        Schema::dropIfExists('audit_chain_head');
+
         $connection = config('audit.drivers.database.connection', config('database.default'));
         $table = config('audit.drivers.database.table', 'audits');
 

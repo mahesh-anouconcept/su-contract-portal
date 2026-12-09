@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Audit\AuditChain;
+use App\Models\Concerns\ChecksContractOnReload;
+use App\Models\Contracts\ContractOwned;
 use App\Models\Scopes\ContractScope;
 use LogicException;
 use OwenIt\Auditing\Models\Audit as BaseAudit;
@@ -11,8 +13,10 @@ use OwenIt\Auditing\Models\Audit as BaseAudit;
  * Audit rows: read only within the current contract, chained on insert, never changed.
  * The database also refuses UPDATE, DELETE and TRUNCATE (triggers and role grants).
  */
-class Audit extends BaseAudit
+class Audit extends BaseAudit implements ContractOwned
 {
+    use ChecksContractOnReload;
+
     protected static function booted(): void
     {
         static::addGlobalScope(new ContractScope);
