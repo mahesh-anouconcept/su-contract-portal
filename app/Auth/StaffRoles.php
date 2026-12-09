@@ -281,14 +281,14 @@ final class StaffRoles
     }
 
     /** @return Collection<int, Role> */
-    private function rolesOf(Staff $staff): Collection
+    public function rolesOf(Staff $staff): Collection
     {
         /** @var Collection<int, Role> */
         return $staff->roles()->with('permissions')->where('guard_name', self::GUARD)->get();
     }
 
     /** @return Collection<int, string> */
-    private function permissionsOf(Staff $staff): Collection
+    public function permissionsOf(Staff $staff): Collection
     {
         return $this->rolesOf($staff)->flatMap(fn (Role $role) => $role->permissions->pluck('name'))->unique()->values();
     }

@@ -40,7 +40,7 @@ final class PanelAccess
             && ! $person->trashed()
             && $person->getAttribute('activated_at') !== null
             && $person->getAttribute('deactivated_at') === null
-            && $person->roles->contains(fn (Role $role): bool => $role->guard_name === Role::GUARD);
+            && $person->roles->where('guard_name', Role::GUARD)->isNotEmpty();
     }
 
     /** Active staff who have also enrolled app MFA: may use the panel and act. */
@@ -56,6 +56,6 @@ final class PanelAccess
     {
         return self::isActiveStaffWithMfa($person)
             && $person instanceof Staff
-            && $person->roles->contains(fn (Role $role): bool => $role->isSuperAdmin());
+            && $person->roles->where('guard_name', Role::GUARD)->contains('name', Role::SUPER_ADMIN);
     }
 }

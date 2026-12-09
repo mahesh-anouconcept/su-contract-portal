@@ -149,7 +149,7 @@ class RoleResource extends ShieldRoleResource
             array_push($chosen, ...array_values((array) ($data[self::areaField($area)] ?? [])));
         }
 
-        return array_values(array_map('strval', $chosen));
+        return array_map('strval', $chosen);
     }
 
     public static function actor(): Staff

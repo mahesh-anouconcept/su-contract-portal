@@ -3,6 +3,7 @@
 namespace App\Auth;
 
 use App\Audit\StaffAudit;
+use App\Models\Role;
 use Carbon\CarbonInterface;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Carbon;
@@ -41,16 +42,13 @@ final class StaffAccounts
 
         DB::transaction(function () use ($target, $by, $deactivatedAt): void {
             $target = Staff::query()->whereKey($target->getKey())->lockForUpdate()->firstOrFail();
-            $roles = $target->roles()->with('permissions')->get();
+            $roles = app(StaffRoles::class);
 
-            if ($roles->contains(fn ($role): bool => $role->isSuperAdmin()) && ! PanelAccess::isActiveSuperAdmin($by)) {
+            if ($roles->rolesOf($target)->contains(fn (Role $role): bool => $role->isSuperAdmin()) && ! PanelAccess::isActiveSuperAdmin($by)) {
                 throw new StaffRoleRefused('Only a super admin can deactivate or reactivate a super admin.');
             }
 
-            $theirs = $roles->flatMap(fn ($role) => $role->permissions->pluck('name'))->unique();
-            $mine = $by->roles()->with('permissions')->get()->flatMap(fn ($role) => $role->permissions->pluck('name'))->unique();
-
-            if ($theirs->diff($mine)->isNotEmpty()) {
+            if ($roles->permissionsOf($target)->diff($roles->permissionsOf($by))->isNotEmpty()) {
                 throw new StaffRoleRefused('You can only deactivate or reactivate people whose permissions you have yourself.');
             }
 

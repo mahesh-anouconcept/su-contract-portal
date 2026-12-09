@@ -7,6 +7,7 @@ use App\Auth\StaffRoles;
 use App\Filament\Staff\Resources\Roles\RoleResource;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
+use Filament\Support\Exceptions\Halt;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 
@@ -22,7 +23,7 @@ class CreateRole extends CreateRecord
             return app(StaffRoles::class)->saveRole(null, (string) $data['name'], $data['description'] ?? null, RoleResource::chosenPermissions($data), RoleResource::actor());
         } catch (StaffRoleRefused|AuthorizationException $refused) {
             Notification::make()->danger()->title('Role not saved')->body($refused->getMessage())->persistent()->send();
-            $this->halt();
+            throw new Halt;
         }
     }
 
