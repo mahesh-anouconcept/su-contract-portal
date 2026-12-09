@@ -1,5 +1,6 @@
 <?php
 
+use App\Auth\Notifications\StaffInvited;
 use App\Auth\RestoreGrants;
 use App\Auth\StaffAccounts;
 use App\Auth\StaffInvitations;
@@ -15,6 +16,8 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
 use Lunar\Admin\Models\Staff;
 
 /*
@@ -130,7 +133,41 @@ it('takes the staff-access lock before reading the actor, roles or permissions, 
     'save a role' => [fn (Staff $by, Role $role) => app(StaffRoles::class)->saveRole($role, 'Viewer 2', null, ['ViewAny:Staff'], $by)],
     'invite' => [fn (Staff $by, Role $role) => app(StaffInvitations::class)->inviteNew('new@example.test', 'New', 'Person', [$role->id], $by)],
     'deactivate' => [fn (Staff $by, Role $role, Staff $target) => app(StaffAccounts::class)->deactivate($target, $by)],
+    'resend an invitation' => [fn (Staff $by, Role $role, Staff $target) => app(StaffInvitations::class)->invite(pendingInvitee(), $by)],
+    'revoke an invitation' => [fn (Staff $by, Role $role, Staff $target) => app(StaffInvitations::class)->revoke(pendingInvitee(), $by)],
 ]);
+
+/** A pending staff member with no role, to invite (the invitation email is faked). */
+function pendingInvitee(): Staff
+{
+    Notification::fake();
+
+    return staffMember(['activated_at' => null], mfa: false, roles: []);
+}
+
+it('takes the staff-access lock before locking the invitee when an invitation is accepted', function () {
+    $by = signedIn(superAdmin());
+    $invitee = staffMember(['activated_at' => null], mfa: false, roles: ['Order desk']);
+    Notification::fake();
+    app(StaffInvitations::class)->invite($invitee, $by);
+    $token = null;
+    Notification::assertSentTo($invitee, StaffInvited::class, function (StaffInvited $mail) use (&$token): bool {
+        $token = Str::afterLast(parse_url($mail->url, PHP_URL_PATH), '/');
+
+        return true;
+    });
+    Auth::guard('staff')->forgetUser();
+
+    DB::enableQueryLog();
+    expect(app(StaffInvitations::class)->accept((string) $token, 'a long and unusual passphrase 42'))->toBeTrue();
+    $queries = collect(DB::getQueryLog())->pluck('query')->values();
+    DB::disableQueryLog();
+
+    $lock = $queries->search(fn (string $sql): bool => str_contains($sql, 'pg_advisory_xact_lock'));
+    $rowLock = $queries->search(fn (string $sql): bool => str_contains($sql, 'from "lunar_staff"') && str_contains($sql, 'for update'));
+
+    expect($lock)->not->toBeFalse()->and($rowLock)->not->toBeFalse()->and($lock)->toBeLessThan($rowLock);
+});
 
 it('re-reads the actor under the lock: a permission removed before the lock is granted is already gone', function () {
     $by = signedIn(staffWith(['Create:Role', 'ViewAny:Role']));
@@ -148,7 +185,7 @@ it('gives roles on invitation only to the person being invited, never to an exis
     $existing = staffMember(['activated_at' => null], mfa: false, roles: []);
     $role = roleWith(['ViewAny:Staff']);
 
-    expect(fn () => DB::transaction(fn () => app(StaffRoles::class)->assignOnInvite(Staff::query()->findOrFail($existing->id), [$role->id], $by)))
+    expect(fn () => DB::transaction(fn () => app(StaffRoles::class)->createWithRoles(fn (): Staff => Staff::query()->findOrFail($existing->id), [$role->id], $by)))
         ->toThrow(StaffRoleRefused::class, 'person being invited')
         ->and(rolesOf($existing))->toBe([]);
 });

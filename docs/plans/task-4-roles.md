@@ -136,3 +136,12 @@ Non-blocking, both done: deactivation ends existing sessions (`sessions_revoked_
 4. **Session version:** `lunar_staff.session_version` is stored in the session at sign-in, from the row read that signed the person in, and advanced on deactivation. `StaffPanelAccess` runs before the panel access gate and signs out any session with an older version, including while the person is deactivated.
 5. **Refusal tests:** each hidden action submitted to the server is asserted as refused at mount, with no success message and no state change. Resend, reactivate and stop restore are added.
 6. **`FloorRaceTest`** builds a throwaway database with committed fixtures. It runs competing writes from separate PHP processes while the first transaction holds the lock, and drops the database afterwards. It covers the plain demotion and deactivation race, and Codex's MFA-enrolment overlap.
+
+## Build review round 3 (Codex: 7 fixed, 3 partly fixed, 2 new; all accepted)
+
+1. **Inviting is one entry point.** `StaffRoles::createWithRoles()` creates the invitee itself, inside the invitation's transaction and under the lock, then gives the first roles. No existing record can be passed in.
+2. **Invite, resend and revoke** take the staff-access lock first and check the actor inside the transaction.
+3. **Accepting an invitation** takes the staff-access lock before locking the invitee's row. This is the same order as role changes, so the two can't deadlock.
+4. **Setting up or removing the authenticator app** advances the person's session version. Every other session ends; the session that made the change keeps going. A browser that only gave the password can't ride on another browser's MFA setup.
+
+Tests: lock-order cases for resend, revoke and acceptance; `createWithRoles` refuses an existing record; a two-browser MFA test.

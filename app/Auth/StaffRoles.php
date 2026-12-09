@@ -67,21 +67,26 @@ final class StaffRoles
     }
 
     /**
-     * Gives a staff member created by this invitation (inside its transaction) their first roles.
-     * Only for that new, pending, role-less record: changing anyone else's roles needs Update:Staff.
+     * Creates a new pending staff member (by calling $create here, inside the invitation's
+     * transaction and under the staff-access lock) and gives them their first roles. There is no
+     * way to pass an existing record: changing anyone else's roles needs Update:Staff.
      *
+     * @param  Closure(): Staff  $create
      * @param  list<int>  $roleIds
      */
-    public function assignOnInvite(Staff $target, array $roleIds, Staff $by): void
+    public function createWithRoles(Closure $create, array $roleIds, Staff $by): Staff
     {
         $this->assertInTransaction();
         $by = $this->actor($by, 'Create:Staff');
+        $target = $create();
 
         if (! $target->wasRecentlyCreated || $target->getAttribute('activated_at') !== null || $this->roleIdsOf($target) !== []) {
             throw new StaffRoleRefused('Roles can only be given here to the person being invited. Use “Change roles” for anyone else.');
         }
 
         $this->applyRoles($target, $roleIds, $by);
+
+        return $target;
     }
 
     /**

@@ -147,7 +147,7 @@ it('gives roles on invitation only with Create:Staff', function () {
     $target = staffMember(roles: []);
     $role = roleWith(['ViewAny:Staff']);
 
-    expect(fn () => DB::transaction(fn () => $this->roles->assignOnInvite($target, [$role->id], $by)))->toThrow(AuthorizationException::class)
+    expect(fn () => DB::transaction(fn () => $this->roles->createWithRoles(fn (): Staff => $target, [$role->id], $by)))->toThrow(AuthorizationException::class)
         ->and(rolesOf($target))->toBe([]);
 });
 

@@ -35,10 +35,12 @@ final class StaffInvitations
     /** Staff with the invite permission invite a pending staff member: any earlier link is revoked, the new one is emailed. */
     public function invite(Staff $invitee, Staff $by): void
     {
-        $this->authorize($by);
-
         // The email is sent inside the transaction: if it fails, the old link is not revoked.
-        DB::transaction(fn () => $invitee->notifyNow(new StaffInvited((string) $this->issue($invitee, $by))));
+        DB::transaction(function () use ($invitee, $by): void {
+            SuperAdminFloor::lock(); // first, like every staff-access change; the actor is checked under it
+            $this->authorize($by);
+            $invitee->notifyNow(new StaffInvited((string) $this->issue($invitee, $by)));
+        });
     }
 
     /**
@@ -54,8 +56,7 @@ final class StaffInvitations
             // audit row: the order every role change uses.
             SuperAdminFloor::lock();
             $this->authorize($by);
-            $staff = $this->createPending($email, $firstName, $lastName, $by);
-            app(StaffRoles::class)->assignOnInvite($staff, $roleIds, $by);
+            $staff = app(StaffRoles::class)->createWithRoles(fn (): Staff => $this->createPending($email, $firstName, $lastName, $by), $roleIds, $by);
             $staff->notifyNow(new StaffInvited((string) $this->issue($staff, $by)));
 
             return $staff;
@@ -65,9 +66,9 @@ final class StaffInvitations
     /** An admin revokes the invitee's active link. */
     public function revoke(Staff $invitee, Staff $by): void
     {
-        $this->authorize($by);
-
-        DB::transaction(function () use ($invitee): void {
+        DB::transaction(function () use ($invitee, $by): void {
+            SuperAdminFloor::lock();
+            $this->authorize($by);
             $this->lockInvitee($invitee->getKey());
             $this->revokeActive($invitee->getKey());
         });
@@ -100,6 +101,8 @@ final class StaffInvitations
         }
 
         return DB::transaction(function () use ($found, $password): bool {
+            // Activating changes who may count as a super admin: the staff-access lock comes before the row lock.
+            SuperAdminFloor::lock();
             $invitee = $this->lockInvitee($found->staff_id);
             $invitation = StaffInvitation::query()->whereKey($found->getKey())->lockForUpdate()->first();
 

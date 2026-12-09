@@ -4,10 +4,12 @@ namespace App\Filament\Auth;
 
 use App\Audit\StaffAudit;
 use App\Auth\SuperAdminFloor;
+use App\Lunar\Http\StaffPanelAccess;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthentication;
 use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthenticationRecovery;
 use Filament\Facades\Filament;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Lunar\Admin\Models\Staff;
 use SensitiveParameter;
@@ -30,8 +32,24 @@ class AuditedAppAuthentication extends AppAuthentication
 
             if ($user instanceof Staff) {
                 StaffAudit::record($user, $secret === null ? 'app_authentication_disabled' : 'app_authentication_enabled', $user);
+                $this->endOtherSessions($user);
             }
         });
+    }
+
+    /**
+     * Enrolling or removing the app changes what a password alone can reach, so every other session
+     * of this person ends (session version advanced, StaffPanelAccess); the session that made the
+     * change, if it is theirs, keeps going with the new version.
+     */
+    private function endOtherSessions(Staff $staff): void
+    {
+        $version = (int) $staff->getAttribute('session_version') + 1;
+        $staff->forceFill(['session_version' => $version])->save();
+
+        if (Auth::guard('staff')->id() === $staff->getKey()) {
+            session()->put(StaffPanelAccess::SESSION_VERSION, $version);
+        }
     }
 
     /**

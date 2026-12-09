@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Livewire\Livewire;
 use Lunar\Admin\Models\Staff;
+use PragmaRX\Google2FA\Google2FA;
 
 beforeEach(function () {
     app(StaffRoles::class)->seedRoles();
@@ -429,3 +430,34 @@ it('keeps the number of queries on the staff and roles lists flat as rows grow',
     'staff list' => [ManageStaff::class],
     'roles list' => [ListRoles::class],
 ]);
+
+it('ends the person\'s other sessions when they set up or remove their authenticator app, keeping the one that did it', function () {
+    $staff = staffMember(mfa: false, roles: ['super_admin']);
+    $provider = Filament::getPanel('lunar')->getMultiFactorAuthenticationProviders()['app'];
+
+    // Two browsers signed in with the password only, before the app is set up.
+    $this->flushSession();
+    event(new Login('staff', $staff->fresh(), false));
+    $otherBrowser = session()->all();
+    $this->flushSession();
+    event(new Login('staff', $staff->fresh(), false));
+    signedIn($staff->fresh());
+
+    // The app is set up in this browser.
+    $provider->saveSecret(Staff::query()->findOrFail($staff->id), app(Google2FA::class)->generateSecretKey(16));
+    $thisBrowser = session()->all();
+
+    // Each request loads the person afresh, as the real session guard does.
+    signedIn($staff->fresh());
+    $this->get('/admin')->assertOk();
+
+    // The other browser never passed an app code, so it is signed out rather than let in.
+    $this->flushSession();
+    signedIn($staff->fresh());
+    $this->withSession($otherBrowser)->get('/admin')->assertRedirect();
+    expect(Auth::guard('staff')->check())->toBeFalse();
+
+    // The browser that set it up keeps working.
+    signedIn($staff->fresh());
+    $this->withSession($thisBrowser)->get('/admin')->assertOk();
+});
