@@ -10,8 +10,9 @@ abstract class TestCase extends BaseTestCase
 {
     /**
      * Runs before any trait setup, including RefreshDatabase wiping the database.
-     * Asks the live database server which database and address it really is, so no setting
-     * (DB_URL, connect_via_*, exported variables) can redirect the wipe. Local *_test only.
+     * Asks the live database server which database it really is, so no setting
+     * (DB_URL, connect_via_*, exported variables) can redirect the wipe. *_test databases only.
+     * (The server address is not checked: in CI the database runs in a container with its own address.)
      */
     public function createApplication(): Application
     {
@@ -29,12 +30,11 @@ abstract class TestCase extends BaseTestCase
         }
 
         // Ask the writer (the PDO that runs the wipe), not a read replica.
-        $live = $connection->selectOne('select current_database() as db, host(inet_server_addr()) as addr', [], false);
-        $database = (string) $live->db;
-        $host = (string) ($live->addr ?? 'local socket');
+        // The server's own answer is the database the wipe will hit. Live and staging databases never end in _test.
+        $database = (string) $connection->selectOne('select current_database() as db', [], false)->db;
 
-        if (! str_ends_with($database, '_test') || ! in_array($host, ['127.0.0.1', '::1', 'local socket'], true)) {
-            throw new RuntimeException("Refusing to run tests on [{$host}/{$database}]: tests only run on a local *_test database.");
+        if (! str_ends_with($database, '_test')) {
+            throw new RuntimeException("Refusing to run tests on database [{$database}]: tests only run on a *_test database.");
         }
 
         return $app;
