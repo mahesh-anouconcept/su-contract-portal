@@ -113,19 +113,30 @@ Every address a person sees is readable, stable and safe:
   - A client's branded entry is `/c/{key}` (task 7).
   - The API, if one is ever added, lives at `/api/v1/...`.
   - **No vendor or tool names** (lunar, filament, livewire) in addresses people use.
+    - Background paths people never type or see are fine: `/livewire/update`, `/livewire/livewire.js`, published asset paths and `/storage`.
+  - The staff panel's path is `admin`, and its resource slugs follow the style below. Filament's default slugs already do.
+  - **Reserved root words:** `admin`, `api`, `c`, `login`, `livewire`, `storage`. No client route may use them.
 - **Style:**
   - Lowercase, words joined with hyphens (`/delivery-addresses`), plural nouns for collections.
   - No file extensions, no verbs in the path except for a named action (`/orders/{order}/approve`), and no trailing slash.
-- **Record IDs in client URLs are ULIDs, not counting numbers** (Laravel `HasUlids` or a ULID route key), so nobody can guess the next record.
-  - Staff URLs may use numeric IDs, because they sit behind `/admin`, MFA and policies.
-  - An unguessable ID is never the only protection: policies still run on every request.
+- **Record IDs in client URLs are ULIDs, not counting numbers,** so nobody can guess the next record.
+  - **Pattern:** keep the bigint primary key for foreign keys, composite contract keys and joins.
+  - Add a separate unique, indexed `ulid` column and return it from `getRouteKeyName()`.
+  - **Never** switch primary keys to ULIDs: that widens every key and index (see "Speed at scale").
+  - Staff URLs under `/admin` may show numeric IDs. A numeric ID must never appear in anything a client sees: links, emails, PDFs or exports.
+  - An unguessable ID is never the only protection: policies and contract scopes still run on every request.
 - **Filters, sorting, search and paging use query parameters** (`?status=open&sort=-created&page=2`). Every list view is a shareable link.
 - **No secrets or personal data in addresses.**
   - Tokens appear only in signed, expiring links (invitations, resets, step-up), and audits store those URLs masked.
   - No email addresses, names or prices.
 - **Links are generated from named routes** (`route()`), never typed out by hand. Route names are stable and dotted (`orders.show`).
 - **Addresses don't break.** If a public URL changes after go-live, the old one gets a permanent redirect (301) to the new one.
-- **HTTPS only,** with HSTS turned on in production.
+  - Exception: signed and token links are never redirected, because that breaks the signature.
+  - A rotated `/c/{key}` is meant to stop working. Keys are never reused.
+- **HTTPS only.**
+  - **HSTS is set on the production host only,** never on `.test` or local domains, because browsers remember it per host.
+  - Start with `max-age=31536000` (one year). Add `includeSubDomains` or `preload` only with the owner's approval, because preload is hard to undo.
+  - **Behind cPanel:** configure trusted proxies and force the `https` scheme in production (`URL::forceScheme('https')`). Otherwise `route()` and signed URLs generate `http` links and fail their signature checks.
 
 ## File storage (Cloudflare R2, owner approved 9 December 2026)
 
