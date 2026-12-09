@@ -50,6 +50,14 @@ return [
         ["DB::unprepared(<<<'SQL'", 'Static DDL in up(): trigger function and triggers that refuse pivot writes outside StaffRoles. No user input.'],
         ["DB::unprepared(<<<'SQL'", 'Static DDL in down(): removes those triggers and the function. No user input.'],
     ],
+    'app/Auth/RestoreGrants.php' => [
+        ["DB::select(\"select set_config('app.restore_grants_write', 'on', true)\");", 'Static statement: switches on the transaction-local flag the restore-grant triggers require, only around the guarded grant write.'],
+        ["DB::select(\"select set_config('app.restore_grants_write', 'off', true)\");", 'Static statement: switches that flag off again after the grant write.'],
+    ],
+    'database/migrations/2026_12_09_165253_harden_staff_roles.php' => [
+        ['DB::unprepared(<<<SQL', 'DDL in up(): floor, reserved-name and restore-grant triggers. Interpolates only code constants (SuperAdminFloor::LOCK_KEY and MINIMUM, integers) and LunarPanelServiceProvider::RESERVED_ABILITIES, each quoted with PDO::quote. No user input.'],
+        ["DB::unprepared(<<<'SQL'", 'Static DDL in down(): removes those triggers and functions. No user input.'],
+    ],
     'tests/Feature/Catalogue/CatalogueMigrationsTest.php' => [
         ["DB::statement('create schema catalogue_upgrade');", 'Creates a synthetic schema in the isolated test database inside a transaction that rolls back.'],
     ],

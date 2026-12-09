@@ -105,3 +105,20 @@ Builds on task 3 (sign-in). It opens both panels, but only to people whose role 
      - a role holding a permission outside the main admin's effective set is refused;
      - a branch admin can't assign a role at or above their level, or one holding a permission they lack;
      - a peer branch admin can't assign anything to another branch's people.
+
+## Build review round 1 (Codex: 7 blocking, 2 non-blocking, all accepted)
+
+1. **Task 3 upgrade:** `staff:seed-roles` gives `super_admin` to every staff record with Lunar's old `admin` flag, pending or activated, while nobody holds it. It also removes Lunar's old `admin` and `staff` roles and any permission stored under a reserved name. All audited.
+2. **The floor is enforced in the database.** Triggers on `lunar_staff` and on removal of `super_admin` re-count under the advisory lock, whatever code path writes: builder soft-delete, raw update, MFA removal. Lock order everywhere: staff row, then advisory lock. The model events give the readable message, reading the stored row so partly loaded models can't hide state. Role sync adds and removes only changed roles; Spatie's `syncRoles()` briefly detached `super_admin`.
+3. **One principal.** Every role, restore-grant and account action refuses an actor who isn't the person signed in on the staff guard, so authorisation, step-up and the audit row name the same person. `applyRoles` is private; invitations use `assignOnInvite`, which needs `Create:Staff`.
+4. **Reserved identities are enforced in the database:** `super_admin` can't be renamed, moved or deleted, and no role can be renamed to it. No permission can be stored or renamed under a reserved ability. Restore grants are written only by `RestoreGrants`, which sets a transaction-local flag.
+5. **Role rows are locked** in id order (requested, current and the actor's own) before their permissions are read, in assignments, role edits and deletions.
+6. **Deleting a role is a permanent delete:** it needs the `restore.any` gate and a fresh code (`delete-role`, bound to the role).
+7. **Tests:**
+   - Hidden actions submitted straight to the server are refused with no change.
+   - The create-page test keeps `ViewAny:Role` and removes only `Create:Role`.
+   - Database-guard tests cover every bypass path.
+   - **Race test, limited:** committed two-connection races can't run inside the transactional test harness. A second connection can't see uncommitted rows, and committed fixtures would collide with the seeded `super_admin`. So the race is covered in two parts. `SuperAdminFloorTest` proves a second connection can't take the lock while a demotion is open. `DatabaseGuardsTest` proves the database re-counts with the latest data under the lock and refuses past the app.
+   - **Deferred:** the fresh-code test for each restore operation moves to the task that adds the first restore button. 4A has no restore operation, only grants, which are tested with step-up.
+
+Non-blocking, both done: deactivation ends existing sessions (`sessions_revoked_at`), and templates are seeded only once.

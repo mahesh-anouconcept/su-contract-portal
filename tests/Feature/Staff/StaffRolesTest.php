@@ -1,5 +1,7 @@
 <?php
 
+use App\Auth\RestoreGrants;
+use App\Auth\StaffAccounts;
 use App\Auth\StaffPermissions;
 use App\Auth\StaffRoleRefused;
 use App\Auth\StaffRoles;
@@ -8,6 +10,7 @@ use App\Models\Role;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Lunar\Admin\Models\Staff;
 
@@ -36,6 +39,44 @@ it('seeds the permissions, super_admin with all of them and the templates once, 
 
     expect(Artisan::call('staff:seed-roles'))->toBe(0)
         ->and(DB::table('audits')->count())->toBe($audits);
+});
+
+it('does not recreate a deleted template when the roles are seeded again', function () {
+    $admin = signedIn(superAdmin());
+    $template = Role::query()->where('name', 'Order desk')->sole();
+    stepUp($admin, StaffRoles::STEP_UP_DELETE_ROLE, $template->id);
+    $this->roles->deleteRole($template, $admin);
+
+    expect(Artisan::call('staff:seed-roles'))->toBe(0)
+        ->and(Role::query()->where('name', 'Order desk')->exists())->toBeFalse();
+});
+
+it('upgrades Task 3 admins (pending and activated) to super_admin, audited, while nobody holds it', function () {
+    // A Task 3 database: admins had Lunar's admin flag and no role, and Lunar's old roles existed.
+    // (beforeEach seeded the roles, but nobody holds super_admin yet.)
+    $activated = staffMember(['admin' => true], roles: []);
+    $pending = staffMember(['admin' => true, 'activated_at' => null], mfa: false, roles: []);
+    $plain = staffMember(['admin' => false], roles: []);
+    $legacy = Role::query()->create(['name' => 'admin', 'guard_name' => 'staff']);
+
+    expect(Artisan::call('staff:seed-roles'))->toBe(0);
+
+    expect(rolesOf($activated))->toBe([Role::SUPER_ADMIN])
+        ->and(rolesOf($pending))->toBe([Role::SUPER_ADMIN])
+        ->and(rolesOf($plain))->toBe([])
+        ->and(roleAudits($activated))->toBe([[['roles' => []], ['roles' => [Role::SUPER_ADMIN]], null]])
+        ->and(Role::query()->whereKey($legacy->id)->exists())->toBeFalse()
+        ->and(DB::table('audits')->where('event', 'role_deleted')->where('auditable_id', $legacy->id)->count())->toBe(1);
+
+    // The activated admin can open the panel again.
+    usePanel('lunar');
+    signedIn(Staff::query()->findOrFail($activated->id));
+    $this->get('/admin')->assertOk();
+
+    // Once someone holds super_admin, the flag gives nothing: a later flagged record stays without a role.
+    $later = staffMember(['admin' => true], roles: []);
+    expect(Artisan::call('staff:seed-roles'))->toBe(0)
+        ->and(rolesOf($later))->toBe([]);
 });
 
 it('lets staff with the permission give a role whose permissions they hold, with one audit row naming them', function () {
@@ -84,6 +125,31 @@ it('refuses role changes by staff without the permission, without MFA, or not ac
     'super admin without MFA' => [fn () => staffMember(mfa: false, roles: ['super_admin'])],
     'deactivated super admin' => [fn () => superAdmin(['deactivated_at' => now()])],
 ]);
+
+it('acts only as the signed-in person: another person passed as the actor is refused, and their code can\'t be used', function () {
+    $admin = superAdmin();
+    $signedIn = signedIn(staffWith(['Update:Staff', 'ViewAny:Staff']));
+    $target = staffMember();
+    $orderDesk = Role::query()->where('name', 'Order desk')->sole();
+
+    expect(fn () => $this->roles->setRoles($target, [$orderDesk->id, Role::query()->where('name', Role::SUPER_ADMIN)->value('id')], $admin))
+        ->toThrow(AuthorizationException::class)
+        ->and(fn () => app(RestoreGrants::class)->grant($target, $admin))->toThrow(StaffRoleRefused::class, 'Only a super admin')
+        ->and(fn () => app(StaffAccounts::class)->deactivate($target, $admin))->toThrow(AuthorizationException::class);
+
+    expect(rolesOf($target))->toBe(['Order desk'])
+        ->and(RestoreGrants::holds($target))->toBeFalse()
+        ->and($signedIn->is(Auth::guard('staff')->user()))->toBeTrue();
+});
+
+it('gives roles on invitation only with Create:Staff', function () {
+    $by = signedIn(staffWith(['Update:Staff', 'ViewAny:Staff']));
+    $target = staffMember(roles: []);
+    $role = roleWith(['ViewAny:Staff']);
+
+    expect(fn () => DB::transaction(fn () => $this->roles->assignOnInvite($target, [$role->id], $by)))->toThrow(AuthorizationException::class)
+        ->and(rolesOf($target))->toBe([]);
+});
 
 it('gives super_admin only by a super admin with a fresh code for that person', function () {
     $by = signedIn(superAdmin());
