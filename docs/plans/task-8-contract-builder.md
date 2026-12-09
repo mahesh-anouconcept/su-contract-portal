@@ -131,3 +131,7 @@ Adding a new premade block means adding one class: reuse without changing the en
    - Tests: a query budget for the contracts list, pagination and search, cache clearing, and an audit before and after a reorder.
    - The Returns and Invoices block shapes are minimal and marked provisional until the tasks that use them.
    - "Filled in by the client admin" is stored only, until a client screen exists.
+
+## Build notes from the plan review (round 2, approved)
+- The `ContractSettings` cache is cleared only after commit (`DB::afterCommit`). Tested with a save that rolls back.
+- A tab save that writes the jsonb and other tables (`contracts`, `accounts`, `contract_products`) runs in one transaction. Tested with a forced failure in one table.
