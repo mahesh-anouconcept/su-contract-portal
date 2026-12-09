@@ -31,6 +31,7 @@
         <env name="DB_PORT" value="5432" force="true"/>
         <env name="DB_DATABASE" value="su_portal_test" force="true"/>
         <env name="DB_URL" value="" force="true"/>
+        <env name="DB_APP_ROLE" value="su_app_test" force="true"/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>

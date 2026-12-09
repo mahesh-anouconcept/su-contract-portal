@@ -53,6 +53,11 @@ jobs:
       - name: Install dependencies from composer.lock
         run: composer install --no-interaction --no-progress --prefer-dist
 
+      - name: Create the non-owner app role used by audit tests
+        env:
+          PGPASSWORD: postgres
+        run: psql -h 127.0.0.1 -U postgres -c "create role su_app_test nologin"
+
       - name: Prepare environment
         run: |
           cp .env.example .env

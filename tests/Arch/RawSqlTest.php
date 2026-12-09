@@ -2,7 +2,7 @@
 
 /*
  * Raw SQL bypasses bindings and the contract scope. Every use needs lead review.
- * The allowlist names each reviewed line exactly, so a new or changed line fails until reviewed.
+ * The allowlist names each reviewed line exactly (once per occurrence), so a new or changed line fails until reviewed.
  * Getting a connection object is flagged too: on a connection, ->select($sql) is raw SQL.
  */
 
@@ -20,21 +20,15 @@ const RAW_SQL_PATTERNS = [
 ];
 
 /** @return array<string, list<string>> path => matching lines (trimmed), each line once */
-function rawSqlLines(string $root): array
+function rawSqlLines(): array
 {
     $found = [];
-    foreach (['app', 'bootstrap', 'config', 'database', 'routes'] as $dir) {
-        $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator("$root/$dir", FilesystemIterator::SKIP_DOTS));
-        foreach ($files as $file) {
-            if ($file->getExtension() !== 'php' || str_contains($file->getPathname(), '/bootstrap/cache/')) {
-                continue;
-            }
-            foreach (file($file->getPathname()) as $line) {
-                foreach (RAW_SQL_PATTERNS as $pattern) {
-                    if (preg_match($pattern, $line)) {
-                        $found[substr($file->getPathname(), strlen($root) + 1)][] = trim($line);
-                        break;
-                    }
+    foreach (projectPhpFiles(['app', 'bootstrap', 'config', 'database', 'routes']) as $path => $code) {
+        foreach (explode("\n", $code) as $line) {
+            foreach (RAW_SQL_PATTERNS as $pattern) {
+                if (preg_match($pattern, $line)) {
+                    $found[$path][] = trim($line);
+                    break;
                 }
             }
         }
@@ -47,8 +41,8 @@ it('uses no raw SQL beyond the reviewed allowlist', function () {
     $allowed = require __DIR__.'/raw-sql-allowlist.php';
     $unreviewed = [];
 
-    foreach (rawSqlLines(dirname(__DIR__, 2)) as $path => $lines) {
-        $reviewed = array_keys($allowed[$path] ?? []);
+    foreach (rawSqlLines() as $path => $lines) {
+        $reviewed = array_column($allowed[$path] ?? [], 0);
         foreach ($lines as $line) {
             $index = array_search($line, $reviewed, true);
             if ($index === false) {
