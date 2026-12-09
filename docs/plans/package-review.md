@@ -65,3 +65,8 @@ Checking the add-on's source showed two problems:
 - its webhook drops the refund events we need.
 
 We use Stripe's library directly, with a small card form of our own.
+
+## Changes after the back-office plan review (10 December 2026)
+
+- **`calcinai/xero-php`: not installed.** The owner parked Xero for version 2.
+- **`stechstudio/filament-impersonate`: not installed.** Switching a session can't be made safely read-only, so it is replaced by a staff Preview panel (11A revision 1).

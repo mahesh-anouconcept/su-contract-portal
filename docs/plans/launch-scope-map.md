@@ -93,7 +93,7 @@ Status on 10 December 2026: 31 days to launch. Owner decision: everything ships 
 | 13A | Storefront: catalogue, product page, cart screens (6B pricing), checkout | Shop |
 | 13B | Ordering for others (admins, sub-agents, bulk), my orders, approvals inbox, client admin views | Shop |
 | 14 | Stripe payments, verified idempotent webhooks, refunds (card and allowance) | Money |
-| 15 | Employer invoices per period, recording payment, employee GST receipts, PDFs, Xero export | Money |
+| 15 | Employer invoices per period, recording payment, employee GST receipts, PDFs (Xero parked for version 2) | Money |
 | 16 | Order changes (cancel, edit, returns, exchanges), ShipStation, Australia Post tracking, partial shipments, back orders | Back office, delivery |
 | 17 | Emails: order confirmation, approval request and result, shipped, invoice, receipt; branded per contract | Messages |
 | 18 | Staff catalogue screens: Lunar products, variants, images, stock (audited, opened one by one) | Catalogue |
