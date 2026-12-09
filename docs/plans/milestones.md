@@ -10,7 +10,7 @@ Streams: **A**, engine and money; **B**, shop; **C**, back office and operations
 
 Every task gets a short plan (what, who, what could go wrong, tests) and a Claude review before any new building starts. This lets three streams build without waiting on each other.
 
-- [ ] **Thu 10:** milestones agreed; plans for 4B (client memberships and roles), 12A (allowance ledger), 12B (payer split and approvals).
+- [x] **Thu 10:** milestones agreed; plans for 4B (client memberships and roles), 12A (allowance ledger), 12B (payer split and approvals). **Done**, and ahead: 4B built (PR #17, 330 tests green; its interim review is running). 12A and 12B plans have had three review rounds (PRs #15 and #16).
 - [ ] **Fri 11:** plans for 12C (delivery, checkout fields, contract versions), 13A (storefront and checkout), 13B (my orders, ordering for others, approvals inbox, client admin views), 14 (Stripe and refunds).
 - [ ] **Sat 12:** plans for 11A (orders desk, people, search), 11B (dashboards, reports, activity log), 15 (invoices and receipts), 16 (order changes, ShipStation, tracking).
 - [ ] **Sun 13:** plans for 17 (emails), 18 (staff catalogue screens), 19 (recycle bin and restore), 20 (deploy, operations, load test). Claude takes over 6A from Codex (Codex is out).
