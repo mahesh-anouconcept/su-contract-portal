@@ -18,7 +18,16 @@ abstract class TestCase extends BaseTestCase
         $app = parent::createApplication();
 
         $connection = $app['db']->connection();
-        $live = $connection->selectOne('select current_database() as db, host(inet_server_addr()) as addr');
+
+        // A read/write, direct or pooled split could send the wipe somewhere the check below never looked.
+        foreach (['read', 'write', 'direct', 'pooled'] as $split) {
+            if ($connection->getConfig($split) !== null) {
+                throw new RuntimeException("Refusing to run tests: the test connection must not define a [{$split}] connection.");
+            }
+        }
+
+        // Ask the writer (the PDO that runs the wipe), not a read replica.
+        $live = $connection->selectOne('select current_database() as db, host(inet_server_addr()) as addr', [], false);
         $database = (string) $live->db;
         $host = (string) ($live->addr ?? 'local socket');
 
