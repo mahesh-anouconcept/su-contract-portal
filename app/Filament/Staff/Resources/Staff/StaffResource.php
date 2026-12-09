@@ -13,7 +13,6 @@ use App\Filament\Staff\Resources\Staff\Pages\ManageStaff;
 use App\Models\Role;
 use App\Models\StaffRestoreGrant;
 use BackedEnum;
-use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\CheckboxList;
@@ -169,7 +168,7 @@ class StaffResource extends Resource
             ->fillForm(fn (Staff $record): array => ['roles' => $record->roles->pluck('id')->all()])
             ->schema(fn (Staff $record): array => [
                 self::rolesField($record),
-                self::codeField(fn (Get $get): bool => self::superAdminChanged($record, (array) $get('roles'))),
+                Outcome::codeField(fn (Get $get): bool => self::superAdminChanged($record, (array) $get('roles'))),
             ])
             ->action(function (Staff $record, array $data): void {
                 $roleIds = array_map('intval', (array) $data['roles']);
@@ -235,7 +234,7 @@ class StaffResource extends Resource
             ->modalHeading(fn (Staff $record): string => "Allow {$record->full_name} to restore deleted records?")
             ->modalDescription('Restoring brings back deleted records. Each restore still asks them for a fresh code.')
             ->modalWidth(Width::Medium)
-            ->schema([self::codeField(fn (): bool => true)])
+            ->schema([Outcome::codeField(fn (): bool => true)])
             ->modalSubmitActionLabel('Allow restore')
             ->action(function (Staff $record, array $data): void {
                 if (Outcome::confirmCode(RestoreGrants::STEP_UP_GRANT, $record->getKey(), $data['code'] ?? null)) {
@@ -253,7 +252,7 @@ class StaffResource extends Resource
             ->visible(fn (Staff $record): bool => self::mayChangeRestore($record) && $record->getAttribute('restore_grant_id') !== null)
             ->modalHeading(fn (Staff $record): string => "Stop {$record->full_name} restoring deleted records?")
             ->modalWidth(Width::Medium)
-            ->schema([self::codeField(fn (): bool => true)])
+            ->schema([Outcome::codeField(fn (): bool => true)])
             ->modalSubmitActionLabel('Stop restore')
             ->action(function (Staff $record, array $data): void {
                 if (Outcome::confirmCode(RestoreGrants::STEP_UP_REVOKE, $record->getKey(), $data['code'] ?? null)) {
@@ -277,18 +276,6 @@ class StaffResource extends Resource
                 : 'You can only give or remove roles whose permissions you have yourself; others are greyed out. Only a super admin can make someone a super admin.')
             ->live()
             ->required($record === null);
-    }
-
-    private static function codeField(Closure $visible): TextInput
-    {
-        return TextInput::make('code')
-            ->label('Code from your authenticator app')
-            ->helperText('This is a serious change, so we ask for a fresh 6-digit code.')
-            ->visible($visible)
-            ->required($visible)
-            ->autocomplete('one-time-code')
-            ->inputMode('numeric')
-            ->length(6);
     }
 
     private static function mayGrant(int $roleId): bool

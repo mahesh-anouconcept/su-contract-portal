@@ -3,6 +3,8 @@
 namespace App\Auth;
 
 use App\Models\StaffRestoreGrant;
+use Closure;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Lunar\Admin\Models\Staff;
 
@@ -10,8 +12,9 @@ use Lunar\Admin\Models\Staff;
  * Who besides super admins may pass the `restore.any` gate. `restore.any` is never a stored
  * permission; it is decided here and in LunarPanelServiceProvider's gate definition.
  *
- * Grants are created and revoked only by an active super admin with a fresh one-time code
- * (StepUp, actions `grant-restore` and `revoke-restore`). Each restore operation (a later task)
+ * Grants are created and revoked only here, by the active super admin signed in on the staff
+ * guard, with their fresh one-time code (StepUp, actions `grant-restore` and `revoke-restore`).
+ * The database refuses any other write to the grants table (a transaction-local flag set here). Each restore operation (a later task)
  * then also asks for its own fresh code.
  */
 final class RestoreGrants
@@ -50,7 +53,7 @@ final class RestoreGrants
                 throw new StaffRoleRefused('This person can already restore.');
             }
 
-            StaffRestoreGrant::query()->create(['staff_id' => $target->getKey(), 'granted_by' => $by->getKey()]);
+            $this->write(fn () => StaffRestoreGrant::query()->create(['staff_id' => $target->getKey(), 'granted_by' => $by->getKey()]));
         });
     }
 
@@ -65,13 +68,21 @@ final class RestoreGrants
                 throw new StaffRoleRefused('This person isn’t allowed to restore.');
             }
 
-            $grant->forceFill(['revoked_at' => now(), 'revoked_by' => $by->getKey()])->save();
+            $this->write(fn () => $grant->forceFill(['revoked_at' => now(), 'revoked_by' => $by->getKey()])->save());
         });
+    }
+
+    /** Runs a grants-table write with the transaction-local database flag on. */
+    private function write(Closure $write): void
+    {
+        DB::select("select set_config('app.restore_grants_write', 'on', true)");
+        $write();
+        DB::select("select set_config('app.restore_grants_write', 'off', true)");
     }
 
     private function authorize(Staff $by, Staff $target, string $action): void
     {
-        if (! PanelAccess::isActiveSuperAdmin($by)) {
+        if (! PanelAccess::isActiveSuperAdmin($by) || ! $by->is(Auth::guard(StaffRoles::GUARD)->user())) {
             throw new StaffRoleRefused('Only a super admin can change who may restore.');
         }
 

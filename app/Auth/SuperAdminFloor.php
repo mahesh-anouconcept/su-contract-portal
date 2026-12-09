@@ -11,10 +11,11 @@ use Lunar\Admin\Models\Staff;
 /**
  * At least two active super admins, always, once two exist (and never none).
  *
- * Every path that makes a super admin stop counting (removing the role, soft-delete, deactivation,
- * removing their app MFA, un-activating) calls assertCanLose() inside its transaction, before the
- * write. It takes one fixed Postgres advisory lock, so two such changes run one after the other and
- * the second sees the first's result. The lock is released when the transaction ends.
+ * The database has the final say: triggers (migration 2026_12_09_165253) refuse any staff update or
+ * delete, and any removal of the super_admin role, that would break the floor, whichever code path
+ * writes it, under one fixed advisory lock. This class gives the same answer earlier, with a
+ * readable message: assertCanLose() inside the role action (staff row locked first, then the
+ * advisory lock, the same order as the triggers), and precheck() from the Staff model events.
  */
 final class SuperAdminFloor
 {
@@ -52,20 +53,35 @@ final class SuperAdminFloor
     }
 
     /**
-     * Does this pending change make an active super admin stop counting? Compares the stored
-     * values with the unsaved ones. Holding the role is checked by assertCanLose().
+     * Called from the Staff model's updating and deleting events: refuses, with a readable message,
+     * a change that would make an active super admin stop counting while the floor is reached.
+     * Reads the stored row, so a partly loaded model can't hide its state. Takes no lock: the
+     * database trigger repeats the check under the lock when the write lands.
      */
-    public static function changeLosesAccess(Staff $staff): bool
+    public static function precheck(Staff $staff, bool $deleting): void
     {
-        $wasActive = $staff->getRawOriginal('activated_at') !== null
-            && $staff->getRawOriginal('deactivated_at') === null
-            && filled($staff->getRawOriginal('app_authentication_secret'));
+        $stored = Staff::withTrashed()->whereKey($staff->getKey())->first();
 
-        $staysActive = $staff->getAttribute('activated_at') !== null
-            && $staff->getAttribute('deactivated_at') === null
-            && filled($staff->getAttributes()['app_authentication_secret'] ?? null);
+        if ($stored === null || ! self::counts($stored)) {
+            return;
+        }
 
-        return $wasActive && ! $staysActive;
+        if (! $deleting && self::isActive([...$stored->getAttributes(), ...$staff->getDirty()])) {
+            return;
+        }
+
+        if (self::activeCount() <= self::MINIMUM) {
+            throw new StaffRoleRefused('At least two active super admins must remain. Make someone else a super admin first.');
+        }
+    }
+
+    /** @param  array<string, mixed>  $attributes  raw stored attributes */
+    private static function isActive(array $attributes): bool
+    {
+        return ($attributes['activated_at'] ?? null) !== null
+            && ($attributes['deactivated_at'] ?? null) === null
+            && ($attributes['deleted_at'] ?? null) === null
+            && filled($attributes['app_authentication_secret'] ?? null);
     }
 
     /** @return Builder<Staff> */

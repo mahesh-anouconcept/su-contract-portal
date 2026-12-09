@@ -3,21 +3,27 @@
 namespace App\Auth;
 
 use App\Audit\StaffAudit;
+use App\Lunar\LunarPanelServiceProvider;
 use App\Models\Permission;
 use App\Models\Role;
 use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use LogicException;
 use Lunar\Admin\Models\Staff;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
  * The only way staff roles and role permissions change. Every change:
+ * - is made by the person signed in on the staff guard, who is the one authorised, the one whose
+ *   one-time code is used and the one named in the audit row;
  * - follows the grant rules: you can only give (or take away) what you hold yourself, nobody
  *   changes their own roles or a role they hold, `super_admin` can't be edited, and only a super
  *   admin with a fresh one-time code (StepUp, action `grant-super-admin`) adds or removes it;
+ * - permanently deleting a role needs the `restore.any` gate and a fresh code (`delete-role`);
  * - runs in one transaction with one audit row holding the before and after sets;
  * - is the only writer the pivot tables accept (a scoped flag here, a listener on Spatie's events,
  *   and database triggers refuse every other attach or detach);
@@ -28,6 +34,11 @@ final class StaffRoles
     public const GUARD = 'staff';
 
     public const STEP_UP_SUPER_ADMIN = 'grant-super-admin';
+
+    public const STEP_UP_DELETE_ROLE = 'delete-role';
+
+    /** Lunar's own roles from before Task 4A. Removed by seedRoles(); nothing grants them any more. */
+    public const LEGACY_LUNAR_ROLES = ['admin', 'staff'];
 
     /** Editable templates, seeded once. Their permissions grow as catalogue and order screens open. */
     public const TEMPLATES = [
@@ -58,12 +69,25 @@ final class StaffRoles
     }
 
     /**
-     * The grant rules and the write, for a caller already authorised and inside a transaction
-     * (setRoles, and inviting a new staff member).
+     * Gives a newly invited staff member their first roles, inside the invitation's transaction.
      *
      * @param  list<int>  $roleIds
      */
-    public function applyRoles(Staff $target, array $roleIds, Staff $by): void
+    public function assignOnInvite(Staff $target, array $roleIds, Staff $by): void
+    {
+        $this->authorize($by, 'Create:Staff');
+        $this->assertInTransaction();
+
+        $this->applyRoles($target, $roleIds, $by);
+    }
+
+    /**
+     * The grant rules and the write. Locks the staff row, then every role involved (in id order),
+     * so a role edited at the same moment is read after that edit commits.
+     *
+     * @param  list<int>  $roleIds
+     */
+    private function applyRoles(Staff $target, array $roleIds, Staff $by): void
     {
         $this->assertInTransaction();
 
@@ -72,6 +96,7 @@ final class StaffRoles
         }
 
         $target = Staff::query()->whereKey($target->getKey())->lockForUpdate()->firstOrFail();
+        $this->lockRoles([...$roleIds, ...$this->roleIdsOf($target), ...$this->roleIdsOf($by)]);
         $before = $this->rolesOf($target);
         $requested = Role::query()->with('permissions')->where('guard_name', self::GUARD)->whereKey($roleIds)->get();
 
@@ -99,7 +124,7 @@ final class StaffRoles
             SuperAdminFloor::assertCanLose($target);
         }
 
-        $this->write(fn () => $target->syncRoles($requested));
+        $this->write(fn () => $this->syncStaffRoles($target, $requested));
 
         StaffAudit::record($target, 'roles_changed', $by, ['roles' => $this->names($before)], ['roles' => $this->names($requested)]);
     }
@@ -114,8 +139,10 @@ final class StaffRoles
         $this->authorize($by, $role === null ? 'Create:Role' : 'Update:Role');
 
         return DB::transaction(function () use ($role, $name, $description, $permissions, $by): Role {
+            $this->lockRoles([...($role === null ? [] : [(int) $role->getKey()]), ...$this->roleIdsOf($by)]);
+
             if ($role !== null) {
-                $role = Role::query()->with('permissions')->whereKey($role->getKey())->lockForUpdate()->firstOrFail();
+                $role = Role::query()->with('permissions')->whereKey($role->getKey())->firstOrFail();
                 $this->assertMayChange($role, $by);
             }
 
@@ -144,13 +171,26 @@ final class StaffRoles
         });
     }
 
+    /**
+     * Deletes a role for good. Like every permanent delete, it needs the `restore.any` gate and a
+     * fresh one-time code (action `delete-role`, bound to this role).
+     */
     public function deleteRole(Role $role, Staff $by): void
     {
         $this->authorize($by, 'Delete:Role');
 
+        if (! Gate::forUser($by)->allows('restore.any')) {
+            throw new StaffRoleRefused('Deleting a role is permanent, so only a super admin or someone allowed to restore can do it.');
+        }
+
         DB::transaction(function () use ($role, $by): void {
-            $role = Role::query()->with('permissions')->whereKey($role->getKey())->lockForUpdate()->firstOrFail();
+            $this->lockRoles([(int) $role->getKey(), ...$this->roleIdsOf($by)]);
+            $role = Role::query()->with('permissions')->whereKey($role->getKey())->firstOrFail();
             $this->assertMayChange($role, $by);
+
+            if (! $this->stepUp->consume(self::GUARD, self::STEP_UP_DELETE_ROLE, $role->getKey())) {
+                throw new StaffRoleRefused('Enter a fresh code from your authenticator app to delete this role.');
+            }
 
             $holders = $role->users()->orderBy('id')->pluck('id')->map(fn (mixed $id): int => (int) $id)->all();
 
@@ -163,17 +203,25 @@ final class StaffRoles
     }
 
     /**
-     * Console only (deploys, the first-admin command, tests): creates every registry permission,
-     * gives `super_admin` all of them, and creates the templates if they don't exist. Idempotent.
+     * Console only (deploys, the first-admin command, tests). Idempotent:
+     * - creates every registry permission and gives `super_admin` all of them;
+     * - creates the templates the first time only, so a deleted template stays deleted;
+     * - removes Lunar's old `admin` and `staff` roles and any permission stored under a reserved name;
+     * - upgrade from Task 3: while nobody holds `super_admin`, every staff record with Lunar's old
+     *   `admin` flag (pending or activated) is given it, audited, so the first admin keeps access.
      */
     public function seedRoles(): void
     {
         $this->assertConsole();
 
         DB::transaction(function (): void {
+            $this->removeLegacyRoles();
+
             foreach (StaffPermissions::names() as $name) {
                 Permission::query()->firstOrCreate(['name' => $name, 'guard_name' => self::GUARD]);
             }
+
+            $firstSeed = ! Role::query()->where(['name' => Role::SUPER_ADMIN, 'guard_name' => self::GUARD])->exists();
 
             $superAdmin = Role::query()->with('permissions')->firstOrCreate(
                 ['name' => Role::SUPER_ADMIN, 'guard_name' => self::GUARD],
@@ -182,10 +230,51 @@ final class StaffRoles
             $before = $superAdmin->permissions->pluck('name')->sort()->values()->all();
             $this->syncPermissions($superAdmin, $before, StaffPermissions::names(), null);
 
-            foreach (self::TEMPLATES as $name => $description) {
-                Role::query()->firstOrCreate(['name' => $name, 'guard_name' => self::GUARD], ['description' => $description]);
+            if ($firstSeed) {
+                foreach (self::TEMPLATES as $name => $description) {
+                    Role::query()->firstOrCreate(['name' => $name, 'guard_name' => self::GUARD], ['description' => $description]);
+                }
             }
+
+            $this->upgradeTask3Admins($superAdmin);
         });
+    }
+
+    /** Lunar's pre-4A roles and any permission under a reserved name go, with their assignments (audited). */
+    private function removeLegacyRoles(): void
+    {
+        $roles = Role::query()->with('permissions')->where('guard_name', self::GUARD)->whereIn('name', self::LEGACY_LUNAR_ROLES)->get();
+
+        foreach ($roles as $role) {
+            $holders = $role->users()->orderBy('id')->pluck('id')->map(fn (mixed $id): int => (int) $id)->all();
+            StaffAudit::record($role, 'role_deleted', null,
+                ['name' => $role->name, 'permissions' => $role->permissions->pluck('name')->sort()->values()->all(), 'holders' => $holders],
+                []);
+            $this->write(fn () => $role->delete());
+        }
+
+        $reserved = Permission::query()->whereIn('name', LunarPanelServiceProvider::RESERVED_ABILITIES)->get();
+
+        foreach ($reserved as $permission) {
+            $this->write(fn () => $permission->delete());
+        }
+    }
+
+    /** Task 3 staff admins had a flag, not a role. Runs only while nobody holds `super_admin`. */
+    private function upgradeTask3Admins(Role $superAdmin): void
+    {
+        if ($superAdmin->users()->exists()) {
+            return;
+        }
+
+        $admins = Staff::query()->where('admin', true)->orderBy('id')->lockForUpdate()->get();
+
+        foreach ($admins as $admin) {
+            $before = $this->rolesOf($admin);
+            $after = $before->concat([$superAdmin])->unique('id');
+            $this->write(fn () => $this->syncStaffRoles($admin, $after));
+            StaffAudit::record($admin, 'roles_changed', null, ['roles' => $this->names($before)], ['roles' => $this->names($after)]);
+        }
     }
 
     /**
@@ -206,9 +295,32 @@ final class StaffRoles
             }
 
             $after = $before->merge($roles)->unique('id');
-            $this->write(fn () => $target->syncRoles($after));
+            $this->write(fn () => $this->syncStaffRoles($target, $after));
             StaffAudit::record($target, 'roles_changed', null, ['roles' => $this->names($before)], ['roles' => $this->names($after)]);
         });
+    }
+
+    /**
+     * Sets a staff member's roles by removing and adding only the roles that change. Spatie's
+     * syncRoles() detaches every role first, which would briefly take super_admin away from
+     * someone who keeps it, and the database floor guard refuses that.
+     *
+     * @param  Collection<int, Role>  $after
+     */
+    private function syncStaffRoles(Staff $target, Collection $after): void
+    {
+        $current = $this->roleIdsOf($target);
+        $afterIds = $after->map(fn (Role $role): int => (int) $role->getKey())->all();
+
+        foreach ($after->reject(fn (Role $role): bool => in_array((int) $role->getKey(), $current, true)) as $role) {
+            $target->assignRole($role);
+        }
+
+        foreach (array_diff($current, $afterIds) as $roleId) {
+            $target->removeRole(Role::query()->findOrFail($roleId));
+        }
+
+        $target->unsetRelation('roles');
     }
 
     /**
@@ -273,11 +385,35 @@ final class StaffRoles
         DB::afterCommit(fn () => app(PermissionRegistrar::class)->forgetCachedPermissions());
     }
 
+    /**
+     * The actor must be the person signed in on the staff guard: the one-time codes this action
+     * uses belong to that person, and the audit row names them.
+     */
     private function authorize(Staff $by, string $permission): void
     {
-        if (! PanelAccess::isActiveStaffWithMfa($by) || ! $by->can($permission)) {
+        if (! PanelAccess::isActiveStaffWithMfa($by) || ! $by->is(Auth::guard(self::GUARD)->user()) || ! $by->can($permission)) {
             throw new AuthorizationException('You don’t have permission to do that.');
         }
+    }
+
+    /**
+     * Locks role rows in id order, the one order every role action uses.
+     *
+     * @param  list<int>  $roleIds
+     */
+    private function lockRoles(array $roleIds): void
+    {
+        $roleIds = array_values(array_unique($roleIds));
+
+        if ($roleIds !== []) {
+            Role::query()->whereKey($roleIds)->orderBy('id')->lockForUpdate()->pluck('id');
+        }
+    }
+
+    /** @return list<int> */
+    private function roleIdsOf(Staff $staff): array
+    {
+        return $staff->roles()->where('guard_name', self::GUARD)->pluck('roles.id')->map(fn (mixed $id): int => (int) $id)->all();
     }
 
     /** @return Collection<int, Role> */

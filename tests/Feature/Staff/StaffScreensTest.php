@@ -1,6 +1,7 @@
 <?php
 
 use App\Auth\RestoreGrants;
+use App\Auth\StaffPermissions;
 use App\Auth\StaffRoles;
 use App\Filament\Staff\Resources\Roles\Pages\CreateRole;
 use App\Filament\Staff\Resources\Roles\Pages\EditRole;
@@ -18,14 +19,6 @@ beforeEach(function () {
     app(StaffRoles::class)->seedRoles();
     Filament::setCurrentPanel(Filament::getPanel('lunar'));
 });
-
-/** Signs in as $staff on the staff panel and returns them. */
-function signedIn(Staff $staff): Staff
-{
-    test()->actingAs($staff, 'staff');
-
-    return $staff;
-}
 
 it('opens each staff screen only with its permission', function (string $path, array $permissions) {
     signedIn(staffWith($permissions));
@@ -254,11 +247,17 @@ it('lists roles with description, people count and super_admin shown as locked',
         ->assertTableActionVisible('delete', Role::query()->where('name', 'Catalogue editor')->sole());
 });
 
-it('deletes a role after confirmation, audited', function () {
-    signedIn(superAdmin());
+it('deletes a role only with a fresh code, audited, and hides deletion from staff who can\'t restore', function () {
     $role = Role::query()->where('name', 'Catalogue editor')->sole();
 
-    Livewire::test(ListRoles::class)->callTableAction('delete', $role)->assertNotified('Role deleted');
+    signedIn(staffWith(StaffPermissions::names()));
+    Livewire::test(ListRoles::class)->assertTableActionHidden('delete', $role);
+
+    $admin = signedIn(superAdmin());
+    Livewire::test(ListRoles::class)->callTableAction('delete', $role, data: ['code' => '000000'])->assertNotified('Code not accepted');
+    expect(Role::query()->whereKey($role->id)->exists())->toBeTrue();
+
+    Livewire::test(ListRoles::class)->callTableAction('delete', $role, data: ['code' => totp($admin)])->assertNotified('Role deleted');
 
     expect(Role::query()->whereKey($role->id)->exists())->toBeFalse()
         ->and(DB::table('audits')->where('event', 'role_deleted')->count())->toBe(1);

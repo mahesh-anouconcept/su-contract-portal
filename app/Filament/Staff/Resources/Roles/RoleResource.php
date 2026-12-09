@@ -17,9 +17,11 @@ use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\Width;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Lunar\Admin\Models\Staff;
 use Override;
@@ -102,16 +104,19 @@ class RoleResource extends ShieldRoleResource
                     ->icon('heroicon-m-trash')
                     ->color('danger')
                     ->authorize('delete')
-                    ->requiresConfirmation()
+                    ->visible(fn (): bool => Gate::forUser(self::actor())->allows('restore.any'))
                     ->modalHeading(fn (Role $record): string => 'Delete “'.self::displayName($record->name).'”?')
                     ->modalDescription(fn (Role $record): string => $record->users()->count() > 0
                         ? 'People holding this role lose it, and anyone left with no role can no longer sign in. This can’t be undone, but the audit trail keeps its permissions.'
                         : 'This can’t be undone, but the audit trail keeps its permissions.')
+                    ->modalWidth(Width::Medium)
+                    ->schema([Outcome::codeField(fn (): bool => true)])
                     ->modalSubmitActionLabel('Delete role')
-                    ->action(fn (Role $record) => Outcome::run(
-                        fn () => app(StaffRoles::class)->deleteRole($record, self::actor()),
-                        'Role deleted',
-                    )),
+                    ->action(function (Role $record, array $data): void {
+                        if (Outcome::confirmCode(StaffRoles::STEP_UP_DELETE_ROLE, (int) $record->getKey(), $data['code'] ?? null)) {
+                            Outcome::run(fn () => app(StaffRoles::class)->deleteRole($record, self::actor()), 'Role deleted');
+                        }
+                    }),
             ]);
     }
 

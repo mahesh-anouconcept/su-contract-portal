@@ -28,6 +28,7 @@ use BezhanSalleh\FilamentShield\Commands\SuperAdminCommand;
 use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
 use Filament\Commands\MakeUserCommand;
 use Filament\Panel;
+use Illuminate\Auth\Events\Login as SignedIn;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Foundation\Http\Kernel;
 use Illuminate\Support\Facades\Event;
@@ -142,6 +143,13 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
 
         $this->guardRoleWrites();
         $this->guardSuperAdminFloor();
+
+        // Sessions started before a deactivation are signed out (StaffPanelAccess).
+        Event::listen(SignedIn::class, static function (SignedIn $login): void {
+            if ($login->guard === StaffRoles::GUARD) {
+                session()->put(StaffPanelAccess::SIGNED_IN_AT, now()->getTimestamp());
+            }
+        });
         self::prohibitShieldCommands($this->app->runningUnitTests(), $this->app->isProduction());
     }
 
@@ -208,12 +216,8 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
     /** Every write that can make a super admin stop counting checks the two-super-admin floor first. */
     private function guardSuperAdminFloor(): void
     {
-        Staff::updating(static function (Staff $staff): void {
-            if (SuperAdminFloor::changeLosesAccess($staff)) {
-                SuperAdminFloor::assertCanLose($staff);
-            }
-        });
-
-        Staff::deleting(static fn (Staff $staff) => SuperAdminFloor::assertCanLose($staff));
+        // A readable refusal first; the database trigger enforces the floor under its lock.
+        Staff::updating(static fn (Staff $staff) => SuperAdminFloor::precheck($staff, deleting: false));
+        Staff::deleting(static fn (Staff $staff) => SuperAdminFloor::precheck($staff, deleting: true));
     }
 }

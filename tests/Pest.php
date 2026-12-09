@@ -8,6 +8,7 @@ use App\Support\ContractContext;
 use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthentication;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Lunar\Admin\Models\Staff;
@@ -115,7 +116,23 @@ function superAdmin(array $attributes = []): Staff
  */
 function roleWith(array $permissions, ?string $name = null): Role
 {
-    return app(StaffRoles::class)->saveRole(null, $name ?? 'Role '.Str::random(8), null, $permissions, superAdmin());
+    $guard = Auth::guard('staff');
+    $previous = $guard->user();
+    $admin = signedIn(superAdmin());
+
+    try {
+        return app(StaffRoles::class)->saveRole(null, $name ?? 'Role '.Str::random(8), null, $permissions, $admin);
+    } finally {
+        $previous === null ? $guard->forgetUser() : $guard->setUser($previous);
+    }
+}
+
+/** Signs the staff member in on the staff guard (the role actions act as the signed-in person) and returns them. */
+function signedIn(Staff $staff): Staff
+{
+    test()->actingAs($staff, 'staff');
+
+    return $staff;
 }
 
 /** Staff holding one role with exactly these permissions. */

@@ -7,12 +7,13 @@ use App\Models\Role;
 use Carbon\CarbonInterface;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Lunar\Admin\Models\Staff;
 
 /**
- * Deactivating and reactivating staff. A deactivated person can't sign in, and is refused on their
- * next request if already signed in. Their roles and history stay, so reactivating restores them.
+ * Deactivating and reactivating staff. A deactivated person can't sign in, and every session they
+ * already have is signed out on its next request, also after they are reactivated. Their roles and history stay, so reactivating restores them.
  *
  * You can't act on yourself, on a super admin unless you are one, or on anyone holding a
  * permission you don't have. Deactivating a super admin respects the two-super-admin floor
@@ -32,7 +33,7 @@ final class StaffAccounts
 
     private function change(Staff $target, Staff $by, ?CarbonInterface $deactivatedAt): void
     {
-        if (! PanelAccess::isActiveStaffWithMfa($by) || ! $by->can('Update:Staff')) {
+        if (! PanelAccess::isActiveStaffWithMfa($by) || ! $by->is(Auth::guard(StaffRoles::GUARD)->user()) || ! $by->can('Update:Staff')) {
             throw new AuthorizationException('You don’t have permission to do that.');
         }
 
@@ -58,7 +59,7 @@ final class StaffAccounts
                 throw new StaffRoleRefused($deactivatedAt === null ? 'This person is already active.' : 'This person is already deactivated.');
             }
 
-            $target->forceFill(['deactivated_at' => $deactivatedAt])->save();
+            $target->forceFill(['deactivated_at' => $deactivatedAt, ...($deactivatedAt === null ? [] : ['sessions_revoked_at' => $deactivatedAt])])->save();
 
             StaffAudit::record($target, $deactivatedAt === null ? 'staff_reactivated' : 'staff_deactivated', $by,
                 ['deactivated_at' => $before === null ? null : Carbon::parse($before)->toIso8601String()],

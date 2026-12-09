@@ -45,6 +45,7 @@ it('counts only activated, active, not deleted super admins with MFA', function 
 
 it('refuses soft-deleting, deactivating or removing the app MFA of one of the last two super admins', function () {
     [$a, $b] = [superAdmin(), superAdmin()];
+    signedIn($a);
 
     expect(fn () => DB::transaction(fn () => $b->delete()))->toThrow(StaffRoleRefused::class, 'At least two active super admins');
     expect(fn () => app(StaffAccounts::class)->deactivate($b, $a))->toThrow(StaffRoleRefused::class, 'At least two active super admins');
@@ -61,6 +62,7 @@ it('refuses soft-deleting, deactivating or removing the app MFA of one of the la
 it('allows those changes when a third super admin remains, and for staff who are not super admins', function () {
     [$a, $b, $c] = [superAdmin(), superAdmin(), superAdmin()];
     $other = staffMember();
+    signedIn($a);
 
     app(StaffAccounts::class)->deactivate($c, $a);
     DB::transaction(fn () => $other->delete());

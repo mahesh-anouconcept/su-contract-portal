@@ -39,7 +39,7 @@ it('seeds the permissions, super_admin with all of them and the templates once, 
 });
 
 it('lets staff with the permission give a role whose permissions they hold, with one audit row naming them', function () {
-    $by = staffWith(['Update:Staff', 'ViewAny:Staff']);
+    $by = signedIn(staffWith(['Update:Staff', 'ViewAny:Staff']));
     $target = staffMember(roles: []);
     $role = roleWith(['ViewAny:Staff'], 'Viewer');
 
@@ -51,7 +51,7 @@ it('lets staff with the permission give a role whose permissions they hold, with
 });
 
 it('refuses giving or removing a role with a permission the actor lacks, and changes nothing', function () {
-    $by = staffWith(['Update:Staff']);
+    $by = signedIn(staffWith(['Update:Staff']));
     $strong = roleWith(['Update:Staff', 'Delete:Role'], 'Strong');
     $target = staffMember(roles: []);
 
@@ -67,7 +67,7 @@ it('refuses giving or removing a role with a permission the actor lacks, and cha
 });
 
 it('refuses anyone changing their own roles, even a super admin', function () {
-    $by = superAdmin();
+    $by = signedIn(superAdmin());
 
     expect(fn () => $this->roles->setRoles($by, [], $by))->toThrow(StaffRoleRefused::class, 'your own roles')
         ->and(rolesOf($by))->toBe([Role::SUPER_ADMIN]);
@@ -77,7 +77,7 @@ it('refuses role changes by staff without the permission, without MFA, or not ac
     $target = staffMember(roles: []);
     $role = Role::query()->where('name', 'Order desk')->sole();
 
-    expect(fn () => $this->roles->setRoles($target, [$role->id], $makeBy()))->toThrow(AuthorizationException::class)
+    expect(fn () => $this->roles->setRoles($target, [$role->id], signedIn($makeBy())))->toThrow(AuthorizationException::class)
         ->and(rolesOf($target))->toBe([]);
 })->with([
     'no Update:Staff' => [fn () => staffWith(['ViewAny:Staff'])],
@@ -86,7 +86,7 @@ it('refuses role changes by staff without the permission, without MFA, or not ac
 ]);
 
 it('gives super_admin only by a super admin with a fresh code for that person', function () {
-    $by = superAdmin();
+    $by = signedIn(superAdmin());
     $target = staffMember();
     $super = Role::query()->where('name', Role::SUPER_ADMIN)->sole();
     $orderDesk = Role::query()->where('name', 'Order desk')->sole();
@@ -107,7 +107,7 @@ it('gives super_admin only by a super admin with a fresh code for that person', 
 });
 
 it('refuses super_admin from someone who holds every permission but is not a super admin', function () {
-    $by = staffWith(StaffPermissions::names());
+    $by = signedIn(staffWith(StaffPermissions::names()));
     $target = staffMember();
     $this->actingAs($by, 'staff');
     stepUp($by, StaffRoles::STEP_UP_SUPER_ADMIN, $target->id);
@@ -117,7 +117,7 @@ it('refuses super_admin from someone who holds every permission but is not a sup
 });
 
 it('creates and edits roles only within the actor\'s own permissions, audited with before and after sets', function () {
-    $by = staffWith(['ViewAny:Role', 'Create:Role', 'Update:Role', 'ViewAny:Staff']);
+    $by = signedIn(staffWith(['ViewAny:Role', 'Create:Role', 'Update:Role', 'ViewAny:Staff']));
 
     $role = $this->roles->saveRole(null, 'Viewer', 'Sees staff', ['ViewAny:Staff'], $by);
     $this->roles->saveRole($role, 'Viewer', 'Sees staff and roles', ['ViewAny:Staff', 'ViewAny:Role'], $by);
@@ -135,22 +135,27 @@ it('creates and edits roles only within the actor\'s own permissions, audited wi
 });
 
 it('refuses editing or deleting super_admin, a role the actor holds, or a role with permissions they lack', function () {
-    $by = staffWith(['ViewAny:Role', 'Update:Role', 'Delete:Role']);
+    $by = signedIn(staffWith(['ViewAny:Role', 'Update:Role', 'Delete:Role']));
     $held = $by->roles()->sole();
     $stronger = roleWith(['Update:Staff']);
     $super = Role::query()->where('name', Role::SUPER_ADMIN)->sole();
 
     foreach ([[$super, 'can’t be changed'], [$held, 'a role you hold'], [$stronger, 'permissions you have yourself']] as [$role, $message]) {
         expect(fn () => $this->roles->saveRole($role, 'Renamed', null, [], $by))->toThrow(StaffRoleRefused::class, $message)
-            ->and(fn () => $this->roles->deleteRole($role, $by))->toThrow(StaffRoleRefused::class, $message);
+            ->and(fn () => $this->roles->deleteRole($role, $by))->toThrow(StaffRoleRefused::class, 'permanent');
     }
+
+    // A super admin passes the restore gate, and still can't delete super_admin, even with a code.
+    $admin = signedIn(superAdmin());
+    stepUp($admin, StaffRoles::STEP_UP_DELETE_ROLE, $super->id);
+    expect(fn () => $this->roles->deleteRole($super, $admin))->toThrow(StaffRoleRefused::class, 'can’t be changed');
 
     expect(Role::query()->where('name', 'Renamed')->exists())->toBeFalse()
         ->and($super->fresh()->permissions()->count())->toBe(count(StaffPermissions::names()));
 });
 
 it('refuses even a super admin editing super_admin, naming a role super_admin, or an unknown or reserved permission', function () {
-    $by = superAdmin();
+    $by = signedIn(superAdmin());
     $super = Role::query()->where('name', Role::SUPER_ADMIN)->sole();
 
     expect(fn () => $this->roles->saveRole($super, Role::SUPER_ADMIN, null, [], $by))->toThrow(StaffRoleRefused::class, 'can’t be changed')
@@ -160,10 +165,17 @@ it('refuses even a super admin editing super_admin, naming a role super_admin, o
 });
 
 it('deletes a role with one audit row holding its permissions and holders', function () {
-    $by = superAdmin();
+    $by = signedIn(superAdmin());
     $role = roleWith(['ViewAny:Staff'], 'Temporary');
     $holder = staffMember(roles: ['Temporary']);
 
+    // Permanent, so it needs a fresh code for this role.
+    expect(fn () => $this->roles->deleteRole($role, $by))->toThrow(StaffRoleRefused::class, 'fresh code');
+    stepUp($by, StaffRoles::STEP_UP_DELETE_ROLE, $role->id + 1);
+    expect(fn () => $this->roles->deleteRole($role, $by))->toThrow(StaffRoleRefused::class, 'fresh code')
+        ->and(Role::query()->whereKey($role->id)->exists())->toBeTrue();
+
+    stepUp($by, StaffRoles::STEP_UP_DELETE_ROLE, $role->id, steps: 1);
     $this->roles->deleteRole($role, $by);
 
     $row = DB::table('audits')->where('event', 'role_deleted')->sole();
@@ -201,7 +213,7 @@ it('refuses role and permission pivot writes outside the action, at the database
 });
 
 it('rolls a role change back when its audit row cannot be written', function () {
-    $by = superAdmin();
+    $by = signedIn(superAdmin());
     $target = staffMember();
     $viewer = roleWith(['ViewAny:Staff']);
     Audit::creating(fn () => throw new RuntimeException('audit unavailable'));

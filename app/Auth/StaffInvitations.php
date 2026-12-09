@@ -52,7 +52,7 @@ final class StaffInvitations
 
         return DB::transaction(function () use ($email, $firstName, $lastName, $roleIds, $by): Staff {
             $staff = $this->createPending($email, $firstName, $lastName, $by);
-            app(StaffRoles::class)->applyRoles($staff, $roleIds, $by);
+            app(StaffRoles::class)->assignOnInvite($staff, $roleIds, $by);
             $staff->notifyNow(new StaffInvited((string) $this->issue($staff, $by)));
 
             return $staff;

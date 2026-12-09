@@ -6,6 +6,7 @@ use App\Auth\StaffRoleRefused;
 use App\Auth\StaffRoles;
 use App\Auth\StepUp;
 use Closure;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Illuminate\Auth\Access\AuthorizationException;
 use SensitiveParameter;
@@ -29,6 +30,19 @@ final class Outcome
         Notification::make()->success()->title($success)->send();
 
         return true;
+    }
+
+    /** The fresh one-time code asked for by serious actions. */
+    public static function codeField(Closure $visible): TextInput
+    {
+        return TextInput::make('code')
+            ->label('Code from your authenticator app')
+            ->helperText('This is a serious change, so we ask for a fresh 6-digit code.')
+            ->visible($visible)
+            ->required($visible)
+            ->autocomplete('one-time-code')
+            ->inputMode('numeric')
+            ->length(6);
     }
 
     /**
