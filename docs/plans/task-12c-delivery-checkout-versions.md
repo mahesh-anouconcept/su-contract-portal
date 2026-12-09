@@ -77,3 +77,7 @@ All windows are computed in Australia/Sydney time and stored in UTC.
 - 12A and 12B.
 - 12D: addresses.
 - 13A: the checkout screen.
+
+## Revision 1 (interim plan review, accepted)
+
+- **"Apply now" for a future-dated version:** its `adjust` entries are posted by the daily job **when the version goes live**, not at publish. The 12A balance sums every entry, so posting early would count them straight away.
