@@ -17,7 +17,7 @@ Only edit files inside your task's paths. Shared files (`composer.json`, `routes
 | 6B | Cart pricing stage and cart guards | Codex | Claude | Planned | After 6A |
 | 10 | Speed rules and R2 storage rules | Claude | Codex | Interim review APPROVE (PR #10) | Codex re-review, then owner OK, then merge |
 | 7 | Contract branding (client logo, colours, signed sign-in link) | Claude | Codex | Plan approved (PR #9) | After 3 and 4 |
-| 8 | Contract builder: **design first**. A clickable mock-up of Contract → Parts → Blocks → Fields (no wires), approved by the owner, then the build on Filament | Claude | Codex | Planned | Mock-up after task 4; owner sign-off before any code |
+| 8 | Contract builder in Filament: Contract → Parts → Blocks → Fields (no wires), drag-and-drop blocks, check and publish | Claude | Codex | Plan being written | Plan review, then build after 4A; demo to the owner on the real screens |
 
 Paths per task are listed in each task's pull request plan.
 

@@ -158,11 +158,11 @@ Every address a person sees is readable, stable and safe:
   - The builder opens every new or changed screen in the browser: signed in, at desktop and narrow widths.
   - The pull request carries screenshots or a short description of each screen.
   - The reviewer checks the UI as well as the code.
-- **The contract builder is designed before it is built** (see TASKS.md):
+- **The contract builder is built in the app and reviewed by the owner on the real screens** (see TASKS.md):
   - Follow the CMS model the owner chose: Contract → Parts (required parts can't be empty) → Blocks (premade or custom, reusable) → Fields.
   - No wires or ports.
   - Reorder by drag and drop within a part.
-  - A clickable mock-up is approved by the owner before any code.
+  - It is designed in the app itself, not in separate mock-ups (owner, 9 December 2026). The first working version is shown to the owner, and their feedback shapes the next round.
 
 ## File storage (Cloudflare R2, owner approved 9 December 2026)
 
