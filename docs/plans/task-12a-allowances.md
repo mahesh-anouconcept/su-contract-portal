@@ -146,3 +146,20 @@
    - **If a reset happened since the adjust was posted:** post nothing (the reset already expired it).
    - **Otherwise:** expire `unused = max(0, min(adjusted quantity, available))`, so units are taken from the adjustment first.
    - A test crosses a reset: adjust +2 until 30 Apr, reset on 1 Mar, then nothing is expired on 30 Apr.
+
+## Revision 3 (third interim review: 4 precise rules, accepted; plan rounds end here, the build review checks them in code)
+
+1. **One reversal per unit, of any type:**
+   - A single partial unique index on `reverses_entry_id` where the type is `release` or `return`. A unit can't be both released and returned.
+   - The after-reset `expire` references the **release** entry, not the reserve.
+   - An adjustment's end expire has its own partial unique index on `reverses_entry_id` where `source = 'adjust_end'`, pointing at the adjust entry. A re-run posts nothing.
+2. **Per-line counts, checked under the lock:**
+   - release only while released < quantity − shipped;
+   - return only while returned < shipped;
+   - Used = shipped − returned.
+
+   This replaces "returned ≤ dispatched − released".
+3. **Cover is keyed:**
+   - Unique (paid line, `unit_no`), with `unit_no` ≤ quantity.
+   - The `cover` entry and its `refund_requests` row (the cause is the cover entry's id) are written in one transaction, under the order and account locks.
+4. **The refund total** (≤ the amount paid on the line) is checked under the order-row lock and by a trigger. A CHECK constraint can't sum across rows.
