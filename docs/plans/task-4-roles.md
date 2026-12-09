@@ -88,3 +88,20 @@ Builds on task 3 (sign-in). It opens both panels, but only to people whose role 
 8. **Tests and smaller items:**
    - Tests for self-grant, assigning `super_admin` without step-up, the absence of any `Restore:*` permission, refused Lunar staff routes, and client users never reaching a catalogue write.
    - `RESERVED_ABILITIES` is extended with `restore.any`.
+
+## Revision 2 (interim re-review: 2 new blocking points, both accepted)
+
+1. **`restore.any` is never a stored permission.**
+   - It stays in `RESERVED_ABILITIES`, so Spatie's `Gate::before` can never grant it.
+   - `Gate::define('restore.any')` allows only an active super admin, or staff holding an audited **restore grant** (a `staff_restore_grants` row, set only by a super admin with step-up).
+   - Every restore then also calls `StepUp::consume` for that action and target.
+   - Revision 1 point 2(c) now reads: assigning `super_admin`, or creating a restore grant, is limited to super admins and needs step-up. "Roles containing `restore.any`" no longer exist.
+   - Test: a role or person holding a stored permission named `restore.any` is impossible (saving it is refused), and a super admin still needs a fresh code for each restore.
+2. **Only the main client admin builds custom client roles** (simplest, YAGNI).
+   - A role's permissions must be a subset of the main admin's effective permissions: their role intersected with the contract's ceiling.
+   - Branch admins can only **assign** existing roles that sit strictly below their own level, and whose permissions they hold themselves, to people in their own account subtree. They can't create or edit roles.
+   - Tests:
+     - a branch admin can't create or edit a role;
+     - a role holding a permission outside the main admin's effective set is refused;
+     - a branch admin can't assign a role at or above their level, or one holding a permission they lack;
+     - a peer branch admin can't assign anything to another branch's people.
