@@ -1,0 +1,68 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\WhoOrders;
+use App\Models\Concerns\BelongsToContract;
+use App\Models\Contracts\ContractOwned;
+use Database\Factories\AccountFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use OwenIt\Auditing\Auditable;
+use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
+
+/**
+ * An account under a contract (a site, branch, sub-agent or head office).
+ *
+ * @property int $id
+ * @property int $contract_id
+ * @property string $name
+ * @property WhoOrders $who_orders
+ * @property int|null $parent_id
+ */
+class Account extends Model implements AuditableContract, ContractOwned
+{
+    use Auditable;
+    use BelongsToContract;
+
+    /** @use HasFactory<AccountFactory> */
+    use HasFactory;
+
+    /** @var list<string> */
+    protected $fillable = ['name', 'who_orders', 'parent_id'];
+
+    /** @return array<string, string> */
+    protected function casts(): array
+    {
+        return [
+            'who_orders' => WhoOrders::class,
+        ];
+    }
+
+    /** @return BelongsTo<Account, $this> */
+    public function parent(): BelongsTo
+    {
+        return $this->belongsTo(Account::class, 'parent_id');
+    }
+
+    /** @return HasMany<Account, $this> */
+    public function children(): HasMany
+    {
+        return $this->hasMany(Account::class, 'parent_id');
+    }
+
+    /**
+     * Audit rows take the contract from the record itself, never from the request.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function transformAudit(array $data): array
+    {
+        $data['contract_id'] = (int) ($this->getRawOriginal('contract_id') ?? $this->getAttribute('contract_id'));
+
+        return $data;
+    }
+}
