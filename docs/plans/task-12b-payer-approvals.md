@@ -103,3 +103,23 @@ The side exits are `rejected`, `approval_expired`, `payment_expired` and `cancel
 
 1. Order states: our own small transition table (default), or the package `spatie/laravel-model-states`?
 2. Default approver when the mode is `over_allocation_only`: SU (default, from the design doc), or the client admin?
+
+## Revision 1 (interim plan review: 6 blocking, 8 non-blocking; all accepted)
+
+1. **Lock order:** as in 12A revision 1: the staff actor re-read without the global lock, then the order row, then every allowance account in ascending id, taken up front. Every transition, approval, expiry and cover follows it.
+2. **Refunds happen exactly once and survive a crash:**
+   - A side exit writes `refund_requests` rows (unique order line plus reason) **in the same transaction**.
+   - A cron job, every minute, sends them to Stripe using the row id as the idempotency key (task 14).
+   - Nothing is dispatched "after commit" that a dead PHP process could lose.
+3. **Allowed transitions map, written out in the build:**
+   - `payment_expired`: nothing was paid, so no refund; it releases the reservations.
+   - `rejected`, `approval_expired`, or `cancelled` before shipping: refund every paid line.
+   - `cancelled` after part of the order shipped: only paid, unshipped lines are refunded and released.
+   - Cancelling expires the open Checkout Session.
+   - A payment that arrives for an order already on a side exit writes a refund request (a test covers this race).
+4. **Approver fallback:** if no client approver is eligible (the main admin's own order, or nobody higher with `orders.approve`), the client step goes to SU. A test covers the main admin ordering under `client_admin` and `both`.
+5. **Client approvers are re-read** (membership, active, level, permission, subtree) under the order lock when they decide.
+6. **SU approvers** use the `Approve:Order` permission, re-read without 4A's global staff-access lock. When the SU "assigned contracts" scope exists, approvals check it.
+7. **Stale `awaiting_payment` orders:** the hourly job also sweeps orders older than 70 minutes. It confirms each session's status with Stripe, then expires the order, in case the expiry webhook was missed.
+8. **`both` mode:** each step's `expires_at` counts from the start of that step. It is stored in UTC and computed in Australia/Sydney.
+9. Depends on 12C (contract version stored on the order).
