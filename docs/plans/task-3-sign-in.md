@@ -78,3 +78,29 @@ Builds on task 6A: the Lunar staff panel is registered and locked. Uses Filament
 
 ## Not in this task
 Roles and permissions (task 4), the client panel's pages, and the serious actions themselves.
+
+## Revision 1 (Codex plan review: CHANGES, 8 points, all accepted)
+1. **Panel access.** Lunar's `Staff::canAccessPanel()` returns true, so we don't rely on it. A `StaffPanelAccess` middleware on every Lunar panel request, Livewire updates included, requires the `staff` guard and `admin = true`. Task 6A's resource lock stays until task 4.
+2. **No auto sign-in after accepting.**
+   - Acceptance only works for a **pending** account (`activated_at` null). It sets the password and activation, then redirects to the normal sign-in on that guard.
+   - Sign-in then runs Filament's MFA challenge, or forced setup.
+   - The client panel stays closed to everyone until task 4, so its MFA setup is tested then. The staff flow is fully tested now.
+3. **Invitation lifecycle.**
+   - Invitations are issued only through `InvitePerson`, which checks that the caller may invite on that guard and contract. Until task 4, only code and tests can call it, plus `php artisan staff:invite-first-admin` for the very first staff admin (console only, refuses if any staff exist).
+   - Issue, resend, accept and revoke run in a transaction that locks the invitee row first, so concurrent requests are processed one after another.
+   - A **partial unique index** allows only one active invitation per invitee (`used_at` and `revoked_at` null).
+   - Password reset is refused for pending accounts, with the same generic response.
+4. **Self-service resend is kept, because the owner asked for it, but narrowed.**
+   - It only works from the invitee's **current** link, the one active row, after that link has expired. An old or revoked link gets the generic "not valid" page and can never revoke a newer one.
+   - The tokens are 40 random bytes and cannot be guessed. Telling the holder of a real link that it expired reveals nothing they don't already have.
+   - Limited to 3 per invitee per hour. The new link goes only to the email on file.
+5. **Step-up is bound and atomic.**
+   - The grant key is session ID + guard + principal ID + action + target ID, stored in the cache.
+   - `consume()` takes it under a cache lock and deletes it, so it works exactly once, even with concurrent requests.
+   - The action re-checks its own policy after consuming.
+   - Attempts are throttled to 5 per minute per principal.
+6. **TOTP verification.**
+   - `verifyCode()` is given the authenticated principal's enrolled secret explicitly, never Filament's "current user".
+   - Replay protection needs a shared cache that supports locks: `CACHE_STORE=database`, which provides the `cache_locks` table on cPanel. A test asserts the store supports locks.
+7. **Account throttling.** A custom sign-in page adds a limit per guard and email address (normalised to lower case): 10 failures per 15 minutes, on top of Filament's per-IP limit. A test proves the lock holds across different IP addresses.
+8. **No user enumeration on password reset.** Custom request pages for both brokers return the same message for known, unknown, pending and ineligible accounts. Tested for both guards.
