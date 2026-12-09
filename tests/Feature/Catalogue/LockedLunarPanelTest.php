@@ -15,6 +15,7 @@ use Livewire\Mechanisms\HandleComponents\ComponentContext;
 use Lunar\Admin\Filament\Pages\Dashboard;
 use Lunar\Admin\Filament\Resources\ProductResource\Pages\ListProducts;
 use Lunar\Admin\Models\Staff;
+use Lunar\Models\Customer;
 use Spatie\Permission\Models\Permission;
 
 /** Posts a Livewire update for a component first rendered on the given panel page. */
@@ -98,7 +99,7 @@ it('sends an admin without MFA to set it up before anything else', function () {
     lunarLivewireUpdate(Dashboard::class, '/lunar')->assertForbidden();
 });
 
-it('opens only the empty dashboard to an admin with MFA; every catalogue resource stays locked', function () {
+it('opens only the empty dashboard to an admin with MFA; every resource route stays locked, even with a stored permission', function () {
     $staff = staffMember();
     $staff->givePermissionTo('catalog:manage-products');
     $this->actingAs($staff, 'staff');
@@ -130,3 +131,26 @@ it('refuses to store a permission that would open the locked panel through the g
     expect(fn () => Permission::query()->create(['name' => $name, 'guard_name' => 'staff']))
         ->toThrow(LogicException::class, 'reserved');
 })->with(LunarPanelServiceProvider::RESERVED_ABILITIES);
+
+it('offers no global search or database notifications that could read records from an allowed page', function () {
+    $staff = staffMember();
+    $staff->givePermissionTo('sales:manage-customers');
+    Customer::factory()->create(['first_name' => 'Zebedee', 'last_name' => 'Zebedee']);
+    $this->actingAs($staff, 'staff');
+
+    $panel = Filament::getPanel('lunar');
+    expect($panel->getGlobalSearchProvider())->toBeNull()
+        ->and($panel->hasDatabaseNotifications())->toBeFalse();
+
+    foreach (['/lunar' => $staff, '/lunar/multi-factor-authentication/set-up' => staffMember(mfa: false)] as $path => $viewer) {
+        $this->flushSession();
+        $this->actingAs($viewer, 'staff');
+        $html = $this->get($path)->assertOk()->assertDontSee('Zebedee')->getContent();
+
+        preg_match_all('/wire:snapshot="([^"]+)"/', (string) $html, $matches);
+        $components = array_map(fn (string $snapshot): string => json_decode(html_entity_decode($snapshot), true)['memo']['name'], $matches[1]);
+
+        // Flash notifications, the sidebar (menu labels only), the user menu (sign-out) and the page itself; nothing that searches records.
+        expect(array_diff($components, ['filament.livewire.notifications', 'filament.livewire.sidebar', 'filament.livewire.simple-user-menu', 'lunar.admin.filament.pages.dashboard', 'app.filament.auth.set-up-required-multi-factor-authentication', 'filament.auth.multi-factor.pages.set-up-required-multi-factor-authentication']))->toBe([]);
+    }
+});

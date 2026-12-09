@@ -1,26 +1,43 @@
+{{--
+    Filament's sign-in card, without Livewire: the staff panel's compiled CSS, colours, font and
+    logo (set up by the `panel:lunar` route middleware), and the same simple-page markup.
+    Nothing here varies per request, so every bad link gets byte-identical HTML.
+--}}
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="fi">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
     <meta name="referrer" content="no-referrer">
-    <title>@yield('title') · Southern Uniforms</title>
+    @if ($favicon = filament()->getFavicon())
+        <link rel="icon" href="{{ $favicon }}">
+    @endif
+    <title>@yield('title') - {{ filament()->getBrandName() }}</title>
+
+    @filamentStyles
+    {{ filament()->getTheme()->getHtml() }}
+    {{ filament()->getFontHtml() }}
+
     <style>
-        body { margin: 0; font-family: system-ui, sans-serif; background: #EFF1F5; color: #010F1C; }
-        main { max-width: 28rem; margin: 4rem auto; padding: 2rem; background: #fff; border-radius: .75rem; }
-        img { height: 3rem; }
-        h1 { font-size: 1.4rem; color: #242256; }
-        label { display: block; margin-top: 1rem; font-weight: 600; }
-        input { width: 100%; box-sizing: border-box; padding: .6rem; margin-top: .3rem; border: 1px solid #bbb; border-radius: .4rem; }
-        button { margin-top: 1.5rem; width: 100%; padding: .7rem; border: 0; border-radius: .4rem; background: #242256; color: #fff; font-weight: 600; cursor: pointer; }
-        .error { color: #b00020; margin-top: .3rem; }
+        :root { --font-family: '{{ filament()->getFontFamily() }}'; }
+        .su-field { display: grid; gap: .5rem; }
+        .su-form { display: grid; gap: 1.5rem; }
     </style>
 </head>
-<body>
-<main>
-    <img src="{{ asset('images/brand/logo.png') }}" alt="Southern Uniforms">
-    @yield('content')
-</main>
+<body class="fi-body fi-panel-{{ filament()->getId() }}">
+    <div class="fi-simple-layout">
+        <div class="fi-simple-main-ctn">
+            <main class="fi-simple-main fi-width-lg">
+                <div class="fi-simple-page">
+                    <div class="fi-simple-page-content">
+                        <x-filament-panels::header.simple :heading="$heading" :subheading="$subheading ?? null" />
+
+                        @yield('content')
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
 </body>
 </html>

@@ -1,22 +1,34 @@
-@extends('invitations.layout')
+@extends('invitations.layout', ['heading' => 'Set your password', 'subheading' => 'At least 12 characters. Next you sign in and set up an authenticator app.'])
 
 @section('title', 'Set your password')
 
 @section('content')
-    <h1>Set your password</h1>
-    <p>Choose a password of at least 12 characters. After this you sign in and set up an authenticator app.</p>
-
-    <form method="POST" action="{{ request()->fullUrl() }}">
+    <form method="POST" action="{{ request()->fullUrl() }}" class="su-form">
         @csrf
-        <label for="password">New password</label>
-        <input id="password" name="password" type="password" autocomplete="new-password" minlength="12" required>
-        @error('password')
-            <p class="error">{{ $message }}</p>
-        @enderror
 
-        <label for="password_confirmation">Confirm the password</label>
-        <input id="password_confirmation" name="password_confirmation" type="password" autocomplete="new-password" minlength="12" required>
+        <div class="fi-fo-field su-field">
+            <label for="password" class="fi-fo-field-label">
+                <span class="fi-fo-field-label-content">New password</span>
+            </label>
+            <x-filament::input.wrapper :valid="! $errors->has('password')">
+                <x-filament::input id="password" name="password" type="password" autocomplete="new-password" minlength="12" required />
+            </x-filament::input.wrapper>
+            @error('password')
+                <p class="fi-fo-field-wrp-error-message">{{ $message }}</p>
+            @enderror
+        </div>
 
-        <button type="submit">Set password</button>
+        <div class="fi-fo-field su-field">
+            <label for="password_confirmation" class="fi-fo-field-label">
+                <span class="fi-fo-field-label-content">Confirm the password</span>
+            </label>
+            <x-filament::input.wrapper>
+                <x-filament::input id="password_confirmation" name="password_confirmation" type="password" autocomplete="new-password" minlength="12" required />
+            </x-filament::input.wrapper>
+        </div>
+
+        <x-filament::button type="submit" :loading-indicator="false" class="fi-full-width" style="width: 100%">
+            Set password
+        </x-filament::button>
     </form>
 @endsection

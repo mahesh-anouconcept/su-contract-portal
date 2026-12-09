@@ -17,7 +17,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
-use Illuminate\Support\Str;
 use LogicException;
 use Lunar\Admin\Models\Staff;
 
@@ -67,7 +66,7 @@ class ResetPassword extends FilamentResetPassword
 
                     $user->forceFill([
                         $user->getAuthPasswordName() => Hash::make($data['password']),
-                        $user->getRememberTokenName() => Str::random(60),
+                        $user->getRememberTokenName() => null, // remember-me is off; logout then writes nothing
                     ])->save();
 
                     if ($user instanceof Staff) {

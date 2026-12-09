@@ -40,11 +40,14 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
         LunarPanel::extensions([Dashboard::class => LockedDashboard::class]);
 
         LunarPanel::panel(fn (Panel $panel): Panel => $panel
-            ->brandName('Southern Uniforms staff')
+            ->brandName('Southern Uniforms')
             ->brandLogo(fn (): string => asset('images/brand/logo.png'))
             ->darkModeBrandLogo(null)
+            ->brandLogoHeight('3rem')
             ->favicon(fn (): string => asset('images/brand/icon.png'))
             ->colors(['primary' => '#242256'])
+            // Global search reads every resource the stored permissions allow, from the dashboard. Off until task 4.
+            ->globalSearch(false)
             ->login(Login::class)
             ->passwordReset(RequestPasswordReset::class, ResetPassword::class)
             ->authPasswordBroker('staff')

@@ -36,6 +36,7 @@ class ClientPanelProvider extends PanelProvider
             ->authPasswordBroker('users')
             ->brandName('Southern Uniforms')
             ->brandLogo(fn (): string => asset('images/brand/logo.png'))
+            ->brandLogoHeight('3rem')
             ->favicon(fn (): string => asset('images/brand/icon.png'))
             ->colors(['primary' => '#242256'])
             ->login(Login::class)
@@ -55,6 +56,6 @@ class ClientPanelProvider extends PanelProvider
             ])
             ->authMiddleware([
                 Authenticate::class,
-            ]);
+            ], isPersistent: true);
     }
 }

@@ -4,14 +4,20 @@ use App\Auth\Notifications\StaffInvited;
 use App\Auth\StaffInvitations;
 use App\Filament\Auth\Login;
 use App\Models\StaffInvitation;
+use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Notifications\ChannelManager;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Testing\TestResponse;
 use Lunar\Admin\Models\Staff;
+use Symfony\Component\Mailer\SentMessage;
+use Symfony\Component\Mailer\Transport\AbstractTransport;
 
 const INVITE_PASSWORD = 'a long and fresh passphrase';
 
@@ -98,7 +104,8 @@ it('keeps one active invitation per invitee: a new one revokes the old, and the 
 it('accepts a valid link: sets the password, activates the account, marks the link used, and does not sign in', function () {
     $url = inviteLink($this->invitee, $this->admin);
 
-    $this->get(invitationPath($url))->assertOk()->assertSee('Set your password');
+    $this->get(invitationPath($url))->assertOk()->assertSee('Set your password')
+        ->assertSee('css/filament/filament/app.css')->assertSee('images/brand/logo.png')->assertSee('fi-simple-page');
     acceptInvitation($url)->assertRedirect('/lunar/login');
 
     $this->invitee->refresh();
@@ -249,4 +256,79 @@ it('lets an admin revoke a pending invitation, audited', function () {
     $this->get(invitationPath($url))->assertNotFound();
     $audit = DB::table('audits')->where('auditable_type', (new StaffInvitation)->getMorphClass())->where('event', 'updated')->sole();
     expect(json_decode($audit->new_values, true))->toHaveKey('revoked_at');
+});
+
+it('records no audit actor for the guest invitation flows, even with a client signed in on the browser', function () {
+    $url = inviteLink($this->invitee, $this->admin);
+    $this->actingAs(User::factory()->create(), 'web');
+    Auth::shouldUse('web');
+    $auditsBefore = DB::table('audits')->max('id');
+
+    acceptInvitation($url)->assertRedirect('/lunar/login');
+
+    $rows = DB::table('audits')->where('id', '>', $auditsBefore)->get();
+    expect($rows)->not->toBeEmpty()
+        ->and($rows->pluck('user_id')->filter()->all())->toBe([])
+        ->and($rows->pluck('user_type')->filter()->all())->toBe([])
+        ->and($this->invitee->fresh()->remember_token)->toBeNull();
+});
+
+it('records no audit actor for a self-service resend with a client signed in', function () {
+    $url = inviteLink($this->invitee, $this->admin);
+    $this->travel(73)->hours();
+    $this->actingAs(User::factory()->create(), 'web');
+    $auditsBefore = DB::table('audits')->max('id');
+
+    $resendUrl = $this->get(invitationPath($url))->viewData('resendUrl');
+    $this->post(invitationPath($resendUrl))->assertOk();
+
+    $rows = DB::table('audits')->where('id', '>', $auditsBefore)->get();
+    expect($rows)->toHaveCount(2)
+        ->and($rows->pluck('user_id')->filter()->all())->toBe([]);
+});
+
+/** Every mail send fails, as when the mail server is down. */
+function breakMail(): void
+{
+    Notification::swap(new ChannelManager(app()));
+    app()->forgetInstance('mail.manager');
+    app()->forgetInstance('mailer');
+    Mail::clearResolvedInstances();
+
+    Mail::extend('failing', fn () => new class extends AbstractTransport
+    {
+        protected function doSend(SentMessage $message): void
+        {
+            throw new RuntimeException('mail server down');
+        }
+
+        public function __toString(): string
+        {
+            return 'failing://';
+        }
+    });
+    config(['mail.mailers.failing' => ['transport' => 'failing'], 'mail.default' => 'failing']);
+}
+
+it('keeps the old link working when the invitation email cannot be sent', function () {
+    $old = inviteLink($this->invitee, $this->admin);
+    breakMail();
+
+    expect(fn () => $this->invitations->invite($this->invitee, $this->admin))->toThrow(RuntimeException::class, 'mail server down');
+
+    expect(StaffInvitation::query()->count())->toBe(1);
+    $this->get(invitationPath($old))->assertOk();
+});
+
+it('keeps the expired link able to resend when the new email cannot be sent', function () {
+    $old = inviteLink($this->invitee, $this->admin);
+    $this->travel(73)->hours();
+    breakMail();
+
+    $resendUrl = $this->get(invitationPath($old))->viewData('resendUrl');
+    expect(fn () => $this->withoutExceptionHandling()->post(invitationPath($resendUrl)))
+        ->toThrow(RuntimeException::class, 'mail server down');
+
+    expect(StaffInvitation::query()->count())->toBe(1);
+    $this->get(invitationPath($old))->assertOk()->assertSee('This link has expired');
 });

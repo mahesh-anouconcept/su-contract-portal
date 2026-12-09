@@ -145,3 +145,15 @@ it('refuses short and breached passwords', function (string $password, bool $bre
     'shorter than 12' => ['elevenchars', false],
     'found in a breach' => [NEW_PASSWORD, true],
 ]);
+
+it('sends reset links at once, so no token ever waits in the queue tables', function () {
+    config(['queue.default' => 'database', 'mail.default' => 'array']);
+    $staff = staffMember();
+
+    requestResetFor('lunar', $staff->email);
+
+    $sent = app('mailer')->getSymfonyTransport()->messages();
+    expect(DB::table('jobs')->count())->toBe(0)
+        ->and($sent)->toHaveCount(1)
+        ->and($sent->first()->getEnvelope()->getRecipients()[0]->getAddress())->toBe($staff->email);
+});

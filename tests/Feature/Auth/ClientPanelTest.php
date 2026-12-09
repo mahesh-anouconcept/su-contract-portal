@@ -46,3 +46,16 @@ it('refuses client sign-in with the generic failure, even with the right passwor
 
     $this->assertGuest('web');
 });
+
+it('brands both panels as Southern Uniforms', function (string $id) {
+    usePanel($id);
+    $panel = Filament::getPanel($id);
+
+    expect($panel->getBrandName())->toBe('Southern Uniforms')
+        ->and($panel->getBrandLogo())->toBe(asset('images/brand/logo.png'))
+        ->and($panel->getBrandLogoHeight())->toBe('3rem')
+        ->and($panel->getFavicon())->toBe(asset('images/brand/icon.png'))
+        ->and($panel->getColors()['primary'])->toBe('#242256');
+
+    $this->get("/{$panel->getPath()}/login")->assertOk()->assertSee('images/brand/logo.png');
+})->with(['lunar', 'portal']);

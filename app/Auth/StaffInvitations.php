@@ -2,6 +2,7 @@
 
 namespace App\Auth;
 
+use App\Audit\EntryPointUserResolver;
 use App\Audit\StaffAudit;
 use App\Auth\Notifications\StaffInvited;
 use App\Models\StaffInvitation;
@@ -34,7 +35,8 @@ final class StaffInvitations
     {
         $this->authorize($by);
 
-        $invitee->notify(new StaffInvited($this->issue($invitee, $by)));
+        // The email is sent inside the transaction: if it fails, the old link is not revoked.
+        DB::transaction(fn () => $invitee->notifyNow(new StaffInvited((string) $this->issue($invitee, $by))));
     }
 
     /** An admin revokes the invitee's active link. */
@@ -84,16 +86,17 @@ final class StaffInvitations
             }
 
             $activatedAt = now();
+            // No remember token: remember-me is off, so sign-out never has one to rotate unaudited.
             $invitee->forceFill([
                 'password' => $password,
-                'remember_token' => Str::random(60),
                 'activated_at' => $activatedAt,
             ])->save();
 
             $invitation->used_at = $activatedAt;
             $invitation->save();
 
-            StaffAudit::record($invitee, 'staff_activated', $invitee, ['activated_at' => null], ['activated_at' => $activatedAt->toIso8601String()]);
+            // A guest flow: the actor is whoever is signed in on the staff guard, normally nobody.
+            StaffAudit::record($invitee, 'staff_activated', EntryPointUserResolver::resolve(), ['activated_at' => null], ['activated_at' => $activatedAt->toIso8601String()]);
 
             return true;
         });
@@ -120,11 +123,15 @@ final class StaffInvitations
 
         RateLimiter::hit($key, 3600);
 
-        $url = $this->issue(Staff::query()->findOrFail($found->staff_id), null, replacing: $found);
+        // The email is sent inside the transaction: if it fails, the current link stays as it was.
+        DB::transaction(function () use ($found): void {
+            $invitee = Staff::query()->findOrFail($found->staff_id);
+            $url = $this->issue($invitee, null, replacing: $found);
 
-        if ($url !== null) {
-            Staff::query()->findOrFail($found->staff_id)->notify(new StaffInvited($url));
-        }
+            if ($url !== null) {
+                $invitee->notifyNow(new StaffInvited($url));
+            }
+        });
 
         return true;
     }

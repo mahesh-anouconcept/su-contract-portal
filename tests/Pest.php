@@ -51,6 +51,7 @@ function staffMember(array $attributes = [], bool $mfa = true): Staff
     $staff->forceFill([
         'admin' => true,
         'activated_at' => now(),
+        'remember_token' => null, // remember-me is off, so no staff record holds one
         'app_authentication_secret' => $mfa ? app(Google2FA::class)->generateSecretKey(16) : null,
         ...$attributes,
     ])->save();

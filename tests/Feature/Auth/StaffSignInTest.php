@@ -4,6 +4,7 @@ use App\Filament\Auth\Login;
 use App\Models\Audit;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Livewire\Features\SupportTesting\Testable;
@@ -193,4 +194,26 @@ it('audits staff app MFA enrolment and removal without the secret, and rolls bac
     Audit::creating(fn () => throw new RuntimeException('audit unavailable'));
     expect(fn () => $provider->saveSecret($staff, 'JBSWY3DPEHPK3PXP'))->toThrow(RuntimeException::class);
     expect(Staff::findOrFail($staff->id)->getAppAuthenticationSecret())->toBeNull();
+});
+
+it('writes no credential change when staff sign in and out, even with an outdated password hash', function () {
+    $staff = staffMember(mfa: false);
+    // An older work factor, as left by a past configuration: written raw, because the cast refuses it.
+    DB::table('lunar_staff')->where('id', $staff->id)->update(['password' => password_hash(STAFF_PASSWORD, PASSWORD_BCRYPT, ['cost' => 5])]);
+    expect(Hash::needsRehash((string) DB::table('lunar_staff')->where('id', $staff->id)->value('password')))->toBeTrue();
+    $credentials = fn () => (array) DB::table('lunar_staff')->where('id', $staff->id)
+        ->first(['password', 'remember_token', 'app_authentication_secret', 'app_authentication_recovery_codes']);
+    $before = $credentials();
+
+    staffLogin($staff->email)->assertHasNoFormErrors();
+    $this->assertAuthenticatedAs($staff, 'staff');
+    $this->post('/lunar/logout');
+    $this->assertGuest('staff');
+
+    expect($credentials())->toBe($before)
+        ->and(config('hashing.rehash_on_login'))->toBeFalse();
+});
+
+it('pads sign-in and reset responses to at least one second, so timing reveals nothing', function () {
+    expect(config('auth.timebox_duration'))->toBeGreaterThanOrEqual(1_000_000);
 });

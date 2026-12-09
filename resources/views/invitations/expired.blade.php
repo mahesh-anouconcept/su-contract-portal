@@ -1,13 +1,12 @@
-@extends('invitations.layout')
+@extends('invitations.layout', ['heading' => 'This link has expired', 'subheading' => 'Invitation links last 72 hours. We can send a new link to the email address your invitation was sent to.'])
 
 @section('title', 'Link expired')
 
 @section('content')
-    <h1>This link has expired</h1>
-    <p>Invitation links last 72 hours. We can send a new link to the email address your invitation was sent to.</p>
-
-    <form method="POST" action="{{ $resendUrl }}">
+    <form method="POST" action="{{ $resendUrl }}" class="su-form">
         @csrf
-        <button type="submit">Send me a new link</button>
+        <x-filament::button type="submit" :loading-indicator="false" style="width: 100%">
+            Send me a new link
+        </x-filament::button>
     </form>
 @endsection

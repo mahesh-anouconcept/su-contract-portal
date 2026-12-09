@@ -51,8 +51,9 @@ class RequestPasswordReset extends FilamentRequestPasswordReset
                     $notification = app(ResetPasswordNotification::class, ['token' => $token]);
                     $notification->url = Filament::getResetPasswordUrl($token, $user);
 
-                    if (method_exists($user, 'notify')) {
-                        $user->notify($notification);
+                    // Sent now, never queued: the reset token must not sit in the jobs table.
+                    if (method_exists($user, 'notifyNow')) {
+                        $user->notifyNow($notification);
                     }
                 });
             } catch (UniqueConstraintViolationException) {
