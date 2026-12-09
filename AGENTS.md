@@ -138,6 +138,32 @@ Every address a person sees is readable, stable and safe:
   - Start with `max-age=31536000` (one year). Add `includeSubDomains` or `preload` only with the owner's approval, because preload is hard to undo.
   - **Behind cPanel:** configure trusted proxies and force the `https` scheme in production (`URL::forceScheme('https')`). Otherwise `route()` and signed URLs generate `http` links and fail their signature checks.
 
+## UI standard (owner decision 9 December 2026: UI matters as much as function)
+
+- **Design reference:**
+  - The interactive demo (https://claude.ai/artifact/2jPzkMC6ziN56wBwfZiTB5) shows behaviour and layout. The owner's later decisions override it.
+  - The brand is in `docs/brand.md` (navy `#242256`, Scada for client-facing pages).
+  - Staff screens use Filament's components, kept consistent: no one-off styling.
+- **Plain language, written for a layman who understands the contract** (owner's words):
+  - Never show internal names (permission keys, class names, IDs, "lunar").
+  - Every field has a label and short helper text that explains *why* it is asked.
+  - Every refusal explains the reason in plain words.
+- **Every screen has:** an empty state with a next step, a loading state, a confirmation for anything destructive, and success or failure feedback.
+  - Feedback uses Filament's notifications, which slide in small at the right (boss feedback). No raw alerts or "what just happened" drawers.
+- **Lists:** search, sensible filters, paginated, and readable on a laptop. Status shows as a badge with text, never colour alone.
+- **Accessible and responsive:**
+  - WCAG AA contrast, keyboard-usable, labels on every input.
+  - Client pages work on a phone, because staff order on the go.
+- **Definition of done includes a UI check.**
+  - The builder opens every new or changed screen in the browser: signed in, at desktop and narrow widths.
+  - The pull request carries screenshots or a short description of each screen.
+  - The reviewer checks the UI as well as the code.
+- **The contract builder is designed before it is built** (see TASKS.md):
+  - Follow the CMS model the owner chose: Contract → Parts (required parts can't be empty) → Blocks (premade or custom, reusable) → Fields.
+  - No wires or ports.
+  - Reorder by drag and drop within a part.
+  - A clickable mock-up is approved by the owner before any code.
+
 ## File storage (Cloudflare R2, owner approved 9 December 2026)
 
 - **The office Cloudflare account:** an R2 bucket holds the second copy of archives and backups, and later large files (product images, PDFs) if the server gets tight.
@@ -256,6 +282,7 @@ A task is done only when all of these pass locally and in CI:
 - Tests prove refusals, not just successes?
 - Any duplication, unused code, speculative abstraction or new package?
 - Fast at scale? No N+1, lists paginated, filters indexed, heavy work queued?
+- Screens follow the UI standard (plain language, empty, loading and error states, accessible, checked in the browser)?
 - URLs follow the URL rules (readable, ULID route keys in client URLs, no secrets, named routes)?
 - Any loose ends: TODOs, swallowed exceptions, missing failure paths, unhandled time zones (Australia/Sydney)?
 
