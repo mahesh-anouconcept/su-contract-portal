@@ -55,3 +55,12 @@
 - Client admins never see a peer branch's or another contract's activity or report rows.
 - Report totals match the ledger and order lines to the cent.
 - Query budgets.
+
+## Revision 1 (interim plan review, accepted)
+
+- **Every staff query uses 11A's staff reader** and respects `staff_contract_access`: dashboards, reports, activity log, global search and exports.
+  - Audit rows with no contract (staff account actions) go to super admins only.
+  - Dashboard cache keys include the staff member's access set.
+  - The cache expires after 5 minutes. Nothing clears it on order changes.
+- **Exports:** Filament's export jobs are extended to carry and set the contract context (client exports) or the staff access set (staff exports). Both are tested.
+- Each model shown to client admins excludes secrets from its audits (owen-it `$auditExclude`). A test covers it.

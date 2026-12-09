@@ -87,3 +87,18 @@ Every invoice line traces back to its person, order, contract version and payer.
 - A client admin sees only their own contract's invoices.
 - Receipts for paid, partly refunded and refunded orders.
 - The Xero push and its idempotency, against a mocked Xero.
+
+## Owner decision (10 December 2026): Xero is parked for version 2
+
+The Xero connection, push and token handling are removed from launch scope. `calcinai/xero-php` is not installed. Invoices and payments live in the portal, with PDFs and CSV export, so accounts can enter them in Xero by hand until version 2.
+
+## Revision 1 (interim plan review, accepted)
+
+1. **No line is ever invoiced twice, and part shipments bill correctly:**
+   - Every invoice line has a typed **source**: a shipment line with its quantity, a cover entry, or a return entry.
+   - Unique indexes on (source type, source id): one for charges, one for credits.
+   - Part shipments bill each shipped quantity once.
+   - A void is a credit note pointing at the original lines. Billing again is an explicit new source.
+   - Re-running the job after a crash finds every source already billed and does nothing.
+2. **Numbers are given out at Send,** from the locked counter row in the same transaction. A discarded draft leaves no gap. Credit notes have their own series.
+3. **Receipts use the order number plus a suffix** (no second counter).

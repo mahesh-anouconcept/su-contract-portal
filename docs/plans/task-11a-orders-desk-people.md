@@ -67,3 +67,13 @@
 - Writes run inside the record's contract and through the shared services.
 - Impersonation is read-only (every write refused) and audited.
 - Search speed within the query budget.
+
+## Revision 1 (interim plan review, accepted)
+
+1. **Record pages set the record's contract:**
+   - Each staff record page resolves the record through the staff reader and checks the staff member's contract access.
+   - It sets `ContractContext` from the record's stored `contract_id` **on mount and on every Livewire request** (a page middleware).
+   - Lazy loads and action forms then run inside the contract, with no ad-hoc scope removal.
+   - Tested on mount, on Livewire actions and on relation loads.
+2. **"View as this person" is cut for launch,** and `stechstudio/filament-impersonate` is not installed. Switching the session can't be made safely read-only: Livewire reads are POSTs, payments and emails aren't model writes, and audits would name the client.
+   - **Instead:** a staff-side **Preview** panel on the person page. It calls the same rules services (catalogue, prices, allowance, addresses, approval route) for that person, with no session switch, and shows what they would see.

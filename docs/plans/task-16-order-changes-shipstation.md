@@ -81,3 +81,23 @@ This follows the approved design ("Order edits", "Back orders and part shipments
 ## Owner action needed
 
 - **By 21 December:** approval to create the separate ShipStation store (or test access), and its API keys in `.env`.
+
+## Revision 1 (interim plan review, accepted)
+
+1. **Order edits for launch, the simplest safe form:**
+   - Edits that **add card value are refused**: "Cancel and reorder". Staff can do that on the person's behalf, which keeps full admin control without a second payment.
+   - **An edit is a pending revision.** Its new reserves post at once. Releases, refund requests and the ShipStation cancel happen only when the revision commits. A discarded edit releases its reserves and changes nothing else.
+   - **Line IDs stay stable;** a revision is a snapshot. Reserves, refunds and invoice sources keep pointing at the same lines.
+   - **12B's transition map gains:**
+     - `sent_to_shipstation → approved` (after a successful ShipStation cancel);
+     - `approved → awaiting_approval` (approval re-runs).
+2. **ShipStation webhooks are trusted only through a secret:**
+   - A secret token in the webhook URL, checked with `hash_equals`.
+   - The body's `resource_url` is **ignored**. Shipments are fetched from the fixed ShipStation API host only, so no request goes to an address from the webhook.
+3. **Shipments are processed once:**
+   - Unique `shipstation_shipment_id`, and unique shipment lines on our side.
+   - `lineItemKey` = our order line ID.
+   - The webhook and the daily reconciliation can both see a shipment safely.
+4. **One ShipStation order per dispatch batch:** `<order>-1`, `<order>-2`, and `<order>-X1` for exchanges. Back orders and replacements never overwrite a shipped order. The order is found through a sanctioned lookup by key, then its contract context is set.
+5. **Rate limits:** sends are batched, honour `X-Rate-Limit-Reset`, and resume next minute.
+6. **"Delivered" for the windows** is a computed date (tracking, or shipped + 14 days). It is not a state change, unless tracking confirms delivery.
