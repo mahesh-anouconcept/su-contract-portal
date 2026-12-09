@@ -63,7 +63,6 @@ Every task gets a short plan (what, who, what could go wrong, tests) and a Claud
 
 | By | What |
 | --- | --- |
-| Sun 13 Dec | Codex credits topped up, or a written review exception until launch |
 | Sun 20 Dec | cPanel access and server details (PHP version, cron, shared hosting or own server) |
 | Mon 21 Dec | Stripe test keys, ShipStation and Australia Post sandbox access |
 | Mon 28 Dec | Xero access (sandbox or test organisation) and invoice details (numbering, terms, GST wording) |
@@ -76,4 +75,5 @@ Every task gets a short plan (what, who, what could go wrong, tests) and a Claud
   - tick this file;
   - update `TASKS.md` and the pull request checklists;
   - push.
+- **Nobody waits for an absent agent (owner, 10 December).** If Codex is out, Claude builds and reviews (interim review) and work goes on in stacked pull requests. Codex reviews the waiting pull requests when it is back, oldest first, then they merge in order.
 - **Slipping:** if a day slips, the owner hears that day, with what moves and why. The freeze date (3 January) does not move.
