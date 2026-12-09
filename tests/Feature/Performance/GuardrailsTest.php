@@ -55,29 +55,15 @@ it('does not refuse lazy loading in production', function () {
     expect($count)->toBe(2);
 });
 
-it('logs queries from 300 ms with literals redacted and no bound values', function () {
+it('logs queries from 300 ms by their source, never their SQL or values', function () {
     Log::spy();
 
-    event(new QueryExecuted("select * from accounts where name = 'Jane Citizen' and id in (41, 42) and email = ?", ['jane@example.test'], 300, DB::connection()));
+    event(new QueryExecuted("select * from accounts where name = 'Jane Citizen' and email = ?", ['jane@example.test'], 300, DB::connection()));
 
-    Log::shouldHaveReceived('warning')->once()->withArgs(function (string $message, array $context) {
-        return $message === 'Slow query'
-            && array_keys($context) === ['ms', 'sql', 'fingerprint', 'connection']
-            && $context['sql'] === "select * from accounts where name = '?' and id in (?, ?) and email = ?"
-            && strlen($context['fingerprint']) === 64;
-    });
+    Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $message, array $context) => $message === 'Slow query'
+        && array_keys($context) === ['ms', 'source', 'connection']
+        && str_starts_with($context['source'], 'tests/Feature/Performance/GuardrailsTest.php:'));
 });
-
-it('redacts every PostgreSQL literal form', function (string $sql, string $redacted) {
-    expect(AppServiceProvider::redactSql($sql))->toBe($redacted);
-})->with([
-    'dollar quoted' => ['select $$Jane Citizen$$', "select '?'"],
-    'tagged dollar quoted' => ['select $x$Jane $$ Citizen$x$', "select '?'"],
-    'escape string' => ["select E'Jane\\'s'", "select '?'"],
-    'doubled quote' => ["select 'O''Brien'", "select '?'"],
-    'numbers' => ['select * from t where id = 42 and price > 9.95', 'select * from t where id = ? and price > ?'],
-    'identifiers untouched' => ['select "col1" from t2', 'select "col1" from t2'],
-]);
 
 it('does not log queries under 300 ms', function () {
     Log::spy();
@@ -90,7 +76,5 @@ it('does not log queries under 300 ms', function () {
 it('keeps a query that ran when logging fails', function () {
     Log::shouldReceive('warning')->andThrow(new RuntimeException('log disk full'));
 
-    event(new QueryExecuted('select 1', [], 500, DB::connection()));
-
-    expect(true)->toBeTrue();
+    expect(fn () => event(new QueryExecuted('select 1', [], 500, DB::connection())))->not->toThrow(RuntimeException::class);
 });

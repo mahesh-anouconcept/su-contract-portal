@@ -84,9 +84,9 @@ The app must stay fast with years of data: many contracts, tens of thousands of 
 
 - **No N+1 queries.**
   - Outside production, lazy loading of our own models throws (`AppServiceProvider`). Eager-load with `with()`.
-  - Vendor models only log a warning.
+  - Vendor models only log a warning. In production the guard is off.
   - Laravel's guard does not catch loops of single-record lookups (`find()` in a loop). The query-count budget tests do.
-- **Every list is paginated.** No unbounded `->get()` or `->all()` on tables that grow. Long logs and exports use cursor or `lazyById` paging.
+- **Every list is paginated.** No unbounded `->get()` or `->all()` on any contract-owned, catalogue, order or log table. Long logs and exports use cursor or `lazyById` paging.
 - **Indexes:**
   - Every foreign key and every column used in a filter or sort is indexed.
   - Contract-owned tables lead with `contract_id`, for example `(contract_id, status, created_at)`.
@@ -97,9 +97,9 @@ The app must stay fast with years of data: many contracts, tens of thousands of 
   - Read-heavy contract settings, the contract engine's decisions, are cached per contract and cleared on change, with tests.
   - **A cache key includes every input that changes the answer:** always `contract_id`, plus the person or role when the decision depends on them.
   - A cache hit never skips the policy or ownership checks. Those run on every request; only the computed decision is cached.
-- **Slow queries** (300 ms or more) are logged with their SQL but never their values. The alerts task emails a daily summary.
+- **Slow queries** (300 ms or more) are logged with the line of our code that ran them, never the SQL or its values. The planned alerts task emails a daily summary.
 - **Tests:**
-  - Each list page gets a query-count budget test, so the number of queries does not grow with the number of rows.
+  - Each list page gets a query-count budget test, so the number of queries does not grow with the number of rows. A list page without one is not done.
   - Before go-live, a load test runs on a synthetic seed (50 contracts, 20,000 people, 1 million audit rows, 200,000 orders).
 - **Database:** use Neon's Sydney region (closest to our users) through its pooled connection.
 

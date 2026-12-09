@@ -52,7 +52,7 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * Logs slow queries with their literals redacted and never their bound values, which may hold
+     * Logs slow queries by where they ran in our code, never their SQL or values, which may hold
      * personal data. A logging failure must not turn a query that already ran into an error, so it
      * is ignored here on purpose.
      */
@@ -63,28 +63,29 @@ class AppServiceProvider extends ServiceProvider
                 return;
             }
 
-            rescue(function () use ($query): void {
-                $sql = self::redactSql($query->sql);
-
-                Log::warning('Slow query', [
-                    'ms' => $query->time,
-                    'sql' => $sql,
-                    'fingerprint' => hash('sha256', $sql),
-                    'connection' => $query->connectionName,
-                ]);
-            }, report: false);
+            rescue(fn () => Log::warning('Slow query', [
+                'ms' => $query->time,
+                'source' => self::querySource(),
+                'connection' => $query->connectionName,
+            ]), report: false);
         });
     }
 
     /**
-     * Replaces string literals (single-quoted, E'' and dollar-quoted) and numbers in SQL with
-     * placeholders.
+     * The first file and line in our own code (not vendor, not this logger) on the call stack.
      */
-    public static function redactSql(string $sql): string
+    public static function querySource(): string
     {
-        $sql = (string) preg_replace('/\$(\w*)\$.*?\$\1\$/s', "'?'", $sql);
-        $sql = (string) preg_replace("/(?<![\\w])[eE]?'(?:[^'\\\\]|\\\\.|'')*'/", "'?'", $sql);
+        $root = base_path().DIRECTORY_SEPARATOR;
 
-        return (string) preg_replace('/(?<![\w"])\d+(?:\.\d+)?\b/', '?', $sql);
+        foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS) as $frame) {
+            $file = $frame['file'] ?? '';
+
+            if ($file !== __FILE__ && str_starts_with($file, $root) && ! str_starts_with($file, $root.'vendor'.DIRECTORY_SEPARATOR)) {
+                return substr($file, strlen($root)).':'.($frame['line'] ?? 0);
+            }
+        }
+
+        return 'unknown';
     }
 }
