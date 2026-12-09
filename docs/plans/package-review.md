@@ -54,3 +54,14 @@ The owner asked: are there good, reliable modules that fit, so we don't build wh
    - approvals;
    - the ShipStation link, using Laravel's HTTP client;
    - the allowance ledger.
+
+
+## Change on 10 December 2026 (after the task 14 plan review)
+
+`lunarphp/stripe` is **replaced by `stripe/stripe-php`** (Stripe's official library, 11.7 million downloads a month, MIT).
+
+Checking the add-on's source showed two problems:
+- its intents and its card form always charge the whole cart, which can't handle orders split between the allowance and the card;
+- its webhook drops the refund events we need.
+
+We use Stripe's library directly, with a small card form of our own.
