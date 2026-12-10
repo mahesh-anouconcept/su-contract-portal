@@ -29,3 +29,75 @@ Only edit files inside your task's paths. Shared files (`composer.json`, `routes
 | 6B | Cart pricing stage and cart guards | Claude (Codex out) | Codex | Built (`claude/cart-pricing`, PR #22); interim review APPROVE, findings fixed | Codex review when back; GST mode becomes a super-admin setting with audited price conversion (task 18 plan, owner decision 10 Dec); `config/lunar/pricing.php` stays `false` until then. |
 
 Paths per task are listed in each task's pull request plan.
+
+## Handoff for the next session (written 10 December 2026, updated as agents finish)
+
+**Read first, in order:**
+1. `AGENTS.md`.
+2. This file.
+3. `docs/plans/milestones.md` and `docs/plans/launch-scope-map.md`, both on branch `claude/launch-scope` (PR #14). The scope map now includes the Fable gap list and task A1.
+4. The build notes for the task you pick up: `docs/plans/task-*-build-notes.md` on its branch.
+
+**How we work (owner rules, also in memory):**
+- **Model roles:**
+  - Opus is the brain: plans, reviews, decisions.
+  - Sonnet does all the building and fixing.
+  - Fable stands in for the owner on package approvals and unclear questions (PR #26), and is the brain only if Opus can't run.
+  - Codex builds when it has credits, and gives the final cross-review.
+- **Never stop when ahead.** Run independent tasks in parallel, each in its own worktree with its own test database.
+- **Flow per task:** Sonnet builds → Opus interim review → Sonnet fixes → Codex final review → owner OK → lead merges.
+- **PHP 8.3 in worktrees:** use `"$HOME/Library/Application Support/Herd/bin/php83"`. Plain `herd php` there is 8.5.
+- **Tests:** each worktree has a git-excluded `phpunit.<name>.xml` pointing at its own `su_portal_<name>_test` database. Run suites serially, because parallel runs hit Postgres `max_locks_per_transaction`.
+
+**The branch stack (none merged to main yet; all wait for Codex review and owner OK):**
+
+| Branch | PR | Task | State |
+| --- | --- | --- | --- |
+| `claude/cart-pricing` | #22 | 6B | done |
+| `claude/allowances-build` | #24 | 12A | done |
+| `claude/delivery-build` | #23 | 12C | done |
+| `claude/addresses-build` | #25 | 12D | done |
+| `claude/payer-build` | #27 | 12B | done |
+| `claude/payments-merge` | #34 | 12B + 14, one refund model | see the status table below |
+| `claude/storefront-build` | (to open) | 13A | see the status table below |
+| `claude/stripe-build` | #30 | 14 | merged into #34 |
+| `claude/emails-build` | #29 | 17 | done |
+| `claude/catalogue-build` | #31 | 18 | done |
+| `claude/restore-build` | #32 | 19 | done |
+| `claude/ops-build` | #28 | 20 | done |
+| `claude/brand-build` | #33 | 7 | see the status table below |
+| `claude/brand-signin` | (to open) | 7B | see the status table below |
+| `claude/builder-build` | (to open) | 8 | see the status table below |
+
+- "Done" means built, reviewed by Opus, and every finding fixed.
+- Earlier, still waiting for Codex: 4A (#11), 4B (#17), 6A (#6), 3 (#8), AGENTS review order (#13), AGENTS Fable rule (#26).
+- Plans: #12 (task 8, revision 2), #14 (scope map), #15, #16, #18, #19, #20, #21.
+
+**Status of the agents still running when this was written** (the lead updates this when each one finishes):
+- 13A (`su-shop`): building. Must merge the latest `claude/payments-merge` before opening its PR, then wire Stripe: PaymentIntent at submit, the `PayableOrders` binding, the refund cap trigger and foreign keys, and typed money lines.
+- 8 (`su-builder`): building. It wires "Check and publish" to the 12C `ContractVersions::publish`.
+- 7 and 7B (`su-brand`): fixing the review findings on #33, then building the branded sign-in page.
+- 12B+14 merge (`su-pay`): fixing the review findings on #34.
+
+**Next steps for the new session, in order:**
+1. **Opus interim review** of every PR above that hasn't had one yet (13A, 8, 7B), then Sonnet fixes.
+2. **13B: my orders, ordering for others, approvals inbox.** Then **11A** (orders desk and people; add the staff reader check in the 5 places listed in `docs/plans/task-19-build-notes.md`), **11B**, **15** (invoices, reconciliation, accounting codes, GST mode setting, logo on PDFs), and **16** (ShipStation, eParcel, typed freight and decoration lines). Build them in parallel once 13A exists.
+3. **Follow-ups the reviews assigned:**
+   - 12C: freight and quantity limits.
+   - 4B or 13B: bulk CSV import of people.
+   - 11A: leavers.
+   - 15 and 19: contract end.
+   - 13A: terms acceptance and the help footer.
+   - 20: error tracking and the staff guide.
+4. **Task A1:** rebuild every existing contract on staging and run its full journeys. This needs read-only Aeralife access from the owner.
+
+**Waiting on the owner:**
+- Codex workspace credits.
+- Running `composer require league/flysystem-aws-s3-v3` in `su-ops` (it was blocked by the permission prompt).
+- An R2 bucket lock rule in Cloudflare.
+- cPanel details, plus whether `pg_dump` and `pcntl` are available, by 20 December.
+- ShipStation test access by 21 December.
+- The mail provider (Google Workspace).
+- Read-only Aeralife access, for task A1.
+- Answers on: first client and its headcount; whether items are embroidered (now a block, so this is just a confirmation); freight per contract (now a block, so this is just a confirmation).
+
