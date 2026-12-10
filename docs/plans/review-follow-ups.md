@@ -188,3 +188,9 @@ Each item is a later fix task. It is not a merge condition, unless it is marked 
 - **Before real customer data:** soft-deleted home addresses (`person_addresses`) are kept with no purge. Add a retention rule.
 - `OrderApprovals::start` runs the approver query twice (lines 71 and 241). This is a minor efficiency issue.
 - Fable decided, for the owner: only staff can restore a person's address. A client admin restoring an address a person deleted on purpose would be a privacy problem.
+
+## Task 15 (invoices) review follow-ups (11/12/2026)
+- Block archiving a contract while it has unpaid invoices or open drafts (Task 15 review).
+- The adjustment-note email is not built yet. Notes show on the client Invoices page only.
+- Decoration lines are billed in full once the order is delivered, even for cancelled units. Order lines have no link from a decoration line to the product line it decorates (decoration lines carry no `product_id`, and none are written yet), so billing them by shipped minus returned needs a link added when the decoration lines are written (task 8's blocks). Do this with the Task 16A cancellation rule.
+- A return credited after an invoice is fully paid leaves a negative balance (an overpayment). There is no refund or credit-balance flow yet.

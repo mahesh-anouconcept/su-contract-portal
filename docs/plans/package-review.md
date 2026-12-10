@@ -60,3 +60,31 @@ Each entry lists:
 | PKSA-88pq-9bwm-q4nh | GHSA-m25c-38v7-94p8 | laravel/mcp 1.1.0 | 1.3.0 (dev only) |
 
 The two laravel/framework entries (PKSA-4hy6-m98j-dz9f and PKSA-8qx3-n5y5-vvnd) were removed the same day, because Packagist corrected their ranges. Remove each remaining entry once the feed is corrected. Never ignore an advisory that affects an installed version.
+
+### barryvdh/laravel-dompdf
+
+| Field | Value |
+| --- | --- |
+| Package | `barryvdh/laravel-dompdf` |
+| Version constraint | `^3.1.2` |
+| Locked version | see `composer.lock` |
+| Packagist URL | https://packagist.org/packages/barryvdh/laravel-dompdf |
+| GitHub URL | https://github.com/barryvdh/laravel-dompdf |
+| Licence | MIT |
+| Date | 11/12/2026 |
+| Verdict | approved by Fable for the owner (task 15, invoice PDFs) |
+| Conditions | Remote loading off. PHP in templates off. Chroot set. No user-supplied HTML, SVG or images. Owner confirms cPanel has `ext-dom` and `mbstring` before go-live. |
+
+### dompdf/dompdf
+
+| Field | Value |
+| --- | --- |
+| Package | `dompdf/dompdf` |
+| Version constraint | `^3.1.6` (explicit, so the six advisories that affect versions below 3.1.6 stay out) |
+| Locked version | see `composer.lock` |
+| Packagist URL | https://packagist.org/packages/dompdf/dompdf |
+| GitHub URL | https://github.com/dompdf/dompdf |
+| Licence | LGPL-2.1, used unmodified |
+| Date | 11/12/2026 |
+| Verdict | approved by Fable for the owner (task 15, invoice PDFs) |
+| Conditions | The same as `barryvdh/laravel-dompdf`. |

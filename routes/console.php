@@ -50,6 +50,8 @@ Schedule::command('orders:expire')->name('orders-expire')->hourly()->withoutOver
 Schedule::command('payments:send-refunds')->name('payments-send-refunds')->everyMinute()->withoutOverlapping(5);
 Schedule::command('payments:sweep')->name('payments-sweep')->everyMinute()->withoutOverlapping(5);
 
+// Task 15: employer invoices. 04:00 Sydney, clear of the 02:00-03:00 daylight-saving change. Queues one run per contract (see App\Invoicing\InvoiceGenerator).
+Schedule::command('invoices:bill')->name('invoices-bill')->dailyAt('04:00')->timezone('Australia/Sydney')->withoutOverlapping();
 // Task 16A: ShipStation. Orders go out every minute and shipments are read every 5 minutes (the webhook only asks for a poll
 // sooner). Delivered runs daily at 04:30 Sydney time: 02:00 does not exist on the daylight-saving change day, 04:30 always does.
 Schedule::command('shipstation:push')->name('shipstation-push')->everyMinute()->withoutOverlapping(5);

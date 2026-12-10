@@ -45,6 +45,7 @@ const NOT_IN_RECYCLE_BIN = [
     'App\Models\AllowanceGroup' => 'DECIDED (Fable, 11/12/2026): stays a hard delete. AllowanceRules refuses deletion once anyone has an account, so a deleted group never held money. The audit holds its history.',
     'App\Models\AllowanceGroupProduct' => 'DECIDED (Fable, 11/12/2026): no soft delete. A publish replaces the whole set, and restoring one row could clash with the unique index. The audit holds the history.',
     'App\Models\AllowanceRule' => 'DECIDED (Fable, 11/12/2026): no soft delete. A publish replaces the whole set, and restoring one row could clash with the unique index. The audit holds the history.',
+    'App\Models\InvoiceLine' => 'Invoice line: changes or goes only while its invoice is a draft (model and database refuse it afterwards).',
     'App\Models\ShipStationDispatch' => 'Task 16A: record of an order sent to ShipStation: no delete path; the audit holds its history.',
     'App\Models\Shipment' => 'Task 16A: shipment history that drives billing: no delete path; the audit holds its history.',
     'App\Models\ShipmentLine' => 'Task 16A: units in a shipment (an order line\'s shipped count is their sum): no delete path.',
