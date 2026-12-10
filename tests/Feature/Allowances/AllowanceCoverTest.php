@@ -61,6 +61,24 @@ it('2: covers a delivered line inside the window, with the client’s approved r
         ->and(figures($this->person, $this->tops))->toBe([0, 0, 2]);
 });
 
+it('covers no more units under one approved request than it granted; another call needs another approval', function () {
+    $line = ($this->paid)(['shipped' => 3, 'delivered_on' => '2026-12-01']);
+    ($this->give)(2);
+    $admin = allowanceAdmin($this->w);
+    actAs($admin);
+    $request = app(AllowanceRequests::class)->request($this->person, $this->tops->id, 1, 'Should have been funded', $line, $admin);
+    signedIn($this->staff);
+    app(AllowanceRequests::class)->approve($request, $this->staff);
+
+    expect(fn () => $this->allowances->cover($line, 2, '', $this->staff, $request))->toThrow(AllowanceRefused::class, 'approved 1 unit')
+        ->and($this->allowances->cover($line, 1, '', $this->staff, $request))->toHaveCount(1);
+    $before = allowanceData();
+
+    expect(fn () => $this->allowances->cover($line, 1, '', $this->staff, $request))->toThrow(AllowanceRefused::class, 'approved 1 unit')
+        ->and(allowanceData())->toBe($before)
+        ->and($this->allowances->cover($line, 1, 'Second call: approved by Jo Bloggs', $this->staff))->toHaveCount(1);
+});
+
 it('3: refuses outside the cover window, and the extra allowance still counts for future orders', function () {
     $line = ($this->paid)(['shipped' => 3, 'delivered_on' => '2026-10-10']); // 61 days ago
     ($this->give)(1);
