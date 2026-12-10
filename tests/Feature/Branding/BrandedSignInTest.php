@@ -176,6 +176,57 @@ describe('who can sign in through an address', function () {
         expect($wrongContract->errors()->toArray())->toBe($wrongPassword->errors()->toArray());
     });
 
+    describe('at the one-time code and the final sign-in', function () {
+        function passPassword(User $user): Testable
+        {
+            return attempt($user)
+                ->assertHasNoFormErrors()
+                ->assertSet('userUndertakingMultiFactorAuthentication', fn (?string $value) => filled($value));
+        }
+
+        function submitCode(Testable $page, User $user): Testable
+        {
+            return $page->fillForm(['app' => ['code' => totp($user)]], 'multiFactorChallengeForm')->call('authenticate');
+        }
+
+        it('signs a member in with a valid code through their own contract’s address', function () {
+            $this->get(signInLink($this->a));
+
+            submitCode(passPassword($this->alpha), $this->alpha)->assertHasNoErrors();
+
+            $this->assertAuthenticatedAs($this->alpha, 'web');
+        });
+
+        it('gives a member of A no challenge through B’s address', function () {
+            $this->get(signInLink($this->b));
+
+            attempt($this->alpha)
+                ->assertHasFormErrors(['email'])
+                ->assertSet('userUndertakingMultiFactorAuthentication', null);
+            $this->assertGuest('web');
+        });
+
+        it('refuses a valid code when the remembered contract changed to B after the password step', function () {
+            $this->get(signInLink($this->a));
+            $page = passPassword($this->alpha);
+
+            $this->get(signInLink($this->b));
+            submitCode($page, $this->alpha);
+
+            $this->assertGuest('web');
+        });
+
+        it('signs in with a valid code when the remembered contract was cleared after the password step', function () {
+            $this->get(signInLink($this->a));
+            $page = passPassword($this->alpha);
+
+            $this->get('/c/bad/login');
+            submitCode($page, $this->alpha)->assertHasNoErrors();
+
+            $this->assertAuthenticatedAs($this->alpha, 'web');
+        });
+    });
+
     it('refuses staff and guests', function () {
         auth('web')->logout();
         $this->get(signInLink($this->a));
