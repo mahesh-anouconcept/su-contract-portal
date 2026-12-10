@@ -15,6 +15,7 @@ use App\Payments\Ports\PayableOrders;
 use App\Payments\SavedPayableOrders;
 use App\Policies\ExportPolicy;
 use App\Support\ContractContext;
+use App\Support\FeatureManifests;
 use Filament\Actions\Exports\Models\Export;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
@@ -32,6 +33,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->singleton(FeatureManifests::class, fn (): FeatureManifests => FeatureManifests::fromDirectory(app_path('Features')));
         $this->app->scoped(ContractContext::class);
         $this->app->scoped(ClientAccess::class);
         // Task 13A's saved order lines serve both ports (12A's ledger and 12B's orders). Task 14's payment port is served by the saved orders too.
