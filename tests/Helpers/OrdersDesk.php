@@ -1,10 +1,15 @@
 <?php
 
+use App\Enums\OrderState;
 use App\Enums\Payer;
 use App\Models\Contract;
 use App\Models\StaffContractAccess;
+use App\Orders\OrderActor;
+use App\Orders\OrderApprovals;
 use App\Orders\OrderPayments;
+use App\Orders\OrderStates;
 use App\Support\ContractContext;
+use Illuminate\Support\Carbon;
 use Lunar\Admin\Models\Staff;
 
 /**
@@ -49,4 +54,54 @@ function deskWorlds(): array
     app(ContractContext::class)->clear();
 
     return ['a' => $a, 'b' => $b, 'orderA' => $orderA, 'orderB' => $orderB];
+}
+
+/**
+ * Publishes a new live version of the current contract with this billing cycle (null: no invoice
+ * block at all, as in a version published before the cycle existed), then places and submits an
+ * order under it for the east user. The order pins that version. Returns the order id.
+ *
+ * @param  array<string, mixed>  $world  an orderWorld(), in the current contract
+ */
+function orderUnderCycle(array $world, ?int $cycle, bool $paidByCard = true): int
+{
+    $parts = orderParts(approvals: ['mode' => 'su']);
+
+    if ($cycle !== null) {
+        $parts['invoices'] = [['type' => 'invoice_schedule', 'data' => ['billing_cycle_days' => $cycle, 'recipient_name' => 'Accounts', 'recipient_email' => 'ap@example.com', 'payment_terms_days' => 14]]];
+    }
+
+    publishVersion($parts);
+    $plan = [plannedLine($world['product'], 1, group: $world['tops']->id)];
+
+    if ($paidByCard) {
+        $plan[] = plannedLine($world['product'], 1, Payer::Employee);
+    }
+
+    $id = submitOrder($world['eastUser'], $world['eastUser'], $plan);
+
+    if ($paidByCard) {
+        app(OrderPayments::class)->received($id);
+    }
+
+    return $id;
+}
+
+/**
+ * Approves an order as staff and moves it through the shipping states to delivered, as the system
+ * does. The clock is at $deliveredAt for the last move, so that is the delivery time the portal records.
+ */
+function deliverOrder(int $orderId, Contract $contract, string $deliveredAt = '2027-03-01 02:00:00'): void
+{
+    inContract($contract, function () use ($orderId, $deliveredAt): void {
+        $approver = staffWith(['Approve:Order']);
+        asStaff($approver, fn () => app(OrderApprovals::class)->approve($orderId, $approver));
+        $states = app(OrderStates::class);
+        $system = OrderActor::system('test');
+        $states->move($orderId, OrderState::SentToShipstation, $system);
+        $states->move($orderId, OrderState::Shipped, $system);
+        test()->travelTo(Carbon::parse($deliveredAt, 'UTC'));
+        $states->move($orderId, OrderState::Delivered, $system);
+        test()->travelBack();
+    });
 }
