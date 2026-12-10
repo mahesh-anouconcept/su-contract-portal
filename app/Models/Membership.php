@@ -30,6 +30,8 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property string|null $department
  * @property string|null $employment_type
  * @property string|null $job_role
+ * @property Carbon|null $address_reminder_sent_at
+ * @property bool|null $addresses_exists only when loaded with withExists('addresses')
  */
 class Membership extends Model implements AuditableContract, ContractOwned
 {
@@ -52,6 +54,7 @@ class Membership extends Model implements AuditableContract, ContractOwned
             'can_restore' => 'boolean',
             'deactivated_at' => 'datetime',
             'started_on' => 'date',
+            'address_reminder_sent_at' => 'datetime',
         ];
     }
 
@@ -77,6 +80,12 @@ class Membership extends Model implements AuditableContract, ContractOwned
     public function allowanceAccounts(): HasMany
     {
         return $this->hasMany(AllowanceAccount::class);
+    }
+
+    /** @return HasMany<PersonAddress, $this> */
+    public function addresses(): HasMany
+    {
+        return $this->hasMany(PersonAddress::class);
     }
 
     public function isActive(): bool

@@ -325,6 +325,75 @@ function catalogueSelection(ProductVariant $variant): ContractProductVariant
     return $selection;
 }
 
+/**
+ * A contract's parts with a Delivery block and, optionally, one custom fields block in Ordering.
+ *
+ * @param  list<string>  $destinations
+ * @param  list<array<string, mixed>>  $fields
+ * @return array<string, mixed>
+ */
+function contractParts(array $destinations = ['branch'], array $fields = []): array
+{
+    $parts = ['delivery' => [['type' => 'delivery', 'data' => ['destinations' => $destinations]]]];
+
+    if ($fields !== []) {
+        $parts['ordering'] = [['type' => 'custom_fields', 'data' => ['fields' => $fields]]];
+    }
+
+    return $parts;
+}
+
+/** A checkout field filled in by the person ordering. */
+function orderField(string $key, string $type = 'text', bool $required = false, array $extra = []): array
+{
+    return ['key' => $key, 'label' => ucfirst(str_replace('_', ' ', $key)), 'type' => $type, 'filled_by' => 'orderer', 'shows_on' => ['order_form', 'invoice'], 'required' => $required, ...$extra];
+}
+
+/**
+ * Publishes a version of the current contract as a super admin (signed in on the staff guard
+ * just for the call). Starts today unless a Sydney date is given.
+ *
+ * @param  array<string, mixed>|null  $parts
+ * @param  array<string, int>  $windows
+ */
+function publishVersion(?array $parts = null, array $windows = [], ?string $on = null, AllowanceMode $mode = AllowanceMode::NextReset, ?Staff $by = null): ContractVersion
+{
+    $by ??= superAdmin();
+
+    return asStaff($by, fn () => app(ContractVersions::class)->publish(
+        $parts ?? contractParts(), $windows, $on ?? now('Australia/Sydney')->toDateString(), $mode, $by,
+    ));
+}
+
+/** A Lunar order to attach order details to (13A gives orders their contract). */
+function lunarOrder(): Order
+{
+    $currency = Currency::query()->where('code', 'AUD')->first()
+        ?? Currency::factory()->create(['code' => 'AUD', 'decimal_places' => 2]);
+
+    return Order::factory()->create(['currency_code' => $currency->code, 'compare_currency_code' => $currency->code]);
+}
+
+/**
+ * Sets an account's delivery address directly through the audited model, in the current contract.
+ *
+ * @param  array<string, mixed>  $overrides
+ */
+function giveAddress(Account $account, array $overrides = [], bool $subAgent = false): Account
+{
+    $account->forceFill([
+        'is_sub_agent' => $subAgent,
+        'address_recipient' => 'Store manager',
+        'address_line_one' => '1 '.$account->name.' Street',
+        'address_suburb' => 'Parramatta',
+        'address_state' => 'NSW',
+        'address_postcode' => '2150',
+        ...$overrides,
+    ])->save();
+
+    return $account;
+}
+
 /*
  * Allowances (Task 12A).
  */
@@ -427,79 +496,6 @@ function allowanceAdmin(array $w): Membership
     $role = ClientRole::factory()->create(['name' => 'Allowance admin '.Str::random(4), 'level' => 40, 'permissions' => [P::VIEW_PEOPLE, P::VIEW_ALLOWANCES, P::REQUEST_ALLOWANCES]]);
 
     return clientMember($w['east'], $role);
-}
-
-/*
- * Delivery, checkout fields and versions (Task 12C).
- */
-
-/**
- * A contract's parts with a Delivery block and, optionally, one custom fields block in Ordering.
- *
- * @param  list<string>  $destinations
- * @param  list<array<string, mixed>>  $fields
- * @return array<string, mixed>
- */
-function contractParts(array $destinations = ['branch'], array $fields = []): array
-{
-    $parts = ['delivery' => [['type' => 'delivery', 'data' => ['destinations' => $destinations]]]];
-
-    if ($fields !== []) {
-        $parts['ordering'] = [['type' => 'custom_fields', 'data' => ['fields' => $fields]]];
-    }
-
-    return $parts;
-}
-
-/** A checkout field filled in by the person ordering. */
-function orderField(string $key, string $type = 'text', bool $required = false, array $extra = []): array
-{
-    return ['key' => $key, 'label' => ucfirst(str_replace('_', ' ', $key)), 'type' => $type, 'filled_by' => 'orderer', 'shows_on' => ['order_form', 'invoice'], 'required' => $required, ...$extra];
-}
-
-/**
- * Publishes a version of the current contract as a super admin (signed in on the staff guard
- * just for the call). Starts today unless a Sydney date is given.
- *
- * @param  array<string, mixed>|null  $parts
- * @param  array<string, int>  $windows
- */
-function publishVersion(?array $parts = null, array $windows = [], ?string $on = null, AllowanceMode $mode = AllowanceMode::NextReset, ?Staff $by = null): ContractVersion
-{
-    $by ??= superAdmin();
-
-    return asStaff($by, fn () => app(ContractVersions::class)->publish(
-        $parts ?? contractParts(), $windows, $on ?? now('Australia/Sydney')->toDateString(), $mode, $by,
-    ));
-}
-
-/** A Lunar order to attach order details to (13A gives orders their contract). */
-function lunarOrder(): Order
-{
-    $currency = Currency::query()->where('code', 'AUD')->first()
-        ?? Currency::factory()->create(['code' => 'AUD', 'decimal_places' => 2]);
-
-    return Order::factory()->create(['currency_code' => $currency->code, 'compare_currency_code' => $currency->code]);
-}
-
-/**
- * Sets an account's delivery address directly through the audited model, in the current contract.
- *
- * @param  array<string, mixed>  $overrides
- */
-function giveAddress(Account $account, array $overrides = [], bool $subAgent = false): Account
-{
-    $account->forceFill([
-        'is_sub_agent' => $subAgent,
-        'address_recipient' => 'Store manager',
-        'address_line_one' => '1 '.$account->name.' Street',
-        'address_suburb' => 'Parramatta',
-        'address_state' => 'NSW',
-        'address_postcode' => '2150',
-        ...$overrides,
-    ])->save();
-
-    return $account;
 }
 
 /*

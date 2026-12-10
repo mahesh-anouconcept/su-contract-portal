@@ -13,6 +13,6 @@ class ManagePeople extends ManageRecords
 
     protected function getHeaderActions(): array
     {
-        return [PeopleResource::inviteAction()];
+        return [PeopleResource::remindAction(), PeopleResource::inviteAction()];
     }
 }

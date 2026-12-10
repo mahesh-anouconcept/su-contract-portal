@@ -26,7 +26,7 @@ final class Outcome
     {
         try {
             $change();
-        } catch (StaffRoleRefused|ClientAccessRefused|AllowanceRefused|ContractRulesRefused|OrderRefused|AuthorizationException|ValidationException $refused) {
+        } catch (StaffRoleRefused|ClientAccessRefused|ContractRulesRefused|AllowanceRefused|OrderRefused|AuthorizationException|ValidationException $refused) {
             $reason = $refused instanceof ValidationException ? $refused->validator->errors()->first() : $refused->getMessage();
             Notification::make()->danger()->title('Not changed')->body($reason)->persistent()->send();
 
