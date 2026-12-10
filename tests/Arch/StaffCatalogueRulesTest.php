@@ -57,10 +57,18 @@ const SCREEN_WRITE_ALLOW_LIST = [
     'app/Filament/Staff/Pages/ContractBuilder.php' => [
         'if (Outcome::run(fn () => $parts->save($name, $blocks, $by, $this->loaded[$name->value] ?? \'\'), "{$name->label()} saved")) {' => '$parts is the ContractParts service (a writer), not a model.',
     ],
+    'app/Filament/Auth/AuditedAppAuthentication.php' => [
+        '$person->forceFill([\'session_version\' => $version])->save();' => 'Saves one Eloquent user or staff model, so the model audit runs. It ends the person\'s other sessions after a two-step code change, under a row lock.',
+    ],
+    'app/Filament/Auth/ResetPassword.php' => [
+        '])->save();' => 'Closes the forceFill of one Eloquent user (new password hash, remember token cleared), so the model audit runs. Reached only after the reset token and panel access checks.',
+    ],
 ];
 
 it('keeps bulk and query-builder writes out of every staff and client screen', function () {
-    $screens = projectPhpFiles(['app/Filament/Staff', 'app/Filament/Client', 'app/Filament/Concerns']);
+    // Staff, Client, Concerns and Auth folders, plus the top-level app/Filament/*.php files (shared screen code).
+    $topLevel = array_filter(projectPhpFiles(['app/Filament']), fn (string $path): bool => substr_count($path, '/') === 2, ARRAY_FILTER_USE_KEY);
+    $screens = [...projectPhpFiles(['app/Filament/Staff', 'app/Filament/Client', 'app/Filament/Concerns', 'app/Filament/Auth']), ...$topLevel];
     $write = '/->\s*(update|delete|forceDelete|restore|insert|insertGetId|upsert|updateOrInsert|updateOrCreate|firstOrCreate|increment|decrement|truncate|save|create|forceCreate|sync|attach|detach)\s*\(|DB::(table|update|insert|delete|statement|unprepared)\s*\(/';
     $found = [];
 
@@ -78,7 +86,7 @@ it('keeps bulk and query-builder writes out of every staff and client screen', f
 });
 
 it('allows a screen write only when the allow-list still matches a real line', function () {
-    $screens = projectPhpFiles(['app/Filament/Staff', 'app/Filament/Client', 'app/Filament/Concerns']);
+    $screens = projectPhpFiles(['app/Filament/Staff', 'app/Filament/Client', 'app/Filament/Concerns', 'app/Filament/Auth']);
     $stale = [];
 
     foreach (SCREEN_WRITE_ALLOW_LIST as $path => $lines) {

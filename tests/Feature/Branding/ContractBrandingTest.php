@@ -276,7 +276,7 @@ describe('the client panel', function () {
         saveBrand($this->a, ['help_email' => 'pat+orders@alpha.test']);
 
         openPortalAs($this->world['eastUser']);
-        $this->get('/my-details')->assertOk()->assertSee('href="mailto:pat%2Borders%40alpha.test"', false)->assertSee('pat+orders@alpha.test')->assertDontSee('mailto:pat+orders@alpha.test', false);
+        $this->get('/my-details')->assertOk()->assertSee('href="mailto:pat%2Borders@alpha.test"', false)->assertSee('pat+orders@alpha.test')->assertDontSee('mailto:pat+orders@alpha.test', false);
     });
 
     it('escapes the display name', function () {

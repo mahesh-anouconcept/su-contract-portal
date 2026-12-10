@@ -5,6 +5,7 @@ namespace App\ContractEngine;
 use App\Auth\ClientAccess;
 use App\Auth\ClientPermissions;
 use App\Emails\ContractEmails;
+use App\Emails\EmailLink;
 use App\Enums\AustralianState;
 use App\Enums\DeliveryDestination;
 use App\Enums\EmailType;
@@ -19,7 +20,6 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
-use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Lunar\Admin\Models\Staff;
@@ -198,7 +198,7 @@ final class PersonAddresses
         if ($reminded->isNotEmpty()) {
             Notification::send(
                 User::query()->whereKey($reminded->pluck('user_id'))->get(),
-                new AddressReminder($this->context->id(), URL::temporarySignedRoute('filament.portal.pages.my-details', now()->addDays(self::REMINDER_LINK_DAYS))),
+                new AddressReminder($this->context->id(), EmailLink::to('my-details', self::REMINDER_LINK_DAYS)),
             );
         }
 

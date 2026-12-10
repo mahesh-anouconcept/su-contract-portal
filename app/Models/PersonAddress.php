@@ -11,6 +11,7 @@ use App\Restore\RecycleBinRecord;
 use App\Restore\RestoreRefused;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
 use OwenIt\Auditing\Auditable;
 use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
@@ -86,12 +87,20 @@ class PersonAddress extends Model implements AuditableContract, ContractOwned, R
         return [$this->membership()->withTrashed()->first()];
     }
 
-    /** A person keeps at most PersonAddresses::MAX_PER_PERSON live addresses, so a restore may not go over it. */
+    /**
+     * A person keeps at most PersonAddresses::MAX_PER_PERSON live addresses, so a restore may not go over it.
+     * It locks the owner's membership row first, as PersonAddresses::save does, so a second address added
+     * at the same moment cannot slip past the count.
+     */
     public function checkRestore(?Membership $by): void
     {
-        if (static::query()->where('membership_id', $this->membership_id)->count() >= PersonAddresses::MAX_PER_PERSON) {
-            throw new RestoreRefused('This person already has '.PersonAddresses::MAX_PER_PERSON.' addresses. Delete one first.');
-        }
+        DB::transaction(function (): void {
+            Membership::query()->withTrashed()->whereKey($this->membership_id)->lockForUpdate()->first();
+
+            if (static::query()->where('membership_id', $this->membership_id)->count() >= PersonAddresses::MAX_PER_PERSON) {
+                throw new RestoreRefused('This person already has '.PersonAddresses::MAX_PER_PERSON.' addresses. Delete one first.');
+            }
+        });
     }
 
     /** It never comes back as a second default: it returns as an ordinary address. */

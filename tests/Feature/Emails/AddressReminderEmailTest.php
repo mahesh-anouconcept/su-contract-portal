@@ -2,6 +2,7 @@
 
 use App\ContractEngine\PersonAddresses;
 use App\Emails\ContractEmails;
+use App\Emails\EmailLink;
 use App\Enums\EmailType;
 use App\Models\Membership;
 use App\Models\User;
@@ -61,4 +62,16 @@ it('never reminds another contract’s people', function () {
     $otherEmails = User::query()->whereIn('id', [$this->other['owner']->user_id, $this->other['eastUser']->user_id, $this->other['westUser']->user_id])->pluck('email');
 
     expect($emails->intersect($otherEmails)->all())->toBe([]);
+});
+
+it('opens the page for a valid email link and refuses an expired, tampered or unknown one', function () {
+    $good = EmailLink::to('my-details', 30);
+    $this->get($good)->assertRedirect(route('filament.portal.pages.my-details'));
+
+    $this->travel(31)->days();
+    $this->get($good)->assertRedirect(route('filament.portal.auth.login'));
+    $this->travelBack();
+
+    $this->get(str_replace('signature=', 'signature=x', EmailLink::to('orders', 30)))->assertRedirect(route('filament.portal.auth.login'));
+    $this->get(URL::temporarySignedRoute('email-link', now()->addDay(), ['page' => 'admin']))->assertRedirect(route('filament.portal.auth.login'));
 });

@@ -16,7 +16,6 @@ use App\Orders\PlacedLine;
 use App\Orders\PlacedLines;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Notification;
-use Illuminate\Support\Facades\URL;
 
 /**
  * Sends the order emails (Task F1). Every trigger calls this inside its own transaction, with the
@@ -47,7 +46,7 @@ final class OrderEmails
             $this->lineRows($order),
             $order->employer_total_cents + $order->card_total_cents,
             $this->deliveryAddress($order),
-            self::link('filament.portal.pages.orders'),
+            self::link('orders'),
         ));
     }
 
@@ -71,7 +70,7 @@ final class OrderEmails
             self::reference($order),
             $this->lineRows($order),
             $order->employer_total_cents + $order->card_total_cents,
-            self::link('filament.portal.pages.approvals'),
+            self::link('approvals'),
         ));
     }
 
@@ -81,7 +80,7 @@ final class OrderEmails
         $buyer = $this->userOf($order->buyer_membership_id);
 
         if ($buyer !== null) {
-            Notification::send($buyer, new ApprovalResult($order->contract_id, self::reference($order), $approved, self::link('filament.portal.pages.orders')));
+            Notification::send($buyer, new ApprovalResult($order->contract_id, self::reference($order), $approved, self::link('orders')));
         }
     }
 
@@ -96,7 +95,7 @@ final class OrderEmails
                 self::reference($order),
                 $order->card_total_cents,
                 $order->card_paid_at,
-                self::link('filament.portal.pages.orders'),
+                self::link('orders'),
             ));
         }
     }
@@ -108,7 +107,7 @@ final class OrderEmails
         $buyer = $order === null ? null : $this->userOf($order->buyer_membership_id);
 
         if ($order !== null && $buyer !== null) {
-            Notification::send($buyer, new Refund($order->contract_id, self::reference($order), $request->amount_cents, self::link('filament.portal.pages.orders')));
+            Notification::send($buyer, new Refund($order->contract_id, self::reference($order), $request->amount_cents, self::link('orders')));
         }
     }
 
@@ -117,9 +116,9 @@ final class OrderEmails
         return '#'.$order->order_id;
     }
 
-    private static function link(string $route): string
+    private static function link(string $page): string
     {
-        return URL::temporarySignedRoute($route, now()->addDays(self::LINK_DAYS));
+        return EmailLink::to($page, self::LINK_DAYS);
     }
 
     private function userOf(?int $membershipId): ?User
