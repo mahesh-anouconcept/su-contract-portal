@@ -344,6 +344,8 @@ it('lets staff with the permission use the staff screen, and refuses everyone el
     usePanel('lunar');
     $allowed = signedIn(staffWith(['View:ContractEmailsPage']));
 
+    $this->get('/admin/contract-emails')->assertOk(); // the page is reachable over HTTP, not only through Livewire
+
     Livewire::test(ContractEmailsPage::class)
         ->set('contractId', $this->contract->id)
         ->call('toggle', 'shipped')
@@ -354,9 +356,10 @@ it('lets staff with the permission use the staff screen, and refuses everyone el
 
     Livewire::test(ContractEmailsPage::class)->set('contractId', $this->contract->id)->call('sendTest', 'shipped');
 
+    $this->flushSession(); // a fresh session for the second staff member
     signedIn(staffWith(['ViewAny:Staff']));
-    Livewire::test(ContractEmailsPage::class)->assertForbidden();
     $this->get('/admin/contract-emails')->assertForbidden();
+    Livewire::test(ContractEmailsPage::class)->assertForbidden();
     expect($allowed)->not->toBeNull();
 });
 
