@@ -15,8 +15,7 @@ use App\Models\Account;
 use App\Models\Membership;
 use App\Models\OrderApproval;
 use App\Models\OrderDetail;
-use App\Models\User;
-use App\Notifications\ApprovalRequest;
+use App\Notifications\ApprovalPassedToStaff;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -144,6 +143,14 @@ final class OrderApprovals
             ->distinct()->orderBy('order_id')->pluck('order_id')->map(fn (mixed $id): int => (int) $id)->all();
     }
 
+    /** Locks every order with a client step open, in ascending id, before any audited write. Inside a transaction. */
+    public function lockOrdersWaitingOnClient(): void
+    {
+        foreach ($this->ordersWaitingOnClient() as $orderId) {
+            $this->states->lock($orderId);
+        }
+    }
+
     /**
      * Sends a locked order's open client step to Southern Uniforms if nobody on the client's side
      * may decide it any more (the last approver left or was deactivated). The step's time starts
@@ -171,7 +178,7 @@ final class OrderApprovals
         }
 
         $step->forceFill(['kind' => OrderApproval::SU, 'expires_at' => TimeWindows::of($locked->version)->approvalExpiresAt(now())])->save();
-        $this->tellStaff($locked, $buyer);
+        $this->tellStaff($locked);
 
         return true;
     }
@@ -195,22 +202,19 @@ final class OrderApprovals
         return $done;
     }
 
-    private function tellStaff(OrderDetail $order, ?Membership $buyer): void
+    private function tellStaff(OrderDetail $order): void
     {
         $staff = StaffContracts::recipientsFor($order->contract_id, self::APPROVE_PERMISSION);
-        $name = $buyer === null ? null : User::query()->whereKey($buyer->user_id)->value('name');
 
-        if ($staff->isEmpty() || $name === null) {
+        if ($staff->isEmpty()) {
             return;
         }
 
-        Notification::send($staff, new ApprovalRequest(
+        Notification::send($staff, new ApprovalPassedToStaff(
             $order->contract_id,
-            (string) $name,
             '#'.$order->order_id,
-            [],
             $order->employer_total_cents + $order->card_total_cents,
-            EmailLink::to('approvals', 7),
+            EmailLink::to('staff-approvals', 7),
         ));
     }
 

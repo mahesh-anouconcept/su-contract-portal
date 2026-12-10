@@ -154,6 +154,58 @@ describe('name and email after 2 years', function () {
         expect(purgeAt('2028-12-14 10:00')['people'])->toBe(0)->and(($this->user)()->name)->toBe($this->name);
     });
 
+    it('de-identifies both memberships of one sign-in when both have left, and still skips a live one', function () {
+        $w = $this->w;
+        DB::statement('drop index contract_user_one_per_person');
+        $other = Contract::factory()->create();
+        $otherId = inContract($other, function (): int {
+            $account = Account::factory()->create();
+
+            $membership = (new Membership)->forceFill(['user_id' => $this->person->user_id, 'account_id' => $account->id, 'is_main_admin' => true]);
+            $membership->save();
+
+            return $membership->getKey();
+        });
+
+        // A live other membership: skipped.
+        expect(purgeAt('2028-12-14 10:00')['people'])->toBe(0)->and(($this->user)()->name)->toBe($this->name);
+
+        // The other one has left too: neither waits on the other any more.
+        DB::table('contract_user')->where('id', $otherId)->update(['left_on' => '2026-12-14', 'left_by_type' => 'staff', 'deactivated_at' => now()]);
+
+        expect(purgeAt('2028-12-15 10:00')['people'])->toBe(1)->and(($this->user)()->name)->toBe('[removed]');
+        inContract($other, fn () => purgeAt('2028-12-15 10:00'));
+
+        expect(DB::table('contract_user')->whereIn('id', [$this->person->id, $otherId])->whereNotNull('personal_data_removed_at')->count())->toBe(2);
+    });
+
+    it('reaches people behind a long run of blocked ones, and stops at the limit', function () {
+        $w = $this->w;
+        forceState($this->order, 'sent_to_shipstation'); // the first person is blocked by an open order
+        $leaver = function (bool $blocked) use ($w): int {
+            $member = clientMember($w['east'], $w['eastUser']->role);
+
+            if ($blocked) {
+                $open = placeOrder($w['eastAdmin'], $member, []);
+                forceState($open, 'sent_to_shipstation');
+                DB::table('order_details')->where('order_id', $open)->update(['wearer_membership_id' => $member->id]);
+            }
+
+            DB::table('contract_user')->where('id', $member->id)->update(['left_on' => '2026-12-14', 'left_by_type' => 'client', 'deactivated_at' => now()]);
+
+            return $member->id;
+        };
+        $blockedIds = [$this->person->id, $leaver(true), $leaver(true)];
+        $free = [$leaver(false), $leaver(false), $leaver(false)];
+
+        // Limit 2: the first page is all blocked people, yet the free ones are still reached, and only two are done.
+        test()->travelTo(CarbonImmutable::parse('2028-12-14 10:00', 'Australia/Sydney'));
+        expect(app(PersonalData::class)->purgeDue(2)['people'])->toBe(2);
+
+        $removed = fn (array $ids): int => DB::table('contract_user')->whereIn('id', $ids)->whereNotNull('personal_data_removed_at')->count();
+        expect($removed($free))->toBe(2)->and($removed($blockedIds))->toBe(0);
+    });
+
     it('touches only its own contract', function () {
         $a = $this->w;
         $b = leaverWorld();

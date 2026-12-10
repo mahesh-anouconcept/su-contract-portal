@@ -11,6 +11,7 @@ use App\Models\OrderApproval;
 use App\Models\RefundRequest;
 use App\Models\User;
 use App\Models\UserInvitation;
+use App\Notifications\ApprovalPassedToStaff;
 use App\Notifications\ApprovalRequest;
 use App\Orders\OrderApprovals;
 use App\Orders\OrderSubmission;
@@ -20,6 +21,7 @@ use App\Restore\RestoreRefused;
 use App\Support\ContractContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 
@@ -339,7 +341,19 @@ describe('approvals', function () {
             ->and($step->fresh()->expires_at->gt(now()->addDays(13)))->toBeTrue()
             ->and($step->fresh()->expires_at->lte($expectedExpiry->addMinute()))->toBeTrue();
 
-        Notification::assertSentTo($approver, ApprovalRequest::class);
+        // Staff get the staff email (not the client's "approval needed"), and it links to the staff approvals inbox.
+        $other = staffWith(['Cancel:Order']);
+        Notification::assertNotSentTo($approver, ApprovalRequest::class);
+        Notification::assertNotSentTo($other, ApprovalPassedToStaff::class);
+        Notification::assertSentTo($approver, ApprovalPassedToStaff::class, function (ApprovalPassedToStaff $mail) use ($approver, $east): bool {
+            $message = $mail->toMail($approver);
+            $content = $message->viewData['content'];
+            $this->get($content->actionUrl)->assertRedirect(route('filament.lunar.pages.order-approvals'));
+
+            return $mail->contractId === $this->w['contract']->id
+                && str_contains($message->subject, "order #{$east}")
+                && str_contains(implode(' ', $content->lines), 'no approver left');
+        });
         $audit = leaverAudits('left')[2]->new_values;
         expect($audit['rerouted_orders'])->toBe([$east, $west]);
     });
@@ -364,6 +378,79 @@ describe('approvals', function () {
 
         expect(fn () => app(OrderApprovals::class)->approve($id, $w['eastAdmin']))->toThrow(AuthorizationException::class)
             ->and(stateOf($id))->toBe('awaiting_approval');
+    });
+
+    it('applies the leaving first when an approver leaves mid-approval, then refuses their decision', function () {
+        $w = $this->w;
+        $id = leaverOrder($w, $w['eastUser']);
+        actAs($w['eastAdmin']);
+        $stale = $w['eastAdmin']->fresh(); // the approver opened the order before they were marked
+        markAsStaff($w['eastAdmin'], leaverStaff());
+        actAs($stale);
+
+        expect(fn () => app(OrderApprovals::class)->approve($id, $stale))->toThrow(AuthorizationException::class)
+            ->and(stateOf($id))->toBe('awaiting_approval')
+            ->and(OrderApproval::query()->where('order_id', $id)->where('decision', 'pending')->count())->toBe(1)
+            ->and(leaverAudits('left'))->toHaveCount(1);
+    });
+
+    it('locks the person, then the orders, then the audit head when deactivating', function () {
+        $w = $this->w;
+        leaverOrder($w, $w['eastUser']);
+        leaverOrder($w, $w['westUser']);
+        $regional = clientMember($w['main'], ClientRole::factory()->create(['name' => 'Regional', 'level' => 80, 'permissions' => [P::VIEW_PEOPLE, P::DEACTIVATE_PEOPLE]]));
+        $w['owner']->forceFill(['deactivated_at' => now()])->save();
+        $locks = [];
+        DB::listen(function ($query) use (&$locks): void {
+            if (str_contains($query->sql, 'for update')) {
+                preg_match('/from "(\w+)"/', $query->sql, $table);
+                $locks[] = $table[1] ?? '?';
+            }
+        });
+        actAs($regional);
+
+        app(ClientAccess::class)->setActive($w['eastAdmin'], false, $regional);
+
+        $head = array_search('audit_chain_head', $locks, true);
+        expect(array_search('order_details', $locks, true))->not->toBeFalse()
+            ->and(array_search('users', $locks, true))->toBeLessThan(array_search('order_details', $locks, true))
+            ->and($head)->not->toBeFalse()
+            // Both orders are locked before the audit head (a later lock of an order already held is a no-op).
+            ->and(array_keys(array_slice($locks, 0, $head), 'order_details', true))->toHaveCount(2);
+    });
+
+    it('takes the leaver’s own user row before the audit head', function () {
+        $w = $this->w;
+        leaverOrder($w, $w['eastUser']);
+        $locks = [];
+        DB::listen(function ($query) use (&$locks): void {
+            if (str_contains($query->sql, 'for update')) {
+                preg_match('/from "(\w+)"/', $query->sql, $table);
+                $locks[] = $table[1] ?? '?';
+            }
+        });
+
+        markAsClient($w['eastAdmin'], $w['eastUser']);
+
+        expect(array_search('users', $locks, true))->toBeLessThan(array_search('audit_chain_head', $locks, true));
+    });
+
+    it('makes a concurrent audited writer wait while a leaver is being marked (real second connection)', function () {
+        $w = $this->w;
+        leaverOrder($w, $w['eastUser']);
+        markAsClient($w['eastAdmin'], $w['eastUser']); // this transaction now holds the audit head, which every cancel needs too
+
+        config(['database.connections.second_writer' => config('database.connections.'.config('database.default'))]);
+        $second = DB::connection('second_writer');
+        $second->statement("set lock_timeout = '300ms'");
+
+        try {
+            expect(fn () => $second->transaction(fn () => $second->table('audit_chain_head')->where('id', 1)->lockForUpdate()->value('hash')))
+                ->toThrow(QueryException::class, 'lock timeout');
+        } finally {
+            $second->disconnect();
+            DB::purge('second_writer');
+        }
     });
 });
 

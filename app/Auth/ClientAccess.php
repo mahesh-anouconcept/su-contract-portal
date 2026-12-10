@@ -258,10 +258,17 @@ final class ClientAccess
                 return;
             }
 
-            $locked->forceFill(['deactivated_at' => $active ? null : now()])->save();
+            // Lock order, as in Leavers::mark: the person's user row, then the orders waiting on a client
+            // approver (ascending id), and only then the first audited write (it takes the audit head).
+            $user = $active ? null : User::query()->whereKey($locked->user_id)->lockForUpdate()->firstOrFail();
 
             if (! $active) {
-                $user = User::query()->whereKey($locked->user_id)->lockForUpdate()->firstOrFail();
+                app(OrderApprovals::class)->lockOrdersWaitingOnClient();
+            }
+
+            $locked->forceFill(['deactivated_at' => $active ? null : now()])->save();
+
+            if ($user !== null) {
                 $user->forceFill(['session_version' => $user->session_version + 1])->save();
                 // Task 11C: an order that waited only on this person now waits for Southern Uniforms.
                 app(OrderApprovals::class)->rerouteAllWithoutApprover();

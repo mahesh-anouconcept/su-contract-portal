@@ -11,6 +11,7 @@ enum EmailType: string
     case OrderConfirmation = 'order_confirmation';
     case ApprovalRequest = 'approval_request';
     case ApprovalResult = 'approval_result';
+    case ApprovalPassedToStaff = 'approval_passed_to_staff';
     case Shipped = 'shipped';
     case InvoiceSent = 'invoice_sent';
     case CardReceipt = 'card_receipt';
@@ -27,6 +28,7 @@ enum EmailType: string
             self::OrderConfirmation => 'Order confirmation',
             self::ApprovalRequest => 'Approval request',
             self::ApprovalResult => 'Approval result (approved or rejected)',
+            self::ApprovalPassedToStaff => 'Approval passed to Southern Uniforms (staff)',
             self::Shipped => 'Order shipped, with tracking',
             self::InvoiceSent => 'Invoice sent',
             self::CardReceipt => 'Card payment receipt',

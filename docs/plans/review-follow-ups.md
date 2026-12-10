@@ -188,3 +188,7 @@ Each item is a later fix task. It is not a merge condition, unless it is marked 
 - **Before real customer data:** soft-deleted home addresses (`person_addresses`) are kept with no purge. Add a retention rule.
 - `OrderApprovals::start` runs the approver query twice (lines 71 and 241). This is a minor efficiency issue.
 - Fable decided, for the owner: only staff can restore a person's address. A client admin restoring an address a person deleted on purpose would be a privacy problem.
+
+## 11C (PR #47) follow-ups (11/12/2026)
+- When Task 15 merges, add unpaid invoices to `PersonalData::blockers()`.
+- Leaver against ShipStation-push race test after 16A merges.

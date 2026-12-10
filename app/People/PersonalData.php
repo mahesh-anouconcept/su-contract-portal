@@ -149,36 +149,57 @@ final class PersonalData
             });
         }
 
-        $identityDue = Membership::query()->whereNotNull('left_on')->whereNull('personal_data_removed_at')
-            ->whereDate('left_on', '<=', $today->subYears(self::IDENTITY_YEARS)->toDateString())->orderBy('id')->limit($limit)->pluck('id');
+        // People who are blocked (an open order, an unfinished refund) stay due and are skipped each day.
+        // Page by id, so the ones behind them are still reached; stop once $limit people are done.
+        $after = 0;
 
-        foreach ($identityDue as $id) {
-            DB::transaction(function () use ($id, &$done): void {
-                $person = Membership::query()->whereKey($id)->lockForUpdate()->first();
+        while ($done['people'] < $limit) {
+            $page = Membership::query()->whereNotNull('left_on')->whereNull('personal_data_removed_at')
+                ->whereDate('left_on', '<=', $today->subYears(self::IDENTITY_YEARS)->toDateString())
+                ->where('id', '>', $after)->orderBy('id')->limit($limit)->pluck('id');
 
-                if ($person === null || $person->left_on === null || $person->personal_data_removed_at !== null) {
-                    return;
+            if ($page->isEmpty()) {
+                break;
+            }
+
+            foreach ($page as $id) {
+                $after = (int) $id;
+                $removed = DB::transaction(function () use ($id): bool {
+                    $person = Membership::query()->whereKey($id)->lockForUpdate()->first();
+
+                    if ($person === null || $person->left_on === null || $person->personal_data_removed_at !== null) {
+                        return false;
+                    }
+
+                    $user = User::query()->whereKey($person->user_id)->lockForUpdate()->firstOrFail();
+
+                    if ($this->hasOtherLiveMembership($person) || $this->blockers($person) !== []) {
+                        return false;
+                    }
+
+                    $this->deleteAddresses($person, null);
+                    $this->identify($person, $user, null);
+
+                    return true;
+                });
+
+                if ($removed) {
+                    $done['people']++;
                 }
 
-                $user = User::query()->whereKey($person->user_id)->lockForUpdate()->firstOrFail();
-
-                if ($this->hasOtherLiveMembership($person) || $this->blockers($person) !== []) {
-                    return;
+                if ($done['people'] >= $limit) {
+                    break 2;
                 }
-
-                $this->deleteAddresses($person, null);
-                $this->identify($person, $user, null);
-                $done['people']++;
-            });
+            }
         }
 
         return $done;
     }
 
-    /** Another live place that uses the same sign-in (any contract: one plain read of ids, no other contract's data). */
+    /** Another live place (not deleted and not left) that uses the same sign-in (any contract: one plain read of ids, no other contract's data). */
     private function hasOtherLiveMembership(Membership $person): bool
     {
-        return DB::table($person->getTable())->where('user_id', $person->user_id)->whereNull('deleted_at')->where('id', '!=', $person->getKey())->exists();
+        return DB::table($person->getTable())->where('user_id', $person->user_id)->whereNull('deleted_at')->where('id', '!=', $person->getKey())->whereNull('left_on')->exists();
     }
 
     /** Deletes the person's addresses (live and in the recycle bin) for good. Returns how many. */

@@ -33,6 +33,7 @@ use Lunar\Admin\Models\Staff;
  * "Mark as leaver" and "Undo leaving" (Task 11C). One transaction, one lock order:
  *
  *   1. the actor and the person (ClientAccess::lockActorAndTarget; for staff, the staff re-read, then the person),
+ *      then the person's user row (before any audited write: the same order as removeNow and the purge),
  *   2. the person's open allowance requests,
  *   3. every order that matters, in ascending order id: the leaver's own open orders as wearer, and
  *      every order with a client approval step open (those may lose their last approver),
@@ -172,6 +173,9 @@ final class Leavers
             return LeaverOutcome::unchanged();
         }
 
+        // The person's user row comes right after the person, before any audited write, as in removeNow and the purge.
+        $user = User::query()->whereKey($locked->user_id)->lockForUpdate()->firstOrFail();
+
         $requests = AllowanceAdjustmentRequest::query()->where('membership_id', $locked->getKey())
             ->where('status', AllowanceAdjustmentRequest::PENDING)->orderBy('id')->lockForUpdate()->get();
 
@@ -195,7 +199,6 @@ final class Leavers
             $this->allowances->lockAccounts($accountIds);
         }
 
-        $user = User::query()->whereKey($locked->user_id)->lockForUpdate()->firstOrFail();
         $user->forceFill(['session_version' => $user->session_version + 1])->save();
 
         UserInvitation::query()->active()->where('membership_id', $locked->getKey())->lockForUpdate()->get()
