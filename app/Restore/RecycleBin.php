@@ -136,12 +136,15 @@ final class RecycleBin
         $record->checkRestore($by);
         $this->consume($guard, self::RESTORE, self::target($record), 'restore');
         $record->prepareRestore();
+        RestoreAuditValues::remember($record);
 
         try {
             $record->restore();
             $record->afterRestore();
         } catch (UniqueConstraintViolationException) {
             throw new RestoreRefused('Restoring this would clash with a live record that uses the same name or person. Change or remove that one first.');
+        } finally {
+            RestoreAuditValues::forget($record);
         }
     }
 
@@ -156,10 +159,11 @@ final class RecycleBin
     {
         $class = self::resolveType($type, self::TYPES);
 
+        // A read: no row lock and no staff-access lock, so showing the preview never blocks a write.
         return DB::transaction(function () use ($class, $id, $asOf, $by): array {
-            $this->staffActor($by);
+            $this->staffActor($by, lock: false);
 
-            return $this->inRecordsContract($class, $id, fn (): array => $this->rebuild->changes($this->lockAny($class, $id), $asOf));
+            return $this->inRecordsContract($class, $id, fn (): array => $this->rebuild->changes($this->lockAny($class, $id, lock: false), $asOf));
         });
     }
 
@@ -244,9 +248,12 @@ final class RecycleBin
     /**
      * The signed-in staff member, re-read under the staff-access lock: must still pass `restore.any`.
      */
-    private function staffActor(Staff $by): Staff
+    private function staffActor(Staff $by, bool $lock = true): Staff
     {
-        SuperAdminFloor::lock();
+        if ($lock) {
+            SuperAdminFloor::lock();
+        }
+
         $fresh = $by->is(Auth::guard(StaffRoles::GUARD)->user()) ? Staff::query()->find($by->getKey()) : null;
 
         if ($fresh === null || ! RestoreGrants::allows($fresh)) {
@@ -299,6 +306,14 @@ final class RecycleBin
             throw new RestoreRefused('That record isn’t in the recycle bin.');
         }
 
+        if ($contract->status === ContractStatus::Archived) {
+            throw new RestoreRefused('This contract is archived. Restore the archive first.');
+        }
+
+        if ($contract->status === ContractStatus::Ended) {
+            throw new RestoreRefused('This contract has ended. Nothing in it can be restored.');
+        }
+
         return $this->context->run($contract, $work);
     }
 
@@ -319,9 +334,10 @@ final class RecycleBin
      * @param  class-string<Model&ContractOwned&Recoverable>  $class
      * @return Model&ContractOwned&Recoverable
      */
-    private function lockAny(string $class, int $id): Model
+    private function lockAny(string $class, int $id, bool $lock = true): Model
     {
-        $record = $class::withTrashed()->whereKey($id)->lockForUpdate()->first();
+        $query = $class::withTrashed()->whereKey($id);
+        $record = ($lock ? $query->lockForUpdate() : $query)->first();
 
         return $record instanceof ContractOwned && $record instanceof Recoverable
             ? $record

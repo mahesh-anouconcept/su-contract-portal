@@ -21,6 +21,7 @@ use App\Restore\RestoreRefused;
 use App\Support\ContractContext;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Lunar\Admin\Models\Staff;
 use Lunar\Models\Language;
 use Lunar\Models\ProductVariant;
@@ -37,13 +38,15 @@ beforeEach(function () {
 /** Confirms a fresh staff code for one action on one record. $steps picks the 30-second window (a code works once). */
 function staffCode(Staff $by, string $action, Model $record, int $steps = 0): void
 {
-    expect(app(StepUp::class)->confirm('staff', $action, RecycleBin::target($record), totp($by, $steps)))->toBeTrue();
+    test()->travel($steps * 30)->seconds();
+    expect(app(StepUp::class)->confirm('staff', $action, RecycleBin::target($record), totp($by)))->toBeTrue();
 }
 
 function clientCode(Membership $by, string $action, Model $record, int $steps = 0): void
 {
     $user = User::query()->findOrFail($by->user_id);
-    expect(app(StepUp::class)->confirm('web', $action, RecycleBin::target($record), totp($user, $steps)))->toBeTrue();
+    test()->travel($steps * 30)->seconds();
+    expect(app(StepUp::class)->confirm('web', $action, RecycleBin::target($record), totp($user)))->toBeTrue();
 }
 
 /** Deletes a record inside its contract and returns it. */
@@ -99,8 +102,53 @@ it('lets a super admin restore any contract’s record with a code for that reco
     expect(restoredFromStaff($w['contract'], Account::class, $account->id))->not->toBeNull()
         ->and(app(ContractContext::class)->has())->toBeFalse();
 
-    inContract($w['contract'], fn () => expect(Account::query()->find($account->id)->audits()->whereIn('event', ['restored', 'updated'])->count())->toBeGreaterThan(0));
+    $row = DB::table('audits')->where('auditable_type', $account->getMorphClass())->where('auditable_id', $account->id)->where('event', 'restored')->first();
+
+    expect($row)->not->toBeNull()
+        ->and(array_keys(json_decode($row->old_values, true)))->toBe(['deleted_at'])
+        ->and(json_decode($row->old_values, true)['deleted_at'])->not->toBeNull()
+        ->and(json_decode($row->new_values, true))->toBe(['deleted_at' => null])
+        ->and((int) $row->user_id)->toBe($this->admin->id);
 })->with(['contract A' => 'a', 'contract B' => 'b']);
+
+it('records the before values of every field a restore changes, for a person and an invitation', function () {
+    $w = $this->a;
+    inContract($w['contract'], fn () => $w['owner']->forceFill(['can_restore' => true])->save());
+    $person = trash($w, inContract($w['contract'], fn () => $w['owner']->fresh()));
+    staffCode($this->admin, 'restore', $person);
+    $this->bin->restoreAsStaff(Membership::class, $person->id, $this->admin);
+
+    $row = DB::table('audits')->where('auditable_type', $person->getMorphClass())->where('auditable_id', $person->id)->where('event', 'restored')->first();
+    $old = json_decode($row->old_values, true);
+    $new = json_decode($row->new_values, true);
+
+    expect(array_keys($old))->toEqualCanonicalizing(['deleted_at', 'deactivated_at', 'can_restore'])
+        ->and($old['deleted_at'])->not->toBeNull()
+        ->and($old['deactivated_at'])->toBeNull()
+        ->and($old['can_restore'])->toBeIn([true, 1, '1'])
+        ->and($new['deleted_at'])->toBeNull()
+        ->and($new['deactivated_at'])->not->toBeNull()
+        ->and($new['can_restore'])->toBeIn([false, 0, '0']);
+});
+
+it('refuses a restore, a preview and a rebuild in an archived or ended contract', function (ContractStatus $status, string $message) {
+    $w = $this->a;
+    $account = trash($w, $w['east']);
+    DB::table('contracts')->where('id', $w['contract']->id)->update(['status' => $status->value]);
+    staffCode($this->admin, 'restore', $account);
+
+    expect(fn () => $this->bin->restoreAsStaff(Account::class, $account->id, $this->admin))->toThrow(RestoreRefused::class, $message)
+        ->and(fn () => $this->bin->previewRebuild(Account::class, $account->id, now()->subMinute(), $this->admin))->toThrow(RestoreRefused::class, $message)
+        ->and(fn () => $this->bin->rebuildFromAudit(Account::class, $account->id, now()->subMinute(), $this->admin))->toThrow(RestoreRefused::class, $message);
+
+    // The code was not spent: once the contract is open again, the same code restores.
+    DB::table('contracts')->where('id', $w['contract']->id)->update(['status' => 'live']);
+    $this->bin->restoreAsStaff(Account::class, $account->id, $this->admin);
+    expect(restoredFromStaff($w['contract'], Account::class, $account->id))->not->toBeNull();
+})->with([
+    'archived' => [ContractStatus::Archived, 'Restore the archive first'],
+    'ended' => [ContractStatus::Ended, 'has ended'],
+]);
 
 it('lets staff holding an audited restore grant restore, and refuses staff without one', function () {
     $w = $this->a;

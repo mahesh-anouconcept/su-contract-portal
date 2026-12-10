@@ -14,6 +14,8 @@ use OwenIt\Auditing\Auditable;
 use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
 /**
+ * Archived (Task 19), never deleted: orders, versions and audit rows depend on contracts.
+ *
  * @property int $id
  * @property string $name
  * @property ContractStatus $status
@@ -26,10 +28,10 @@ class Contract extends Model implements AuditableContract
 {
     use Auditable;
     use AuditedWrites;
-    // archived (Task 19), never deleted: orders, versions and audit rows depend on contracts
 
     /** @use HasFactory<ContractFactory> */
     use HasFactory;
+
     use RefusesDeletion;
 
     /** @var list<string> */

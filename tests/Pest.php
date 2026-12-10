@@ -17,6 +17,7 @@ use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthentication;
 use Filament\Facades\Filament;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -29,6 +30,17 @@ use Tests\TestCase;
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
     ->in('Feature');
+
+/** One-time codes follow the test clock (travel()), so a test can move on to the next code. */
+class ClockedGoogle2FA extends Google2FA
+{
+    public function getTimestamp()
+    {
+        return (int) (Carbon::now()->getTimestamp() / $this->keyRegeneration);
+    }
+}
+
+pest()->beforeEach(fn () => app()->bind(Google2FA::class, fn () => new ClockedGoogle2FA))->in('Feature');
 
 /**
  * Every PHP file under the given project folders, as relative path => contents.
@@ -180,11 +192,12 @@ function staffWith(array $permissions, array $attributes = []): Staff
 
 /**
  * Confirms a step-up code for $by, who must be signed in on the staff guard. A code works once,
- * so a second confirmation in one test uses the next time step ($steps).
+ * so a second confirmation in one test moves the clock on by $steps time steps (30 seconds each).
  */
 function stepUp(Staff $by, string $action, int $target, int $steps = 0): void
 {
-    expect(app(StepUp::class)->confirm('staff', $action, $target, totp($by, $steps)))->toBeTrue();
+    test()->travel($steps * 30)->seconds();
+    expect(app(StepUp::class)->confirm('staff', $action, $target, totp($by)))->toBeTrue();
 }
 
 /** The role names a staff member holds, read from the database. */

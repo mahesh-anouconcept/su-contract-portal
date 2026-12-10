@@ -24,3 +24,11 @@ Plan: `docs/plans/task-19-recycle-bin-restore.md` on `claude/ops-plans`, with Re
 9. **`StaffPanelAccess`:** the route `pages.recycle-bin` is added to the routes reachable with MFA. The page itself checks `restore.any`.
 10. **Step-up replay window:** a code confirmed for a restore is valid for 5 minutes and is burned only if the restore later fails on an unexpected database error. Every refusal (deleted parent, clash with a live record or live person, bad level, rebuild name clash) happens before the code is spent, so the person keeps it.
 - **Shield config:** `RecycleBinPage` is added to `config/filament-shield.php` page exclusions, so no stored `View:RecycleBinPage` permission exists. Access is the `restore.any` gate only.
+
+## Final-review fixes
+
+- **Step-up brute force:** code window narrowed to 1 (current step and one either side). 5 failures in 15 minutes lock step-up for that guard and person for 15 minutes, even for a right code. 10 failures in an hour advance the person's `session_version` (every session ends on its next request) and log at critical level. No ops or alert mail exists on this branch, so the super admin alert is the critical log entry only; the alerts task must turn it into mail. Every grant, refusal, lock and sign-out writes an audit row (never the code). Tests use a clocked Google2FA (`tests/Pest.php`), and the `stepUp()`, `staffCode()` and `clientCode()` helpers move the test clock on instead of using future codes.
+- **Restore grant gap:** `StaffAccounts::change` and `StaffRoles::applyRoles` refuse any change to a grant holder unless the actor is an active super admin. Deactivation ends the grant through `RestoreGrants::revokeForDeactivation` (audited).
+- **Closed contracts:** `RecycleBin::inRecordsContract` refuses archived ("restore the archive first") and ended contracts, for restore, preview and rebuild.
+- **Restore audit values:** `RestoreAuditValues` hands the before and after values to the `restored` audit row (`deleted_at` and each field `prepareRestore` changes).
+- **Preview:** the rebuild preview reads without row or staff-access locks.
