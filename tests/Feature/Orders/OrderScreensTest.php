@@ -1,0 +1,160 @@
+<?php
+
+use App\Enums\Payer;
+use App\Filament\Client\Pages\OrderApprovalsInbox;
+use App\Filament\Staff\Pages\OrderApprovalsPage;
+use App\Models\Membership;
+use App\Orders\OrderApprovals;
+use App\Orders\OrderPayments;
+use App\Orders\OrderSummary;
+use App\Support\ContractContext;
+use Illuminate\Support\Facades\Notification;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
+use Livewire\Livewire;
+
+/*
+ * The approvals inboxes: the client admin's (client panel) and Southern Uniforms' (staff panel).
+ * The screens only call OrderApprovals, which checks the person again.
+ */
+
+function browseOrdersAs(Membership $membership): void
+{
+    actAs($membership);
+    app(ContractContext::class)->clear();
+}
+
+beforeEach(function () {
+    Notification::fake();
+    $this->w = orderWorld(approvals: ['mode' => 'both']);
+    $this->east = submitOrder($this->w['eastUser'], $this->w['eastUser'], [
+        plannedLine($this->w['product'], 2, group: $this->w['tops']->id),
+        plannedLine($this->w['product'], 1, Payer::Employee),
+    ]);
+    app(OrderPayments::class)->received($this->east);
+    $this->west = submitOrder($this->w['westUser'], $this->w['westUser'], [plannedLine($this->w['product'], 1, group: $this->w['tops']->id)]);
+});
+
+describe('the client inbox', function () {
+    beforeEach(fn () => usePanel('portal'));
+
+    it('shows a client admin their own team’s orders only, with the lines, who pays and the allowance effect', function () {
+        browseOrdersAs($this->w['eastAdmin']);
+        $this->get('/approvals')->assertOk()->assertSee($this->w['eastUser']->user->name)->assertDontSee($this->w['westUser']->user->name);
+        app(ContractContext::class)->set($this->w['contract']);
+
+        Livewire::test(OrderApprovalsInbox::class)
+            ->assertCanSeeTableRecords([orderOf($this->east)])->assertCanNotSeeTableRecords([orderOf($this->west)])
+            ->mountTableAction('view', orderOf($this->east))
+            ->assertHasNoErrors();
+
+        $html = view('filament.orders.summary', ['summary' => app(OrderSummary::class)->for($this->east)])->render();
+        expect($html)->toContain('Paid by card')->toContain('Uses 2 from the Tops allowance')->toContain('$22.00')->toContain('$11.00')
+            ->toContain($this->w['eastUser']->user->name)->toContain('waiting for Client admin')
+            ->and(app(OrderSummary::class)->for($this->east)['trail'][0]['text'])->toContain('Draft to Waiting for payment');
+    });
+
+    it('shows nothing to someone without “Approve their team’s orders”, and refuses the page', function () {
+        foreach (['eastUser'] as $who) {
+            browseOrdersAs($this->w[$who]);
+            $this->get('/approvals')->assertForbidden();
+        }
+    });
+
+    it('approves, then the order moves to Southern Uniforms (both mode), and the admin can’t act on it again', function () {
+        actAs($this->w['eastAdmin']);
+
+        Livewire::test(OrderApprovalsInbox::class)
+            ->callTableAction('approve', orderOf($this->east), data: ['note' => 'OK'])
+            ->assertNotified('Order approved');
+
+        expect(stateOf($this->east))->toBe('awaiting_approval')
+            ->and(DB::table('order_approvals')->where('order_id', $this->east)->pluck('kind', 'step')->all())->toBe([1 => 'client_admin', 2 => 'su']);
+
+        Livewire::test(OrderApprovalsInbox::class)->assertCanNotSeeTableRecords([orderOf($this->east)]);
+    });
+
+    it('rejects with a reason, releasing the allowance and refunding the card', function () {
+        actAs($this->w['eastAdmin']);
+
+        Livewire::test(OrderApprovalsInbox::class)
+            ->callTableAction('reject', orderOf($this->east), data: ['reason' => ''])->assertHasTableActionErrors(['reason' => 'required']);
+        Livewire::test(OrderApprovalsInbox::class)
+            ->callTableAction('reject', orderOf($this->east), data: ['reason' => 'Not this month'])->assertNotified('Order rejected');
+
+        expect(stateOf($this->east))->toBe('rejected')->and(figures($this->w['eastUser'], $this->w['tops']))->toBe([2, 0, 0])
+            ->and(DB::table('refund_requests')->where('order_id', $this->east)->value('amount_cents'))->toBe(1100);
+    });
+
+    it('refuses a crafted approval of an order outside the admin’s team, or of their own order', function () {
+        actAs($this->w['eastAdmin']);
+        $before = orderData();
+
+        assertTableActionRefused(OrderApprovalsInbox::class, 'approve', orderOf($this->west));
+        expect(orderData())->toBe($before);
+
+        $own = submitOrder($this->w['eastAdmin'], $this->w['eastAdmin'], [plannedLine($this->w['product'], 1, group: $this->w['tops']->id)]);
+        actAs($this->w['eastAdmin']);
+        $before = orderData();
+        assertTableActionRefused(OrderApprovalsInbox::class, 'approve', orderOf($own));
+        expect(orderData())->toBe($before);
+    });
+});
+
+describe('the staff inbox', function () {
+    beforeEach(function () {
+        // Move both orders to the Southern Uniforms step.
+        actAs($this->w['eastAdmin']);
+        app(OrderApprovals::class)->approve($this->east, $this->w['eastAdmin']);
+        actAs($this->w['westAdmin']);
+        app(OrderApprovals::class)->approve($this->west, $this->w['westAdmin']);
+        $this->contract = $this->w['contract'];
+        usePanel('lunar');
+    });
+
+    it('opens only for staff with Approve:Order, and asks for a contract first', function () {
+        signedIn(staffWith(['Approve:Order']));
+        $this->get('/admin/orders/approvals?contract='.$this->contract->id)->assertOk()->assertSee($this->w['eastUser']->user->name);
+        $this->get('/admin/orders/approvals')->assertOk()->assertSee('Choose a contract to start.');
+
+        $this->flushSession();
+        signedIn(staffWith(['Adjust:Allowance', 'Cancel:Order']));
+        $this->get('/admin/orders/approvals?contract='.$this->contract->id)->assertForbidden();
+    });
+
+    it('approves an order, and records who', function () {
+        $staff = signedIn(staffWith(['Approve:Order']));
+
+        Livewire::withQueryParams(['contract' => $this->contract->id])->test(OrderApprovalsPage::class)
+            ->assertSee($this->w['eastUser']->user->name)
+            ->callTableAction('approve', orderOf($this->east), data: ['note' => 'Fine'])
+            ->assertNotified('Order approved');
+
+        expect(stateOf($this->east))->toBe('approved')
+            ->and(DB::table('order_approvals')->where('order_id', $this->east)->where('step', 2)->value('decided_by_staff_id'))->toBe($staff->id);
+    });
+
+    it('rejects an order with a reason', function () {
+        signedIn(staffWith(['Approve:Order']));
+
+        Livewire::withQueryParams(['contract' => $this->contract->id])->test(OrderApprovalsPage::class)
+            ->callTableAction('reject', orderOf($this->west), data: ['reason' => 'Over budget'])->assertNotified('Order rejected');
+
+        expect(stateOf($this->west))->toBe('rejected');
+    });
+
+    it('can’t be switched to another contract mid-page', function () {
+        signedIn(staffWith(['Approve:Order']));
+        $other = clientWorld()['contract'];
+        expect(fn () => Livewire::withQueryParams(['contract' => $this->contract->id])->test(OrderApprovalsPage::class)->set('contractId', $other->id))
+            ->toThrow(CannotUpdateLockedPropertyException::class);
+    });
+
+    it('does not list orders still waiting for the client step', function () {
+        $third = submitOrder($this->w['eastUser'], $this->w['eastUser'], [plannedLine($this->w['product'], 1, Payer::Employee)]);
+        app(OrderPayments::class)->received($third);
+        signedIn(staffWith(['Approve:Order']));
+
+        Livewire::withQueryParams(['contract' => $this->contract->id])->test(OrderApprovalsPage::class)
+            ->assertCanNotSeeTableRecords([orderOf($third)])->assertCanSeeTableRecords([orderOf($this->east)]);
+    });
+});

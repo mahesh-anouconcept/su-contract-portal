@@ -172,7 +172,7 @@ final class OrderApprovals
             ])->save();
 
             if (! $approve) {
-                $this->exits->leave($locked, OrderState::Rejected, $actor, $text ?? '');
+                $this->exits->leave($locked, OrderState::Rejected, $actor, $text);
 
                 return;
             }

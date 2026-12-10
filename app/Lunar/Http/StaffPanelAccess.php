@@ -16,7 +16,7 @@ use Symfony\Component\HttpFoundation\Response;
  * - Only active staff holding a role on the `staff` guard get past it (Lunar lets any staff in).
  * - Until MFA is enrolled, only the MFA setup page and sign-out are reachable.
  * - With MFA, only the (empty) dashboard, the staff, role and allowance screens, the contract
- *   versions and delivery addresses pages (task 12C) and the panel's own auth
+ *   versions and delivery addresses pages (task 12C), the order approvals page (task 12B) and the panel's own auth
  *   routes are reachable; each screen then checks its policy. Every Lunar resource stays
  *   locked until a later task audits its writes and adds it here.
  */
@@ -41,6 +41,8 @@ final class StaffPanelAccess
         'pages.allowances.requests',
         'pages.contract-versions',
         'pages.delivery-addresses',
+        // Task 12B: checks Approve:Order itself (canAccess).
+        'pages.orders.approvals',
         ...self::BEFORE_MFA,
     ];
 

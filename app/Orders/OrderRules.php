@@ -80,7 +80,7 @@ final class OrderRules
                 continue;
             }
 
-            if ($specificity > $bestSpecificity || ($specificity === $bestSpecificity && $best !== null && $mode->strictness() > $best->strictness())) {
+            if ($best === null || $specificity > $bestSpecificity || ($specificity === $bestSpecificity && $mode->strictness() > $best->strictness())) {
                 $best = $mode;
                 $bestSpecificity = $specificity;
             }

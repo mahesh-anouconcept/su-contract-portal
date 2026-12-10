@@ -6,6 +6,7 @@ use App\Filament\Staff\Pages\AccountAddresses;
 use App\Filament\Staff\Pages\AllowanceRequestsPage;
 use App\Filament\Staff\Pages\AllowanceSetup;
 use App\Filament\Staff\Pages\ContractVersionHistory;
+use App\Filament\Staff\Pages\OrderApprovalsPage;
 use App\Filament\Staff\Pages\PeopleAllowances;
 use App\Filament\Staff\Resources\Roles\RoleResource;
 use App\Filament\Staff\Resources\Staff\StaffResource;
@@ -102,6 +103,7 @@ return [
             // Task 12C pages check their own named permissions (App\Auth\StaffPermissions, Contracts).
             ContractVersionHistory::class,
             AccountAddresses::class,
+            OrderApprovalsPage::class,
         ],
     ],
 
