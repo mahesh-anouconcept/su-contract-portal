@@ -36,7 +36,7 @@ Paths per task are listed in each task's pull request plan.
 **OWNER DECISION, 10 December 2026: merge the stack now, with Fable replacing Codex.**
 - **Final cross-review:** a fresh **Fable** review, done once per PR, replaces Codex. It runs after the Opus interim review that every PR already has.
 - **The owner's OK is given once, for the whole stack.** It is recorded here and should be quoted on each PR as "Owner OK: blanket approval 10 Dec 2026".
-- **Merge order** (oldest parent first): #11 (4A) → #8 (3) → #17 (4B) → #6 (6A) → #22 (6B) → #24 (12A) → #23 (12C) → #25 (12D) → #27 (12B) → #34 (refund merge) → 13A → #33 (7) → #36 (7B) → #35 (8) → #29 (17) → #31 (18) → #32 (19) → #28 (20). The AGENTS PRs #13 and #26 go first.
+- **Merge order** (oldest parent first): #11 (4A) → #8 (3) → #17 (4B) → #6 (6A) → #22 (6B) → #24 (12A) → #23 (12C) → #25 (12D) → #27 (12B) → #34 (refund merge) → #37 (13A) → #33 (7) → #36 (7B) → #35 (8) → #29 (17) → #31 (18) → #32 (19) → #28 (20). The AGENTS PRs #13 and #26 go first.
   - Check the real parent of each PR with `gh pr view N --json baseRefName`.
 - **For each PR:**
   1. Rebase it onto `main` once its parent has merged.
@@ -46,7 +46,14 @@ Paths per task are listed in each task's pull request plan.
   5. Record the approvals on the PR, then the lead merges.
   6. Delete the worktree once its PR has merged.
 - **When Codex has credits again,** it reviews the merged PRs after the fact, oldest first. Anything it finds becomes a normal fix task.
-- **Still running when this session ended:** 13A in `su-shop`. Check its branch with `git log origin/claude/storefront-build`, and whether its PR is open. If the agent didn't finish, a Sonnet agent continues from the last commit, using the 13A notes above.
+- **13A is finished: PR #37, 923 tests, all checks pass.** It still needs its **Opus interim review first**. The review must look at:
+  - `SavedPayableOrders` uses `withoutGlobalScope` for the cross-contract stale list (allow-listed; the lead must review it);
+  - orders are written directly, not through Lunar's `CreateOrder`;
+  - the payment intent is opened after commit, and the confirmation page retries it;
+  - `CheckoutSessions` is still used by `OrderExits`.
+
+  Not done yet: a browser test of the Stripe.js card form, which needs `STRIPE_KEY`.
+- **No agents are running.** Every agent from this session has finished.
 
 **Read first, in order:**
 1. `AGENTS.md`.
@@ -75,7 +82,7 @@ Paths per task are listed in each task's pull request plan.
 | `claude/addresses-build` | #25 | 12D | done |
 | `claude/payer-build` | #27 | 12B | done |
 | `claude/payments-merge` | #34 | 12B + 14, one refund model | done (783/783, verified by the lead) |
-| `claude/storefront-build` | (to open) | 13A | see the status table below |
+| `claude/storefront-build` | #37 | 13A | built (923 tests); needs an Opus review before Fable |
 | `claude/stripe-build` | #30 | 14 | merged into #34 |
 | `claude/emails-build` | #29 | 17 | done |
 | `claude/catalogue-build` | #31 | 18 | done |
@@ -90,7 +97,7 @@ Paths per task are listed in each task's pull request plan.
 - Plans: #12 (task 8, revision 2), #14 (scope map), #15, #16, #18, #19, #20, #21.
 
 **Status of the agents still running when this was written** (the lead updates this when each one finishes):
-- 13A (`su-shop`): building. Must merge the latest `claude/payments-merge` before opening its PR, then wire Stripe: PaymentIntent at submit, the `PayableOrders` binding, the refund cap trigger and foreign keys, and typed money lines.
+- 13A (`su-shop`): **built, PR #37.** Its open items are listed above.
 - 8 (`su-builder`): **built, PR #35** (628 tests, all checks pass). The 12C temporary publish form is gone. Open items:
   - The product lock with a reason (rev 1 item 5) is not built. It needs `audits.reason` in the hash chain plus 6A catalogue guards. Ask Fable where it belongs.
   - The browser check (laptop and narrow widths) is not done.
@@ -101,7 +108,7 @@ Paths per task are listed in each task's pull request plan.
 - 12B+14 merge (`su-pay`): **done.** Review fixes are in: a bank-transfer cap, a single lock order (order first, then refund), a single stale-payment sweep (14's), and the database tests restored. The full suite passes 783/783, checked by the lead.
 
 **Next steps for the new session, in order:**
-1. **Opus interim review** of every PR above that hasn't had one yet (13A, 8, 7B), then Sonnet fixes.
+1. **Opus interim review** of #37 (13A), #35 (8) and #36 (7B), then Sonnet fixes. After that, the Fable final review and merge, following the decision above.
 2. **13B: my orders, ordering for others, approvals inbox.** Then **11A** (orders desk and people; add the staff reader check in the 5 places listed in `docs/plans/task-19-build-notes.md`), **11B**, **15** (invoices, reconciliation, accounting codes, GST mode setting, logo on PDFs), and **16** (ShipStation, eParcel, typed freight and decoration lines). Build them in parallel once 13A exists.
 3. **Follow-ups the reviews assigned:**
    - 12C: freight and quantity limits.
