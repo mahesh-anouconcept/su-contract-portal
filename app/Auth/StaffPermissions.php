@@ -34,8 +34,11 @@ final class StaffPermissions
             ],
         ],
         'Contracts' => [
-            'description' => 'Each contract’s published versions, and where its orders can be delivered.',
+            'description' => 'Each contract’s setup in the contract builder, its published versions, and where its orders can be delivered.',
             'permissions' => [
+                'ViewAny:Contract' => 'See contracts and how they are set up',
+                'Create:Contract' => 'Create a contract',
+                'Update:Contract' => 'Change how a contract is set up',
                 'ViewAny:ContractVersion' => 'See contract versions',
                 'Publish:Contract' => 'Publish a new contract version',
                 'ViewAny:Account' => 'See branch, site and sub-agent delivery addresses',
@@ -58,7 +61,7 @@ final class StaffPermissions
      * generate them. The Contracts permissions belong to staff pages (task 12C), not resources.
      * Create:Membership moves to the people directory screen (task 11A).
      */
-    public const ACTION_ONLY = ['Create:Membership', 'ViewAny:ContractVersion', 'Publish:Contract', 'ViewAny:Account', 'Update:Account', 'ViewAny:PersonAddress', 'Update:PersonAddress'];
+    public const ACTION_ONLY = ['Create:Membership', 'ViewAny:Contract', 'Create:Contract', 'Update:Contract', 'ViewAny:ContractVersion', 'Publish:Contract', 'ViewAny:Account', 'Update:Account', 'ViewAny:PersonAddress', 'Update:PersonAddress'];
 
     /** @return list<string> */
     public static function names(): array

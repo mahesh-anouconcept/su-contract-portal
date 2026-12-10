@@ -15,6 +15,7 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 /**
  * @property int $id
  * @property string $name
+ * @property string|null $client_name The client's name, kept from the Client details block (never mass-assigned)
  * @property ContractStatus $status
  * @property Carbon|null $ends_on
  * @property list<string>|null $client_ceiling The published client permission ceiling (task 8 sets it; never mass-assigned)

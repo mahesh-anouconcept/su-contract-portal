@@ -1,0 +1,126 @@
+<?php
+
+namespace App\Filament\Staff\Pages;
+
+use App\Auth\PanelAccess;
+use App\Enums\ContractStatus;
+use App\Models\Contract;
+use BackedEnum;
+use Filament\Actions\Action;
+use Filament\Facades\Filament;
+use Filament\Forms\Components\TextInput;
+use Filament\Pages\Page;
+use Filament\Schemas\Components\EmbeddedTable;
+use Filament\Schemas\Schema;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Concerns\InteractsWithTable;
+use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Table;
+use UnitEnum;
+
+/**
+ * Every contract: name, client, status and end date, with search and a status filter. Staff with
+ * "See contracts" open one in the builder; "Create a contract" adds a new draft.
+ */
+class ContractList extends Page implements HasTable
+{
+    use InteractsWithTable;
+
+    public const VIEW_PERMISSION = 'ViewAny:Contract';
+
+    public const CREATE_PERMISSION = 'Create:Contract';
+
+    protected static ?string $slug = 'contracts';
+
+    protected static ?string $title = 'Contracts';
+
+    protected static string|UnitEnum|null $navigationGroup = 'Contracts';
+
+    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-rectangle-stack';
+
+    protected static ?int $navigationSort = 0;
+
+    public static function canAccess(): bool
+    {
+        return self::permits(self::VIEW_PERMISSION);
+    }
+
+    public static function permits(string $permission): bool
+    {
+        $user = Filament::auth()->user();
+
+        return PanelAccess::isActiveStaffWithMfa($user) && $user->can($permission);
+    }
+
+    public function getSubheading(): ?string
+    {
+        return 'Set up each client’s contract here: what they can order, who pays, where it goes.';
+    }
+
+    public function content(Schema $schema): Schema
+    {
+        return $schema->components([EmbeddedTable::make()]);
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('create')
+                ->label('New contract')
+                ->icon('heroicon-m-plus')
+                ->visible(fn (): bool => self::permits(self::CREATE_PERMISSION))
+                ->modalHeading('Create a contract')
+                ->modalDescription('It starts as a draft. Nobody can order until you set it up and publish it.')
+                ->schema([
+                    TextInput::make('name')->label('Contract name')->required()->maxLength(120)->helperText('How your team refers to it, for example “Harbour Hotels 2027”.'),
+                ])
+                ->action(function (array $data) {
+                    abort_unless(self::permits(self::CREATE_PERMISSION), 403);
+
+                    $contract = new Contract(['name' => trim(preg_replace('/\p{Cc}/u', '', (string) $data['name']) ?? ''), 'status' => ContractStatus::Draft]);
+                    $contract->save();
+
+                    return $this->redirect(ContractBuilder::getUrl(['contract' => $contract->id]));
+                }),
+        ];
+    }
+
+    public function table(Table $table): Table
+    {
+        return $table
+            ->query(fn () => Contract::query())
+            ->defaultSort('name')
+            ->paginated([10, 25, 50])
+            ->defaultPaginationPageOption(25)
+            ->columns([
+                TextColumn::make('name')->label('Contract')->searchable()->sortable()->weight('medium'),
+                TextColumn::make('client_name')->label('Client')->searchable()->placeholder('Not set yet'),
+                TextColumn::make('status')->label('Status')->badge()
+                    ->formatStateUsing(fn (ContractStatus $state): string => ucfirst($state->value))
+                    ->color(fn (ContractStatus $state): string => match ($state) {
+                        ContractStatus::Live => 'success',
+                        ContractStatus::Draft => 'gray',
+                        ContractStatus::Ending => 'warning',
+                        default => 'danger',
+                    }),
+                TextColumn::make('ends_on')->label('Ends')->date('j M Y')->placeholder('Continues'),
+            ])
+            ->filters([
+                SelectFilter::make('status')->label('Status')->options([
+                    ContractStatus::Draft->value => 'Draft',
+                    ContractStatus::Live->value => 'Live',
+                    ContractStatus::Ending->value => 'Ending',
+                    ContractStatus::Ended->value => 'Ended',
+                ]),
+            ])
+            ->recordUrl(fn (Contract $record): string => ContractBuilder::getUrl(['contract' => $record->id]))
+            ->recordActions([
+                Action::make('open')->label('Open')->icon('heroicon-m-arrow-right')->color('gray')
+                    ->url(fn (Contract $record): string => ContractBuilder::getUrl(['contract' => $record->id])),
+            ])
+            ->emptyStateHeading('No contracts yet')
+            ->emptyStateDescription('Create the first one.')
+            ->emptyStateIcon('heroicon-o-rectangle-stack');
+    }
+}

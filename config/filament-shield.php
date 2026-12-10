@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use App\Filament\Staff\Pages\AccountAddresses;
+use App\Filament\Staff\Pages\ContractBuilder;
+use App\Filament\Staff\Pages\ContractList;
 use App\Filament\Staff\Pages\ContractVersionHistory;
 use App\Filament\Staff\Pages\PeopleAddresses;
 use App\Filament\Staff\Resources\Roles\RoleResource;
@@ -95,6 +97,8 @@ return [
             Taxes::class, // Lunar's tax settings cluster, closed with Lunar's resources
             // Task 12C pages check their own named permissions (App\Auth\StaffPermissions, Contracts).
             ContractVersionHistory::class,
+            ContractList::class,
+            ContractBuilder::class,
             AccountAddresses::class,
             PeopleAddresses::class,
         ],

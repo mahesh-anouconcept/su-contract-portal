@@ -3,7 +3,10 @@
 use App\Auth\ClientPermissions as P;
 use App\Auth\StaffRoles;
 use App\Auth\StepUp;
+use App\ContractEngine\Blocks\ContractProductOptions;
+use App\ContractEngine\ContractParts;
 use App\ContractEngine\ContractVersions;
+use App\Enums\ContractPartName;
 use App\Enums\AllowanceMode;
 use App\Lunar\Models\ContractProduct;
 use App\Lunar\Models\ContractProductVariant;
@@ -11,6 +14,7 @@ use App\Lunar\Models\Price;
 use App\Models\Account;
 use App\Models\ClientRole;
 use App\Models\Contract;
+use App\Models\ContractPart;
 use App\Models\ContractVersion;
 use App\Models\Membership;
 use App\Models\Role;
@@ -25,7 +29,10 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Lunar\Admin\Models\Staff;
+use Lunar\FieldTypes\TranslatedText;
 use Lunar\Models\Currency;
+use Lunar\Models\Language;
+use Lunar\Models\Product;
 use Lunar\Models\Order;
 use Lunar\Models\ProductVariant;
 use PragmaRX\Google2FAQRCode\Google2FA;
@@ -373,4 +380,70 @@ function giveAddress(Account $account, array $overrides = [], bool $subAgent = f
     ])->save();
 
     return $account;
+}
+
+/**
+ * Blocks that make every part of a contract complete, keyed by part name. Overrides replace a
+ * whole part's blocks.
+ *
+ * @param  array<string, list<array<string, mixed>>>  $overrides
+ * @return array<string, list<array{type: string, data: array<string, mixed>}>>
+ */
+function builderBlocks(array $overrides = []): array
+{
+    return [
+        'basic_info' => [
+            ['type' => 'client_details', 'data' => ['client_name' => 'Harbour Hotels']],
+            ['type' => 'contract_dates', 'data' => ['starts_on' => '2027-01-01', 'ends_on' => '2028-12-31']],
+        ],
+        'people_accounts' => [
+            ['type' => 'staff_details', 'data' => ['departments' => ['Kitchen'], 'job_titles' => [], 'employment_types' => []]],
+            ['type' => 'branches', 'data' => ['label' => 'Branch']],
+        ],
+        'client_access' => [['type' => 'access_ceiling', 'data' => ['permissions' => [P::ORDER_OWN, P::VIEW_PEOPLE]]]],
+        'products_prices' => [['type' => 'products', 'data' => ['price_display' => 'show']]],
+        'ordering' => [['type' => 'who_can_order', 'data' => ['who_orders' => 'both', 'order_edit_hours' => 24]]],
+        'payments' => [['type' => 'who_pays', 'data' => ['payer_model' => 'allowance', 'card_extras_allowed' => true]]],
+        'delivery' => [['type' => 'delivery', 'data' => ['destinations' => ['branch'], 'default_destination' => 'branch']]],
+        'returns' => [['type' => 'returns', 'data' => ['return_days' => 30, 'reasons' => ['Wrong size']]]],
+        'invoices' => [['type' => 'invoice_schedule', 'data' => ['frequency' => 'monthly', 'recipient_name' => 'Accounts', 'recipient_email' => 'ap@example.com', 'payment_terms_days' => 14]]],
+        ...$overrides,
+    ];
+}
+
+/** Staff who may see, change and publish contracts. */
+function builderStaff(array $extra = []): Staff
+{
+    return staffWith(['ViewAny:Contract', 'Update:Contract', 'Publish:Contract', 'ViewAny:ContractVersion', ...$extra]);
+}
+
+/**
+ * Saves a part of the current contract as the given staff member, signed in just for the call.
+ *
+ * @param  array<mixed>  $blocks
+ */
+function saveBuilderPart(string $part, array $blocks, Staff $by): ContractPart
+{
+    return asStaff($by, fn () => app(ContractParts::class)->save(ContractPartName::from($part), $blocks, $by));
+}
+
+/** Fills every part of the current contract, as the given staff member. */
+function completeContract(Staff $by, array $overrides = []): void
+{
+    foreach (builderBlocks($overrides) as $part => $blocks) {
+        saveBuilderPart($part, $blocks, $by);
+    }
+}
+
+/** A product in the current contract (task 6A's contract_products), returning the product id. */
+function builderProduct(string $name = 'Chef jacket'): int
+{
+    Language::query()->firstOr(fn () => Language::factory()->create(['code' => 'en', 'default' => true]));
+    $product = Product::factory()->create(['status' => 'published', 'attribute_data' => collect(['name' => new TranslatedText(collect(['en' => $name]))])]);
+    $selection = new ContractProduct;
+    $selection->product_id = $product->id;
+    $selection->save();
+    app()->forgetInstance(ContractProductOptions::class);
+
+    return $product->id;
 }

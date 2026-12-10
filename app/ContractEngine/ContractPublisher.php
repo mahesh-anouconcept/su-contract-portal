@@ -1,0 +1,132 @@
+<?php
+
+namespace App\ContractEngine;
+
+use App\ContractEngine\Blocks\BlockRegistry;
+use App\Enums\AllowanceMode;
+use App\Enums\ContractPartName;
+use App\Enums\ContractStatus;
+use App\Models\Contract;
+use App\Models\ContractPart;
+use App\Models\ContractVersion;
+use App\Support\ContractContext;
+use Illuminate\Support\Facades\DB;
+use Lunar\Admin\Models\Staff;
+
+/**
+ * "Check and publish": what is missing before a contract can go live, and the publish itself.
+ *
+ * Publishing freezes the parts as the contract's next version (ContractVersions::publish). The
+ * first publish also moves the contract from Draft to Live, in the same transaction: the contract
+ * row is locked, the change is audited, and the client permission ceiling is published with it.
+ * Later publishes add a version and leave the status alone.
+ *
+ * @phpstan-import-type Blocks from ContractSettings
+ */
+final class ContractPublisher
+{
+    public function __construct(
+        private readonly ContractContext $context,
+        private readonly ContractVersions $versions,
+        private readonly BlockRegistry $registry,
+    ) {}
+
+    /**
+     * What stops the contract going live, part by part, in reading order. Empty when it is ready.
+     *
+     * @return array<string, list<string>> part name => plain reasons
+     */
+    public function missing(): array
+    {
+        $stored = ContractPart::query()->get()->keyBy(fn (ContractPart $part): string => $part->part->value);
+        $missing = [];
+
+        foreach (ContractPartName::cases() as $part) {
+            $reasons = $this->registry->missing($part, $stored->get($part->value)->blocks ?? []);
+
+            if ($reasons !== []) {
+                $missing[$part->value] = $reasons;
+            }
+        }
+
+        return $missing;
+    }
+
+    /**
+     * @param  string  $effectiveOn  a Sydney date (Y-m-d), today or later
+     *
+     * @throws ContractRulesRefused
+     */
+    public function publish(string $effectiveOn, AllowanceMode $allowanceMode, Staff $by): ContractVersion
+    {
+        return DB::transaction(function () use ($effectiveOn, $allowanceMode, $by): ContractVersion {
+            StaffActor::require($by, ContractVersions::PUBLISH_PERMISSION);
+            $contract = Contract::query()->whereKey($this->context->id())->lockForUpdate()->firstOrFail();
+
+            if (in_array($contract->status, [ContractStatus::Ended, ContractStatus::Archived], true)) {
+                throw new ContractRulesRefused('This contract has ended, so it can’t be published.');
+            }
+
+            if ($this->missing() !== []) {
+                throw new ContractRulesRefused('The contract isn’t ready: finish every part first.');
+            }
+
+            $parts = ContractPart::query()->get()->mapWithKeys(fn (ContractPart $part): array => [$part->part->value => $part->blocks])->all();
+            $version = $this->versions->publish($parts, $this->windows($parts), $effectiveOn, $allowanceMode, $by);
+
+            $contract->forceFill(['client_ceiling' => $this->ceiling($parts)]);
+
+            if ($contract->status === ContractStatus::Draft) {
+                $contract->forceFill(['status' => ContractStatus::Live]);
+            }
+
+            $contract->save();
+
+            return $version;
+        });
+    }
+
+    /**
+     * The time windows the blocks set; the rest take 12C's defaults.
+     *
+     * @param  array<string, Blocks>  $parts
+     * @return array<string, int>
+     */
+    private function windows(array $parts): array
+    {
+        $data = $this->dataByType($parts);
+
+        return array_filter([
+            'order_edit_hours' => $data['who_can_order']['order_edit_hours'] ?? null,
+            'return_days' => $data['returns']['return_days'] ?? null,
+            'approval_expiry_days' => $data['approval']['expiry_days'] ?? null,
+            'cover_days' => $data['allowance']['cover_days'] ?? null,
+        ], fn (?int $days): bool => $days !== null);
+    }
+
+    /**
+     * @param  array<string, Blocks>  $parts
+     * @return list<string>
+     */
+    private function ceiling(array $parts): array
+    {
+        return $this->dataByType($parts)['access_ceiling']['permissions'] ?? [];
+    }
+
+    /**
+     * @param  array<string, Blocks>  $parts
+     * @return array<string, array<string, mixed>>
+     */
+    private function dataByType(array $parts): array
+    {
+        $data = [];
+
+        foreach ($parts as $blocks) {
+            foreach ($blocks as $block) {
+                $data[$block['type']] ??= $block['data'];
+            }
+        }
+
+        return $data;
+    }
+}
