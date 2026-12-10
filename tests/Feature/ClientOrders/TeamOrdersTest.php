@@ -66,8 +66,8 @@ describe('the team orders list', function () {
             ->filterTable('person', $this->w['westUser']->id)->assertCountTableRecords(1)
             ->resetTableFilters()->filterTable('branch', $this->w['east']->id)->assertCountTableRecords(3)
             ->resetTableFilters()->filterTable('state', 'draft')->assertCountTableRecords(0)
-            ->resetTableFilters()->filterTable('dates', ['from' => now()->addDay()->toDateString(), 'until' => null])->assertCountTableRecords(0)
-            ->resetTableFilters()->filterTable('dates', ['from' => now()->subDay()->toDateString(), 'until' => now()->toDateString()])->assertCountTableRecords(5);
+            ->resetTableFilters()->filterTable('dates', ['from' => now('Australia/Sydney')->addDay()->toDateString(), 'until' => null])->assertCountTableRecords(0)
+            ->resetTableFilters()->filterTable('dates', ['from' => now('Australia/Sydney')->subDay()->toDateString(), 'until' => now('Australia/Sydney')->toDateString()])->assertCountTableRecords(5);
     });
 
     it('refuses the page to someone without “See their team’s orders”', function () {
