@@ -4,6 +4,7 @@ namespace App\Filament\Staff\Pages;
 
 use App\Branding\ContractBrand;
 use App\Branding\ContractBranding;
+use App\Branding\SignInBrand;
 use App\Filament\Outcome;
 use App\Models\Contract;
 use BackedEnum;
@@ -63,13 +64,33 @@ class ContractBrandPage extends Page
                     'brand' => ContractBrand::for($contract),
                     'contractName' => $contract->name,
                     'logo' => ContractBrand::for($contract)->logoContents(),
+                    'signInUrl' => self::permits(ContractBranding::PERMISSION) ? SignInBrand::signInUrl($contract) : null,
                 ]),
         ]);
     }
 
     protected function getHeaderActions(): array
     {
-        return [$this->editBrandAction(), $this->chooseContractAction()];
+        return [$this->editBrandAction(), $this->rotateKeyAction(), $this->chooseContractAction()];
+    }
+
+    private function rotateKeyAction(): Action
+    {
+        return Action::make('rotateKey')
+            ->label('Create or reset sign-in link')
+            ->icon('heroicon-m-key')
+            ->color('gray')
+            ->visible(fn (): bool => $this->contractId !== null)
+            ->authorize(fn (): bool => self::permits(ContractBranding::PERMISSION))
+            ->requiresConfirmation()
+            ->modalDescription('This makes a new branded sign-in link. Every earlier link for this contract stops working.')
+            ->action(function (): void {
+                $by = Filament::auth()->user();
+
+                if ($by instanceof Staff) {
+                    Outcome::run(fn () => app(ContractBranding::class)->rotateEntryKey(Contract::query()->findOrFail($this->contractId), $by), 'Sign-in link created');
+                }
+            });
     }
 
     private function editBrandAction(): Action

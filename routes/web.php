@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\BrandedSignInController;
 use App\Http\Controllers\BrandLogoController;
 use App\Http\Controllers\ClientInvitationController;
 use App\Http\Controllers\StaffInvitationController;
@@ -40,3 +41,13 @@ Route::controller(ClientInvitationController::class)
 Route::get('/brand/logo', BrandLogoController::class)
     ->middleware(['web', 'auth:web', ClientPanelAccess::class])
     ->name('brand.logo');
+
+// A contract's branded sign-in address and logo (task 7B): signed, and keyed by the contract's
+// rotatable entry key. Guests only read the brand; neither route sets the contract context.
+Route::controller(BrandedSignInController::class)
+    ->prefix('c/{entryKey}')
+    ->middleware(['web', 'throttle:60,1'])
+    ->group(function (): void {
+        Route::get('/login', 'show')->name('brand.signin');
+        Route::get('/logo', 'logo')->name('brand.signin-logo');
+    });

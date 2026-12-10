@@ -77,6 +77,10 @@ return [
         ["DB::statement('alter table lunar_carts drop constraint lunar_carts_member_only_check');", 'Drops the member-only cart CHECK on rollback.'],
         ["DB::statement('drop index lunar_carts_one_open_per_member');", 'Drops the one-open-cart index on rollback.'],
     ],
+    'database/migrations/2026_12_10_170000_add_entry_key_to_contracts.php' => [
+        ["DB::statement(\"alter table contracts add constraint contracts_entry_key_format check (entry_key is null or entry_key ~ '^[A-Za-z0-9]{24}$')\");", 'Static PostgreSQL CHECK: the sign-in entry key is 24 letters and digits.'],
+        ["DB::statement('alter table contracts drop constraint contracts_entry_key_format');", 'Drops the entry key CHECK on rollback.'],
+    ],
     'database/migrations/2026_12_10_160000_add_branding_to_contracts.php' => [
         ["DB::statement(\"alter table contracts add constraint contracts_brand_colours_hex check ((brand_primary is null or brand_primary ~ '^#[0-9A-Fa-f]{6}$') and (brand_accent is null or brand_accent ~ '^#[0-9A-Fa-f]{6}$'))\");", 'Static PostgreSQL CHECK: brand colours are exactly #RRGGBB.'],
         ["DB::statement(\"alter table contracts add constraint contracts_brand_logo_path_safe check (brand_logo_path is null or brand_logo_path ~ '^brand/[0-9a-f]{40}\\\\.png$')\");", 'Static PostgreSQL CHECK: the logo path is one of our random brand/<hex>.png names.'],

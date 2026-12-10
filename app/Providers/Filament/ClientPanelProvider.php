@@ -5,6 +5,7 @@ namespace App\Providers\Filament;
 use App\Auth\ClientAccess;
 use App\Auth\PanelAccess;
 use App\Branding\ContractBrand;
+use App\Branding\SignInBrand;
 use App\ContractEngine\PersonAddresses;
 use App\Filament\Auth\AuditedAppAuthentication;
 use App\Filament\Auth\Login;
@@ -52,7 +53,25 @@ class ClientPanelProvider extends PanelProvider
     /** The signed-in person's contract brand; the Southern Uniforms brand on pages before sign-in. */
     private function brand(): ContractBrand
     {
-        return app(ContractContext::class)->has() ? ContractBrand::for(app(ContractContext::class)->contract()) : ContractBrand::default();
+        return app(ContractContext::class)->has() ? ContractBrand::for(app(ContractContext::class)->contract()) : app(SignInBrand::class)->brand();
+    }
+
+    /** The logo address: the signed-in person's own, a signed keyed one on the branded sign-in page, or ours. */
+    private function logoUrl(): string
+    {
+        $brand = $this->brand();
+
+        if ($brand->logoPath === null) {
+            return asset('images/brand/logo.png');
+        }
+
+        if (app(ContractContext::class)->has()) {
+            return route('brand.logo', ['v' => substr(sha1($brand->logoPath), 0, 10)]);
+        }
+
+        $contract = app(SignInBrand::class)->contract();
+
+        return ($contract === null ? null : app(SignInBrand::class)->logoUrl($contract)) ?? asset('images/brand/logo.png');
     }
 
     public function panel(Panel $panel): Panel
@@ -63,7 +82,7 @@ class ClientPanelProvider extends PanelProvider
             ->authGuard('web')
             ->authPasswordBroker('users')
             ->brandName(fn (): string => $this->brand()->name)
-            ->brandLogo(fn (): string => $this->brand()->logoPath === null ? asset('images/brand/logo.png') : route('brand.logo', ['v' => substr(sha1($this->brand()->logoPath), 0, 10)]))
+            ->brandLogo(fn (): string => $this->logoUrl())
             ->brandLogoHeight('3rem')
             ->favicon(fn (): string => asset('images/brand/icon.png'))
             ->colors(['primary' => '#242256'])

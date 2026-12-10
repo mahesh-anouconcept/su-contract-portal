@@ -22,6 +22,15 @@
         <div><dt class="font-medium">Help contact</dt><dd>@if ($brand->hasHelp()) {{ collect([$brand->helpName, $brand->helpEmail, $brand->helpPhone])->filter()->implode(' · ') }} @else Not set @endif</dd></div>
     </dl>
     <div>
+        <p class="font-medium">Branded sign-in link</p>
+        @if ($signInUrl)
+            <p class="break-all text-xs">{{ $signInUrl }}</p>
+            <p class="text-xs text-gray-600">Give this link to the client. Only people in this contract can sign in through it.</p>
+        @else
+            <p>Not created yet</p>
+        @endif
+    </div>
+    <div>
         <p class="font-medium">Logo</p>
         @if ($logo)
             <img src="data:image/png;base64,{{ base64_encode($logo) }}" alt="Logo of {{ $brand->name }}" class="mt-2 max-h-20">

@@ -74,6 +74,21 @@ final class ContractBranding
     }
 
     /**
+     * Creates or replaces the contract's sign-in entry key. Every earlier branded sign-in and logo
+     * address stops working at once. Audited like any other change.
+     */
+    public function rotateEntryKey(Contract $contract, Staff $by): Contract
+    {
+        return DB::transaction(function () use ($contract, $by): Contract {
+            StaffActor::require($by, self::PERMISSION);
+            $locked = Contract::query()->whereKey($contract->getKey())->lockForUpdate()->firstOrFail();
+            $locked->forceFill(['entry_key' => Str::random(24)])->save();
+
+            return $locked;
+        });
+    }
+
+    /**
      * @return array<string, list<mixed>>
      */
     public static function rules(): array
