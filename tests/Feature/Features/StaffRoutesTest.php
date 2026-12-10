@@ -127,3 +127,21 @@ it('refuses a staff member with no permissions on every declared staff page and 
         $this->get(staffRouteUrl($name))->assertForbidden();
     }
 });
+
+it('refuses a manifest that declares a Lunar route under one of our pages', function () {
+    $this->actingAs(superAdmin(), 'staff');
+    $directory = sys_get_temp_dir().'/feature-manifests-'.bin2hex(random_bytes(6));
+    mkdir($directory);
+    file_put_contents("$directory/a.php", "<?php return ['staff' => ['pages' => ['App\\\\Filament\\\\Staff\\\\Pages\\\\ContractList' => ['routes' => ['resources.products.index'], 'shield_exclude' => true]]]];");
+    $manifests = FeatureManifests::fromDirectory($directory);
+    unlink("$directory/a.php");
+    rmdir($directory);
+
+    $route = guardedStaffRoutes()['resources.products.index'];
+    $request = Request::create('/');
+    $request->setRouteResolver(fn () => $route);
+    $request->setLaravelSession(app('session')->driver());
+
+    expect(fn () => (new StaffPanelAccess($manifests))->handle($request, fn () => response('through')))
+        ->toThrow(HttpException::class);
+});

@@ -70,7 +70,7 @@ Developers and AI agents only. Nothing changes for end users. Behaviour stays id
 
 Fable approved the approach and the `app/Features` folder. It rejected `config/features/`, because Laravel would load and cache it. These changes are required:
 
-1. **Routes are bound to their classes.** The route test proves each declared route resolves to the class it is declared under. Every declared class must be in `App\Filament\Staff` or `App\Filament\Client`, so a manifest cannot open a Lunar route.
+1. **Routes are bound to their classes.** The route test proves each declared route resolves to the class it is declared under. Every declared class must be in `App\Filament\Staff` or `App\Filament\Client`, and `StaffPanelAccess` refuses (403) a declared staff route that its declaring class does not serve, so a manifest cannot open a Lunar route. The client `routes` key is checked only by tests (`ClientRoutesTest`); there is no client allow-list at runtime, and client pages rely on their own `canAccess()` and the contract middleware.
 2. **The pinning test is temporary.** It checks behaviour: the registered panel pages, and route probes through the middleware, because `WITH_MFA` is private. It guards steps 1 to 7. It is then replaced by permanent invariant tests (item 1, plus the access tests), so it does not become a new shared list. Fable approved removing it.
 3. **The `canAccess()` arch test uses reflection.** The declaring class must not be a Filament class. Traits count: `ChecksShopAccess` provides it for the cart, checkout and confirmation pages.
 4. **There is a client-side refusal test** for every declared client page, as well as the staff one.

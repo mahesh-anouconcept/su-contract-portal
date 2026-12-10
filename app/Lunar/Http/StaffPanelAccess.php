@@ -6,6 +6,7 @@ use App\Auth\PanelAccess;
 use App\Support\FeatureManifests;
 use Closure;
 use Filament\Facades\Filament;
+use Filament\Resources\Resource;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
@@ -20,6 +21,10 @@ use Symfony\Component\HttpFoundation\Response;
  *   (app/Features/*.php, key `staff`) and the panel's own auth routes are reachable; each screen
  *   then checks its policy. Every Lunar resource stays locked until a feature audits its writes
  *   and declares it.
+ * - A declared route must also be served by the class that declares it: the route's action class
+ *   equals the declaring page, or is one of the declaring resource's pages (getPages()). A manifest
+ *   that names a Lunar route under one of our pages is refused with 403. The central routes
+ *   (dashboard, pre-MFA) are not declared by a manifest and skip this check.
  */
 final class StaffPanelAccess
 {
@@ -64,6 +69,7 @@ final class StaffPanelAccess
         }
 
         abort_unless(in_array($routeName, $this->named($prefix, $this->routesWithMfa()), true), 403);
+        abort_unless($this->servedByDeclaringClass($request, $prefix, $routeName), 403);
 
         return $next($request);
     }
@@ -78,6 +84,34 @@ final class StaffPanelAccess
     {
         return $staff !== null
             && (int) $request->session()->get(self::SESSION_VERSION, 0) !== (int) $staff->getAttribute('session_version');
+    }
+
+    /** Does the class serving this route belong to the page or resource that declares the route? */
+    private function servedByDeclaringClass(Request $request, string $prefix, string $routeName): bool
+    {
+        $owner = $this->features->staffRouteOwners()[substr($routeName, strlen($prefix))] ?? null;
+
+        if ($owner === null) {
+            return true;
+        }
+
+        $served = (string) $request->route()?->getActionName();
+
+        if ($served === $owner) {
+            return true;
+        }
+
+        if (! is_subclass_of($owner, Resource::class)) {
+            return false;
+        }
+
+        foreach ($owner::getPages() as $registration) {
+            if ($registration->getPage() === $served) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

@@ -68,6 +68,7 @@ it('refuses a bad manifest', function (array $files, string $message) {
     'two areas with one sort number' => [['a.php' => areaManifest('One', 10, 'ViewAny:Staff'), 'b.php' => areaManifest('Two', 10, 'Create:Staff')], 'same sort number'],
     'a bad permission name' => [['a.php' => areaManifest('One', 10, 'view staff')], 'bad permission name'],
     'action-only without a label' => [['a.php' => areaManifest('One', 10, 'ViewAny:Staff'), 'b.php' => "<?php return ['action_only' => ['Nope:Thing']];"], 'has no label in any permission area'],
+    'a permission in two areas' => [['a.php' => areaManifest('One', 10, 'ViewAny:Staff'), 'b.php' => areaManifest('Two', 20, 'ViewAny:Staff')], 'appears in areas'],
     'action-only twice' => [['a.php' => "<?php return ['action_only' => ['A:B']];", 'b.php' => "<?php return ['action_only' => ['A:B']];"], 'is listed twice'],
 ]);
 
@@ -76,6 +77,12 @@ function areaManifest(string $area, int $sort, string $permission): string
 {
     return "<?php return ['permissions' => ['$area' => ['sort' => $sort, 'description' => 'Test area', 'labels' => ['$permission' => 'A label']]]];";
 }
+
+it('lets an allowlisted permission appear in two areas', function () {
+    $manifests = loadFixture(['a.php' => areaManifest('One', 10, 'Update:Contract'), 'b.php' => areaManifest('Two', 20, 'Update:Contract')]);
+
+    expect($manifests->areas())->toHaveCount(2);
+});
 
 it('puts areas in sort order and keeps each manifest in file-name order', function () {
     $manifests = loadFixture([
@@ -121,10 +128,12 @@ it('gives every declared page its own canAccess() check, never Filament\'s open 
     $manifests = realManifests();
 
     foreach ([...array_keys($manifests->staffPages()), ...array_keys($manifests->clientPages())] as $page) {
-        $declaring = (new ReflectionClass($page))->getMethod('canAccess')->getDeclaringClass()->getName();
+        $method = (new ReflectionClass($page))->getMethod('canAccess');
+        $declaring = $method->getDeclaringClass()->getName();
 
         expect($declaring)->not->toStartWith('Filament\\', "$page uses Filament's default canAccess(), which lets anyone in")
-            ->and($declaring)->not->toStartWith('Lunar\\', "$page uses Lunar's canAccess()");
+            ->and($declaring)->not->toStartWith('Lunar\\', "$page uses Lunar's canAccess()")
+            ->and(str_starts_with((string) $method->getFileName(), dirname(__DIR__, 2).'/app/'))->toBeTrue("$page takes canAccess() from outside app/");
     }
 });
 

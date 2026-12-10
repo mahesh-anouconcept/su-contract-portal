@@ -16,8 +16,12 @@ use InvalidArgumentException;
  *  - `action_only`: permission names used by actions that have no Shield screen.
  *  - `bindings`: port interface => the class that serves it.
  *
- * Every declared page and resource must sit in App\Filament\Staff or App\Filament\Client, so a
- * manifest cannot open a Lunar route. An unknown key, a duplicate or a wrong type throws.
+ * Every declared page and resource must sit in App\Filament\Staff or App\Filament\Client. This
+ * loader checks the class names only. At runtime, StaffPanelAccess also checks that the route being
+ * served belongs to the class that declares it, so a manifest cannot open a Lunar route by naming
+ * one. The client `routes` key is checked by tests only (ClientRoutesTest): there is no client
+ * allow-list at runtime, and client pages rely on their own canAccess() and the contract middleware.
+ * An unknown key, a duplicate or a wrong type throws.
  *
  * This class is plain PHP on purpose: no facades, no config(), no closures and no cache. The Shield
  * config reads it before facades exist, and tests can load a fixture directory.
@@ -25,6 +29,9 @@ use InvalidArgumentException;
 final class FeatureManifests
 {
     private const KEYS = ['staff', 'client', 'permissions', 'action_only', 'bindings'];
+
+    /** Permissions that may appear in more than one area. Any other repeat throws. */
+    private const SHARED_PERMISSIONS = ['Update:Contract'];
 
     private const STAFF_NAMESPACE = 'App\\Filament\\Staff\\';
 
@@ -116,6 +123,7 @@ final class FeatureManifests
 
         self::checkRoutesAreUnique($staff, $client);
         self::checkSortsAreUnique($areas);
+        self::checkPermissionsAreNotShared($areas);
         self::checkActionOnlyAreKnown($areas, $actionOnly);
 
         uasort($areas, fn (array $a, array $b): int => $a['sort'] <=> $b['sort']);
@@ -173,6 +181,24 @@ final class FeatureManifests
     public function clientRoutes(): array
     {
         return self::routesOf([...$this->clientPages, ...$this->clientResources]);
+    }
+
+    /**
+     * The class that declares each staff route (name after the panel prefix => page or resource class).
+     *
+     * @return array<string, class-string>
+     */
+    public function staffRouteOwners(): array
+    {
+        $owners = [];
+
+        foreach ([...$this->staffPages, ...$this->staffResources] as $class => $entry) {
+            foreach ($entry['routes'] as $route) {
+                $owners[$route] = $class;
+            }
+        }
+
+        return $owners;
     }
 
     /** @return list<class-string> */
@@ -358,6 +384,21 @@ final class FeatureManifests
                 throw new InvalidArgumentException("Permission areas \"{$seen[$area['sort']]}\" and \"$name\" use the same sort number.");
             }
             $seen[$area['sort']] = $name;
+        }
+    }
+
+    /** @param  array<string, array{permissions: array<string, string>}>  $areas */
+    private static function checkPermissionsAreNotShared(array $areas): void
+    {
+        $seen = [];
+
+        foreach ($areas as $name => $area) {
+            foreach (array_keys($area['permissions']) as $permission) {
+                if (isset($seen[$permission]) && ! in_array($permission, self::SHARED_PERMISSIONS, true)) {
+                    throw new InvalidArgumentException("Permission $permission appears in areas \"{$seen[$permission]}\" and \"$name\". Only an allowlisted permission may be shared.");
+                }
+                $seen[$permission] = $name;
+            }
         }
     }
 
