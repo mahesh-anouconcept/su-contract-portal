@@ -222,3 +222,7 @@ Paths per task are listed in each task's pull request plan.
   1. Follow-up task: split the shared lists (StaffPermissions ACTION_ONLY, StaffPanelAccess WITH_MFA, the panel `pages()` lists, the filament-shield exclusions, AppServiceProvider bindings, raw-sql-allowlist, the Pest helpers) so each feature registers itself in its own file.
   2. Follow-up fixes from `docs/plans/review-follow-ups.md`: email triggers, the recycle bin gap, duplicate list entries.
   3. Build 11A (back office), 11B (reports), 15 (invoices), 16 (ShipStation) and A1, one task at a time, branched from main.
+  4. **Last, after every build task (owner request, 11/12/2026):** a demo for the boss.
+     - Update the local database with `migrate`, never `migrate:fresh`.
+     - Add a `DemoSeeder`. It is idempotent and refuses to run in production. It builds three contracts, one of each type (employer pays with approval, allowance, employee pays), through the app's own services. It adds only a few users: one super admin, plus one contract admin and two employees per contract.
+     - Do a browser check of sign-in, shop, checkout and approval.
