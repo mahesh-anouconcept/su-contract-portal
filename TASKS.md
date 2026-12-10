@@ -11,22 +11,23 @@ Only edit files inside your task's paths. Shared files (`composer.json`, `routes
 | 1b | Laravel Boost, model/effort and handoff rules | Claude | Codex | Done (PR #3) | |
 | 2 | Lunar trial | Codex | Claude | Done (PR #2, never merged) | |
 | 5 | Contracts, contract scope, audit trail | Claude | Codex | Done (PR #5) | |
-| 6A | Lunar 1.5 install, panel locked, contract customer group, `contract_products`, guarded price service | Codex | Claude | Built (`codex/lunar-adopt`, PR #6; interim blockers closed by the lead); in the 4A/4B stack | Codex review when back, then owner OK |
-| 3 | Sign-in on Filament 4 for both guards (`staff`: Lunar panel; `web`: client panel), app-code MFA, step-up one-time code, expiring invites | Claude | Codex | Built, in review (PR #8, stacked on 6A) | Branch `claude/sign-in`: Codex reviews the build (see plan Build notes); rebase on `main` after 6A merges |
-| 4 | Roles and levels (spatie per guard), see-down-not-sideways, non-delegable restore permission | Claude | Codex | 4A built; Claude interim review APPROVE (its one non-blocking fix done); 298 tests green. Waiting for ONE final Codex review (workspace out of credits since 2026-12-10) | Branch `claude/roles`: when Codex has credits, run one Codex read-only review (effort high) of `git diff origin/claude/sign-in...HEAD`, with the plan's review sections as context; fix only what it raises; then the owner's OK on PR #11. Then plan 4B stacked on `claude/roles` |
-| 4B | Client memberships, client roles, invitations, client panel access | Claude | Codex | Built (PR #17); Claude interim review APPROVE (round 2); 333 tests green. Waiting for one Codex review | One Codex read-only review when back, then owner OK. Next task: 6A (Lunar adoption), per milestones |
-| 7 | Contract branding (logo, colours, help contact) | Claude | Codex | Building (Sonnet, `claude/brand-build`, plan PR #9) | Opus interim review |
-| 8 | Contract builder: parts, blocks (incl. decoration and freight, owner rev 2), check and publish wired to 12C versions | Claude | Codex | Building (Sonnet, `claude/builder-build`, plan PR #12 rev 2) | Opus interim review; then engines read the block settings |
-| 12A | Allowance ledger and funding rules | Claude | Codex | Built (PR #24); interim findings fixed (484 tests on 8.3; whole-line reserves, one-request cover limit) | Codex review when back; 13A/16 items in build notes |
-| 12B | Who pays each line, order states, approvals | Claude | Codex | Built (PR #27); Opus interim CHANGES, all 4 fixed (693 tests) | Merge refund records with 14 (plan in 14 build notes); Codex review |
-| 12C | Delivery rules, checkout fields, contract versions | Claude | Codex | Built (PR #23); interim APPROVE; findings fixed (470 tests) | Codex review when back, then owner OK |
-| 12D | People's addresses, add-your-address prompt, G-NAF address suggestions | Claude | Codex | Built (PR #25); Opus interim APPROVE; all findings fixed (534 tests) | Codex review when back, then owner OK |
-| 13A, 13B, 14 | Storefront and checkout; my orders, ordering for others, approvals inbox; Stripe (stripe/stripe-php) and refunds | Claude | Codex | Plans reviewed (PR #19). 14 foundation built (PR #30), Opus findings being fixed. 13A building (`claude/storefront-build`) | Merge 12B+14 refunds, wire 14 into 13A |
-| 11A, 11B, 15, 16 | Orders desk and people; dashboards, reports, activity log; invoices and receipts (Xero in version 2); order changes and ShipStation | Claude | Codex | Plans reviewed (PR #20) | Build per milestones (weeks 2–4) |
-| 17–20 | Emails; staff catalogue screens; recycle bin and restore; deploy and operations | Claude | Codex | Plans reviewed (PR #21). All four built, Opus-reviewed, findings fixed: 17 PR #29, 18 PR #31 (416 tests), 19 PR #32 (404), 20 PR #28. R2 package install waits for the owner | Codex reviews when back, then owner OK |
-| R1 | Rulebook: Claude subagent reviews first, then one final Codex review | Claude | Codex | Open (PR #13) | Branch `claude/review-order`: Codex review when it has credits, then owner OK, then merge |
-| 11 | Back office for Southern Uniforms staff: 11A orders desk (all contracts, who ordered, payer, approvals), people directory, global search; 11B dashboards, reports, activity log; fulfilment later | Claude | Codex | Not planned yet (gap found by the owner, 2026-12-10) | Write the launch scope map first (every user type's day-one journeys mapped to tasks); owner picks launch-day scope; see the launch scope map (PR #14); plan 11A after 4B |
-| 6B | Cart pricing stage and cart guards | Claude (Codex out) | Codex | Built (`claude/cart-pricing`, PR #22); interim review APPROVE, findings fixed | Codex review when back; GST mode becomes a super-admin setting with audited price conversion (task 18 plan, owner decision 10 Dec); `config/lunar/pricing.php` stays `false` until then. |
+| 6A | Lunar 1.5 install, panel locked, contract customer group, `contract_products`, guarded price service | Codex | Claude | Merged (PR #6) 10/12/2026 | Codex reviews merged work after the fact when back |
+| 3 | Sign-in on Filament 4 for both guards, app-code MFA, step-up one-time code, expiring invites | Claude | Codex | Merged (PR #8) 10/12/2026 | Codex reviews merged work after the fact when back |
+| 4 | Roles and levels (spatie per guard), see-down-not-sideways, non-delegable restore permission | Claude | Codex | Merged (PR #11) 10/12/2026 | Codex reviews merged work after the fact when back |
+| 4B | Client memberships, client roles, invitations, client panel access | Claude | Codex | Merged (PR #17) 10/12/2026 | Codex reviews merged work after the fact when back |
+| 7, 7B | Contract branding (logo, colours, help contact); branded sign-in page | Claude | Codex | Merged (PR #33, PR #36) 10/12/2026 | Follow-ups in `docs/plans/review-follow-ups.md` |
+| 8 | Contract builder: parts, blocks, check and publish wired to 12C versions | Claude | Codex | Merged (PR #35) 10/12/2026 | Follow-ups in `docs/plans/review-follow-ups.md` |
+| 12A | Allowance ledger and funding rules | Claude | Codex | Merged (PR #24) 10/12/2026 | Codex reviews merged work after the fact when back |
+| 12B | Who pays each line, order states, approvals | Claude | Codex | Merged (PR #27; refunds merged with 14 in PR #34) 10/12/2026 | Wire the approval emails (Task 17 follow-up) |
+| 12C | Delivery rules, checkout fields, contract versions | Claude | Codex | Merged (PR #23) 10/12/2026 | Follow-up: freight and quantity limits |
+| 12D | People's addresses, add-your-address prompt, G-NAF address suggestions | Claude | Codex | Merged (PR #25) 10/12/2026 | Route its address email through Task 17's AddressReminder |
+| 13A, 13B, 14 | Storefront and checkout; my orders, ordering for others, approvals inbox; Stripe and refunds | Claude | Codex | Merged (PR #37, #38, #34) 10/12/2026. PR #30 closed (superseded by #34) | Wire order, receipt and refund emails |
+| 21 | Integration settings for the super admin (Stripe, ShipStation keys) | Claude | Codex | Merged (PR #40) 10/12/2026 | Codex reviews merged work after the fact when back |
+| 11A, 11B, 15, 16 | Orders desk and people; dashboards, reports, activity log; invoices and receipts (Xero in version 2); order changes and ShipStation | Claude | Codex | Plans reviewed (PR #20). Not built | **Next to build**, one at a time, from main (see Progress, 11/12/2026) |
+| 17–20 | Emails; staff catalogue screens; recycle bin and restore; deploy and operations | Claude | Codex | Merged (PR #29, #31, #32, #28) 10/12/2026 and 11/12/2026 | Follow-ups: email triggers, recycle bin gap |
+| R1 | Rulebook: Claude subagent reviews first, then one final Codex review | Claude | Codex | Merged (PR #13) 10/12/2026 | Done |
+| 11 | Back office for Southern Uniforms staff (scope: launch scope map, PR #14) | Claude | Codex | Split into 11A and 11B (see above) | See 11A, 11B |
+| 6B | Cart pricing stage and cart guards | Claude | Codex | Merged (PR #22) 10/12/2026 | GST mode becomes a super-admin setting with audited price conversion (Task 15) |
 
 Paths per task are listed in each task's pull request plan.
 
@@ -92,6 +93,30 @@ Paths per task are listed in each task's pull request plan.
 - **13B:** Sonnet is building it in worktree `su-orders`, branch `claude/orders-build`, stacked on 13A.
 - **Removed worktrees:** 13 finished worktrees, all pushed. Kept: su-shop, su-builder, su-brand, su-orders, su-ops (pending composer require), su-contract-portal-codex.
 
+**Session of 10 December 2026, evening: the merge chain is running (lead: Opus).**
+- **Merged into main:** #26, #13, #6, #8, #11, #17, #22 and #24.
+- **Merge method:** squash merge. Each child is synced with main without a force push, using a merge commit that keeps the child's tree plus main's own changes. Sibling PRs built on the same parent (for example #23 after #24) need a real merge that keeps both sides; a Sonnet agent does it.
+- **Owner decisions this session:**
+  - Merge everything that passes the checks, without asking.
+  - Integration keys (Stripe, ShipStation) are set by the super admin in the panel: task 21, branch `claude/integration-settings`.
+  - Never block on missing keys or on a manual Stripe check.
+- **Fable decisions for the owner:**
+  - The billing address follows the buyer.
+  - 13B recipients are memberships with `is_recipient`.
+  - Spend excludes orders awaiting approval or payment, and is net of refunds.
+  - Packages approved: stripe/stripe-php, spatie/laravel-backup, spatie/laravel-health.
+- **New PRs:** #38 (13B, on 13A); task 21 integration settings (on 13A).
+- **Review follow-ups:** all non-blocking findings are in `docs/plans/review-follow-ups.md`. Items marked "before X" must land before X ships.
+- **Next merges, in order:** #23 (merge with main in progress), #25, #27, #34, #37, #33, #36, #35, #29, #31, #32, #28, then #38 and task 21.
+- **Owner open items:**
+  - Choose a dead-man's-switch service.
+  - Confirm the G-NAF product and licence.
+  - Does Southern Uniforms invoice employers at approval or at dispatch?
+  - Equal-peer staff rule (Fable to decide).
+  - R2 package install.
+  - cPanel details.
+  - ShipStation access.
+
 **Read first, in order:**
 1. `AGENTS.md`.
 2. This file.
@@ -144,7 +169,7 @@ Paths per task are listed in each task's pull request plan.
 - 7B: **built, PR #36** (593 tests). Open item: the membership check is tested only at the password step. Add tests for the one-time code step and the final sign-in step.
 - 12B+14 merge (`su-pay`): **done.** Review fixes are in: a bank-transfer cap, a single lock order (order first, then refund), a single stale-payment sweep (14's), and the database tests restored. The full suite passes 783/783, checked by the lead.
 
-**Next steps for the new session, in order:**
+**Next steps for the new session, in order** (superseded: see Progress, 11/12/2026, below):
 1. **Opus interim review** of #37 (13A), #35 (8) and #36 (7B), then Sonnet fixes. After that, the Fable final review and merge, following the decision above.
 2. **13B: my orders, ordering for others, approvals inbox.** Then **11A** (orders desk and people; add the staff reader check in the 5 places listed in `docs/plans/task-19-build-notes.md`), **11B**, **15** (invoices, reconciliation, accounting codes, GST mode setting, logo on PDFs), and **16** (ShipStation, eParcel, typed freight and decoration lines). Build them in parallel once 13A exists.
 3. **Follow-ups the reviews assigned:**
@@ -166,3 +191,28 @@ Paths per task are listed in each task's pull request plan.
 - Read-only Aeralife access, for task A1.
 - Answers on: first client and its headcount; whether items are embroidered (now a block, so this is just a confirmation); freight per contract (now a block, so this is just a confirmation).
 
+
+### Progress, 10/12/2026, late evening
+
+- **Merged to main:** #26, #13, #6, #8, #11, #17, #22, #24, #23, #25, #33 and #27.
+- **Method change:** PRs now merge strictly one at a time, in the order sync, CI, merge. Parallel syncs kept undoing each other, because every task edits the same shared lists (StaffPermissions, StaffPanelAccess, LunarPanelServiceProvider, filament-shield, feature reference).
+- **Follow-up task:** split those lists so each feature registers itself in its own file.
+- **#40 (task 21, integration settings):** the owner approved squashing the branch. An earlier commit held literal fake Stripe keys that failed the full-history gitleaks scan for every PR. Tests now build fake keys at runtime with `fakeKey()`.
+- **Fable approved, waiting for sync, CI and merge:** #34 (sync in progress), #35, #36, #37, #38, #40, #28, #29, #31 and #32.
+- **Next merge order:** #34, #37, #38, #40, #35, #36, #28, #29, #31, #32. Then #30 (superseded by #34, close it) and #39 (this PR).
+
+### Progress, 11/12/2026: merge chain complete
+
+- **Every build PR is merged to main:** Tasks 4B, 6B, 7, 7B, 8, 12A to 12D, 13A, 13B, 14, 17, 18, 19, 20 and 21.
+- **Merge fixes caught by the final Fable reviews:**
+  - #29: the staff emails page was refused to every staff member.
+  - #32: re-adding a removed catalogue product failed.
+  - #28: contract logos were missing from the backup.
+  - All three were fixed and tested before merge.
+- **Open PRs:**
+  - Plan PRs: #9, #12, #15, #16, #18, #19, #20, #21, #10 and #14. Their tasks are built, so close them or keep them as records.
+  - #2 is a trial and is never merged.
+- **Next step:**
+  1. Follow-up task: split the shared lists (StaffPermissions ACTION_ONLY, StaffPanelAccess WITH_MFA, the panel `pages()` lists, the filament-shield exclusions, AppServiceProvider bindings, raw-sql-allowlist, the Pest helpers) so each feature registers itself in its own file.
+  2. Follow-up fixes from `docs/plans/review-follow-ups.md`: email triggers, the recycle bin gap, duplicate list entries.
+  3. Build 11A (back office), 11B (reports), 15 (invoices), 16 (ShipStation) and A1, one task at a time, branched from main.
