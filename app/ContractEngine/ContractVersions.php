@@ -68,6 +68,8 @@ final class ContractVersions
                 'snapshot' => $snapshot,
             ])->save();
 
+            DB::afterCommit(fn () => $this->access->forgetCeilings());
+
             return $version;
         });
     }
@@ -97,12 +99,14 @@ final class ContractVersions
      * against that version. Called by checkout (13A) inside its order transaction, for the
      * signed-in person placing the order.
      *
-     * @internal 13A must scope the existing-order check below by contract (Lunar orders have no
-     *           contract_id yet) and add the composite foreign key from order_details to the order.
+     * The order must be in the current contract (Lunar's order model is contract-scoped, and
+     * order_details has a same-contract foreign key to it). $checkoutKey is the idempotency key of
+     * the checkout, unique per contract. $version is the version checkout priced the lines under;
+     * when null the live one is read.
      *
      * @param  array<mixed>  $checkoutFields  field key => value, as sent by the browser
      */
-    public function pinOrder(int $orderId, array $checkoutFields): OrderDetail
+    public function pinOrder(int $orderId, array $checkoutFields, ?string $checkoutKey = null, ?ContractVersion $version = null): OrderDetail
     {
         $orderer = $this->access->current();
 
@@ -110,8 +114,8 @@ final class ContractVersions
             throw new AuthorizationException('You don’t have permission to do that.');
         }
 
-        return DB::transaction(function () use ($orderId, $checkoutFields): OrderDetail {
-            $version = $this->live() ?? throw new ContractRulesRefused('Your contract isn’t ready for orders yet.');
+        return DB::transaction(function () use ($orderId, $checkoutFields, $checkoutKey, $version): OrderDetail {
+            $version ??= $this->live() ?? throw new ContractRulesRefused('Your contract isn’t ready for orders yet.');
             $values = CheckoutFields::validate($version, $checkoutFields);
 
             if (! Order::query()->whereKey($orderId)->exists() || OrderDetail::query()->where('order_id', $orderId)->exists()) {
@@ -123,6 +127,7 @@ final class ContractVersions
                 'order_id' => $orderId,
                 'contract_version_id' => $version->getKey(),
                 'checkout_fields' => $values,
+                'checkout_key' => $checkoutKey,
             ]);
 
             try {

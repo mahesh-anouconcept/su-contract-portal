@@ -2,9 +2,10 @@
 
 namespace App\Auth;
 
+use App\ContractEngine\ContractSnapshot;
+use App\ContractEngine\ContractVersions;
 use App\Models\Account;
 use App\Models\ClientRole;
-use App\Models\Contract;
 use App\Models\Membership;
 use App\Models\User;
 use App\Support\ContractContext;
@@ -19,7 +20,9 @@ use Illuminate\Support\Facades\DB;
  *
  * The rules (task 4 plan, 4B and revisions 1-2):
  * - Effective permissions are the role's permissions within the contract's ceiling, checked each
- *   time, so lowering a ceiling takes effect at once. The main admin holds the whole ceiling.
+ *   time. The ceiling comes from the contract version in force (ContractVersions::live), so a
+ *   new ceiling applies when its version starts, not when it is published. With no version in
+ *   force the ceiling is empty: deny by default. The main admin holds the whole ceiling.
  * - You see and manage only people in your own account subtree whose level is strictly below
  *   yours (see down, never sideways). The main admin's subtree is the whole contract.
  * - Only the main admin builds roles. You assign only roles strictly below your level whose
@@ -30,6 +33,9 @@ use Illuminate\Support\Facades\DB;
 final class ClientAccess
 {
     public const GUARD = 'web';
+
+    /** @var array<int, list<string>> the ceiling in force, per contract, for this request */
+    private array $ceilings = [];
 
     public function __construct(private readonly ContractContext $context) {}
 
@@ -44,11 +50,19 @@ final class ClientAccess
     }
 
     /** @return list<string> */
-    public function ceiling(?Contract $contract = null): array
+    public function ceiling(): array
     {
-        $contract ??= $this->context->contract();
+        $id = $this->context->id();
 
-        return ClientPermissions::only((array) ($contract->getAttribute('client_ceiling') ?? []));
+        return $this->ceilings[$id] ??= ClientPermissions::only(
+            ContractSnapshot::ceiling((array) app(ContractVersions::class)->live()?->snapshot),
+        );
+    }
+
+    /** Drops the remembered ceilings. ContractVersions calls this after it publishes. */
+    public function forgetCeilings(): void
+    {
+        $this->ceilings = [];
     }
 
     /** @return list<string> */
@@ -210,6 +224,10 @@ final class ClientAccess
     {
         DB::transaction(function () use ($target, $roleId, $by): void {
             [$actor, $locked] = $this->lockActorAndTarget($by, $target, ClientPermissions::ASSIGN_ROLES);
+            if ($locked->is_recipient) {
+                throw new ClientAccessRefused('A recipient has no login, so their role can’t be changed.');
+            }
+
             $role = $this->assertAssignable($actor, $roleId);
             $locked->forceFill(['client_role_id' => $role->getKey()])->save();
         });

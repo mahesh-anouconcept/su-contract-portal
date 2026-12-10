@@ -10,7 +10,7 @@ use App\Models\OrderDetail;
 use Illuminate\Validation\ValidationException;
 
 beforeEach(function () {
-    $this->world = clientWorld();
+    $this->world = clientWorld(published: false);
 });
 
 function fieldsVersion(array $fields): ContractVersion

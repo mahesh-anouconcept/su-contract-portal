@@ -8,7 +8,7 @@ use App\Models\Contract;
 use Illuminate\Auth\Access\AuthorizationException;
 
 beforeEach(function () {
-    $this->world = clientWorld();
+    $this->world = clientWorld(published: false);
     $this->rules = app(DeliveryRules::class);
     // Head office > East (branch) and West (sub-agent) > West depot.
     $this->depot = Account::factory()->create(['name' => 'West depot', 'parent_id' => $this->world['west']->id]);
@@ -148,6 +148,7 @@ it('refuses guests and staff, and a contract with no live version', function () 
     signedIn(superAdmin());
     expect(fn () => $this->rules->choicesFor($this->world['eastUser']))->toThrow(AuthorizationException::class);
 
+    // With no version in force, clients hold no permissions at all (deny by default).
     actAs($this->world['eastUser']);
-    expect(fn () => $this->rules->choicesFor($this->world['eastUser']))->toThrow(ContractRulesRefused::class, 'isn’t ready');
+    expect(fn () => $this->rules->choicesFor($this->world['eastUser']))->toThrow(AuthorizationException::class);
 });

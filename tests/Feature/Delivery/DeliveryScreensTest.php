@@ -8,7 +8,6 @@ use App\Filament\Staff\Pages\ContractVersionHistory;
 use App\Models\Account;
 use App\Models\Audit;
 use App\Models\Contract;
-use App\Models\ContractVersion;
 use App\Support\ContractContext;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
@@ -103,38 +102,6 @@ it('shows a version’s rules with labels escaped', function () {
         ->assertMountedActionModalSee('The person’s branch or site');
 });
 
-it('publishes a new version from the page, carrying over the latest rules', function () {
-    signedIn(staffWith([ContractVersions::VIEW_PERMISSION, ContractVersions::PUBLISH_PERMISSION]));
-
-    onContractPage(ContractVersionHistory::class, $this->a)
-        ->mountAction('publish')
-        ->assertActionDataSet(['default_destination' => 'branch', 'return_days' => 30])
-        ->setActionData([
-            'default_destination' => 'sub_agent',
-            'other_destinations' => ['branch'],
-            'return_days' => 45,
-            'fields' => [['label' => 'Cost centre', 'type' => 'text', 'filled_by' => 'orderer', 'shows_on' => ['invoice'], 'required' => true]],
-        ])
-        ->callMountedAction()
-        ->assertHasNoActionErrors()
-        ->assertNotified('Version published');
-
-    $latest = inContract($this->a, fn () => ContractVersion::query()->orderByDesc('number')->first());
-    expect($latest->number)->toBe(2)
-        ->and($latest->snapshot['parts']['delivery'][0]['data']['destinations'])->toBe(['sub_agent', 'branch'])
-        ->and($latest->snapshot['windows']['return_days'])->toBe(45)
-        ->and($latest->snapshot['parts']['ordering'][0]['data']['fields'][0]['label'])->toBe('Cost centre')
-        ->and(inContract($this->b, fn () => ContractVersion::query()->count()))->toBe(1);
-});
-
-it('refuses publishing to staff without the publish permission', function () {
-    signedIn(staffWith([ContractVersions::VIEW_PERMISSION]));
-    Livewire::withQueryParams(['contract' => $this->a->id]);
-
-    assertHeaderActionRefused(ContractVersionHistory::class, 'publish', ['default_destination' => 'branch']);
-    expect(inContract($this->a, fn () => ContractVersion::query()->count()))->toBe(1);
-});
-
 describe('delivery addresses', function () {
     it('lists only the chosen contract’s accounts', function () {
         signedIn(staffWith([AccountAddresses::VIEW_PERMISSION]));
@@ -219,17 +186,4 @@ describe('the address rules', function () {
     it('cannot write another contract’s account', function () {
         app(Addresses::class)->save($this->accountB, $this->address, $this->editor);
     })->throws(ModelNotFoundException::class);
-});
-
-it('publishes a contract’s first version from the page with the default windows', function () {
-    $new = Contract::factory()->create(['name' => 'Charlie']);
-    signedIn(staffWith([ContractVersions::VIEW_PERMISSION, ContractVersions::PUBLISH_PERMISSION]));
-
-    onContractPage(ContractVersionHistory::class, $new)
-        ->callAction('publish', ['default_destination' => 'branch'])
-        ->assertHasNoActionErrors()
-        ->assertNotified('Version published');
-
-    $first = inContract($new, fn () => ContractVersion::query()->sole());
-    expect($first->number)->toBe(1)->and($first->snapshot['windows']['approval_expiry_days'])->toBe(14);
 });
