@@ -19,3 +19,7 @@ What was built, against `docs/plans/task-12d-addresses.md` (on `claude/launch-sc
 - The "Find an address" box is used on the people forms only. Retrofitting it to branch and account addresses, checkout and other staff screens is left for those screens' tasks (13A at checkout).
 - Admins edit a person's default address from the People list; managing several addresses for someone else is not built (the person does that in My details).
 - The suburb check uses G-NAF only after it has been imported.
+
+## Required in 13A
+
+- At checkout, show the address form inline when the wearer has none and the orderer may edit it (the delivery choices return a "needs address" choice; submit through `DeliveryRules::saveAddress()`).

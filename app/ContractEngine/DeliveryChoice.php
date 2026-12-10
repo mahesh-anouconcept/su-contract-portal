@@ -18,7 +18,17 @@ final readonly class DeliveryChoice
         public DeliveryDestination $destination,
         public string $name,
         public array $address,
+        public bool $needsAddress = false,
     ) {}
+
+    /** The wearer has no address yet: checkout shows the address form, then DeliveryRules::saveAddress(). */
+    public static function needsAddress(string $personName): self
+    {
+        return new self('person:new', DeliveryDestination::Person, $personName, [
+            'recipient' => '', 'line_one' => '', 'line_two' => null, 'suburb' => '', 'state' => '',
+            'postcode' => '', 'phone' => null, 'instructions' => null,
+        ], true);
+    }
 
     public static function forAccount(DeliveryDestination $destination, Account $account): self
     {

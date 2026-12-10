@@ -326,17 +326,70 @@ describe('the prompt and ordering', function () {
         expect($this->addresses->needsAddress($user))->toBeFalse();
     });
 
-    it('blocks ordering without an address when people’s own addresses are allowed, and allows it with one', function () {
+    it('offers "needs address" without an address when people’s own addresses are allowed, and the address with one', function () {
         publishVersion(contractParts(['person']));
         $user = actAs($this->w['eastUser']);
         $rules = app(DeliveryRules::class);
 
-        expect(fn () => $rules->choicesFor($user))->toThrow(ContractRulesRefused::class);
+        $needs = $rules->choicesFor($user);
+        expect($needs)->toHaveCount(1)->and($needs[0]->needsAddress)->toBeTrue()
+            ->and(fn () => $rules->resolve($user, 'person:new'))->toThrow(ContractRulesRefused::class);
 
         $row = $this->addresses->save($user, null, addressInput(), $user);
         $choices = $rules->choicesFor($user);
         expect($choices)->toHaveCount(1)->and($choices[0]->key)->toBe('person:'.$row->id)
             ->and($rules->resolve($user, 'person:'.$row->id)->address['line_one'])->toBe('12 Smith Street');
+    });
+
+    it('lets an admin above the wearer add the address at checkout, audited, and resolves to it', function () {
+        publishVersion(contractParts(['person']));
+        $this->w['branchAdminRole']->forceFill(['permissions' => [...$this->w['branchAdminRole']->permissions, P::ORDER_FOR_OTHERS]])->save();
+        $admin = actAs($this->w['eastAdmin']);
+        $rules = app(DeliveryRules::class);
+
+        expect($rules->choicesFor($this->w['eastUser'])[0]->needsAddress)->toBeTrue();
+
+        $choice = $rules->saveAddress($this->w['eastUser'], addressInput());
+
+        expect($choice->needsAddress)->toBeFalse()->and($choice->address['line_one'])->toBe('12 Smith Street')
+            ->and(addressesOf($this->w['eastUser']))->toBe(['12 Smith Street'])
+            ->and($rules->choicesFor($this->w['eastUser'])[0]->key)->toBe($choice->key);
+
+        $audit = Audit::query()->where('auditable_type', PersonAddress::class)->where('event', 'created')->first();
+        expect($audit->user_id)->toBe($admin->user_id);
+
+        expect(fn () => $rules->saveAddress($this->w['eastUser'], addressInput()))->toThrow(ContractRulesRefused::class);
+    });
+
+    it('still refuses ordering when the orderer may not edit the wearer’s address', function (Closure $setup) {
+        publishVersion(contractParts(['person']));
+        [$orderer, $wearer, $refusal] = $setup->call($this);
+        actAs($orderer);
+        $rules = app(DeliveryRules::class);
+
+        expect(fn () => $rules->choicesFor($wearer))->toThrow($refusal)
+            ->and(fn () => $rules->saveAddress($wearer, addressInput()))->toThrow($refusal);
+        expect(PersonAddress::query()->count())->toBe(0);
+    })->with([
+        'no address permission' => function () {
+            $this->w['branchAdminRole']->forceFill(['permissions' => [P::ORDER_FOR_OTHERS]])->save();
+
+            return [$this->w['eastAdmin'], $this->w['eastUser'], new ContractRulesRefused('This person has no delivery address. Ask an admin to add one.')];
+        },
+        'a peer' => function () {
+            $this->w['userRole']->forceFill(['permissions' => [P::ORDER_OWN, P::ORDER_FOR_OTHERS, P::MANAGE_ADDRESSES]])->save();
+
+            return [clientMember($this->w['east'], $this->w['userRole']), $this->w['eastUser'], AuthorizationException::class];
+        },
+    ]);
+
+    it('refuses a wearer from another contract', function () {
+        publishVersion(contractParts(['person']));
+        $foreign = inContract(Contract::factory()->create(), fn () => clientMember(Account::factory()->create(), null, mainAdmin: true));
+        actAs($this->w['owner']);
+
+        expect(fn () => app(DeliveryRules::class)->choicesFor($foreign))->toThrow(AuthorizationException::class)
+            ->and(fn () => app(DeliveryRules::class)->saveAddress($foreign, addressInput()))->toThrow(AuthorizationException::class);
     });
 
     it('allows ordering without an address when the contract delivers to branches', function () {
