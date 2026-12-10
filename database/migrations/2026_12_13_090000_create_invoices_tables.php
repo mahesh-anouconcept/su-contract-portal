@@ -206,9 +206,17 @@ return new class extends Migration
             declare
                 parent_status text;
             begin
-                select status into parent_status from invoices where id = case when tg_op = 'DELETE' then old.invoice_id else new.invoice_id end;
-                if parent_status is distinct from 'draft' then
-                    raise exception 'the lines of a sent invoice cannot change';
+                if tg_op in ('UPDATE', 'DELETE') then
+                    select status into parent_status from invoices where id = old.invoice_id;
+                    if parent_status is distinct from 'draft' then
+                        raise exception 'the lines of a sent invoice cannot change';
+                    end if;
+                end if;
+                if tg_op in ('INSERT', 'UPDATE') then
+                    select status into parent_status from invoices where id = new.invoice_id;
+                    if parent_status is distinct from 'draft' then
+                        raise exception 'the lines of a sent invoice cannot change';
+                    end if;
                 end if;
                 if tg_op = 'DELETE' then
                     return old;

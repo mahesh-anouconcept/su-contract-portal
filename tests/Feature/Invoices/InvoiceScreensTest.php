@@ -264,6 +264,19 @@ describe('the client page', function () {
         expect(ContractInvoices::canAccess())->toBeFalse();
     });
 
+    it('refuses a later request on the page once invoices.view is revoked', function () {
+        $me = invoiceViewer($this->a['world']);
+        app(ContractContext::class)->set($this->aContract);
+        actAs($me);
+
+        $page = Livewire::test(ContractInvoices::class)->assertOk();
+
+        inContract($this->aContract, fn () => $this->a['world']['branchAdminRole']->forceFill(['permissions' => []])->save());
+        actAs($me);
+
+        $page->call('$refresh')->assertForbidden();
+    });
+
     it('downloads this contract’s PDF, and finds nothing of another contract by id', function () {
         $me = invoiceViewer($this->a['world']);
         app(ContractContext::class)->set($this->aContract);

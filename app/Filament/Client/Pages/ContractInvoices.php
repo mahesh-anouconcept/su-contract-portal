@@ -51,7 +51,7 @@ class ContractInvoices extends Page implements HasTable
         return $me !== null && $me->isActive() && $access->can($me, ClientPermissions::VIEW_INVOICES);
     }
 
-    public function bootContractInvoices(): void
+    public function boot(): void
     {
         abort_unless(static::canAccess(), 403);
     }

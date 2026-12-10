@@ -41,6 +41,18 @@ describe('the database', function () {
             ->and(dbRefuses(fn () => DB::table('invoice_lines')->where('id', $this->line->id)->delete()))->toBeTrue();
     });
 
+    it('refuses to move a line out of a sent invoice into a draft', function () {
+        $draftRow = collect((array) DB::table('invoices')->where('id', $this->sent->id)->first())->except('id')->all();
+        $draftRow['status'] = 'draft';
+        $draftRow['number'] = null;
+        $draftRow['billing_day'] = '2020-01-01';
+        $draftId = DB::table('invoices')->insertGetId($draftRow);
+        expect($draftId)->not->toBeNull();
+
+        expect(dbRefuses(fn () => DB::table('invoice_lines')->where('id', $this->line->id)->update(['invoice_id' => $draftId])))->toBeTrue()
+            ->and(DB::table('invoice_lines')->where('id', $this->line->id)->value('invoice_id'))->toBe($this->sent->id);
+    });
+
     it('refuses to delete or truncate invoices, payments and write-offs', function () {
         expect(dbRefuses(fn () => DB::table('invoices')->where('id', $this->sent->id)->delete()))->toBeTrue()
             ->and(dbRefuses(fn () => DB::statement('truncate invoice_payments')))->toBeTrue()
