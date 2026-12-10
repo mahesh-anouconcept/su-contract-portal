@@ -9,7 +9,7 @@ use OwenIt\Auditing\Auditable;
 use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
 /**
- * A Lunar order in one contract. Only App\Orders\OrderPlacement writes it (at checkout). Money is
+ * A Lunar order in one contract. Only App\Orders\OrderWriter writes it (at checkout). Money is
  * integer cents, GST included; the order's money and state that the portal acts on live in
  * order_details (App\Models\OrderDetail), which is the row every order action locks.
  *

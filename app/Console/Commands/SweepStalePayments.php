@@ -2,7 +2,6 @@
 
 namespace App\Console\Commands;
 
-use App\Payments\PaymentsNotWired;
 use App\Payments\StalePaymentSweep;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -14,11 +13,7 @@ class SweepStalePayments extends Command
 {
     public function handle(StalePaymentSweep $sweep): int
     {
-        try {
-            $this->info("Settled {$sweep->run()} order(s).");
-        } catch (PaymentsNotWired $e) {
-            $this->warn($e->getMessage());
-        }
+        $this->info("Settled {$sweep->run()} order(s).");
 
         return self::SUCCESS;
     }

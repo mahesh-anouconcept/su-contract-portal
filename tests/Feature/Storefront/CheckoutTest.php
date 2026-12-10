@@ -4,6 +4,7 @@ use App\Auth\ClientPermissions as P;
 use App\ContractEngine\ContractRulesRefused;
 use App\ContractEngine\ContractVersions;
 use App\ContractEngine\DeliveryRules;
+use App\ContractEngine\PersonAddresses;
 use App\Enums\OrderState;
 use App\Exceptions\ContractMismatch;
 use App\Lunar\Cart\CartRefused;
@@ -315,6 +316,20 @@ describe('who may order', function () {
         expect(PersonAddress::query()->where('membership_id', $w['eastUser']->id)->count())->toBe(1)
             ->and(OrderAddress::query()->where('type', 'shipping')->sole()->line_one)->toBe('12 Smith Street')
             ->and($order->wearer_membership_id)->toBe($w['eastUser']->id);
+    });
+
+    it('bills the buyer’s own address, not the wearer’s home address, when a manager orders for someone with card lines', function () {
+        $w = shopWorld(destinations: ['branch', 'person']);
+        $w['branchAdminRole']->forceFill(['permissions' => [...$w['branchAdminRole']->permissions, P::ORDER_FOR_OTHERS, P::MANAGE_ADDRESSES]])->save();
+        $manager = actAs($w['eastAdmin']);
+        app(PersonAddresses::class)->save($w['eastUser'], null, ['label' => 'Home', 'recipient' => 'Sam Wearer', 'line_one' => '12 Wearer Street', 'line_two' => null, 'suburb' => 'Parramatta', 'state' => 'NSW', 'postcode' => '2150', 'phone' => null, 'instructions' => null], $manager);
+        app(PersonAddresses::class)->save($manager, null, ['label' => 'Work', 'recipient' => 'Boss Manager', 'line_one' => '99 Manager Road', 'line_two' => null, 'suburb' => 'Sydney', 'state' => 'NSW', 'postcode' => '2000', 'phone' => null, 'instructions' => null], $manager);
+        stockCart($w['eastAdmin'], $w['cap'], 1);
+
+        app(Checkout::class)->place($w['eastUser']->id, 'branch:'.$w['east']->id, [], ($this->key)());
+        $billing = OrderAddress::query()->where('type', 'billing')->sole();
+
+        expect($billing->line_one)->toBe('99 Manager Road')->and($billing->line_one)->not->toBe('12 Wearer Street');
     });
 
     it('refuses an unaccepted terms and privacy notice, on the server', function () {

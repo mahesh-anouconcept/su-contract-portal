@@ -68,8 +68,12 @@ final class PaymentIntentService
     {
         $intent = $this->stripe->paymentIntents->retrieve($intentId);
 
-        if (in_array($intent->status, ['succeeded', 'canceled', 'processing'], true)) {
-            throw new LogicException("The payment intent of order [{$order->id}] is {$intent->status} and cannot be reused.");
+        if (in_array($intent->status, ['succeeded', 'processing'], true)) {
+            throw new PaymentAlreadyMade("The payment intent of order [{$order->id}] is {$intent->status}.");
+        }
+
+        if ($intent->status === 'canceled') {
+            throw new LogicException("The payment intent of order [{$order->id}] is canceled and cannot be reused.");
         }
 
         if ((int) $intent->amount !== $order->cardTotalCents) {

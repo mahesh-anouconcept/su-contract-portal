@@ -4,9 +4,9 @@ namespace App\Providers;
 
 use App\Allowances\OrderLines;
 use App\Orders\CheckoutSessions;
-use App\Orders\NoCheckoutSessions;
 use App\Orders\PlacedLines;
 use App\Orders\SavedOrderLines;
+use App\Payments\CancelsPaymentIntent;
 use App\Payments\Ports\PayableOrders;
 use App\Payments\SavedPayableOrders;
 use App\Support\ContractContext;
@@ -24,7 +24,7 @@ class AppServiceProvider extends ServiceProvider
         // Task 13A's saved order lines serve both ports (12A's ledger and 12B's orders). Task 14's payment port is served by the saved orders too.
         $this->app->bind(OrderLines::class, SavedOrderLines::class);
         $this->app->bind(PlacedLines::class, SavedOrderLines::class);
-        $this->app->bind(CheckoutSessions::class, NoCheckoutSessions::class);
+        $this->app->bind(CheckoutSessions::class, CancelsPaymentIntent::class);
         $this->app->bind(PayableOrders::class, SavedPayableOrders::class);
     }
 

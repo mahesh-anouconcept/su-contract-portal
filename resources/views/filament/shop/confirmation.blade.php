@@ -11,7 +11,9 @@
     @if ($waitingForPayment)
         <div class="sf-banner sf-banner--pay" role="status" wire:poll.5s style="display:flex;justify-content:space-between;gap:1rem;align-items:center;flex-wrap:wrap">
             <span><strong>You still need to pay {{ $summary['card_total'] }} by card.</strong> Your order is held until then.</span>
-            @if ($canPay && $clientSecret === null)
+            @if ($paymentReceived)
+                <span>Payment received, confirming…</span>
+            @elseif ($canPay && $clientSecret === null)
                 <button type="button" class="sf-btn" wire:click="preparePayment">Pay now</button>
             @elseif (! $isBuyer)
                 <span>Only the person who placed the order can pay.</span>
@@ -28,14 +30,30 @@
                     <button type="submit" class="sf-btn" id="sf-pay-button">Pay {{ $summary['card_total'] }}</button>
                 </form>
             </section>
-            <script src="https://js.stripe.com/v3/"></script>
-            <script>
-                (function () {
+        @endif
+    @endif
+
+    @if ($waitingForPayment)
+        @assets
+        <script src="https://js.stripe.com/v3/"></script>
+        @endassets
+
+        @script
+        <script>
+            // Stripe's card form mounts when preparePayment() dispatches "card-form-ready" with the one-time secret.
+            // Livewire does not run plain scripts that arrive in an update, so this block is on the page from the first render.
+            var mounted = false;
+            $wire.on('card-form-ready', function (event) {
+                if (mounted) {
+                    return;
+                }
+                mounted = true;
+                setTimeout(function () {
                     var stripe = Stripe(@js($publishableKey));
-                    var elements = stripe.elements({ clientSecret: @js($clientSecret) });
+                    var elements = stripe.elements({ clientSecret: event.secret });
                     elements.create('payment').mount('#sf-payment-element');
-                    document.getElementById('sf-pay-form').addEventListener('submit', function (event) {
-                        event.preventDefault();
+                    document.getElementById('sf-pay-form').addEventListener('submit', function (submitEvent) {
+                        submitEvent.preventDefault();
                         var button = document.getElementById('sf-pay-button');
                         button.disabled = true;
                         stripe.confirmPayment({ elements: elements, confirmParams: { return_url: @js($returnUrl) } }).then(function (result) {
@@ -45,9 +63,10 @@
                             }
                         });
                     });
-                })();
-            </script>
-        @endif
+                }, 0);
+            });
+        </script>
+        @endscript
     @endif
 
     <div class="sf-split">
