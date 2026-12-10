@@ -5,8 +5,13 @@ namespace App\Filament;
 use App\Models\Membership;
 use App\Models\OrderDetail;
 use App\Orders\OrderApprovals;
+use App\Orders\OrderRefused;
 use App\Orders\OrderSummary;
 use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
+use Filament\Notifications\Notification;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Filament\Forms\Components\Textarea;
 use Filament\Support\Enums\Width;
 use Filament\Tables\Columns\TextColumn;
@@ -60,6 +65,49 @@ final class OrderScreens
                 fn () => app(OrderApprovals::class)->approve($record->order_id, $actor() ?? throw new AuthorizationException, $data['note'] ?? null),
                 'Order approved',
             ));
+    }
+
+    /**
+     * Approves the selected orders one by one, each through the service (which re-checks the
+     * person and the order under its own lock). One refused order never stops the rest, and the
+     * result says how many went through and which did not.
+     *
+     * @param  callable(): (Staff|Membership|null)  $actor  the signed-in person, passed on to the service
+     */
+    public static function bulkApproveAction(callable $actor): BulkAction
+    {
+        return BulkAction::make('approveSelected')
+            ->label('Approve selected')
+            ->icon('heroicon-m-check')
+            ->color('success')
+            ->requiresConfirmation()
+            ->modalHeading('Approve the selected orders?')
+            ->modalDescription('Each order is checked again as it is approved. Any that can no longer be approved are left as they are.')
+            ->modalSubmitActionLabel('Approve them')
+            ->deselectRecordsAfterCompletion()
+            ->action(function (Collection $records) use ($actor): void {
+                $done = 0;
+                $left = [];
+
+                foreach ($records as $record) {
+                    try {
+                        app(OrderApprovals::class)->approve($record->order_id, $actor() ?? throw new AuthorizationException);
+                        $done++;
+                    } catch (OrderRefused|AuthorizationException|ModelNotFoundException) {
+                        $left[] = '#'.$record->order_id;
+                    }
+                }
+
+                $note = Notification::make()->title($done === 1 ? '1 order approved' : "{$done} orders approved");
+
+                if ($left === []) {
+                    $note->success()->send();
+
+                    return;
+                }
+
+                $note->warning()->body('Not approved: '.implode(', ', $left).'. Open each one to see why.')->persistent()->send();
+            });
     }
 
     /** @param  callable(): (Staff|Membership|null)  $actor  the signed-in person, passed on to the service */
