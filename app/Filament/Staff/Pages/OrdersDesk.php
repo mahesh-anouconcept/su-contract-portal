@@ -100,6 +100,7 @@ class OrdersDesk extends Page implements HasTable
                 SelectFilter::make('state')->label('Status')->options(self::stateOptions())
                     ->query(fn (Builder $query, array $data): Builder => app(StaffOrderReader::class)->filtered($query, null, $data['value'] ?? null)),
             ])
+            ->recordUrl(fn (OrderDetail $record): string => OrderDeskRecord::getUrl(['order' => $record->order_id]))
             ->emptyStateHeading('No orders to show')
             ->emptyStateDescription('Orders in the contracts you may see appear here.');
     }
