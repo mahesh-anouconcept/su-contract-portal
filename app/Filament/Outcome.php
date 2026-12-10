@@ -5,11 +5,15 @@ namespace App\Filament;
 use App\Auth\ClientAccessRefused;
 use App\Auth\StaffRoleRefused;
 use App\Auth\StaffRoles;
+use App\Exceptions\ContractMismatch;
+use App\Exceptions\StaleRecord;
 use App\Auth\StepUp;
 use Closure;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
+use Filament\Support\Exceptions\Halt;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Validation\ValidationException;
 use SensitiveParameter;
 
 /**
@@ -20,10 +24,10 @@ final class Outcome
 {
     public static function run(Closure $change, string $success): bool
     {
-        try {
-            $change();
-        } catch (StaffRoleRefused|ClientAccessRefused|AuthorizationException $refused) {
-            Notification::make()->danger()->title('Not changed')->body($refused->getMessage())->persistent()->send();
+        $refusal = self::refusal($change);
+
+        if ($refusal !== null) {
+            Notification::make()->danger()->title('Not changed')->body($refusal)->persistent()->send();
 
             return false;
         }
@@ -31,6 +35,45 @@ final class Outcome
         Notification::make()->success()->title($success)->send();
 
         return true;
+    }
+
+    /**
+     * Runs a change inside a Filament form page's save (create or edit). If a rule refuses it, the
+     * reason is shown and saving stops (Halt); otherwise the change's result is returned.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $change
+     * @return T
+     */
+    public static function saving(Closure $change, string $title): mixed
+    {
+        $result = null;
+        $refusal = self::refusal(function () use ($change, &$result): void {
+            $result = $change();
+        });
+
+        if ($refusal !== null) {
+            Notification::make()->danger()->title($title)->body($refusal)->persistent()->send();
+
+            throw new Halt;
+        }
+
+        return $result;
+    }
+
+    /** The plain-language reason a rule refused the change, or null if it went through. */
+    private static function refusal(Closure $change): ?string
+    {
+        try {
+            $change();
+        } catch (ValidationException $invalid) {
+            return (string) collect($invalid->errors())->flatten()->first();
+        } catch (StaffRoleRefused|ClientAccessRefused|AuthorizationException|ContractMismatch|StaleRecord $refused) {
+            return $refused->getMessage();
+        }
+
+        return null;
     }
 
     /** The fresh one-time code asked for by serious actions. */

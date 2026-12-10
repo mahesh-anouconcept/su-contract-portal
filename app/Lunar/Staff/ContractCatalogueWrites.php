@@ -150,6 +150,23 @@ final class ContractCatalogueWrites
         });
     }
 
+    /**
+     * What the contract sells: its product ids, its variants (product id by variant id) and its
+     * prices in cents by variant id.
+     *
+     * @return array{products: list<int>, variants: array<int, int>, prices: array<int, int>}
+     */
+    public function overview(Contract $contract): array
+    {
+        $this->actor('ViewAny:ContractCatalogue');
+
+        return $this->inContract($contract, fn (): array => [
+            'products' => ContractProduct::query()->pluck('product_id')->map(fn (mixed $id): int => (int) $id)->all(),
+            'variants' => ContractProductVariant::query()->pluck('product_id', 'product_variant_id')->map(fn (mixed $id): int => (int) $id)->all(),
+            'prices' => $this->catalogue->unitPricesByVariant(),
+        ]);
+    }
+
     private function removeVariant(ContractProductVariant $selection): void
     {
         foreach (Price::query()->where('priceable_type', ProductVariant::morphName())->where('priceable_id', $selection->product_variant_id)->get() as $price) {

@@ -101,15 +101,29 @@ final class Catalogue
     /** The contract group's AUD single-unit price row for a variant, whatever its product's status (staff screens). */
     public function priceRow(ProductVariant $variant): ?Price
     {
+        return $this->audPrices()->where('priceable_type', $variant->getMorphClass())->where('priceable_id', $variant->id)->first();
+    }
+
+    /**
+     * Every contract single-unit AUD price in cents, by variant id (staff screens).
+     *
+     * @return array<int, int>
+     */
+    public function unitPricesByVariant(): array
+    {
+        return $this->audPrices()->where('priceable_type', ProductVariant::morphName())->get()
+            ->mapWithKeys(fn (Price $price): array => [(int) $price->priceable_id => (int) $price->getRawOriginal('price')])->all();
+    }
+
+    /** @return Builder<Price> */
+    private function audPrices(): Builder
+    {
         self::requireContract();
 
         return Price::query()
             ->whereIn('customer_group_id', CustomerGroup::query()->select('id')->toBase())
-            ->where('priceable_type', $variant->getMorphClass())
-            ->where('priceable_id', $variant->id)
             ->whereIn('currency_id', Currency::query()->where('code', 'AUD')->where('decimal_places', 2)->select('id')->toBase())
-            ->where('min_quantity', 1)
-            ->first();
+            ->where('min_quantity', 1);
     }
 
     /** @return Builder<Product> */
