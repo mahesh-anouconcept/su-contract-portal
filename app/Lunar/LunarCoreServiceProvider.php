@@ -46,9 +46,17 @@ use Spatie\MediaLibrary\MediaCollections\Models\Media as SpatieMedia;
 
 final class LunarCoreServiceProvider extends LunarServiceProvider
 {
+    public function register(): void
+    {
+        parent::register();
+
+        // Set before any provider boots, so Spatie's observer (which deletes the files) attaches to our audited class.
+        config(['media-library.media_model' => Media::class]);
+    }
+
     public function boot(): void
     {
-        config(['scout.driver' => 'null', 'media-library.media_model' => Media::class]);
+        config(['scout.driver' => 'null']);
 
         ModelManifest::replace(CustomerGroupContract::class, CustomerGroup::class);
         ModelManifest::replace(PriceContract::class, Price::class);

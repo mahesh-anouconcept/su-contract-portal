@@ -95,7 +95,13 @@ final class Catalogue
     /** The contract group's AUD single-unit price row for a selected variant, or null if it has none. */
     public function price(int $variantId): ?Price
     {
-        $variant = $this->selectedVariants()->findOrFail($variantId);
+        return $this->priceRow($this->selectedVariants()->findOrFail($variantId));
+    }
+
+    /** The contract group's AUD single-unit price row for a variant, whatever its product's status (staff screens). */
+    public function priceRow(ProductVariant $variant): ?Price
+    {
+        self::requireContract();
 
         return Price::query()
             ->whereIn('customer_group_id', CustomerGroup::query()->select('id')->toBase())

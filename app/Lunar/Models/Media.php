@@ -11,4 +11,16 @@ use Spatie\MediaLibrary\MediaCollections\Models\Media as SpatieMedia;
 final class Media extends SpatieMedia implements AuditableContract
 {
     use Auditable, AuditedWrites;
+
+    /**
+     * Conversion jobs save one instance several times. Postgres rewrites the spacing of stored
+     * JSON, so the instance's own copy would no longer match the row and the stale-record check
+     * would refuse the next save. Reload the row first.
+     */
+    public function markAsConversionGenerated(string $conversionName): static
+    {
+        $this->setRawAttributes(static::query()->whereKey($this->getKey())->firstOrFail()->getAttributes(), true);
+
+        return parent::markAsConversionGenerated($conversionName);
+    }
 }

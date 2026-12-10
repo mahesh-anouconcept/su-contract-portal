@@ -1,0 +1,179 @@
+<?php
+
+namespace App\Lunar\Staff;
+
+use App\Exceptions\ContractMismatch;
+use App\Lunar\Catalogue;
+use App\Lunar\Models\ContractProduct;
+use App\Lunar\Models\ContractProductVariant;
+use App\Lunar\Models\CustomerGroup;
+use App\Lunar\Models\Price;
+use App\Lunar\Models\Product;
+use App\Lunar\Models\ProductVariant;
+use App\Models\Contract;
+use App\Support\ContractContext;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Lunar\Models\Currency;
+
+/**
+ * The only way staff choose what a contract sells and at what price. Every call checks the
+ * permission, works inside the named contract (so contract scope and ownership checks apply to
+ * every row), and writes through audited models, one row at a time, in one transaction. Prices are
+ * read and written only through the guarded Catalogue service and the contract-checked Price model.
+ */
+final class ContractCatalogueWrites
+{
+    use ActsAsStaff;
+
+    public const MAX_PRICE_CENTS = 99_999_999;
+
+    public function __construct(private readonly Catalogue $catalogue, private readonly ContractContext $context) {}
+
+    /**
+     * Makes the contract sell exactly these products. Removing a product also removes its variants
+     * and prices from the contract (each an audited delete).
+     *
+     * @param  list<int>  $productIds
+     */
+    public function setProducts(Contract $contract, array $productIds): void
+    {
+        $this->actor('Update:ContractProduct');
+        $clean = $this->validated(['product_ids' => $productIds], [
+            'product_ids' => ['present', 'array'],
+            'product_ids.*' => ['integer', Rule::exists((new Product)->getTable(), 'id')->whereNull('deleted_at')],
+        ]);
+        $wanted = array_values(array_unique(array_map('intval', $clean['product_ids'])));
+
+        $this->inContract($contract, function () use ($wanted): void {
+            $current = ContractProduct::query()->lockForUpdate()->get()->keyBy('product_id');
+
+            foreach (array_diff($wanted, $current->keys()->all()) as $productId) {
+                $row = new ContractProduct;
+                $row->product_id = $productId;
+                $row->save();
+            }
+
+            foreach ($current->reject(fn (ContractProduct $row): bool => in_array($row->product_id, $wanted, true)) as $row) {
+                foreach (ContractProductVariant::query()->where('product_id', $row->product_id)->get() as $selection) {
+                    $this->removeVariant($selection);
+                }
+                $row->delete();
+            }
+        });
+    }
+
+    /**
+     * Makes the contract sell exactly these variants of one of its products.
+     *
+     * @param  list<int>  $variantIds
+     */
+    public function setVariants(Contract $contract, Product $product, array $variantIds): void
+    {
+        $this->actor('Update:ContractProduct');
+        $clean = $this->validated(['variant_ids' => $variantIds], ['variant_ids' => ['present', 'array'], 'variant_ids.*' => ['integer']]);
+        $wanted = array_values(array_unique(array_map('intval', $clean['variant_ids'])));
+
+        $this->inContract($contract, function () use ($product, $wanted): void {
+            if (! ContractProduct::query()->where('product_id', $product->getKey())->lockForUpdate()->exists()) {
+                throw new ContractMismatch('This contract does not sell that product.');
+            }
+
+            if (ProductVariant::query()->where('product_id', $product->getKey())->whereKey($wanted)->count() !== count($wanted)) {
+                throw new ContractMismatch('A chosen variant does not belong to that product.');
+            }
+
+            $current = ContractProductVariant::query()->where('product_id', $product->getKey())->get()->keyBy('product_variant_id');
+
+            foreach (array_diff($wanted, $current->keys()->all()) as $variantId) {
+                $selection = new ContractProductVariant;
+                $selection->forceFill(['product_id' => $product->getKey(), 'product_variant_id' => $variantId])->save();
+            }
+
+            foreach ($current->reject(fn (ContractProductVariant $selection): bool => in_array($selection->product_variant_id, $wanted, true)) as $selection) {
+                $this->removeVariant($selection);
+            }
+        });
+    }
+
+    /**
+     * Sets the contract's single-unit AUD price for a variant it sells. The reason is stored on the
+     * price's audit row, which also holds the before and after values.
+     */
+    public function setPrice(Contract $contract, ProductVariant $variant, int|string $cents, string $reason): Price
+    {
+        $this->actor('Update:ContractPrice');
+        $clean = $this->validated(['cents' => $cents, 'reason' => $reason], [
+            'cents' => ['required', 'integer', 'min:1', 'max:'.self::MAX_PRICE_CENTS],
+            'reason' => ['required', 'string', 'min:3', 'max:200'],
+        ]);
+
+        return $this->inContract($contract, function () use ($variant, $clean): Price {
+            if (! ContractProductVariant::query()->where('product_variant_id', $variant->getKey())->lockForUpdate()->exists()) {
+                throw new ContractMismatch('This contract does not sell that variant.');
+            }
+
+            $price = $this->catalogue->priceRow($variant);
+
+            if ($price === null) {
+                $price = new Price;
+                $price->forceFill([
+                    'priceable_type' => ProductVariant::morphName(),
+                    'priceable_id' => $variant->getKey(),
+                    'customer_group_id' => CustomerGroup::query()->sole()->getKey(),
+                    'currency_id' => Currency::query()->where('code', 'AUD')->where('decimal_places', 2)->firstOrFail()->getKey(),
+                ]);
+            }
+
+            $price->price = (int) $clean['cents'];
+            $price->changeReason = (string) $clean['reason'];
+            $price->save();
+
+            return $price;
+        });
+    }
+
+    /** The contract's current single-unit price for a variant it sells, in cents, or null if it has none. */
+    public function currentPrice(Contract $contract, ProductVariant $variant): ?int
+    {
+        $this->actor('ViewAny:ContractCatalogue');
+
+        return $this->inContract($contract, function () use ($variant): ?int {
+            if (! ContractProductVariant::query()->where('product_variant_id', $variant->getKey())->exists()) {
+                return null;
+            }
+
+            $price = $this->catalogue->priceRow($variant);
+
+            return $price === null ? null : (int) $price->getRawOriginal('price');
+        });
+    }
+
+    private function removeVariant(ContractProductVariant $selection): void
+    {
+        foreach (Price::query()->where('priceable_type', ProductVariant::morphName())->where('priceable_id', $selection->product_variant_id)->get() as $price) {
+            $price->delete();
+        }
+
+        $selection->delete();
+    }
+
+    /**
+     * @template T
+     *
+     * @param  \Closure(): T  $work
+     * @return T
+     */
+    private function inContract(Contract $contract, \Closure $work): mixed
+    {
+        $fresh = Contract::query()->find($contract->getKey())
+            ?? throw ValidationException::withMessages(['contract' => 'That contract no longer exists.']);
+
+        return $this->context->run($fresh, function () use ($work): mixed {
+            Catalogue::requireContract();
+
+            return DB::transaction($work);
+        });
+    }
+}
