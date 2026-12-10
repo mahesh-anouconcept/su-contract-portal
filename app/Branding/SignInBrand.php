@@ -14,14 +14,14 @@ use Illuminate\Support\Facades\URL;
  */
 final class SignInBrand
 {
-    public const SESSION_KEY = 'signin_contract_id';
+    public const SESSION_KEY = 'signin_entry_key';
 
     public const KEY_FORMAT = '/^[A-Za-z0-9]{24}\z/';
 
-    /** The contract looked up for the remembered id, kept for this request. */
+    /** The contract looked up for the remembered key, kept for this request. */
     private ?Contract $memo = null;
 
-    private ?int $memoId = null;
+    private ?string $memoKey = null;
 
     /** The contract for a key that is current and whose portal is open; otherwise null. */
     public function contractForKey(string $key): ?Contract
@@ -37,31 +37,30 @@ final class SignInBrand
 
     public function enter(Contract $contract): void
     {
-        session()->put(self::SESSION_KEY, $contract->getKey());
-        $this->memoId = null;
+        session()->put(self::SESSION_KEY, $contract->entry_key);
+        $this->memoKey = null;
         $this->memo = null;
     }
 
     public function forget(): void
     {
         session()->forget(self::SESSION_KEY);
-        $this->memoId = null;
+        $this->memoKey = null;
         $this->memo = null;
     }
 
     /** The contract this visitor came to sign in to, if its address is still current. */
     public function contract(): ?Contract
     {
-        $id = session()->get(self::SESSION_KEY);
+        $key = session()->get(self::SESSION_KEY);
 
-        if (! is_int($id)) {
+        if (! is_string($key)) {
             return null;
         }
 
-        if ($this->memoId !== $id) {
-            $contract = Contract::query()->find($id);
-            $this->memo = $contract !== null && $contract->entry_key !== null && in_array($contract->status, ClientMembership::OPEN, true) ? $contract : null;
-            $this->memoId = $id;
+        if ($this->memoKey !== $key) {
+            $this->memo = $this->contractForKey($key);
+            $this->memoKey = $key;
         }
 
         return $this->memo;

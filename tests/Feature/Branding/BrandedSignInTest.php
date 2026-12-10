@@ -206,7 +206,7 @@ describe('who can sign in through an address', function () {
             $this->assertGuest('web');
         });
 
-        it('refuses a valid code when the remembered contract changed to B after the password step', function () {
+        it('refuses the code submission when the remembered contract changed to B after the password step', function () {
             $this->get(signInLink($this->a));
             $page = passPassword($this->alpha);
 
@@ -225,6 +225,17 @@ describe('who can sign in through an address', function () {
 
             $this->assertAuthenticatedAs($this->alpha, 'web');
         });
+    });
+
+    it('shows the plain page after the contract’s key is rotated', function () {
+        $this->get(signInLink($this->a));
+        $old = $this->a->entry_key;
+        signedIn($this->staff);
+        $this->service->rotateEntryKey($this->a, $this->staff);
+        auth('staff')->logout();
+
+        $page = $this->get('/login')->assertOk()->assertDontSee('Alpha Uniforms');
+        expect($page->getContent())->not->toContain('/c/'.$old)->not->toContain('/logo?');
     });
 
     it('refuses staff and guests', function () {
