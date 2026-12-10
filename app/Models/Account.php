@@ -5,11 +5,14 @@ namespace App\Models;
 use App\Enums\WhoOrders;
 use App\Models\Concerns\BelongsToContract;
 use App\Models\Contracts\ContractOwned;
+use App\Restore\Recoverable;
+use App\Restore\RecycleBinRecord;
 use Database\Factories\AccountFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Validation\Rule;
 use OwenIt\Auditing\Auditable;
 use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
@@ -22,10 +25,11 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property WhoOrders $who_orders
  * @property int|null $parent_id
  */
-class Account extends Model implements AuditableContract, ContractOwned
+class Account extends Model implements AuditableContract, ContractOwned, Recoverable
 {
     use Auditable;
     use BelongsToContract;
+    use RecycleBinRecord;
 
     /** @use HasFactory<AccountFactory> */
     use HasFactory;
@@ -39,6 +43,39 @@ class Account extends Model implements AuditableContract, ContractOwned
         return [
             'who_orders' => WhoOrders::class,
         ];
+    }
+
+    public static function recycleTypeLabel(): string
+    {
+        return 'Account';
+    }
+
+    public function recycleLabel(): string
+    {
+        return $this->name;
+    }
+
+    public static function clientMayRestore(): bool
+    {
+        return true;
+    }
+
+    /** @return list<string> */
+    public static function rebuildable(): array
+    {
+        return ['name', 'who_orders'];
+    }
+
+    /** @return array<string, list<mixed>> */
+    public static function rebuildRules(): array
+    {
+        return ['name' => ['required', 'string', 'max:255'], 'who_orders' => ['required', Rule::enum(WhoOrders::class)]];
+    }
+
+    /** @return list<Model|null> */
+    public function restoreParents(): array
+    {
+        return [$this->parent_id === null ? null : $this->parent()->withTrashed()->first()];
     }
 
     /** @return BelongsTo<Account, $this> */

@@ -4,6 +4,10 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToContract;
 use App\Models\Contracts\ContractOwned;
+use App\Auth\ClientAccess;
+use App\Restore\Recoverable;
+use App\Restore\RecycleBinRecord;
+use App\Restore\RestoreRefused;
 use Database\Factories\MembershipFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -26,10 +30,11 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property bool $can_restore
  * @property Carbon|null $deactivated_at
  */
-class Membership extends Model implements AuditableContract, ContractOwned
+class Membership extends Model implements AuditableContract, ContractOwned, Recoverable
 {
     use Auditable;
     use BelongsToContract;
+    use RecycleBinRecord;
 
     /** @use HasFactory<MembershipFactory> */
     use HasFactory;
@@ -70,6 +75,70 @@ class Membership extends Model implements AuditableContract, ContractOwned
     public function isActive(): bool
     {
         return $this->deactivated_at === null;
+    }
+
+    public static function recycleTypeLabel(): string
+    {
+        return 'Person';
+    }
+
+    public function recycleLabel(): string
+    {
+        $user = $this->user;
+
+        return $user === null ? "Person #{$this->id}" : (string) $user->getAttribute('name');
+    }
+
+    public static function clientMayRestore(): bool
+    {
+        return true;
+    }
+
+    /** @return list<Model|null> */
+    public function restoreParents(): array
+    {
+        return [
+            $this->account()->withTrashed()->first(),
+            $this->client_role_id === null ? null : $this->role()->withTrashed()->first(),
+        ];
+    }
+
+    /**
+     * A person comes back deactivated, with a role that is still allowed. A client restorer may
+     * only bring back people below their own level, and never a main admin.
+     */
+    public function checkRestore(?Membership $by): void
+    {
+        if ($by !== null && $this->is_main_admin) {
+            throw new RestoreRefused('Only Southern Uniforms staff can restore a main admin.');
+        }
+
+        if ($this->is_main_admin) {
+            return;
+        }
+
+        $role = $this->role;
+
+        if ($role === null || array_diff($role->permissions, app(ClientAccess::class)->ceiling()) !== []) {
+            throw new RestoreRefused('This person’s role holds permissions the contract no longer allows. Fix the role first.');
+        }
+
+        if ($by !== null && $role->level >= $by->level()) {
+            throw new RestoreRefused('You can only restore people below your own level.');
+        }
+    }
+
+    /** Back deactivated, with the restore flag cleared: a person restored never gets access back by themselves. */
+    public function prepareRestore(): void
+    {
+        $this->forceFill(['deactivated_at' => $this->deactivated_at ?? now(), 'can_restore' => false]);
+    }
+
+    /** Invitations that were open when the person was deleted come back revoked. */
+    public function afterRestore(): void
+    {
+        UserInvitation::query()->active()->where('membership_id', $this->getKey())->get()
+            ->each(fn (UserInvitation $invitation) => $invitation->forceFill(['revoked_at' => now()])->save());
     }
 
     /** The main admin sits above every role. */

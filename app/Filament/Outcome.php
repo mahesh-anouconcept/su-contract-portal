@@ -6,6 +6,7 @@ use App\Auth\ClientAccessRefused;
 use App\Auth\StaffRoleRefused;
 use App\Auth\StaffRoles;
 use App\Auth\StepUp;
+use App\Restore\RestoreRefused;
 use Closure;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -22,7 +23,7 @@ final class Outcome
     {
         try {
             $change();
-        } catch (StaffRoleRefused|ClientAccessRefused|AuthorizationException $refused) {
+        } catch (StaffRoleRefused|ClientAccessRefused|RestoreRefused|AuthorizationException $refused) {
             Notification::make()->danger()->title('Not changed')->body($refused->getMessage())->persistent()->send();
 
             return false;

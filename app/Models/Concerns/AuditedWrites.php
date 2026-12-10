@@ -7,6 +7,7 @@ use App\Models\Relations\GuardedBelongsTo;
 use App\Models\Relations\GuardedHasMany;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Events\NullDispatcher;
 use LogicException;
 
@@ -170,7 +171,14 @@ trait AuditedWrites
      */
     private function lockedCurrentRow(array $columns): Model
     {
-        $current = $this->newQuery()->whereKey($this->getKey())->lockForUpdate()->first();
+        $query = $this->newQuery();
+
+        if (in_array(SoftDeletes::class, class_uses_recursive($this), true)) {
+            // A restore writes a row that is in the recycle bin, and a repeat delete finds a deleted one.
+            $query->withTrashed();
+        }
+
+        $current = $query->whereKey($this->getKey())->lockForUpdate()->first();
 
         if ($current === null) {
             throw new StaleRecord;

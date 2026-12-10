@@ -4,6 +4,8 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToContract;
 use App\Models\Contracts\ContractOwned;
+use App\Restore\Recoverable;
+use App\Restore\RecycleBinRecord;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -22,10 +24,11 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property Carbon|null $used_at
  * @property Carbon|null $revoked_at
  */
-class UserInvitation extends Model implements AuditableContract, ContractOwned
+class UserInvitation extends Model implements AuditableContract, ContractOwned, Recoverable
 {
     use Auditable;
     use BelongsToContract;
+    use RecycleBinRecord;
 
     public const LIFETIME_HOURS = 72;
 
@@ -43,6 +46,30 @@ class UserInvitation extends Model implements AuditableContract, ContractOwned
             'used_at' => 'datetime',
             'revoked_at' => 'datetime',
         ];
+    }
+
+    public static function recycleTypeLabel(): string
+    {
+        return 'Invitation';
+    }
+
+    public function recycleLabel(): string
+    {
+        return "Invitation #{$this->id}";
+    }
+
+    /** @return list<Model|null> */
+    public function restoreParents(): array
+    {
+        return [$this->membership()->withTrashed()->first()];
+    }
+
+    /** An invitation never comes back open: it is revoked, and a new one is sent if needed. */
+    public function prepareRestore(): void
+    {
+        if ($this->used_at === null && $this->revoked_at === null) {
+            $this->forceFill(['revoked_at' => now()]);
+        }
     }
 
     /** @return BelongsTo<Membership, $this> */

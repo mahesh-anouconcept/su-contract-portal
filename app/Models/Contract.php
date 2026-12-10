@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\ContractStatus;
+use LogicException;
 use App\Models\Concerns\AuditedWrites;
 use Database\Factories\ContractFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -17,6 +18,8 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property string $name
  * @property ContractStatus $status
  * @property Carbon|null $ends_on
+ * @property string|null $archived_from The status before archiving; comes back on archive restore
+ * @property Carbon|null $archived_at
  * @property list<string>|null $client_ceiling The published client permission ceiling (task 8 sets it; never mass-assigned)
  */
 class Contract extends Model implements AuditableContract
@@ -27,6 +30,12 @@ class Contract extends Model implements AuditableContract
     /** @use HasFactory<ContractFactory> */
     use HasFactory;
 
+    /** Contracts are archived (Task 19), never deleted: orders, versions and audit rows depend on them. */
+    protected static function booted(): void
+    {
+        static::deleting(fn () => throw new LogicException('Contracts are archived, never deleted.'));
+    }
+
     /** @var list<string> */
     protected $fillable = ['name', 'status', 'ends_on'];
 
@@ -36,6 +45,7 @@ class Contract extends Model implements AuditableContract
         return [
             'status' => ContractStatus::class,
             'ends_on' => 'date',
+            'archived_at' => 'datetime',
             'client_ceiling' => 'array',
         ];
     }

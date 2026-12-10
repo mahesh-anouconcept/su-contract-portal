@@ -4,6 +4,8 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToContract;
 use App\Models\Contracts\ContractOwned;
+use App\Restore\Recoverable;
+use App\Restore\RecycleBinRecord;
 use Database\Factories\ClientRoleFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -20,10 +22,11 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property int $level
  * @property list<string> $permissions
  */
-class ClientRole extends Model implements AuditableContract, ContractOwned
+class ClientRole extends Model implements AuditableContract, ContractOwned, Recoverable
 {
     use Auditable;
     use BelongsToContract;
+    use RecycleBinRecord;
 
     /** @use HasFactory<ClientRoleFactory> */
     use HasFactory;
@@ -41,6 +44,33 @@ class ClientRole extends Model implements AuditableContract, ContractOwned
             'level' => 'integer',
             'permissions' => 'array',
         ];
+    }
+
+    public static function recycleTypeLabel(): string
+    {
+        return 'Role';
+    }
+
+    public function recycleLabel(): string
+    {
+        return $this->name;
+    }
+
+    public static function clientMayRestore(): bool
+    {
+        return true;
+    }
+
+    /** Name only: the level and permissions decide access, so a rebuild never changes them. */
+    public static function rebuildable(): array
+    {
+        return ['name'];
+    }
+
+    /** @return array<string, list<mixed>> */
+    public static function rebuildRules(): array
+    {
+        return ['name' => ['required', 'string', 'max:60']];
     }
 
     /**
