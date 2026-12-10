@@ -6,8 +6,13 @@ use App\Emails\EmailContent;
 use App\Emails\EmailFormat;
 use App\Enums\EmailType;
 use Carbon\CarbonInterface;
+use Illuminate\Notifications\Messages\MailMessage;
+use Illuminate\Support\Facades\Storage;
 
-/** To the contract's billing contact. Required. Triggered by task 15. */
+/**
+ * To the contract's billing contact (an address from the contract, not a portal user), with the PDF
+ * attached when it is stored (Task 15: App\Invoicing\InvoiceSender). Required: it cannot be switched off.
+ */
 final class InvoiceSent extends QueuedPortalNotification
 {
     public function __construct(
@@ -17,6 +22,7 @@ final class InvoiceSent extends QueuedPortalNotification
         private CarbonInterface $dueOn,
         private string $url,
         bool $isTest = false,
+        private ?string $pdfPath = null,
     ) {
         parent::__construct($contractId, $isTest);
     }
@@ -24,6 +30,17 @@ final class InvoiceSent extends QueuedPortalNotification
     public static function type(): EmailType
     {
         return EmailType::InvoiceSent;
+    }
+
+    public function toMail(object $notifiable): MailMessage
+    {
+        $mail = parent::toMail($notifiable);
+
+        if ($this->pdfPath !== null && Storage::disk('local')->exists($this->pdfPath)) {
+            $mail->attachData(Storage::disk('local')->get($this->pdfPath), "{$this->invoiceNumber}.pdf", ['mime' => 'application/pdf']);
+        }
+
+        return $mail;
     }
 
     protected function subject(): string

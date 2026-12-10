@@ -49,3 +49,6 @@ Schedule::command('orders:expire')->name('orders-expire')->hourly()->withoutOver
 // repeats a refund (see App\Payments\RefundSender), and the sweep covers missed webhooks.
 Schedule::command('payments:send-refunds')->name('payments-send-refunds')->everyMinute()->withoutOverlapping(5);
 Schedule::command('payments:sweep')->name('payments-sweep')->everyMinute()->withoutOverlapping(5);
+
+// Task 15: employer invoices. 04:00 Sydney, clear of the 02:00-03:00 daylight-saving change. Queues one run per contract (see App\Invoicing\InvoiceGenerator).
+Schedule::command('invoices:bill')->name('invoices-bill')->dailyAt('04:00')->timezone('Australia/Sydney')->withoutOverlapping();
