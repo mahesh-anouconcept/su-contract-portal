@@ -130,7 +130,7 @@ describe('reserve', function () {
         $first = $this->allowances->reserve($this->person, $this->tops->id, 2, $line);
 
         expect($this->allowances->reserve($this->person, $this->tops->id, 2, $line)->modelKeys())->toBe($first->modelKeys())
-            ->and(fn () => $this->allowances->reserve($this->person, $this->tops->id, 1, $line))->toThrow(AllowanceRefused::class, 'already reserved')
+            ->and(fn () => $this->allowances->reserve($this->person, $this->tops->id, 1, $line))->toThrow(AllowanceRefused::class, 'every unit of the line')
             ->and(figures($this->person, $this->tops))->toBe([1, 2, 0]);
     });
 
