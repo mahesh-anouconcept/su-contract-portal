@@ -8,6 +8,7 @@ use App\Models\Account;
 use App\Models\ClientRole;
 use App\Models\Membership;
 use App\Models\User;
+use App\Orders\OrderApprovals;
 use App\Support\ContractContext;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
@@ -249,6 +250,10 @@ final class ClientAccess
         DB::transaction(function () use ($target, $active, $by): void {
             [, $locked] = $this->lockActorAndTarget($by, $target, ClientPermissions::DEACTIVATE_PEOPLE);
 
+            if ($active && $locked->left_on !== null) {
+                throw new ClientAccessRefused('This person has left. Contact Southern Uniforms if they have come back.');
+            }
+
             if ($locked->isActive() === $active) {
                 return;
             }
@@ -258,6 +263,8 @@ final class ClientAccess
             if (! $active) {
                 $user = User::query()->whereKey($locked->user_id)->lockForUpdate()->firstOrFail();
                 $user->forceFill(['session_version' => $user->session_version + 1])->save();
+                // Task 11C: an order that waited only on this person now waits for Southern Uniforms.
+                app(OrderApprovals::class)->rerouteAllWithoutApprover();
             }
         });
     }

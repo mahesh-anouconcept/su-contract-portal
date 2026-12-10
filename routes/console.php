@@ -49,3 +49,6 @@ Schedule::command('orders:expire')->name('orders-expire')->hourly()->withoutOver
 // repeats a refund (see App\Payments\RefundSender), and the sweep covers missed webhooks.
 Schedule::command('payments:send-refunds')->name('payments-send-refunds')->everyMinute()->withoutOverlapping(5);
 Schedule::command('payments:sweep')->name('payments-sweep')->everyMinute()->withoutOverlapping(5);
+
+// Task 11C: leavers' saved addresses go after 90 days, their names and emails after 2 years. 03:45 Sydney, clear of the daylight-saving gap.
+Schedule::command('leavers:purge')->name('leavers-purge')->dailyAt('03:45')->timezone('Australia/Sydney')->withoutOverlapping();

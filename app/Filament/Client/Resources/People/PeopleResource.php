@@ -13,6 +13,7 @@ use App\Models\Account;
 use App\Models\ClientRole;
 use App\Models\Membership;
 use App\Models\PersonAddress;
+use App\People\Leavers;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -73,14 +74,17 @@ class PeopleResource extends Resource
                     ->label('Status')
                     ->state(fn (Membership $record): string => self::status($record))
                     ->badge()
-                    ->color(fn (string $state): string => match ($state) {
-                        'Active' => 'success',
-                        'Invited' => 'warning',
-                        'Recipient (no login)' => 'info',
+                    ->color(fn (string $state): string => match (true) {
+                        $state === 'Active' => 'success',
+                        $state === 'Invited' => 'warning',
+                        $state === 'Recipient (no login)' => 'info',
                         default => 'gray',
                     }),
             ])
             ->filters([
+                Filter::make('left')
+                    ->label('Leavers only')
+                    ->query(fn (Builder $query): Builder => $query->whereNotNull('left_on')),
                 Filter::make('no_address')
                     ->label('No address')
                     ->visible(fn (): bool => self::actorCan(ClientPermissions::MANAGE_ADDRESSES))
@@ -97,6 +101,7 @@ class PeopleResource extends Resource
                     self::resendAction(),
                     self::setActiveAction(false),
                     self::setActiveAction(true),
+                    self::markLeaverAction(),
                 ])->label('Actions')->button()->size('sm'),
             ]);
     }
@@ -243,7 +248,7 @@ class PeopleResource extends Resource
             ->icon($active ? 'heroicon-m-arrow-path' : 'heroicon-m-no-symbol')
             ->color($active ? 'gray' : 'danger')
             ->authorize('update')
-            ->visible(fn (Membership $record): bool => self::actorCan(ClientPermissions::DEACTIVATE_PEOPLE) && $record->isActive() !== $active)
+            ->visible(fn (Membership $record): bool => self::actorCan(ClientPermissions::DEACTIVATE_PEOPLE) && $record->isActive() !== $active && $record->left_on === null)
             ->requiresConfirmation()
             ->modalHeading(fn (Membership $record): string => ($active ? 'Reactivate ' : 'Deactivate ').$record->user->name.'?')
             ->modalDescription($active
@@ -253,6 +258,24 @@ class PeopleResource extends Resource
             ->action(fn (Membership $record) => Outcome::run(
                 fn () => app(ClientAccess::class)->setActive($record, $active, self::actor()),
                 $active ? 'Reactivated' : 'Deactivated',
+            ));
+    }
+
+    private static function markLeaverAction(): Action
+    {
+        return Action::make('markLeaver')
+            ->label('Mark as leaver')
+            ->icon('heroicon-m-arrow-right-start-on-rectangle')
+            ->color('danger')
+            ->authorize('update')
+            ->visible(fn (Membership $record): bool => self::actorCan(ClientPermissions::DEACTIVATE_PEOPLE) && $record->left_on === null)
+            ->requiresConfirmation()
+            ->modalHeading(fn (Membership $record): string => "Mark {$record->user->name} as a leaver?")
+            ->modalDescription(fn (Membership $record): string => app(Leavers::class)->summary($record))
+            ->modalSubmitActionLabel('Mark as leaver')
+            ->action(fn (Membership $record) => Outcome::run(
+                fn () => app(Leavers::class)->markAsClient($record, self::actor()),
+                'Marked as leaver',
             ));
     }
 
@@ -289,6 +312,7 @@ class PeopleResource extends Resource
     private static function status(Membership $record): string
     {
         return match (true) {
+            $record->left_on !== null => 'Left '.$record->left_on->format('d/m/Y'),
             ! $record->isActive() => 'Deactivated',
             $record->is_recipient => 'Recipient (no login)',
             $record->user->getAttribute('activated_at') === null => 'Invited',

@@ -3,14 +3,20 @@
 namespace App\Filament\Staff\Pages;
 
 use App\Allowances\StaffActor;
+use App\Enums\OrderState;
+use App\Filament\Outcome;
 use App\Models\Membership;
 use App\Models\OrderDetail;
 use App\Orders\OrderSummary;
 use App\Orders\StaffOrderReader;
+use App\People\Leavers;
+use App\People\PersonalData;
 use App\Support\ContractContext;
+use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Pages\Page;
 use Livewire\Attributes\Locked;
+use Lunar\Admin\Models\Staff;
 use UnitEnum;
 
 /**
@@ -70,8 +76,87 @@ class PersonRecord extends Page
             'dollars' => fn (int $cents): string => OrderSummary::dollars($cents),
             'addressesUrl' => PeopleAddresses::canAccess() ? PeopleAddresses::getUrl(['contract' => $person->contract_id]) : null,
             'allowancesUrl' => PeopleAllowances::canAccess() ? PeopleAllowances::getUrl(['contract' => $person->contract_id]) : null,
+            'status' => $this->status($person),
+            'warehouseOrders' => $person->left_on === null ? collect() : OrderDetail::query()->where('wearer_membership_id', $person->id)
+                ->whereIn('state', [OrderState::SentToShipstation->value, OrderState::PartiallyShipped->value])->orderBy('order_id')->get(),
             'orderUrl' => fn (int $orderId): ?string => OrdersDesk::canAccess() ? OrderDeskRecord::getUrl(['order' => $orderId]) : null,
         ];
+    }
+
+    /** @return list<Action> */
+    protected function getHeaderActions(): array
+    {
+        return [$this->markLeaverAction(), $this->undoLeavingAction(), $this->removeDataAction()];
+    }
+
+    private function markLeaverAction(): Action
+    {
+        return Action::make('markLeaver')
+            ->label('Mark as leaver')
+            ->icon('heroicon-m-arrow-right-start-on-rectangle')
+            ->color('danger')
+            ->visible(fn (): bool => $this->mayLeave() && $this->person()?->left_on === null)
+            ->requiresConfirmation()
+            ->modalHeading(fn (): string => 'Mark '.($this->person()?->user->name ?? 'this person').' as a leaver?')
+            ->modalDescription(fn (): string => app(Leavers::class)->summary($this->person() ?? abort(404)))
+            ->modalSubmitActionLabel('Mark as leaver')
+            ->action(fn () => Outcome::run(fn () => app(Leavers::class)->markAsStaff($this->person() ?? abort(404), $this->staff()), 'Marked as leaver'));
+    }
+
+    private function undoLeavingAction(): Action
+    {
+        return Action::make('undoLeaving')
+            ->label('Undo leaving')
+            ->icon('heroicon-m-arrow-uturn-left')
+            ->color('gray')
+            ->visible(fn (): bool => $this->mayLeave() && ($person = $this->person()) !== null && $person->left_on !== null && $person->personal_data_removed_at === null)
+            ->requiresConfirmation()
+            ->modalHeading('Undo leaving?')
+            ->modalDescription('The person stays deactivated: a client admin can reactivate them. Cancelled orders and removed addresses do not come back.')
+            ->action(fn () => Outcome::run(fn () => app(Leavers::class)->undo($this->person() ?? abort(404), $this->staff()), 'Leaving undone'));
+    }
+
+    private function removeDataAction(): Action
+    {
+        return Action::make('removePersonalData')
+            ->label('Remove personal data now')
+            ->icon('heroicon-m-trash')
+            ->color('danger')
+            ->visible(fn (): bool => StaffActor::allows(Filament::auth()->user(), PersonalData::ERASE_PERMISSION)
+                && ($person = $this->person()) !== null && $person->left_on !== null && $person->personal_data_removed_at === null)
+            ->modalHeading('Remove this person’s personal data now?')
+            ->modalDescription(fn (): string => 'Their name becomes “[removed]”, their email is freed, and their sign-in is cleared. This can’t be undone. Orders, invoices and the audit log are kept. '
+                .collect(app(PersonalData::class)->blockers($this->person() ?? abort(404)))->implode(' '))
+            ->schema([Outcome::codeField(fn (): bool => true)])
+            ->action(function (array $data): void {
+                $person = $this->person() ?? abort(404);
+
+                if (Outcome::confirmCode(PersonalData::STEP_UP, PersonalData::target($person), $data['code'] ?? null)) {
+                    Outcome::run(fn () => app(PersonalData::class)->removeNow($person, $this->staff()), 'Personal data removed');
+                }
+            });
+    }
+
+    private function mayLeave(): bool
+    {
+        return StaffActor::allows(Filament::auth()->user(), Leavers::PERMISSION);
+    }
+
+    private function staff(): Staff
+    {
+        $staff = Filament::auth()->user();
+
+        return $staff instanceof Staff ? $staff : abort(403);
+    }
+
+    private function status(Membership $person): string
+    {
+        return match (true) {
+            $person->personal_data_removed_at !== null => 'Left '.$person->left_on?->format('d/m/Y').' (personal data removed)',
+            $person->left_on !== null => 'Left '.$person->left_on->format('d/m/Y'),
+            ! $person->isActive() => 'Deactivated',
+            default => 'Active',
+        };
     }
 
     private function person(): ?Membership

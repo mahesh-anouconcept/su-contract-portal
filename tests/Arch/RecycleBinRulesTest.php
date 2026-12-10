@@ -91,10 +91,11 @@ it('makes every money record refuse deletes and keeps it out of soft deletes', f
 });
 
 it('bans permanent deletes in app/', function () {
-    // The catalogue builder only guards the one call a model's own delete may make.
+    // The catalogue builder only guards the one call a model's own delete may make. PersonalData is
+    // the one owner-approved permanent delete (Task 11C): a leaver's saved addresses, after 90 days.
     $found = array_keys(array_filter(
         projectPhpFiles(['app']),
-        fn (string $code, string $path): bool => $path !== 'app/Lunar/Models/CatalogueBuilder.php' && preg_match('/forceDelete\w*\s*\(/', $code) === 1,
+        fn (string $code, string $path): bool => ! in_array($path, ['app/Lunar/Models/CatalogueBuilder.php', 'app/People/PersonalData.php'], true) && preg_match('/forceDelete\w*\s*\(/', $code) === 1,
         ARRAY_FILTER_USE_BOTH,
     ));
 
