@@ -11,7 +11,7 @@ Only edit files inside your task's paths. Shared files (`composer.json`, `routes
 | 1b | Laravel Boost, model/effort and handoff rules | Claude | Codex | Done (PR #3) | |
 | 2 | Lunar trial | Codex | Claude | Done (PR #2, never merged) | |
 | 5 | Contracts, contract scope, audit trail | Claude | Codex | Done (PR #5) | |
-| 6A | Lunar 1.5 install, panel locked, contract customer group, `contract_products`, guarded price service | Codex | Codex | Merged (PR #6) 10/12/2026 | Codex reviews merged work after the fact when back |
+| 6A | Lunar 1.5 install, panel locked, contract customer group, `contract_products`, guarded price service | Codex | Claude | Merged (PR #6) 10/12/2026 | Codex reviews merged work after the fact when back |
 | 3 | Sign-in on Filament 4 for both guards, app-code MFA, step-up one-time code, expiring invites | Claude | Codex | Merged (PR #8) 10/12/2026 | Codex reviews merged work after the fact when back |
 | 4 | Roles and levels (spatie per guard), see-down-not-sideways, non-delegable restore permission | Claude | Codex | Merged (PR #11) 10/12/2026 | Codex reviews merged work after the fact when back |
 | 4B | Client memberships, client roles, invitations, client panel access | Claude | Codex | Merged (PR #17) 10/12/2026 | Codex reviews merged work after the fact when back |
