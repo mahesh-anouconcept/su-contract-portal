@@ -3,8 +3,7 @@
 namespace App\Allowances;
 
 /**
- * The order side of the allowance ledger. Task 13A implements it over its order lines, 14 adds the
- * refund request to coverUnits(). Every method works inside the current contract only.
+ * The order side of the allowance ledger, implemented by App\Orders\SavedOrderLines (task 13A). Every method works inside the current contract only.
  */
 interface OrderLines
 {

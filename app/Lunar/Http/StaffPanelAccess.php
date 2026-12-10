@@ -46,6 +46,7 @@ final class StaffPanelAccess
         'pages.contract-branding',
         // Task 12B: checks Approve:Order itself (canAccess).
         'pages.order-approvals',
+        'pages.people-addresses',
         ...self::BEFORE_MFA,
     ];
 

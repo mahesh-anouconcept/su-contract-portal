@@ -39,7 +39,7 @@ beforeEach(function () {
     // Contract A.
     $this->a = orderWorld(approvals: ['mode' => 'client_admin']);
     $this->orderA = submitOrder($this->a['eastUser'], $this->a['eastUser'], [plannedLine($this->a['product'], 1, group: $this->a['tops']->id)]);
-    $this->lineB = DB::table('stub_order_lines')->where('order_id', $this->orderB)->where('payer', 'employee')->value('id');
+    $this->lineB = DB::table('lunar_order_lines')->where('order_id', $this->orderB)->where('payer', 'employee')->value('id');
 });
 
 it('shows contract A only its own orders, approvals and logs', function () {

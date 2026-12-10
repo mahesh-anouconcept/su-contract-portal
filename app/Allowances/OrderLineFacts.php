@@ -6,7 +6,6 @@ use Carbon\CarbonImmutable;
 
 /**
  * What the allowance rules need to know about one order line, read while its order row is locked.
- * Order lines arrive with task 13A, which provides the real OrderLines.
  */
 final readonly class OrderLineFacts
 {

@@ -138,6 +138,27 @@ describe('the anniversary reset', function () {
     });
 });
 
+describe('an overdue period before the daily job runs', function () {
+    it('rolls the period under the lock, so a reserve at 00:30 cannot spend last period’s units', function () {
+        sydney('2027-03-15 00:30');
+        $entries = $this->allowances->reserve($this->person, $this->tops->id, 1, StubOrderLines::line($this->w['contract']->id, $this->person->id, $this->product, 1));
+
+        expect($entries->sole()->period_start->toDateString())->toBe('2027-03-15')
+            ->and(periodOf($this->person, $this->tops))->toBe(['2027-03-15', '2028-03-15'])
+            ->and(figures($this->person, $this->tops))->toBe([2, 1, 0])
+            ->and(AllowanceEntry::query()->where('type', 'expire')->where('source', 'reset')->sum('quantity'))->toBe(-3);
+    });
+
+    it('keeps a staff adjustment made before the late reset runs', function () {
+        sydney('2027-03-15 00:30');
+        $staff = signedIn(staffWith(['Adjust:Allowance']));
+        $this->allowances->adjust($this->person, $this->tops->id, 2, 'Extra shifts', 'Site manager', null, $staff);
+        $this->allowances->runResets();
+
+        expect(figures($this->person, $this->tops))->toBe([5, 0, 0]);
+    });
+});
+
 describe('the fixed-date reset', function () {
     it('resets everyone on the contract’s date', function () {
         allowanceSettings(['reset_basis' => 'fixed_date', 'anchor_date' => '2026-07-01', 'period_months' => 12]);

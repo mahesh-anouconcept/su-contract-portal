@@ -56,7 +56,7 @@ it('2: covers a delivered line inside the window, with the client’s approved r
 
     expect(StubOrderLines::$covered)->toHaveCount(1)
         ->and(StubOrderLines::$covered[0]['line'])->toBe($line)
-        ->and(DB::table('stub_order_lines')->where('id', $line)->value('employer_units'))->toBe(1) // 9: the employer pays for it
+        ->and(DB::table('lunar_order_lines')->where('id', $line)->value('employer_units'))->toBe(1) // 9: the employer pays for it
         ->and(AllowanceEntry::query()->where('type', 'cover')->sole()->adjustment_request_id)->toBe($request->id)
         ->and(figures($this->person, $this->tops))->toBe([0, 0, 2]);
 });
@@ -103,7 +103,7 @@ it('4: paid for 3 and given 1 more covers only 1', function () {
 
     expect(fn () => $this->allowances->cover($line, 2, 'Approved by Jo Bloggs', $this->staff))->toThrow(AllowanceRefused::class, 'They have 1 available now')
         ->and($this->allowances->cover($line, 1, 'Approved by Jo Bloggs', $this->staff))->toHaveCount(1)
-        ->and(DB::table('stub_order_lines')->where('id', $line)->value('employer_units'))->toBe(1);
+        ->and(DB::table('lunar_order_lines')->where('id', $line)->value('employer_units'))->toBe(1);
 });
 
 it('5: a second request for the same unit does nothing and says so', function () {
@@ -193,7 +193,8 @@ it('is for Southern Uniforms staff with Adjust:Allowance only', function () {
 
 it('cannot cover another contract’s line', function () {
     $other = clientWorld();
-    $theirLine = StubOrderLines::line($other['contract']->id, $other['eastUser']->id, $this->product, 1, ['employer_funded' => false, 'paid_by_card' => true]);
+    $theirProduct = inContract($other['contract'], fn () => contractProduct());
+    $theirLine = StubOrderLines::line($other['contract']->id, $other['eastUser']->id, $theirProduct, 1, ['employer_funded' => false, 'paid_by_card' => true]);
 
     inContract($this->w['contract'], fn () => expect(fn () => $this->allowances->cover($theirLine, 1, 'Approved by Jo Bloggs', $this->staff))
         ->toThrow(ModelNotFoundException::class));

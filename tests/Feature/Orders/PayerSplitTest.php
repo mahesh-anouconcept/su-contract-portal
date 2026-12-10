@@ -152,18 +152,18 @@ describe('submitting an order', function () {
             'a card line claiming an allowance' => plannedLine($this->w['product'], 1, Payer::Employee, $this->w['tops']->id),
         ];
 
+        // The database refuses these lines (13A's CHECKs), so a forged line can't even be saved.
         foreach ($forged as $name => $line) {
-            $id = placeOrder($this->person, $this->person, [$line]);
             $before = orderData();
-            expect(fn () => app(OrderSubmission::class)->submit($id, $this->person))->toThrow(OrderRefused::class)
+            expect(dbRefuses(fn () => placeOrder($this->person, $this->person, [$line])))->toBeTrue($name)
                 ->and(orderData())->toBe($before);
         }
 
+        // A line whose total is not its price times its quantity can't even be saved (13A's CHECK).
         $id = placeOrder($this->person, $this->person, [plannedLine($this->w['product'], 2)]);
-        DB::table('stub_order_lines')->where('order_id', $id)->update(['line_total_cents' => 1]);
         $before = orderData();
 
-        expect(fn () => app(OrderSubmission::class)->submit($id, $this->person))->toThrow(OrderRefused::class, 'doesn’t add up')
+        expect(dbRefuses(fn () => DB::table('lunar_order_lines')->where('order_id', $id)->update(['total' => 1])))->toBeTrue()
             ->and(orderData())->toBe($before);
     });
 
@@ -180,6 +180,13 @@ describe('submitting an order', function () {
         ];
 
         foreach ($forgeries as $name => $line) {
+            if ($name === 'a product another contract sells') {
+                // The database refuses the line itself: a line can only name a product its own contract sells.
+                expect(dbRefuses(fn () => placeOrder($this->person, $this->person, [$line])))->toBeTrue();
+
+                continue;
+            }
+
             $id = placeOrder($this->person, $this->person, [$line]);
             $before = orderData();
 

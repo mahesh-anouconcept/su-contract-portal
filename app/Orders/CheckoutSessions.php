@@ -3,10 +3,10 @@
 namespace App\Orders;
 
 /**
- * The Stripe Checkout Session of an order. Task 14 implements it; 12B only asks.
+ * What happens at Stripe when an order is cancelled or expires. App\Payments\CancelsPaymentIntent implements it.
  */
 interface CheckoutSessions
 {
-    /** Expires the order's open session, if any. Safe to call twice. */
+    /** Cancels the order's open payment intent, if any. Safe to call twice. */
     public function expire(int $orderId): void;
 }

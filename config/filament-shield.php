@@ -108,6 +108,7 @@ return [
             PeopleAllowances::class,
             AllowanceRequestsPage::class,
             OrderApprovalsPage::class,
+            PeopleAddresses::class,
         ],
     ],
 

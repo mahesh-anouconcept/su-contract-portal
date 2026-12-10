@@ -2,7 +2,6 @@
 
 namespace App\Payments;
 
-use App\Payments\Ports\PayableOrders;
 use App\Payments\Ports\PaymentAlerts;
 use Illuminate\Support\ServiceProvider;
 use LogicException;
@@ -23,8 +22,6 @@ class PaymentsServiceProvider extends ServiceProvider
             return new StripeClient(['api_key' => $secret]);
         });
 
-        // 13A replaces this with the real order module.
-        $this->app->bindIf(PayableOrders::class, UnwiredPayableOrders::class);
         $this->app->bindIf(PaymentAlerts::class, LogPaymentAlerts::class);
     }
 }

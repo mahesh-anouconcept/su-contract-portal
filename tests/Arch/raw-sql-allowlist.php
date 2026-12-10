@@ -20,6 +20,10 @@ return [
         ["\$connection->statement('set transaction isolation level repeatable read, read only');", 'Static statement: verification reads rows and head from one consistent, read-only snapshot.'],
         ["\$head = (new Audit)->getConnection()->table('audit_chain_head')->where('id', 1)->value('hash');", 'Query builder read of the chain head on the audit connection. No raw SQL.'],
     ],
+    'database/migrations/2026_12_11_090000_scope_lunar_orders.php' => [
+        ["DB::unprepared(<<<'SQL'", 'Static DDL in up(): CHECK constraints and the allowance line-unit trigger. No user input.'],
+        ["DB::unprepared(<<<'SQL'", 'Static DDL in down(): removes them. No user input.'],
+    ],
     'database/migrations/2026_12_09_080200_create_audits_table.php' => [
         ["DB::connection(\$connection)->table('audit_chain_head')->insert(['id' => 1, 'hash' => '']);", 'Query builder insert of the single chain head row. No raw SQL.'],
     ],
@@ -103,6 +107,13 @@ return [
         ["DB::unprepared(<<<'SQL'", 'Static DDL in up(): triggers that keep an order on its pinned version and refuse deletes and TRUNCATE. No user input.'],
         ["DB::unprepared(<<<'SQL'", 'Static DDL in down(): removes those triggers and functions. No user input.'],
     ],
+    'app/Support/AddressSuggestions.php' => [
+        ['DB::select("select set_config(\'statement_timeout\', ?, true)", [(string) self::TIME_BUDGET_MS]);', 'Static statement with a bound parameter: a transaction-local time budget for the public-data address search.'],
+    ],
+    'database/migrations/2026_12_10_140000_create_person_addresses_table.php' => [
+        ["DB::statement(\"alter table person_addresses add constraint person_addresses_valid check (state in ('ACT','NSW','NT','QLD','SA','TAS','VIC','WA') and postcode ~ '^[0-9]{4}\$' and country = 'AU')\");", 'Static PostgreSQL CHECK: a valid Australian state, four-digit postcode and country.'],
+        ["DB::statement('create unique index person_addresses_one_default on person_addresses (membership_id) where is_default');", 'Static PostgreSQL partial unique index: one default address per person. The schema builder has no partial indexes.'],
+    ],
     'database/migrations/2026_12_10_100000_guard_stripe_events.php' => [
         ["DB::unprepared(<<<'SQL'", 'Static DDL in up(): trigger allowing only received to outcome on stripe_events. No user input.'],
         ["DB::unprepared(<<<'SQL'", 'Static DDL in down(): removes the trigger and function. No user input.'],
@@ -118,5 +129,9 @@ return [
     'database/migrations/2026_12_10_140000_create_person_addresses_table.php' => [
         ["DB::statement(\"alter table person_addresses add constraint person_addresses_valid check (state in ('ACT','NSW','NT','QLD','SA','TAS','VIC','WA') and postcode ~ '^[0-9]{4}\$' and country = 'AU')\");", 'Static PostgreSQL CHECK: a valid Australian state, four-digit postcode and country.'],
         ["DB::statement('create unique index person_addresses_one_default on person_addresses (membership_id) where is_default');", 'Static PostgreSQL partial unique index: one default address per person. The schema builder has no partial indexes.'],
+    ],
+    'database/migrations/2026_12_11_100000_wire_payments_to_orders.php' => [
+        ["DB::unprepared(<<<'SQL'", 'Static DDL in up(): trigger that keeps a line\'s refund requests at or below what was paid. No user input.'],
+        ["DB::unprepared('drop trigger if exists refund_requests_cap on refund_requests; drop function if exists refund_requests_check_cap();');", 'Static DDL in down(): removes the trigger and function. No user input.'],
     ],
 ];
