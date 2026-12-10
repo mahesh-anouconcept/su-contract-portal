@@ -27,7 +27,7 @@ class EditRole extends EditRecord
         $record = $this->getRecord();
         $held = $record instanceof Role ? $record->permissions()->pluck('name')->all() : [];
 
-        foreach (StaffPermissions::AREAS as $area => $definition) {
+        foreach (StaffPermissions::areas() as $area => $definition) {
             $data[RoleResource::areaField($area)] = array_values(array_intersect(array_keys($definition['permissions']), $held));
         }
 

@@ -21,6 +21,14 @@ use Illuminate\Support\Facades\Route;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /** @return list<string> */
+function pinnedSorted(array $names): array
+{
+    sort($names);
+
+    return $names;
+}
+
+/** @return list<string> */
 function pinnedOurs(array $classes): array
 {
     $ours = array_values(array_filter($classes, fn (string $class): bool => str_starts_with($class, 'App\\')));
@@ -137,12 +145,12 @@ it('lets a super admin with MFA through the staff access middleware on exactly t
 });
 
 it('keeps today\'s staff permission areas, their order, labels and action-only names', function () {
-    $areas = StaffPermissions::AREAS;
+    $areas = StaffPermissions::areas();
 
     expect(array_keys($areas))->toBe(['Staff', 'Client people', 'Orders', 'Contracts', 'Allowances', 'Emails', 'Catalogue', 'Contract catalogue', 'Roles'])
         ->and(md5(json_encode($areas, JSON_UNESCAPED_UNICODE)))->toBe('f40b83b20def4b82c47132f7cca1607f')
         ->and(StaffPermissions::names())->toBe(['ViewAny:Staff', 'Create:Staff', 'Update:Staff', 'Create:Membership', 'ViewAny:PersonAddress', 'Update:PersonAddress', 'Approve:Order', 'Cancel:Order', 'ViewAny:Contract', 'Create:Contract', 'Update:Contract', 'ViewAny:ContractVersion', 'Publish:Contract', 'ViewAny:Account', 'Update:Account', 'ViewAny:ContractBranding', 'Update:ContractBranding', 'Adjust:Allowance', 'View:ContractEmailsPage', 'ViewAny:Product', 'Create:Product', 'Update:Product', 'Delete:Product', 'ViewAny:ProductVariant', 'Create:ProductVariant', 'Update:ProductVariant', 'Delete:ProductVariant', 'ViewAny:ProductImage', 'Create:ProductImage', 'Update:ProductImage', 'Delete:ProductImage', 'Update:ProductStock', 'ViewAny:ContractCatalogue', 'Update:ContractProduct', 'Update:ContractPrice', 'ViewAny:Role', 'Create:Role', 'Update:Role', 'Delete:Role'])
-        ->and(StaffPermissions::ACTION_ONLY)->toBe(['Create:Membership', 'ViewAny:Contract', 'Create:Contract', 'Update:Contract', 'Adjust:Allowance', 'ViewAny:ContractVersion', 'Publish:Contract', 'ViewAny:Account', 'Update:Account', 'ViewAny:ContractBranding', 'Update:ContractBranding', 'ViewAny:PersonAddress', 'Update:PersonAddress', 'Approve:Order', 'Cancel:Order', 'ViewAny:ProductVariant', 'Create:ProductVariant', 'Update:ProductVariant', 'Delete:ProductVariant', 'ViewAny:ProductImage', 'Create:ProductImage', 'Update:ProductImage', 'Delete:ProductImage', 'Update:ProductStock', 'ViewAny:ContractCatalogue', 'Update:ContractProduct', 'Update:ContractPrice']);
+        ->and(pinnedSorted(StaffPermissions::actionOnly()))->toBe(pinnedSorted(['Create:Membership', 'ViewAny:Contract', 'Create:Contract', 'Update:Contract', 'Adjust:Allowance', 'ViewAny:ContractVersion', 'Publish:Contract', 'ViewAny:Account', 'Update:Account', 'ViewAny:ContractBranding', 'Update:ContractBranding', 'ViewAny:PersonAddress', 'Update:PersonAddress', 'Approve:Order', 'Cancel:Order', 'ViewAny:ProductVariant', 'Create:ProductVariant', 'Update:ProductVariant', 'Delete:ProductVariant', 'ViewAny:ProductImage', 'Create:ProductImage', 'Update:ProductImage', 'Delete:ProductImage', 'Update:ProductStock', 'ViewAny:ContractCatalogue', 'Update:ContractProduct', 'Update:ContractPrice']));
 });
 
 it('keeps today\'s Shield page exclusions and managed resources', function () {

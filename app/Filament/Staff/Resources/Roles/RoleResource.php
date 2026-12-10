@@ -54,18 +54,18 @@ class RoleResource extends ShieldRoleResource
                 ->columns(['md' => 2])
                 ->columnSpanFull(),
             ...array_map(fn (string $area): Section => Section::make($area)
-                ->description(StaffPermissions::AREAS[$area]['description'])
+                ->description(StaffPermissions::areas()[$area]['description'])
                 ->schema([
                     CheckboxList::make(self::areaField($area))
                         ->label("{$area} permissions")
                         ->hiddenLabel()
-                        ->options(StaffPermissions::AREAS[$area]['permissions'])
+                        ->options(StaffPermissions::areas()[$area]['permissions'])
                         ->disableOptionWhen(fn (string $value): bool => ! self::actorHolds($value))
                         ->helperText('You can only give permissions you have yourself; others are greyed out.')
                         ->bulkToggleable()
                         ->columns(['sm' => 2]),
                 ])
-                ->columnSpanFull(), array_keys(StaffPermissions::AREAS)),
+                ->columnSpanFull(), array_keys(StaffPermissions::areas())),
         ]);
     }
 
@@ -150,7 +150,7 @@ class RoleResource extends ShieldRoleResource
     {
         $chosen = [];
 
-        foreach (array_keys(StaffPermissions::AREAS) as $area) {
+        foreach (array_keys(StaffPermissions::areas()) as $area) {
             array_push($chosen, ...array_values((array) ($data[self::areaField($area)] ?? [])));
         }
 
