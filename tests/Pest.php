@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Lunar\Admin\Models\Staff;
-use Lunar\Models\ProductVariant;
+use App\Lunar\Models\ProductVariant;
 use PragmaRX\Google2FAQRCode\Google2FA;
 use Tests\TestCase;
 

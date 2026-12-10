@@ -29,8 +29,8 @@ use Lunar\Listeners\CartSessionAuthListener;
 use Lunar\Models\Channel;
 use Lunar\Models\Currency;
 use Lunar\Models\Language;
-use Lunar\Models\Product;
-use Lunar\Models\ProductVariant;
+use App\Lunar\Models\Product;
+use App\Lunar\Models\ProductVariant;
 use Lunar\Models\TaxClass;
 use Lunar\Models\TaxRate;
 use Lunar\Models\TaxRateAmount;
@@ -340,7 +340,7 @@ it('stores prices excluding GST whatever the environment says', function () {
 });
 
 it('keeps Lunar\'s quantity and stock validation and leaves data unchanged when it refuses', function () {
-    $this->shared->update(['purchasable' => 'in_stock', 'stock' => 3]);
+    $this->shared->refresh()->update(['purchasable' => 'in_stock', 'stock' => 3]);
 
     asMember($this->worlds[0]['eastUser'], function (ContractCart $carts) {
         $line = $carts->add($this->shared->id, 2)->lines->sole();

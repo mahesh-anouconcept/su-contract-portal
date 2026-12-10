@@ -11,16 +11,16 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use LogicException;
 use Lunar\Admin\Models\Staff;
-use Lunar\Models\Product;
 use Lunar\Models\ProductOption;
 use Lunar\Models\ProductOptionValue;
-use Lunar\Models\ProductVariant;
-use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
-/** Internal writer for trusted catalogue actions. Phase A exposes no callers or file operations. */
+/**
+ * Internal writer for global catalogue records that have no audited model class of their own
+ * (product options and values). Products, variants and media are audited by their own classes.
+ */
 final class GlobalCatalogueWriter
 {
-    public function save(Product|ProductVariant|ProductOption|ProductOptionValue|Media $record): void
+    public function save(ProductOption|ProductOptionValue $record): void
     {
         $staff = Auth::guard('staff')->user();
         if (! $staff instanceof Staff) {
@@ -34,10 +34,6 @@ final class GlobalCatalogueWriter
         if ($dispatcher === null || $dispatcher instanceof NullDispatcher
             || $connection !== (config('audit.drivers.database.connection') ?? DB::getDefaultConnection())) {
             throw new LogicException('Catalogue writes must run with events on the audit connection.');
-        }
-
-        if ($record instanceof Media && (! $record->exists || array_diff(array_keys($record->getDirty()), ['name', 'order_column']) !== [])) {
-            throw new LogicException('Only existing media titles and display order can be edited by this writer.');
         }
 
         DB::usingConnection($connection, fn () => DB::transaction(function () use ($record, $staff): void {

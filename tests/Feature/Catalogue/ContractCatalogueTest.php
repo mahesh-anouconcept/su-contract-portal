@@ -20,9 +20,9 @@ use Illuminate\Support\Facades\Schema;
 use Lunar\Admin\Models\Staff;
 use Lunar\Models\Currency;
 use Lunar\Models\Language;
-use Lunar\Models\Product;
-use Lunar\Models\ProductVariant;
-use Spatie\MediaLibrary\MediaCollections\Models\Media;
+use App\Lunar\Models\Product;
+use App\Lunar\Models\ProductVariant;
+use App\Lunar\Models\Media;
 
 beforeEach(function () {
     Language::factory()->create(['code' => 'en', 'default' => true]);

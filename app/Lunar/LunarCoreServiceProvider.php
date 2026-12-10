@@ -5,7 +5,10 @@ namespace App\Lunar;
 use App\Lunar\Models\Cart;
 use App\Lunar\Models\CartLine;
 use App\Lunar\Models\CustomerGroup;
+use App\Lunar\Models\Media;
 use App\Lunar\Models\Price;
+use App\Lunar\Models\Product as AuditedProduct;
+use App\Lunar\Models\ProductVariant as AuditedVariant;
 use App\Models\Contract;
 use App\Models\Scopes\ContractScope;
 use Closure;
@@ -26,27 +29,33 @@ use Lunar\Models\Contracts\Cart as CartContract;
 use Lunar\Models\Contracts\CartLine as CartLineContract;
 use Lunar\Models\Contracts\CustomerGroup as CustomerGroupContract;
 use Lunar\Models\Contracts\Price as PriceContract;
+use Lunar\Models\Contracts\Product as ProductContract;
+use Lunar\Models\Contracts\ProductVariant as ProductVariantContract;
 use Lunar\Models\Currency;
 use Lunar\Models\CustomerGroup as LunarCustomerGroup;
 use Lunar\Models\Discount;
 use Lunar\Models\Price as LunarPrice;
 use Lunar\Models\Product;
+use Lunar\Models\ProductVariant;
 use Lunar\Observers\CurrencyObserver;
 use Lunar\Observers\MediaObserver;
 use Lunar\Observers\PriceObserver;
 use ReflectionClass;
 use ReflectionFunction;
+use Spatie\MediaLibrary\MediaCollections\Models\Media as SpatieMedia;
 
 final class LunarCoreServiceProvider extends LunarServiceProvider
 {
     public function boot(): void
     {
-        config(['scout.driver' => 'null']);
+        config(['scout.driver' => 'null', 'media-library.media_model' => Media::class]);
 
         ModelManifest::replace(CustomerGroupContract::class, CustomerGroup::class);
         ModelManifest::replace(PriceContract::class, Price::class);
         ModelManifest::replace(CartContract::class, Cart::class);
         ModelManifest::replace(CartLineContract::class, CartLine::class);
+        ModelManifest::replace(ProductContract::class, AuditedProduct::class);
+        ModelManifest::replace(ProductVariantContract::class, AuditedVariant::class);
 
         parent::boot();
 
@@ -58,6 +67,8 @@ final class LunarCoreServiceProvider extends LunarServiceProvider
         $this->refuseBaseClassWrites([
             LunarPrice::class => Price::class, LunarCustomerGroup::class => CustomerGroup::class,
             LunarCart::class => Cart::class, LunarCartLine::class => CartLine::class,
+            Product::class => AuditedProduct::class, ProductVariant::class => AuditedVariant::class,
+            SpatieMedia::class => Media::class,
         ]);
 
         // Carts belong to a contract member, never to a session: no guest cart is attached or merged at sign-in.
@@ -71,7 +82,7 @@ final class LunarCoreServiceProvider extends LunarServiceProvider
         });
 
         $trait = new ReflectionClass(HasCustomerGroups::class);
-        foreach ([Product::class, Collection::class, Discount::class] as $model) {
+        foreach ([Product::class, AuditedProduct::class, Collection::class, Discount::class] as $model) {
             $this->removeListener('eloquent.created: '.$model, fn (mixed $listener): bool => $listener instanceof Closure
                 && (new ReflectionFunction($listener))->getFileName() === $trait->getFileName());
         }

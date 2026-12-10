@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Lunar\Models\Language;
-use Lunar\Models\ProductVariant;
+use App\Lunar\Models\ProductVariant;
 
 it('installs the Lunar staff schema, and migrations seed no roles or permissions (Lunar\'s base roles are retired)', function () {
     expect(Schema::getColumnListing('lunar_staff'))->toEqualCanonicalizing([
