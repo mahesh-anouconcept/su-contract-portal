@@ -49,6 +49,21 @@ enum OrderState: string
         return in_array($this, [self::Rejected, self::ApprovalExpired, self::PaymentExpired, self::Cancelled], true);
     }
 
+    /**
+     * The heading the orders desk groups this state under in its status filter. Every case answers,
+     * so a state another task adds appears in the filter on its own (a test walks every case).
+     */
+    public function group(): string
+    {
+        return match ($this) {
+            self::Draft, self::AwaitingPayment, self::AwaitingApproval => 'Waiting',
+            self::Approved, self::SentToShipstation => 'Being packed',
+            self::PartiallyShipped, self::Shipped => 'In transit',
+            self::Delivered => 'Delivered',
+            self::Rejected, self::ApprovalExpired, self::PaymentExpired, self::Cancelled => 'Ended',
+        };
+    }
+
     public function label(): string
     {
         return match ($this) {

@@ -2,6 +2,7 @@
 
 namespace App\Lunar\Staff;
 
+use App\Auth\StaffContracts;
 use App\Exceptions\ContractMismatch;
 use App\Lunar\Catalogue;
 use App\Lunar\Models\ContractProduct;
@@ -280,7 +281,7 @@ final class ContractCatalogueWrites
      */
     private function inContract(Contract $contract, \Closure $work): mixed
     {
-        $fresh = Contract::query()->find($contract->getKey())
+        $fresh = StaffContracts::find($contract->getKey())
             ?? throw ValidationException::withMessages(['contract' => 'That contract no longer exists.']);
 
         return $this->context->run($fresh, function () use ($work): mixed {

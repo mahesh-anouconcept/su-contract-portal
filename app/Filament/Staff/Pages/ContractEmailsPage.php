@@ -2,6 +2,7 @@
 
 namespace App\Filament\Staff\Pages;
 
+use App\Auth\StaffContracts;
 use App\Emails\ContractEmails;
 use App\Enums\EmailType;
 use App\Filament\Outcome;
@@ -47,7 +48,7 @@ class ContractEmailsPage extends Page
     {
         abort_unless(self::canAccess(), 403);
 
-        return Contract::query()->orderBy('name')->pluck('name', 'id')->all();
+        return StaffContracts::query()->orderBy('name')->pluck('name', 'id')->all();
     }
 
     /** @return list<array{key: string, label: string, required: bool, enabled: bool}> */
@@ -93,6 +94,6 @@ class ContractEmailsPage extends Page
 
     private function contract(): ?Contract
     {
-        return $this->contractId === null ? null : Contract::query()->find($this->contractId);
+        return $this->contractId === null ? null : StaffContracts::find($this->contractId);
     }
 }

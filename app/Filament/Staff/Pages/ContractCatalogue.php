@@ -3,6 +3,7 @@
 namespace App\Filament\Staff\Pages;
 
 use App\Auth\PanelAccess;
+use App\Auth\StaffContracts;
 use App\Enums\ContractStatus;
 use App\Filament\Outcome;
 use App\Lunar\Models\Product;
@@ -87,9 +88,9 @@ class ContractCatalogue extends Page implements HasSchemas, HasTable
     {
         return $schema->statePath('data')->components([
             Select::make('contractId')->label('Contract')->required()->searchable()->live()
-                ->getSearchResultsUsing(fn (string $search): array => Contract::query()->where('status', '!=', ContractStatus::Archived->value)
+                ->getSearchResultsUsing(fn (string $search): array => StaffContracts::query()->where('status', '!=', ContractStatus::Archived->value)
                     ->whereLike('name', '%'.addcslashes($search, '%_\\').'%')->orderBy('name')->limit(50)->pluck('name', 'id')->all())
-                ->getOptionLabelUsing(fn (mixed $value): ?string => Contract::query()->where('status', '!=', ContractStatus::Archived->value)->whereKey($value)->value('name'))
+                ->getOptionLabelUsing(fn (mixed $value): ?string => StaffContracts::query()->where('status', '!=', ContractStatus::Archived->value)->whereKey($value)->value('name'))
                 ->afterStateUpdated(function (?string $state, $set): void {
                     $this->contractId = $state === null ? null : (int) $state;
                     $this->overviewCache = null;
@@ -179,7 +180,7 @@ class ContractCatalogue extends Page implements HasSchemas, HasTable
 
     public function contract(): ?Contract
     {
-        return $this->contractId === null ? null : Contract::query()->where('status', '!=', ContractStatus::Archived->value)->find($this->contractId);
+        return $this->contractId === null ? null : StaffContracts::query()->where('status', '!=', ContractStatus::Archived->value)->find($this->contractId);
     }
 
     private function productOf(ProductVariant $variant): Product

@@ -17,7 +17,7 @@ it('installs the Lunar staff schema, and migrations seed no roles or permissions
     expect(Schema::getColumnListing('lunar_staff'))->toEqualCanonicalizing([
         'id', 'admin', 'first_name', 'last_name', 'email', 'email_verified_at', 'password', 'remember_token',
         'created_at', 'updated_at', 'deleted_at', 'app_authentication_secret', 'app_authentication_recovery_codes',
-        'activated_at', 'deactivated_at', 'session_version',
+        'activated_at', 'deactivated_at', 'session_version', 'contracts_limited',
     ])->and(Role::query()->count())->toBe(0)
         ->and(Permission::query()->count())->toBe(0)
         ->and(DB::table('lunar_staff')->count())->toBe(0)

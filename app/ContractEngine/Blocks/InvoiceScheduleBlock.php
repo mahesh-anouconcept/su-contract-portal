@@ -7,10 +7,16 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Illuminate\Validation\Rule;
 
-/** When invoices are sent, to whom, and the payment terms. Provisional until the invoices task (15). */
+/**
+ * The billing cycle (14 or 30 days, counted from each order's delivery date), who receives the
+ * invoice, and the payment terms. `frequency` is retired: old versions keep it, nothing reads it,
+ * and it is never mapped to a cycle. An old version without `billing_cycle_days` shows "Cycle not set".
+ */
 final class InvoiceScheduleBlock extends Block
 {
     public const FREQUENCIES = ['per_order' => 'After every order', 'weekly' => 'Weekly', 'fortnightly' => 'Fortnightly', 'monthly' => 'Monthly'];
+
+    public const CYCLES = [14 => 'Every 14 days', 30 => 'Every 30 days'];
 
     public function type(): string
     {
@@ -45,7 +51,8 @@ final class InvoiceScheduleBlock extends Block
     public function rules(): array
     {
         return [
-            'frequency' => ['required', Rule::in(array_keys(self::FREQUENCIES))],
+            'frequency' => ['sometimes', Rule::in(array_keys(self::FREQUENCIES))],
+            'billing_cycle_days' => ['required', 'integer', Rule::in(array_keys(self::CYCLES))],
             'recipient_name' => self::text(100),
             'recipient_email' => ['required', 'email:rfc', 'max:150'],
             'payment_terms_days' => ['required', 'integer', 'min:0', 'max:120'],
@@ -55,7 +62,8 @@ final class InvoiceScheduleBlock extends Block
     public function fields(): array
     {
         return [
-            Select::make('frequency')->label('Send invoices')->options(self::FREQUENCIES)->default('monthly')->required(),
+            Select::make('billing_cycle_days')->label('Billing cycle')->options(self::CYCLES)->default(30)->required()
+                ->helperText('Employer-paid orders are billed this many days after delivery. Card-paid items are never billed to the employer.'),
             TextInput::make('recipient_name')->label('Send to (name)')->required()->maxLength(100),
             TextInput::make('recipient_email')->label('Send to (email)')->email()->required()->maxLength(150)->helperText('Invoices are emailed here.'),
             TextInput::make('payment_terms_days')->label('Payment terms (days)')->integer()->minValue(0)->maxValue(120)->default(14)->required(),
