@@ -82,3 +82,28 @@ Task 15 can be built in parallel with 16A. Tests set `shipped`, `returned` and t
 - [ ] Build
 - [ ] Interim review (Opus)
 - [ ] Final review (Fable), CI green, merge
+
+## Changes from the Fable plan review (11/12/2026)
+
+**Package (rule 7): approved by Fable for the owner.**
+- `barryvdh/laravel-dompdf` `^3.1.2` (MIT), with an explicit `dompdf/dompdf` `^3.1.6` (LGPL-2.1, used unmodified). The explicit engine version keeps out six advisories that affect versions below 3.1.6.
+- Conditions:
+  - remote loading and PHP are turned off
+  - chroot is set
+  - no user-supplied HTML, SVG or images
+- Record both packages in `docs/plans/package-review.md`. The lead gives OK for the `composer.json` change in this task.
+- Owner action before go-live: confirm cPanel has `ext-dom` and `mbstring`.
+
+**Owner defaults, decided by Fable (the owner may override):**
+- Staff review drafts and send them.
+- One invoice per contract per billing day, with lines grouped by order.
+
+**Required changes:**
+1. **Tax invoice content.** Add the issue date, the seller's legal name, each item's description, quantity and price, and the due date. Credit notes are titled "Adjustment note" and cite the original invoice number.
+2. **Correcting a paid invoice.** Use payment reversal entries, append-only. Never edit or delete a payment.
+3. **Database triggers.** They also block invoice line inserts and deletes after Send, and block invoice deletes.
+4. **Drafts.** A draft holds its units, so the next run does not bill them again. Discarding a draft frees them. The job locks the contract's billing row (`invoice_counters` is locked separately, at Send).
+5. **Credit-note numbers** are assigned when the note is issued (at void, or on a return). The series covers all contracts.
+6. **Cancelled units.** Freight and decoration follow the rule from Task 16A: lines for cancelled units are not billed, and freight is billed in full once the order is delivered.
+7. **Recipient and terms** come from the order's pinned contract version, through `ContractVersions::forOrder`. Each invoice uses the newest pinned version among its orders, and the choice is recorded on the invoice.
+8. **Later covers.** `BillableFrom` returns null when `employerCents < 1`. The billing job must still bill covers recorded after that, so it computes billable units itself and does not filter on `BillableFrom`. Test this.
