@@ -190,8 +190,9 @@ final class ClientInvitations
             'created_by_staff_id' => $staff?->getKey(),
         ])->save();
 
-        $url = URL::signedRoute('client-invitation.show', ['contract' => $this->context->id(), 'token' => $token]);
-        $user->notifyNow(new ClientInvited($url, $this->context->contract()->name));
+        // The link outlives the 72-hour token on purpose: an expired token's page offers a new link.
+        $url = URL::temporarySignedRoute('client-invitation.show', now()->addDays(30), ['contract' => $this->context->id(), 'token' => $token]);
+        $user->notify(new ClientInvited($this->context->id(), $url, $this->context->contract()->name));
     }
 
     private function hash(#[SensitiveParameter] string $token): string

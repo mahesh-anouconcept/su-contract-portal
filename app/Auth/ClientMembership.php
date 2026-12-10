@@ -23,6 +23,16 @@ final class ClientMembership
         return Membership::withoutGlobalScope(ContractScope::class)->where('user_id', $user->getKey())->first();
     }
 
+    /** Does this person hold an active membership in this contract? */
+    public static function isActiveIn(User $user, int $contractId): bool
+    {
+        return Membership::withoutGlobalScope(ContractScope::class)
+            ->where('user_id', $user->getKey())
+            ->where('contract_id', $contractId)
+            ->whereNull('deactivated_at')
+            ->exists();
+    }
+
     /** The person's contract, if they are activated, their membership is active and the contract is open. */
     public static function openContractOf(mixed $person): ?Contract
     {

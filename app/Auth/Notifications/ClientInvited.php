@@ -2,26 +2,40 @@
 
 namespace App\Auth\Notifications;
 
-use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Notifications\Notification;
+use App\Emails\EmailContent;
+use App\Emails\EmailLink;
+use App\Enums\EmailType;
+use App\Notifications\QueuedPortalNotification;
 use SensitiveParameter;
 
-final class ClientInvited extends Notification
+/** The client invitation (task 4B). Queued encrypted, so the link is never readable in a job. */
+final class ClientInvited extends QueuedPortalNotification
 {
-    public function __construct(#[SensitiveParameter] public readonly string $url, public readonly string $contractName) {}
-
-    /** @return list<string> */
-    public function via(object $notifiable): array
+    public function __construct(int $contractId, #[SensitiveParameter] public string $url, public string $contractName, bool $isTest = false)
     {
-        return ['mail'];
+        EmailLink::assertSigned($url);
+        parent::__construct($contractId, $isTest);
     }
 
-    public function toMail(object $notifiable): MailMessage
+    public static function type(): EmailType
     {
-        return (new MailMessage)
-            ->subject('Your uniform ordering account')
-            ->line('You have been invited to order uniforms for '.$this->contractName.' through Southern Uniforms.')
-            ->action('Set your password', $this->url)
-            ->line('This link works once and expires in 72 hours. After setting your password you will set up an authenticator app.');
+        return EmailType::Invitation;
+    }
+
+    protected function subject(): string
+    {
+        return 'Your uniform ordering account';
+    }
+
+    protected function content(): EmailContent
+    {
+        return new EmailContent(
+            'Your uniform ordering account',
+            ["You have been invited to order uniforms for {$this->contractName} through Southern Uniforms."],
+            [],
+            'Set your password',
+            $this->url,
+            'This link works once and expires in 72 hours. After setting your password you will set up an authenticator app.',
+        );
     }
 }

@@ -61,6 +61,12 @@ final class StaffPermissions
                 'Adjust:Allowance' => 'Adjust a person’s allowance, approve requests and cover paid items',
             ],
         ],
+        'Emails' => [
+            'description' => 'Which optional emails each contract sends. Required emails cannot be switched off.',
+            'permissions' => [
+                'View:ContractEmailsPage' => 'Switch optional emails on or off for a contract',
+            ],
+        ],
         'Roles' => [
             'description' => 'The roles staff can hold, and what each role allows.',
             'permissions' => [

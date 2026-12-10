@@ -50,6 +50,8 @@ final class StaffPanelAccess
         'pages.order-approvals',
         // Task 21: checks the super admin role itself (canAccess).
         'pages.integrations',
+        // Task 17: checks View:ContractEmailsPage itself (canAccess).
+        'pages.contract-emails',
         ...self::BEFORE_MFA,
     ];
 
