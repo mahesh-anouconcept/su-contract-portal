@@ -39,6 +39,9 @@ final class ContractBranding
      */
     public function save(Contract $contract, array $input, ?UploadedFile $logo, Staff $by): Contract
     {
+        // Permission first: a person who may not save must never get a logo written to disk. The same check runs again under the row lock below.
+        StaffActor::require($by, self::PERMISSION);
+
         $valid = self::validate($input);
 
         if ($logo !== null && $logo->getRealPath() === false) {

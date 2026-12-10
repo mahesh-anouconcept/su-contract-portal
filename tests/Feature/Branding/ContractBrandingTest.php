@@ -149,6 +149,15 @@ describe('permissions', function () {
         expect($this->a->fresh()->brand_name)->toBeNull();
     });
 
+    it('stores no logo file for a person who may not save', function () {
+        foreach ([staffWith([ContractBranding::VIEW_PERMISSION]), staffMember()] as $other) {
+            signedIn($other);
+            expect(fn () => saveBrand($this->a, [], UploadedFile::fake()->image('logo.png', 300, 100)))->toThrow(AuthorizationException::class);
+        }
+
+        expect(Storage::disk('local')->allFiles())->toBe([])->and($this->a->fresh()->brand_logo_path)->toBeNull();
+    });
+
     it('lets staff with the permission save', function () {
         saveBrand($this->a);
 
@@ -261,6 +270,13 @@ describe('the client panel', function () {
         $bare = inContract($this->b, fn () => clientMember(Account::factory()->create(), ClientRole::factory()->create(['level' => 10])));
         openPortalAs($bare);
         $this->get('/my-details')->assertOk()->assertSee('Southern Uniforms')->assertDontSee('Supplied by Southern Uniforms')->assertDontSee('Need help?');
+    });
+
+    it('encodes the help email in the mailto link, and still shows it as text', function () {
+        saveBrand($this->a, ['help_email' => 'pat+orders@alpha.test']);
+
+        openPortalAs($this->world['eastUser']);
+        $this->get('/my-details')->assertOk()->assertSee('href="mailto:pat%2Borders%40alpha.test"', false)->assertSee('pat+orders@alpha.test')->assertDontSee('mailto:pat+orders@alpha.test', false);
     });
 
     it('escapes the display name', function () {
