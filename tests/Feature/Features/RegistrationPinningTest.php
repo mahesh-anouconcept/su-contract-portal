@@ -20,6 +20,14 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
+/** @return array<string, mixed> */
+function pinnedKeySorted(array $map): array
+{
+    ksort($map);
+
+    return $map;
+}
+
 /** @return list<string> */
 function pinnedSorted(array $names): array
 {
@@ -174,11 +182,11 @@ it('keeps today\'s Shield page exclusions and managed resources', function () {
         'Filament\Pages\Dashboard',
         'Lunar\Admin\Filament\Clusters\Taxes',
         'Lunar\Admin\Filament\Pages\Dashboard',
-    ])->and(config('filament-shield.resources.manage'))->toBe([
+    ])->and(pinnedKeySorted(config('filament-shield.resources.manage')))->toBe(pinnedKeySorted([
         'App\Filament\Staff\Resources\Staff\StaffResource' => ['viewAny', 'create', 'update'],
         'App\Filament\Staff\Resources\Products\ProductResource' => ['viewAny', 'create', 'update', 'delete'],
         'App\Filament\Staff\Resources\Roles\RoleResource' => ['viewAny', 'create', 'update', 'delete'],
-    ])->and(config('filament-shield.pages.exclude'))->not->toContain('App\Filament\Staff\Pages\ContractEmailsPage');
+    ]))->and(config('filament-shield.pages.exclude'))->not->toContain('App\Filament\Staff\Pages\ContractEmailsPage');
 });
 
 it('keeps today\'s port bindings', function () {

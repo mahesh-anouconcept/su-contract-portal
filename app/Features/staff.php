@@ -8,6 +8,7 @@ return [
         'resources' => [
             StaffResource::class => [
                 'routes' => ['resources.staff.index'],
+                // "Update" covers changing roles and deactivating; there is no hard delete of staff.
                 'shield_manage' => ['viewAny', 'create', 'update'],
             ],
         ],
