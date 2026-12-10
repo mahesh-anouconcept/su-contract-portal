@@ -50,6 +50,19 @@ final class OrderViews
     }
 
     /**
+     * Orders FOR people this person may see, for reports (`reports.view`). Only the wearer counts,
+     * so a report never shows a branch the person may not see.
+     *
+     * @return Builder<OrderDetail>
+     */
+    public function forReports(?Membership $me): Builder
+    {
+        $ids = $this->visibleIds($me, ClientPermissions::VIEW_REPORTS);
+
+        return $ids === [] ? OrderDetail::query()->whereRaw('1 = 0') : OrderDetail::query()->whereIn('wearer_membership_id', $ids);
+    }
+
+    /**
      * The people this person may see, empty unless they hold $permission and are active.
      *
      * @return list<int>

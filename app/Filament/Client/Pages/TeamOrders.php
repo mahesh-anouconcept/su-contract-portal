@@ -92,8 +92,8 @@ class TeamOrders extends Page implements HasTable
                 Filter::make('dates')->label('Date')
                     ->schema([DatePicker::make('from')->label('From'), DatePicker::make('until')->label('Until')])
                     ->query(fn (Builder $query, array $data): Builder => $query
-                        ->when(filled($data['from'] ?? null), fn (Builder $q) => $q->where('created_at', '>=', Carbon::parse($data['from'], 'Australia/Sydney')->startOfDay()))
-                        ->when(filled($data['until'] ?? null), fn (Builder $q) => $q->where('created_at', '<=', Carbon::parse($data['until'], 'Australia/Sydney')->endOfDay()))),
+                        ->when(filled($data['from'] ?? null), fn (Builder $q) => $q->where('created_at', '>=', Carbon::parse($data['from'], 'Australia/Sydney')->startOfDay()->utc()))
+                        ->when(filled($data['until'] ?? null), fn (Builder $q) => $q->where('created_at', '<=', Carbon::parse($data['until'], 'Australia/Sydney')->endOfDay()->utc()))),
             ])
             ->emptyStateHeading('No team orders yet')
             ->recordActions([OrderScreens::viewAction()])

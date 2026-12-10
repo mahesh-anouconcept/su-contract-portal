@@ -3,7 +3,7 @@
 namespace App\Filament\Exports;
 
 use App\Models\OrderDetail;
-use App\Orders\OrderSummary;
+use App\Orders\SpendReport;
 use Filament\Actions\Exports\ExportColumn;
 use Filament\Actions\Exports\Models\Export;
 use Illuminate\Support\Number;
@@ -34,17 +34,13 @@ class TeamOrderExporter extends ContractExporter
         return 'Your team orders export is ready: '.Number::format($export->successful_rows).' '.str('order')->plural($export->successful_rows).'.';
     }
 
-    /** Keeps a spreadsheet from running a typed name as a formula (it starts with = + - @ or a control character). */
     public static function safe(?string $text): string
     {
-        $text = (string) $text;
-
-        return preg_match('/^[=+\-@\t\r]/', $text) === 1 ? "'".$text : $text;
+        return SpendReport::safe((string) $text);
     }
 
-    /** Whole cents as plain dollars for a spreadsheet, for example 22.00. */
     public static function plain(int $cents): string
     {
-        return ltrim(OrderSummary::dollars($cents), '$');
+        return SpendReport::plain($cents);
     }
 }
