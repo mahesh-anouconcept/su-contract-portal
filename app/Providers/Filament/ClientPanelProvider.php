@@ -2,12 +2,15 @@
 
 namespace App\Providers\Filament;
 
+use App\Auth\ClientAccess;
 use App\Auth\PanelAccess;
+use App\ContractEngine\PersonAddresses;
 use App\Filament\Auth\AuditedAppAuthentication;
 use App\Filament\Auth\Login;
 use App\Filament\Auth\RequestPasswordReset;
 use App\Filament\Auth\ResetPassword;
 use App\Filament\Client\Pages\MyAllowance;
+use App\Filament\Client\Pages\MyDetails;
 use App\Filament\Client\Pages\TeamAllowances;
 use App\Filament\Client\Resources\People\PeopleResource;
 use App\Filament\Client\Resources\Roles\ClientRoleResource;
@@ -20,6 +23,7 @@ use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
+use Filament\View\PanelsRenderHook;
 use Illuminate\Auth\Events\Login as SignedIn;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
@@ -58,7 +62,14 @@ class ClientPanelProvider extends PanelProvider
             ->favicon(fn (): string => asset('images/brand/icon.png'))
             ->colors(['primary' => '#242256'])
             ->login(Login::class)
-            ->pages([Dashboard::class, MyAllowance::class, TeamAllowances::class])
+            ->pages([Dashboard::class, MyAllowance::class, TeamAllowances::class, MyDetails::class])
+            ->renderHook(PanelsRenderHook::CONTENT_START, function (): string {
+                $me = app(ClientAccess::class)->current();
+
+                return $me !== null && app(PersonAddresses::class)->needsAddress($me)
+                    ? view('filament.client.address-banner', ['url' => MyDetails::getUrl()])->render()
+                    : '';
+            })
             ->resources([PeopleResource::class, ClientRoleResource::class])
             ->passwordReset(RequestPasswordReset::class, ResetPassword::class)
             ->multiFactorAuthentication(AuditedAppAuthentication::make()->recoverable(), isRequired: true)

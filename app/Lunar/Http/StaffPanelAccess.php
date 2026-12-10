@@ -41,6 +41,7 @@ final class StaffPanelAccess
         'pages.allowances.setup',
         'pages.allowances.people',
         'pages.allowances.requests',
+        'pages.people-addresses',
         ...self::BEFORE_MFA,
     ];
 
