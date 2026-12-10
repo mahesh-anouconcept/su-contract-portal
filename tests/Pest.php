@@ -24,6 +24,7 @@ use Livewire\Livewire;
 use Lunar\Admin\Models\Staff;
 use Lunar\Models\ProductVariant;
 use PragmaRX\Google2FAQRCode\Google2FA;
+use Tests\Support\FakeStripe;
 use Tests\TestCase;
 
 pest()->extend(TestCase::class)
@@ -299,4 +300,28 @@ function catalogueSelection(ProductVariant $variant): ContractProductVariant
     $selection->forceFill(['product_id' => $product->product_id, 'product_variant_id' => $variant->id])->save();
 
     return $selection;
+}
+
+/** Task 14: Stripe's transport is replaced for the test, so no call ever reaches Stripe. */
+function fakeStripe(): FakeStripe
+{
+    return FakeStripe::install();
+}
+
+/**
+ * A Stripe event body with a valid signature for the test webhook secret.
+ *
+ * @param  array<string, mixed>  $object
+ * @return array{0: string, 1: array<string, string>} the raw body and its headers
+ */
+function signedStripeEvent(string $type, array $object, string $eventId = 'evt_test_1', ?string $secret = null, ?int $timestamp = null): array
+{
+    $payload = json_encode([
+        'id' => $eventId, 'object' => 'event', 'api_version' => '2025-01-01', 'created' => time(),
+        'type' => $type, 'data' => ['object' => $object], 'livemode' => false,
+    ], JSON_THROW_ON_ERROR);
+    $t = $timestamp ?? time();
+    $signature = hash_hmac('sha256', "{$t}.{$payload}", $secret ?? 'whsec_fake');
+
+    return [$payload, ['Stripe-Signature' => "t={$t},v1={$signature}", 'Content-Type' => 'application/json']];
 }
