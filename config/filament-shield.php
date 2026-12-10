@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Filament\Staff\Pages\AccountAddresses;
 use App\Filament\Staff\Pages\AllowanceRequestsPage;
 use App\Filament\Staff\Pages\AllowanceSetup;
+use App\Filament\Staff\Pages\ContractBrandPage;
 use App\Filament\Staff\Pages\ContractVersionHistory;
 use App\Filament\Staff\Pages\IntegrationsPage;
 use App\Filament\Staff\Pages\OrderApprovalsPage;
@@ -98,13 +99,15 @@ return [
             Dashboard::class,
             LunarDashboard::class,
             Taxes::class, // Lunar's tax settings cluster, closed with Lunar's resources
+            // Task 12C pages check their own named permissions (App\Auth\StaffPermissions, Contracts).
+            ContractVersionHistory::class,
+            AccountAddresses::class,
+            PeopleAddresses::class,
+            ContractBrandPage::class,
             // Allowance pages check their own action permissions (Update:Contract, Adjust:Allowance).
             AllowanceSetup::class,
             PeopleAllowances::class,
             AllowanceRequestsPage::class,
-            // Task 12C pages check their own named permissions (App\Auth\StaffPermissions, Contracts).
-            ContractVersionHistory::class,
-            AccountAddresses::class,
             OrderApprovalsPage::class,
             PeopleAddresses::class,
             IntegrationsPage::class, // Task 21: checks the super admin role itself

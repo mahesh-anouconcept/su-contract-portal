@@ -19,6 +19,7 @@ final readonly class DeliveryChoice
         public string $name,
         public array $address,
         public bool $needsAddress = false,
+        public bool $masked = false,
     ) {}
 
     /** The wearer has no address yet: checkout shows the address form, then DeliveryRules::saveAddress(). */
@@ -28,6 +29,30 @@ final readonly class DeliveryChoice
             'recipient' => '', 'line_one' => '', 'line_two' => null, 'suburb' => '', 'state' => '',
             'postcode' => '', 'phone' => null, 'instructions' => null,
         ], true);
+    }
+
+    /** The same choice, shown to someone who may not see the wearer's home address: the key and the saved order address don't change. */
+    public function mask(): self
+    {
+        return new self($this->key, $this->destination, $this->name, $this->address, $this->needsAddress, true);
+    }
+
+    /** What the screen shows for the address: the full address, or "Home address on file" and the suburb only. */
+    public function addressLabel(): string
+    {
+        if ($this->masked) {
+            return self::maskedLabel($this->address['suburb']);
+        }
+
+        $a = $this->address;
+
+        return ($a['recipient'] !== '' ? $a['recipient'].', ' : '').$a['line_one'].($a['line_two'] ? ', '.$a['line_two'] : '')
+            .", {$a['suburb']} {$a['state']} {$a['postcode']}";
+    }
+
+    public static function maskedLabel(string $suburb): string
+    {
+        return trim('Home address on file'.($suburb !== '' ? ", {$suburb}" : ''));
     }
 
     public static function forAccount(DeliveryDestination $destination, Account $account): self

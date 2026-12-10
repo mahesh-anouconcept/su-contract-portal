@@ -2,11 +2,14 @@
 
 namespace App\Filament\Client\Pages;
 
+use App\ContractEngine\DeliveryChoice;
+use App\ContractEngine\PersonAddresses;
 use App\Enums\FieldShowsOn;
 use App\Enums\OrderState;
 use App\Filament\Client\Pages\Concerns\ChecksShopAccess;
 use App\Lunar\Models\OrderAddress;
 use App\Models\OrderDetail;
+use App\Models\PersonAddress;
 use App\Orders\OrderSummary;
 use App\Payments\PaymentAlreadyMade;
 use App\Payments\PaymentIntentService;
@@ -16,6 +19,7 @@ use Filament\Pages\Page;
 use Filament\Panel;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\Locked;
 use Override;
@@ -31,7 +35,14 @@ class OrderConfirmationPage extends Page
 {
     use ChecksShopAccess;
 
-    protected static ?string $title = 'Order placed';
+    protected static ?string $title = 'Order';
+
+    /** The page also opens from My orders later, so the title is the order number, not "placed". */
+    #[Override]
+    public function getTitle(): string|Htmlable
+    {
+        return "Order #{$this->order}";
+    }
 
     protected static bool $shouldRegisterNavigation = false;
 
@@ -90,7 +101,7 @@ class OrderConfirmationPage extends Page
         return $schema->components([View::make('filament.shop.confirmation')->viewData([
             'summary' => app(OrderSummary::class)->for($detail->order_id),
             'state' => $detail->state,
-            'address' => $address === null ? null : trim("{$address->first_name}, {$address->line_one}".($address->line_two ? ", {$address->line_two}" : '').", {$address->city} {$address->state} {$address->postcode}", ', '),
+            'address' => $address === null ? null : ($this->hidesHome($detail, $address) ? DeliveryChoice::maskedLabel((string) $address->city) : trim("{$address->first_name}, {$address->line_one}".($address->line_two ? ", {$address->line_two}" : '').", {$address->city} {$address->state} {$address->postcode}", ', ')),
             'place' => $address?->company_name,
             'fields' => $detail->fieldsShownOn(FieldShowsOn::OrderForm),
             'isBuyer' => $detail->buyer_membership_id === self::me()?->getKey(),
@@ -102,6 +113,21 @@ class OrderConfirmationPage extends Page
             'returnUrl' => self::getUrl(['orderId' => $detail->order_id]),
             'shopUrl' => Shop::getUrl(),
         ])]);
+    }
+
+    /** True when the order went to the wearer's home and the signed-in person may not see that address. */
+    private function hidesHome(OrderDetail $detail, OrderAddress $address): bool
+    {
+        $me = self::me();
+
+        if ($me === null || $detail->wearer === null || $detail->wearer->is($me)) {
+            return false;
+        }
+
+        $home = $address->company_name === (string) $detail->wearer->user?->name
+            || PersonAddress::query()->where('membership_id', $detail->wearer->getKey())->where('line_one', $address->line_one)->where('postcode', $address->postcode)->exists();
+
+        return $home && ! app(PersonAddresses::class)->maySee($detail->wearer, $me);
     }
 
     /** The order, if the signed-in person placed it or it is for them. */

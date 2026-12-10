@@ -9,7 +9,8 @@ Built from `task-13a-storefront-checkout.md` with revisions 1 and 2, on top of 6
 - **Orders:** `OrderWriter` writes the Lunar order, typed lines and address copies directly (see deviations). `SavedOrderLines` serves 12A's `OrderLines` and 12B's `PlacedLines`. `SavedPayableOrders` serves task 14's `PayableOrders`.
 - **Payments:** `place()` opens the payment intent after the order commits. The confirmation page opens it again, for the buyer only, if Stripe was down. Stripe's webhook moves the order on. The intent id is stored on `order_details.payment_intent_id`. A payment is a contract-owned, audited `Transaction`, unique per intent.
 - **Schema:** `contract_id` and composite foreign keys on `lunar_orders`, `lunar_order_lines`, `lunar_order_addresses` and `lunar_transactions`. Typed lines, payer, version, allowance group. Database checks for totals, quantity and units. Foreign keys for `allowance_entries`, `allowance_adjustment_requests` and `refund_requests` (to the order and the line). The refund cap trigger. The unit-count trigger on `allowance_entries`.
-- **Closed "Required in 13A" items:** all items from the 12A, 12B, 12C, 12D and 6B notes, and from 14's "Required in 13A / 12B" (items 1 to 10).
+- **Closed "Required in 13A" items:** the 12A, 12B, 12C, 12D and 6B items, and items 1 to 10 of 14's "Required in 13A / 12B", except the one below. The final review also closed three more: an overdue allowance period is rolled under the lock, a wearer's home address is masked from orderers who may not see it, and a zero or missing GST rate is refused unless the class is GST-free.
+- **Still open (a later item):** the card-total database tie. The refund cap trigger does not yet use `payer = 'employee'` to tie the card total to the lines.
 
 ## Required in 14 (what is still open for Stripe work)
 

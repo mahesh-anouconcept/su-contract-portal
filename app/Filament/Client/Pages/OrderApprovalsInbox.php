@@ -15,6 +15,7 @@ use Filament\Schemas\Schema;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Override;
 
 /**
@@ -49,13 +50,28 @@ class OrderApprovalsInbox extends Page implements HasTable
         return $schema->components([EmbeddedTable::make()]);
     }
 
+    /** The number of orders waiting for this person, shown beside the menu item. */
+    public static function getNavigationBadge(): ?string
+    {
+        $waiting = self::canAccess() ? self::waiting()->count() : 0;
+
+        return $waiting > 0 ? (string) $waiting : null;
+    }
+
+    /** @return Builder<OrderDetail> */
+    private static function waiting(): Builder
+    {
+        return OrderDetail::query()->with(['buyer.user', 'wearer.user'])
+            ->where('state', OrderState::AwaitingApproval)
+            ->whereIn('buyer_membership_id', self::visibleIds())
+            ->where(fn (Builder $notMine) => $notMine->whereNull('wearer_membership_id')->orWhere('wearer_membership_id', '!=', app(ClientAccess::class)->current()?->getKey()))
+            ->whereHas('approvals', fn ($steps) => $steps->where('kind', OrderApproval::CLIENT_ADMIN)->where('decision', OrderApproval::PENDING));
+    }
+
     public function table(Table $table): Table
     {
         return $table
-            ->query(fn () => OrderDetail::query()->with(['buyer.user', 'wearer.user'])
-                ->where('state', OrderState::AwaitingApproval)
-                ->whereIn('buyer_membership_id', self::visibleIds())
-                ->whereHas('approvals', fn ($steps) => $steps->where('kind', OrderApproval::CLIENT_ADMIN)->where('decision', OrderApproval::PENDING)))
+            ->query(fn () => self::waiting())
             ->defaultSort('id')
             ->columns(OrderScreens::columns())
             ->emptyStateHeading('Nothing to approve')
@@ -63,7 +79,8 @@ class OrderApprovalsInbox extends Page implements HasTable
                 OrderScreens::viewAction(),
                 OrderScreens::approveAction(fn () => app(ClientAccess::class)->current()),
                 OrderScreens::rejectAction(fn () => app(ClientAccess::class)->current()),
-            ]);
+            ])
+            ->toolbarActions([OrderScreens::bulkApproveAction(fn () => app(ClientAccess::class)->current())]);
     }
 
     /** @return list<int> the people whose orders this admin may approve (empty without the permission) */

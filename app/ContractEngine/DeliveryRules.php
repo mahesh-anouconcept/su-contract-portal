@@ -61,7 +61,14 @@ final class DeliveryRules
                     }
                 }
 
-                $choices[] = ['account' => 0, 'choice' => $home === null ? DeliveryChoice::needsAddress($name) : DeliveryChoice::forPerson($home, $name)];
+                $choice = $home === null ? DeliveryChoice::needsAddress($name) : DeliveryChoice::forPerson($home, $name);
+                $orderer ??= $this->access->current();
+
+                if ($home !== null && ($orderer === null || ! $this->addresses->maySee($wearer, $orderer))) {
+                    $choice = $choice->mask();
+                }
+
+                $choices[] = ['account' => 0, 'choice' => $choice];
 
                 continue;
             }

@@ -3,6 +3,8 @@
 use App\Auth\ClientPermissions as P;
 use App\Auth\TermsAcceptance;
 use App\ContractEngine\ContractRulesRefused;
+use App\ContractEngine\DeliveryRules;
+use App\ContractEngine\PersonAddresses;
 use App\Filament\Client\Pages\AcceptTerms;
 use App\Filament\Client\Pages\CartPage;
 use App\Filament\Client\Pages\CheckoutPage;
@@ -11,6 +13,7 @@ use App\Filament\Client\Pages\ProductPage;
 use App\Filament\Client\Pages\Shop;
 use App\Lunar\Cart\ContractCart;
 use App\Lunar\Models\Order;
+use App\Lunar\Models\OrderAddress;
 use App\Lunar\Models\Price;
 use App\Models\ClientRole;
 use App\Models\Membership;
@@ -25,6 +28,8 @@ use Livewire\Livewire;
 use Lunar\FieldTypes\Text;
 use Lunar\FieldTypes\TranslatedText;
 use Lunar\Models\Collection;
+use Lunar\Models\TaxRateAmount;
+use Spatie\LaravelBlink\BlinkFacade;
 
 beforeEach(function () {
     $this->w = shopWorld();
@@ -158,6 +163,20 @@ describe('the cart page', function () {
         Livewire::test(CartPage::class)->assertSee('has no price for your contract')->assertSeeHtml('disabled');
         $stale = collect(app(ContractCart::class)->view()->unavailableLines)->sole();
         Livewire::test(CartPage::class)->call('remove', $stale->id)->assertDontSee('has no price');
+    });
+
+    it('sets aside a line with no GST rate, keeps the page and badge working, and lets the member remove it', function () {
+        stockCart($this->person, $this->w['tops'], 1);
+        stockCart($this->person, $this->w['cap'], 1);
+        TaxRateAmount::query()->delete();
+        BlinkFacade::flush();
+        ($this->openAs)($this->person);
+
+        expect(CartPage::getNavigationBadge())->toBeNull();
+        Livewire::test(CartPage::class)->assertSee('no GST rate set up');
+        $stale = collect(app(ContractCart::class)->view()->unavailableLines);
+        expect($stale)->toHaveCount(2);
+        Livewire::test(CartPage::class)->call('remove', $stale->first()->id)->assertOk();
     });
 
     it('shows the contract’s refusal when the person can’t pay for the extras', function () {
@@ -386,5 +405,52 @@ describe('the help footer', function () {
         app(ContractContext::class)->clear();
 
         $this->get('/login')->assertOk()->assertDontSee('Need help?');
+    });
+});
+
+describe('the wearer’s home address', function () {
+    beforeEach(function () {
+        $this->w = shopWorld(destinations: ['person']);
+        $this->w['branchAdminRole']->forceFill(['permissions' => [...$this->w['branchAdminRole']->permissions, P::ORDER_FOR_OTHERS]])->save();
+        $this->w['branchAdminRole']->forceFill(['permissions' => [...$this->w['branchAdminRole']->permissions, P::MANAGE_ADDRESSES]])->save();
+        actAs($this->w['eastAdmin']);
+        app(PersonAddresses::class)->save($this->w['eastUser'], null, ['label' => 'Home', 'recipient' => 'Sam Wearer', 'line_one' => '12 Secret Street', 'line_two' => null, 'suburb' => 'Parramatta', 'state' => 'NSW', 'postcode' => '2150', 'phone' => null, 'instructions' => null], $this->w['eastAdmin']);
+        $this->withoutManage = fn () => $this->w['branchAdminRole']->forceFill(['permissions' => array_values(array_diff($this->w['branchAdminRole']->permissions, [P::MANAGE_ADDRESSES]))])->save();
+    });
+
+    it('masks it at checkout for an orderer who may not manage addresses, and keeps the saved order address whole', function () {
+        ($this->withoutManage)();
+        stockCart($this->w['eastAdmin'], $this->w['tops'], 1);
+        ($this->openAs)($this->w['eastAdmin']);
+
+        Livewire::test(CheckoutPage::class)->set('wearerId', $this->w['eastUser']->id)
+            ->assertSee('Home address on file, Parramatta')->assertDontSee('12 Secret Street')->assertDontSee('2150');
+
+        $choice = app(DeliveryRules::class)->choicesFor($this->w['eastUser'])[0];
+        $order = app(Checkout::class)->place($this->w['eastUser']->id, $choice->key, [], (string) Str::uuid());
+
+        expect(OrderAddress::query()->where('type', 'shipping')->sole()->line_one)->toBe('12 Secret Street');
+        Livewire::test(OrderConfirmationPage::class, ['orderId' => $order->order_id])->assertSee('Home address on file, Parramatta')->assertDontSee('12 Secret Street');
+    });
+
+    it('shows it in full to an orderer who may manage addresses', function () {
+        stockCart($this->w['eastAdmin'], $this->w['tops'], 1);
+        ($this->openAs)($this->w['eastAdmin']);
+
+        Livewire::test(CheckoutPage::class)->set('wearerId', $this->w['eastUser']->id)->assertSee('12 Secret Street')->assertDontSee('Home address on file');
+
+        $choice = app(DeliveryRules::class)->choicesFor($this->w['eastUser'])[0];
+        $order = app(Checkout::class)->place($this->w['eastUser']->id, $choice->key, [], (string) Str::uuid());
+        Livewire::test(OrderConfirmationPage::class, ['orderId' => $order->order_id])->assertSee('12 Secret Street');
+    });
+
+    it('shows the wearer their own address, even on an order someone else placed', function () {
+        ($this->withoutManage)();
+        stockCart($this->w['eastAdmin'], $this->w['tops'], 1);
+        $choice = app(DeliveryRules::class)->choicesFor($this->w['eastUser'])[0];
+        $order = app(Checkout::class)->place($this->w['eastUser']->id, $choice->key, [], (string) Str::uuid());
+        ($this->openAs)($this->w['eastUser']);
+
+        Livewire::test(OrderConfirmationPage::class, ['orderId' => $order->order_id])->assertSee('12 Secret Street')->assertDontSee('Home address on file');
     });
 });
