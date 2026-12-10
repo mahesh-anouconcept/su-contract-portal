@@ -189,3 +189,12 @@ Paths per task are listed in each task's pull request plan.
 - Read-only Aeralife access, for task A1.
 - Answers on: first client and its headcount; whether items are embroidered (now a block, so this is just a confirmation); freight per contract (now a block, so this is just a confirmation).
 
+
+### Progress, 10 December 2026, late evening
+
+- **Merged to main:** #26, #13, #6, #8, #11, #17, #22, #24, #23, #25, #33 and #27.
+- **Method change:** PRs now merge strictly one at a time, in the order sync, CI, merge. Parallel syncs kept undoing each other, because every task edits the same shared lists (StaffPermissions, StaffPanelAccess, LunarPanelServiceProvider, filament-shield, feature reference).
+- **Follow-up task:** split those lists so each feature registers itself in its own file.
+- **#40 (task 21, integration settings):** the owner approved squashing the branch. An earlier commit held literal fake Stripe keys that failed the full-history gitleaks scan for every PR. Tests now build fake keys at runtime with `fakeKey()`.
+- **Fable approved, waiting for sync, CI and merge:** #34 (sync in progress), #35, #36, #37, #38, #40, #28, #29, #31 and #32.
+- **Next merge order:** #34, #37, #38, #40, #35, #36, #28, #29, #31, #32. Then #30 (superseded by #34, close it) and #39 (this PR).

@@ -158,3 +158,11 @@ Each item is a later fix task. It is not a merge condition, unless it is marked 
 
 ## #38 (13B)
 - Fable decisions are implemented (f4d2864, 977 tests). The Opus interim review is running.
+
+## Merge-chain lessons
+- **Shared registration lists:** split them per feature (permissions, MFA routes, staff pages, shield exclusions), so parallel tasks stop conflicting.
+- **#35 merge:** `Update:Contract` is now listed under both the Contracts and the Allowances areas. Check that the role screen shows it only once.
+- **#40:** there is no production alert yet for a Stripe livemode mismatch.
+- **#38:**
+  - Export files are never removed. Clean them up before launch, because they contain names.
+  - No Stripe timeout is set.
