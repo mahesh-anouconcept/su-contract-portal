@@ -49,7 +49,6 @@ final class ShipmentSync
         private readonly ShipmentRecorder $recorder,
     ) {}
 
-    /** @return self::* */
     public function run(): string
     {
         $lock = Cache::lock('shipstation:shipment-sync', 240);
@@ -65,7 +64,6 @@ final class ShipmentSync
         }
     }
 
-    /** @return self::* */
     private function poll(): string
     {
         $state = ShipStationSyncState::shipments();

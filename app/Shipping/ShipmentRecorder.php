@@ -45,7 +45,6 @@ final class ShipmentRecorder
         private readonly ShippingAlerts $alerts,
     ) {}
 
-    /** @return self::* */
     public function record(ShipStationShipment $shipment, ShipStationDispatch $dispatch): string
     {
         // A shipment voided before we ever processed it is ignored.
@@ -108,8 +107,6 @@ final class ShipmentRecorder
 
     /**
      * A shipment voided in ShipStation. If we processed it, it is marked and staff are alerted once.
-     *
-     * @return self::*
      */
     public function voided(ShipStationShipment $shipment, ShipStationDispatch $dispatch): string
     {

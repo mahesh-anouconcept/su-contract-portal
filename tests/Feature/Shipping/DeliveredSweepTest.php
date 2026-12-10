@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\ShipStationSyncState;
+use App\Orders\BillableFrom;
+use App\Orders\StaffOrderReader;
 use App\Shipping\DeliveredSweep;
 use App\Shipping\ShipmentSync;
 use App\Support\ContractContext;
@@ -92,9 +94,9 @@ it('gives the orders desk a delivery date that the billing date counts from', fu
     ($this->sweepAt)('2027-01-15 04:30:00');
     app(ContractContext::class)->set($w['contract']);
 
-    $order = app(App\Orders\StaffOrderReader::class)->orders(superAdmin())->where('order_details.order_id', $id)->sole();
+    $order = app(StaffOrderReader::class)->orders(superAdmin())->where('order_details.order_id', $id)->sole();
 
-    expect(App\Orders\BillableFrom::of($order)->deliveredAt?->format('Y-m-d'))->toBe('2027-01-15');
+    expect(BillableFrom::of($order)->deliveredAt?->format('Y-m-d'))->toBe('2027-01-15');
 });
 
 it('is scheduled daily at 04:30 Sydney time', function () {

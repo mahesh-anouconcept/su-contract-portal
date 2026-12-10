@@ -286,7 +286,7 @@ final class ShipStationOrders
             'city' => $address->city,
             'state' => $address->state,
             'postalCode' => $address->postcode,
-            'country' => Country::query()->find($address->country_id)?->iso2 ?? 'AU',
+            'country' => Country::query()->whereKey($address->country_id)->value('iso2') ?? 'AU',
             'phone' => $address->contact_phone,
         ];
 

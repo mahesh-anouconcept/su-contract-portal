@@ -2,12 +2,16 @@
 
 use App\Filament\Staff\Pages\OrderDeskRecord;
 use App\Filament\Staff\Pages\OrdersDesk;
+use App\Models\AllowanceEntry;
 use App\Models\RefundRequest;
 use App\Notifications\SystemAlert;
 use App\Orders\OrderExits;
+use App\Orders\OrderRefused;
 use App\Orders\SpendReport;
+use App\Shipping\DeliveredSweep;
 use App\Shipping\ShipmentSync;
 use App\Support\ContractContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Notification;
 use Livewire\Livewire;
@@ -47,7 +51,7 @@ it('cancels the unshipped units, refunds the card for them, tells ShipStation an
         ->and(($this->line)($this->card)->cancelled)->toBe(2)->and(($this->line)($this->card)->shipped)->toBe(1)
         // 3 x $11.00 card line, 1 shipped: $22.00 comes back. Nothing is lost or invented.
         ->and(RefundRequest::query()->sole()->only(['cause', 'amount_cents']))->toBe(['cause' => 'cancel_rest', 'amount_cents' => 2200])
-        ->and(App\Models\AllowanceEntry::query()->where('type', 'release')->count())->toBe(1)
+        ->and(AllowanceEntry::query()->where('type', 'release')->count())->toBe(1)
         ->and(end($this->fake->saved)['orderStatus'])->toBe('cancelled')
         ->and(end($this->fake->saved)['orderKey'])->toBe($this->key)
         ->and(DB::table('order_state_changes')->where('order_id', $this->id)->where('to_state', 'shipped')->latest('id')->value('reason'))->toContain('Rest of the order cancelled');
@@ -81,10 +85,10 @@ it('skips a shipment that arrives later for units that were cancelled, with an a
 it('leaves what shipped billable: the order goes on to delivered', function () {
     ($this->partlyShip)();
     app(OrderExits::class)->cancelRest($this->id, ($this->staff)(), 'Rest not needed');
-    $this->travelTo(Carbon\CarbonImmutable::parse('2027-01-16 04:30:00', 'Australia/Sydney')); // the shipment's date is 5 January 2027
+    $this->travelTo(CarbonImmutable::parse('2027-01-16 04:30:00', 'Australia/Sydney')); // the shipment's date is 5 January 2027
     app(ContractContext::class)->clear();
 
-    expect(app(App\Shipping\DeliveredSweep::class)->run())->toBe(1)->and(stateOf($this->id))->toBe('delivered');
+    expect(app(DeliveredSweep::class)->run())->toBe(1)->and(stateOf($this->id))->toBe('delivered');
 });
 
 it('leaves cancelled units out of the employer’s spend', function () {
@@ -100,11 +104,11 @@ it('leaves cancelled units out of the employer’s spend', function () {
 it('is refused for an order that is not partly shipped, a repeat changes nothing, and the cancel button of the rest is not a full cancel', function () {
     $staff = ($this->staff)();
 
-    expect(fn () => app(OrderExits::class)->cancelRest($this->id, $staff, 'Too early'))->toThrow(App\Orders\OrderRefused::class)
+    expect(fn () => app(OrderExits::class)->cancelRest($this->id, $staff, 'Too early'))->toThrow(OrderRefused::class)
         ->and(stateOf($this->id))->toBe('sent_to_shipstation');
 
     ($this->partlyShip)();
-    expect(fn () => app(OrderExits::class)->cancel($this->id, $staff, 'Whole order'))->toThrow(App\Orders\OrderRefused::class);
+    expect(fn () => app(OrderExits::class)->cancel($this->id, $staff, 'Whole order'))->toThrow(OrderRefused::class);
     app(OrderExits::class)->cancelRest($this->id, $staff, 'Rest not needed');
     expect(app(OrderExits::class)->cancelRest($this->id, $staff, 'Again'))->toBeFalse()->and(RefundRequest::query()->count())->toBe(1);
 });

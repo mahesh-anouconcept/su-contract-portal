@@ -6,6 +6,7 @@ use App\Models\Shipment;
 use App\Models\ShipmentLine;
 use App\Models\ShipStationDispatch;
 use App\Support\ContractContext;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /*
  * Task 16A: the shipping models belong to one contract, in the application and in the database.
@@ -73,5 +74,5 @@ it('does not find another contract’s shipment by id', function () {
     app(ContractContext::class)->set($this->wb['contract']);
 
     expect(Shipment::query()->find($mine->id))->toBeNull()
-        ->and(fn () => Shipment::query()->findOrFail($mine->id))->toThrow(Illuminate\Database\Eloquent\ModelNotFoundException::class);
+        ->and(fn () => Shipment::query()->findOrFail($mine->id))->toThrow(ModelNotFoundException::class);
 });

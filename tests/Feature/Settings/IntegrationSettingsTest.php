@@ -9,6 +9,7 @@ use App\Models\StripeEvent;
 use App\Payments\Ports\PayableOrders;
 use App\Settings\Integrations;
 use App\Settings\ManageIntegrations;
+use App\Shipping\ShipStationSettings;
 use Filament\Notifications\Notification;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Encryption\Encrypter;
@@ -431,7 +432,7 @@ describe('ShipStation (Task 16A)', function () {
         app(ManageIntegrations::class)->save('shipstation', ['api_key' => 'test-key-1234', 'api_secret' => 'test-secret-1234', 'store_id' => '4242'], integrationCode($this->admin), $this->admin);
 
         expect(app(Integrations::class)->get('shipstation.store_id'))->toBe('4242')
-            ->and(app(App\Shipping\ShipStationSettings::class)->isReady())->toBeTrue();
+            ->and(app(ShipStationSettings::class)->isReady())->toBeTrue();
         Livewire::test(IntegrationsPage::class)->assertSee('Store id: 4242')->assertDontSee('test-secret-1234');
     });
 
@@ -456,7 +457,7 @@ describe('ShipStation (Task 16A)', function () {
     it('refuses the token action to a person who is not a super admin, and to no code', function () {
         expect(fn () => app(ManageIntegrations::class)->regenerateShipStationToken(null, $this->admin))->toThrow(ValidationException::class);
 
-        $other = signedIn(staffWith(App\Auth\StaffPermissions::names()));
+        $other = signedIn(staffWith(StaffPermissions::names()));
         expect(fn () => app(ManageIntegrations::class)->regenerateShipStationToken('123456', $other))->toThrow(AuthorizationException::class);
     });
 });

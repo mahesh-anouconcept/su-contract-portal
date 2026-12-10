@@ -1,6 +1,8 @@
 <?php
 
+use App\Settings\Integrations;
 use App\Shipping\HttpShipStationApi;
+use App\Shipping\Ports\ShipStationApi;
 use App\Shipping\ShipStationFailed;
 use App\Shipping\ShipStationRateLimited;
 use App\Shipping\TrackingLink;
@@ -91,7 +93,7 @@ it('refuses an answer that holds no order id', function () {
 
 it('refuses to call ShipStation with no keys saved', function () {
     DB::table('integration_settings')->delete();
-    app(App\Settings\Integrations::class)->flush();
+    app(Integrations::class)->flush();
     Http::fake();
 
     expect(fn () => ($this->api)()->saveOrder(['orderKey' => 'x']))->toThrow(ShipStationFailed::class, 'not set');
@@ -107,5 +109,5 @@ it('builds a tracking link only for a known carrier and a plain tracking number'
 });
 
 it('binds the port to the HTTP client through the shipping manifest', function () {
-    expect(app(App\Shipping\Ports\ShipStationApi::class))->toBeInstanceOf(HttpShipStationApi::class);
+    expect(app(ShipStationApi::class))->toBeInstanceOf(HttpShipStationApi::class);
 });

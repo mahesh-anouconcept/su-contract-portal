@@ -1,7 +1,10 @@
 <?php
 
 use App\Models\ShipStationDispatch;
+use App\Settings\Integrations;
+use App\Shipping\Ports\ShipStationApi;
 use App\Shipping\ShipStationOrders;
+use App\Support\ContractContext;
 use Illuminate\Support\Facades\Http;
 
 /*
@@ -53,7 +56,7 @@ it('sends again with the same key to update the same ShipStation order', functio
 
 it('skips the step with no settings, sends nothing and changes nothing', function () {
     DB::table('integration_settings')->delete();
-    app(App\Settings\Integrations::class)->flush();
+    app(Integrations::class)->flush();
     [$w, $id] = shippingOrder();
 
     expect(app(ShipStationOrders::class)->pushApproved())->toBe(0)
@@ -103,13 +106,13 @@ it('records an order with no delivery address as a failure staff can read', func
 it('sends orders of two contracts, each inside its own contract', function () {
     [$b, $orderB] = shippingOrder();
     [$a, $orderA] = shippingOrder();
-    app(App\Support\ContractContext::class)->clear();
+    app(ContractContext::class)->clear();
 
     expect(app(ShipStationOrders::class)->pushApproved())->toBe(2)
         ->and(stateOf($orderA))->toBe('sent_to_shipstation')->and(stateOf($orderB))->toBe('sent_to_shipstation')
         ->and(DB::table('shipstation_dispatches')->where('order_id', $orderA)->value('contract_id'))->toBe($a['contract']->id)
         ->and(DB::table('shipstation_dispatches')->where('order_id', $orderB)->value('contract_id'))->toBe($b['contract']->id)
-        ->and(app(App\Support\ContractContext::class)->has())->toBeFalse();
+        ->and(app(ContractContext::class)->has())->toBeFalse();
 });
 
 it('only sends approved orders', function () {
@@ -138,7 +141,7 @@ it('cancels the new ShipStation order if the portal order was cancelled while th
             return 777;
         }
     };
-    app()->instance(App\Shipping\Ports\ShipStationApi::class, $racing);
+    app()->instance(ShipStationApi::class, $racing);
     app()->forgetInstance(ShipStationOrders::class);
 
     app(ShipStationOrders::class)->push($id);

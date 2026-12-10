@@ -4,6 +4,7 @@ use App\Filament\Staff\Pages\DispatchPage;
 use App\Models\Shipment;
 use App\Models\ShipStationDispatch;
 use App\Orders\OrderRefused;
+use App\Settings\Integrations;
 use App\Shipping\ShipmentSync;
 use App\Shipping\ShipStationOrders;
 use App\Support\ContractContext;
@@ -88,7 +89,7 @@ describe('what the table shows', function () {
 
     it('shows a notice when ShipStation is not set up, and the orders waiting', function () {
         DB::table('integration_settings')->delete();
-        app(App\Settings\Integrations::class)->flush();
+        app(Integrations::class)->flush();
         inContract($this->wa['contract'], fn () => forceState($this->orderA, 'approved'));
         signedIn(superAdmin());
 
@@ -160,7 +161,7 @@ describe('send again (Resend:Shipment)', function () {
     it('says so when ShipStation is not set up', function () {
         $staff = signedIn(superAdmin());
         DB::table('integration_settings')->delete();
-        app(App\Settings\Integrations::class)->flush();
+        app(Integrations::class)->flush();
 
         expect(fn () => app(ShipStationOrders::class)->resend(($this->dispatchOf)($this->orderA)->id, $staff))->toThrow(OrderRefused::class, 'not set up');
     });

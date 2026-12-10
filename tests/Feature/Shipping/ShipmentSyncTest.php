@@ -1,13 +1,17 @@
 <?php
 
+use App\Exceptions\MissingContractContext;
 use App\Models\Audit;
 use App\Models\Shipment;
 use App\Models\ShipmentLine;
+use App\Models\ShipStationDispatch;
 use App\Models\ShipStationSyncState;
+use App\Models\User;
 use App\Notifications\OrderShipped;
 use App\Notifications\SystemAlert;
+use App\Settings\Integrations;
 use App\Shipping\ShipmentSync;
-use App\Shipping\ShipStationOrders;
+use App\Shipping\ShipStationOrderLookup;
 use App\Support\ContractContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
@@ -38,7 +42,7 @@ describe('a shipment, then the rest', function () {
         expect(($this->sync)())->toBe('ran')
             ->and(stateOf($this->id))->toBe('partially_shipped')
             ->and(($this->shipped)())->toBe([1, 1]);
-        Notification::assertNotSentTo(App\Models\User::query()->get(), OrderShipped::class);
+        Notification::assertNotSentTo(User::query()->get(), OrderShipped::class);
 
         $this->fake->shipments[] = ($this->ship)([$this->funded => 1, $this->card => 2], 5002);
         ($this->sync)();
@@ -48,7 +52,7 @@ describe('a shipment, then the rest', function () {
             ->and(Shipment::query()->count())->toBe(2)
             ->and(ShipmentLine::query()->count())->toBe(4)
             ->and(Shipment::query()->where('shipstation_shipment_id', 5002)->sole()->tracking_number)->toBe('1ZTEST123456');
-        Notification::assertSentToTimes(App\Models\User::query()->findOrFail(DB::table('contract_user')->where('id', $this->w['eastUser']->id)->value('user_id')), OrderShipped::class, 1);
+        Notification::assertSentToTimes(User::query()->findOrFail(DB::table('contract_user')->where('id', $this->w['eastUser']->id)->value('user_id')), OrderShipped::class, 1);
     });
 
     it('is the same shipment seen twice: no second row, no second count, no second email', function () {
@@ -62,7 +66,7 @@ describe('a shipment, then the rest', function () {
             ->and(Shipment::query()->count())->toBe(1)
             ->and(ShipmentLine::query()->count())->toBe(2)
             ->and(DB::table('order_state_changes')->where('order_id', $this->id)->where('to_state', 'shipped')->count())->toBe(1);
-        Notification::assertSentToTimes($this->w['eastUserModel'] ?? App\Models\User::query()->findOrFail(DB::table('contract_user')->where('id', $this->w['eastUser']->id)->value('user_id')), OrderShipped::class, 1);
+        Notification::assertSentToTimes($this->w['eastUserModel'] ?? User::query()->findOrFail(DB::table('contract_user')->where('id', $this->w['eastUser']->id)->value('user_id')), OrderShipped::class, 1);
     });
 
     it('audits the shipment, its lines and the state move', function () {
@@ -182,7 +186,7 @@ describe('the run', function () {
 
     it('does nothing and says so when ShipStation is not set up', function () {
         DB::table('integration_settings')->delete();
-        app(App\Settings\Integrations::class)->flush();
+        app(Integrations::class)->flush();
 
         expect(($this->sync)())->toBe('not_set_up')->and($this->fake->listed)->toBe([])
             ->and(ShipStationSyncState::shipments()->last_error)->toContain('not set up');
@@ -232,7 +236,7 @@ describe('two clients', function () {
     });
 
     it('finds nothing for a forged key, a wrong ShipStation order id or a wrong store', function () {
-        $lookup = app(App\Shipping\ShipStationOrderLookup::class);
+        $lookup = app(ShipStationOrderLookup::class);
         $found = fn (string $key, int $ssId, string $store): bool => $lookup->within($key, $ssId, $store, fn () => true) === true;
 
         expect($found($this->key, $this->ssId, '4242'))->toBeTrue()
@@ -244,14 +248,14 @@ describe('two clients', function () {
     });
 
     it('clears the contract context after a lookup, even when the callback throws', function () {
-        $lookup = app(App\Shipping\ShipStationOrderLookup::class);
+        $lookup = app(ShipStationOrderLookup::class);
 
         expect(fn () => $lookup->within($this->key, $this->ssId, '4242', fn () => throw new RuntimeException('boom')))->toThrow(RuntimeException::class)
             ->and(app(ContractContext::class)->has())->toBeFalse();
     });
 
     it('refuses every shipping record read with no contract set', function () {
-        expect(fn () => Shipment::query()->count())->toThrow(App\Exceptions\MissingContractContext::class)
-            ->and(fn () => App\Models\ShipStationDispatch::query()->count())->toThrow(App\Exceptions\MissingContractContext::class);
+        expect(fn () => Shipment::query()->count())->toThrow(MissingContractContext::class)
+            ->and(fn () => ShipStationDispatch::query()->count())->toThrow(MissingContractContext::class);
     });
 });

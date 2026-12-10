@@ -1,7 +1,9 @@
 <?php
 
+use App\Settings\Integrations;
 use App\Shipping\PollShipStation;
 use App\Shipping\ShipmentSync;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -30,7 +32,7 @@ it('answers 404 to a wrong token, an almost-right token and a missing setting, a
     $this->post('/shipstation/webhook/'.$this->token.'x')->assertNotFound();
 
     DB::table('integration_settings')->where('key', 'shipstation.webhook_token')->delete();
-    app(App\Settings\Integrations::class)->flush();
+    app(Integrations::class)->flush();
     $this->post("/shipstation/webhook/{$this->token}")->assertNotFound();
 
     Queue::assertNothingPushed();
@@ -52,7 +54,7 @@ it('throttles before the token is checked', function () {
 });
 
 it('runs one poll at a time: the job is unique and calls the sync', function () {
-    expect(PollShipStation::class)->toImplement(Illuminate\Contracts\Queue\ShouldBeUnique::class);
+    expect(PollShipStation::class)->toImplement(ShouldBeUnique::class);
 
     (new PollShipStation)->handle(app(ShipmentSync::class));
 

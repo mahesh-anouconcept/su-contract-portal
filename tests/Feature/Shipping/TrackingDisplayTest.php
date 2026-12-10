@@ -5,6 +5,7 @@ use App\Filament\Staff\Pages\OrderDeskRecord;
 use App\Filament\Staff\Pages\OrdersDesk;
 use App\Models\OrderDetail;
 use App\Orders\OrderExits;
+use App\Shipping\Data\ShipStationShipment;
 use App\Shipping\OrderShipping;
 use App\Shipping\ShipmentSync;
 use App\Support\ContractContext;
@@ -28,7 +29,7 @@ beforeEach(function () {
         [$funded, $card] = shippingLines($id);
         $key = "SU-{$id}-1";
         $ssId = sendToShipStation($this->fake, $id);
-        $this->fake->shipments[] = new App\Shipping\Data\ShipStationShipment($which === 'a' ? 5001 : 5002, $ssId, $key, $which === 'a' ? '1ZAAAA111111' : '1ZBBBB222222', 'australia_post', '2027-01-05', false, [['key' => (string) $funded, 'quantity' => 1], ['key' => (string) $card, 'quantity' => 1]]);
+        $this->fake->shipments[] = new ShipStationShipment($which === 'a' ? 5001 : 5002, $ssId, $key, $which === 'a' ? '1ZAAAA111111' : '1ZBBBB222222', 'australia_post', '2027-01-05', false, [['key' => (string) $funded, 'quantity' => 1], ['key' => (string) $card, 'quantity' => 1]]);
         $this->{$which} = ['w' => $w, 'id' => $id];
     }
 
