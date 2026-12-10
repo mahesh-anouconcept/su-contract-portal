@@ -64,6 +64,15 @@ final class RefundRequests
         return $refund;
     }
 
+    /** What can still be refunded for a saved line: its total minus every refund that counts, never below 0. */
+    public function remainingCents(PlacedLine $line): int
+    {
+        $counted = RefundRequest::query()->where('order_line_id', $line->id)->get()
+            ->filter(fn (RefundRequest $refund): bool => $this->counts($refund))->sum('amount_cents');
+
+        return max(0, $line->lineTotalCents - (int) $counted);
+    }
+
     /**
      * Staff record how a failed refund was repaid instead (a bank transfer reference). It counts
      * against the line's cap from now on. The caller (11A) checks the staff permission first.
