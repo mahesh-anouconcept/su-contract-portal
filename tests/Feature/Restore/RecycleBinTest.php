@@ -4,6 +4,7 @@ use App\Auth\ClientMembership;
 use App\Auth\RestoreGrants;
 use App\Auth\StaffPermissions;
 use App\Auth\StepUp;
+use App\ContractEngine\PersonAddresses;
 use App\Enums\ContractStatus;
 use App\Lunar\Models\ContractProduct;
 use App\Lunar\Models\ContractProductVariant;
@@ -14,6 +15,7 @@ use App\Models\Concerns\RefusesDeletion;
 use App\Models\Contract;
 use App\Models\Contracts\MoneyRecord;
 use App\Models\Membership;
+use App\Models\PersonAddress;
 use App\Models\User;
 use App\Models\UserInvitation;
 use App\Restore\RecycleBin;
@@ -601,4 +603,115 @@ it('refuses to delete money and ledger rows, soft or hard', function () {
     $ledgerRow->id = 1;
 
     expect(fn () => $ledgerRow->delete())->toThrow(LogicException::class, 'never deleted');
+});
+
+/** A saved address for the person, written straight to the table, in their own contract. */
+function savedAddress(array $world, Membership $person, string $line, bool $default = false): PersonAddress
+{
+    return inContract($world['contract'], function () use ($person, $line, $default): PersonAddress {
+        $row = new PersonAddress;
+        $row->forceFill([
+            'membership_id' => $person->id, 'label' => 'Home', 'recipient' => 'Sam Wearer', 'line_one' => $line,
+            'suburb' => 'Parramatta', 'state' => 'NSW', 'postcode' => '2150', 'is_default' => $default,
+        ])->save();
+
+        return $row;
+    });
+}
+
+/** The person deletes the address through the service (a soft delete that promotes the next default). */
+function deleteAddress(array $world, PersonAddress $address): void
+{
+    $person = Membership::query()->withoutGlobalScopes()->findOrFail($address->membership_id);
+    inContract($world['contract'], fn () => app(PersonAddresses::class)->delete($address, actAs($person)));
+}
+
+describe('saved addresses', function () {
+    it('are soft deleted with an audit row, hidden everywhere, and restored by staff with a code', function () {
+        $w = $this->a;
+        $address = savedAddress($w, $w['eastUser'], '1 Kept Street', default: true);
+        deleteAddress($w, $address);
+
+        expect(inContract($w['contract'], fn () => PersonAddress::query()->find($address->id)))->toBeNull()
+            ->and(inContract($w['contract'], fn () => PersonAddress::onlyTrashed()->find($address->id)))->not->toBeNull()
+            ->and(DB::table('audits')->where('auditable_type', $address->getMorphClass())->where('auditable_id', $address->id)->where('event', 'deleted')->count())->toBe(1);
+
+        staffCode($this->admin, 'restore', $address);
+        $this->bin->restoreAsStaff(PersonAddress::class, $address->id, $this->admin);
+
+        expect(restoredFromStaff($w['contract'], PersonAddress::class, $address->id))->not->toBeNull()
+            ->and(DB::table('audits')->where('auditable_type', $address->getMorphClass())->where('auditable_id', $address->id)->where('event', 'restored')->count())->toBe(1);
+    });
+
+    it('never come back as a second default', function () {
+        $w = $this->a;
+        $first = savedAddress($w, $w['eastUser'], '1 First Street', default: true);
+        $second = savedAddress($w, $w['eastUser'], '2 Second Street');
+        deleteAddress($w, $first);
+
+        // The oldest remaining address was promoted. The restored one returns as an ordinary address.
+        staffCode($this->admin, 'restore', $first);
+        $this->bin->restoreAsStaff(PersonAddress::class, $first->id, $this->admin);
+
+        $defaults = inContract($w['contract'], fn () => PersonAddress::query()->where('membership_id', $w['eastUser']->id)->where('is_default', true)->pluck('id')->all());
+        expect($defaults)->toBe([$second->id]);
+    });
+
+    it('make a restored only address the default again', function () {
+        $w = $this->a;
+        $only = savedAddress($w, $w['eastUser'], '1 Only Street', default: true);
+        deleteAddress($w, $only);
+        staffCode($this->admin, 'restore', $only);
+        $this->bin->restoreAsStaff(PersonAddress::class, $only->id, $this->admin);
+
+        expect(inContract($w['contract'], fn () => PersonAddress::query()->findOrFail($only->id)->is_default))->toBeTrue();
+    });
+
+    it('allow a new default after the old default was deleted (the unique key counts live rows)', function () {
+        $w = $this->a;
+        $old = savedAddress($w, $w['eastUser'], '1 Old Street', default: true);
+        deleteAddress($w, $old);
+        $new = savedAddress($w, $w['eastUser'], '2 New Street', default: true);
+
+        expect(inContract($w['contract'], fn () => PersonAddress::query()->where('membership_id', $w['eastUser']->id)->where('is_default', true)->pluck('id')->all()))->toBe([$new->id]);
+    });
+
+    it('are refused a restore when the person is deleted, or already has the most addresses', function () {
+        $w = $this->a;
+        $address = savedAddress($w, $w['eastUser'], '1 Parent Street');
+        deleteAddress($w, $address);
+        trash($w, $w['eastUser']);
+
+        staffCode($this->admin, 'restore', $address);
+        expect(fn () => $this->bin->restoreAsStaff(PersonAddress::class, $address->id, $this->admin))->toThrow(RestoreRefused::class, 'still deleted');
+
+        $other = $this->b;
+        $full = savedAddress($other, $other['eastUser'], '0 Gone Street');
+        deleteAddress($other, $full);
+
+        foreach (range(1, PersonAddresses::MAX_PER_PERSON) as $i) {
+            savedAddress($other, $other['eastUser'], "{$i} Full Street");
+        }
+
+        staffCode($this->admin, 'restore', $full, steps: 1);
+        expect(fn () => $this->bin->restoreAsStaff(PersonAddress::class, $full->id, $this->admin))->toThrow(RestoreRefused::class, 'already has');
+        expect(inContract($other['contract'], fn () => PersonAddress::query()->find($full->id)))->toBeNull();
+    });
+
+    it('stay staff only, and a client of another contract cannot restore them by id', function () {
+        $w = $this->a;
+        $address = savedAddress($w, $w['eastUser'], '1 Private Street');
+        deleteAddress($w, $address);
+
+        foreach ([$this->a, $this->b] as $step => $world) {
+            $owner = restorerWith($world);
+            inContract($world['contract'], function () use ($owner, $address, $step) {
+                clientCode($owner, 'restore', $address, $step);
+
+                expect(fn () => $this->bin->restoreAsClient(PersonAddress::class, $address->id, $owner))->toThrow(RestoreRefused::class, 'can’t be restored');
+            });
+        }
+
+        expect(inContract($w['contract'], fn () => PersonAddress::query()->find($address->id)))->toBeNull();
+    });
 });

@@ -2,7 +2,7 @@
 
 Nothing a person deletes is lost. Deleting a client-owned record hides it (a soft delete) and writes an audit row. Staff reach the recycle bin at `/admin/recycle-bin`. A client main admin allowed to restore reaches it at `/recycle-bin`. Every restore, rebuild and archive asks for a **fresh one-time code that works once, for one action on one record**: the code is bound to the action and to `type:id`, so a code for Account 7 can't restore Membership 7, and a restore code can't archive a contract. Nothing here deletes a row for good, and there is no purge job.
 
-Soft deletes cover accounts, client roles, people (memberships), invitations, and the contract's catalogue selections (products and variants). Money and ledger rows (orders, payments, allowance entries, invoices) can never be deleted, soft or hard; they are corrected by new entries.
+Soft deletes cover accounts, client roles, people (memberships), invitations, the contract's catalogue selections (products and variants), and people's saved delivery addresses (Task F1). Money and ledger rows (orders, payments, allowance entries, invoices) can never be deleted, soft or hard; they are corrected by new entries.
 
 | Button or rule | What it does | Why | Who | How to reverse | How it is tested |
 | --- | --- | --- | --- | --- | --- |
@@ -27,6 +27,8 @@ Soft deletes cover accounts, client roles, people (memberships), invitations, an
 
 - **Orders, order lines, payments, order approvals and state log, refund requests, allowance entries and accounts, contract versions:** never deleted (the model refuses it, and the database for the logs). They are named in the architecture test.
 - **Contract parts, email settings, allowance settings:** edited, never deleted. Named in the architecture test.
-- **Not in the recycle bin yet (follow-up):** people's saved addresses (`PersonAddress`) and allowance groups, rules and group products are still deleted for good today (audited). Each needs soft deletes, a restore flow and a test. They are named "FOLLOW-UP" in the architecture test.
-- **Account delivery addresses** are columns of `Account`, so they come back with the account.
-- **Carts and cart lines, prices, customer groups:** named in the architecture test as not in the recycle bin yet.
+- **Saved addresses (`PersonAddress`, Task F1):** soft deleted and restored by staff only, with a fresh code. A restored address returns as an ordinary address and never becomes a second default; if it is the person's only address it becomes the default again. The one-default key counts live rows only, so a new default can be added after the old one was deleted. A restore is refused while the person is deleted, or when the person already has the maximum number of addresses. Tested in `RecycleBinTest` ("saved addresses").
+- **Allowance groups, rules and group products (decided by Fable for the owner, 11/12/2026):**
+  - **`AllowanceRule` and `AllowanceGroupProduct`:** no soft delete. A publish replaces the whole set, and restoring one row could clash with the unique index. The audit holds the history.
+  - **`AllowanceGroup`:** stays a hard delete. It is refused once anyone has an allowance account in it (`AllowanceRulesTest`, "already have an allowance"), so a deleted group never held money.
+  - All three are named "DECIDED" in `RecycleBinRulesTest`.
