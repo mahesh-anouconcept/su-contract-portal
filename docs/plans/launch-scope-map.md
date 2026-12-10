@@ -127,3 +127,27 @@ The day-by-day plan is in `milestones.md`.
 ## One master task list
 
 Each branch carries its own copy of `TASKS.md`, so no copy shows the whole product. This map lives on `main` as the master list. Task branches link to it.
+
+## Gaps found by the Fable business review (10 December 2026)
+
+Each gap is assigned to an existing task, so its builder covers it. Rows marked **owner** wait for the owner's answer.
+
+| Gap | Goes into | Notes |
+| --- | --- | --- |
+| Bulk loading of employees (CSV: name, email, branch, role, allowance details, start date) with batched invitations | **4B follow-up, built with 13B** | Contracts reach about 1,500 people, so invitations can't be one at a time |
+| Leavers: deactivating someone cancels their open, unshipped orders (allowance released, card lines refunded) | **11A** (uses 12B side exits) | The ex-employee's history stays read-only |
+| Contract end: ordering stops on the end date, a final invoice is raised, history becomes read-only, then archived (task 19) | **15 + 19** | Archive, never delete (owner) |
+| Freight: who pays delivery, per contract (free, employer, employee, flat or by weight) | **12C follow-up** | **owner:** does any contract charge freight? |
+| Minimum and maximum quantity per item and per order, beyond allowance units | **12C follow-up** (contract rules) | |
+| Embroidery and logos: lead time, price, no returns on decorated items | **18 + 16** | **owner:** is anything decorated to order? |
+| Terms and privacy: accept at first sign-in, a privacy page, employee-data retention period | **13A** (acceptance) **+ 19** (retention) | Retention period needs owner sign-off before go-live |
+| Support: help page and a contact per contract | **13A** (storefront footer) | |
+| Admin training and a staff guide | **20** (`docs/` runbook and guide) | |
+| Application error tracking | **20** | Free option only: Laravel's log, mailed by health checks; no paid service |
+| eParcel labels and daily manifest | **16** | Through ShipStation |
+| Stale docs: task 15 header still lists Xero; the design's host says Laravel Cloud | Lead fixes now | AGENTS.md (cPanel) wins |
+| Moving off the Aeralife portal (data migration, opening allowance balances, running both, redirects) | **owner** | The design says existing contracts aren't migrated; the brief says replace. Needs one answer |
+
+**Can wait until after launch:** size guide tool, an accessibility audit, overdue-invoice reminders, low-allowance emails, Xero, and holding stock while items sit in a cart.
+
+**Cuts suggested by the review (not taken):** the owner requires every module working at launch, so nothing is cut. If the 27 December checkpoint slips, these would be considered first: point-in-time screens in 19, extra dashboards in 11B, the k6 load test, bulk approve in 13B, exchanges in 16, and global search in 11A.
