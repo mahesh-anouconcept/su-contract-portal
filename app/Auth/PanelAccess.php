@@ -4,6 +4,7 @@ namespace App\Auth;
 
 use App\Models\Role;
 use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthentication;
+use Filament\Facades\Filament;
 use Filament\Panel;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Lunar\Admin\Models\Staff;
@@ -50,6 +51,14 @@ final class PanelAccess
         return self::isActiveStaff($person)
             && $person instanceof HasAppAuthentication
             && filled($person->getAppAuthenticationSecret());
+    }
+
+    /** Is the person signed in to the staff panel active staff with MFA, and do they hold this permission? */
+    public static function staffCan(string $permission): bool
+    {
+        $user = Filament::auth()->user();
+
+        return self::isActiveStaffWithMfa($user) && $user->can($permission);
     }
 
     /** Active staff with MFA who hold the super_admin role. */

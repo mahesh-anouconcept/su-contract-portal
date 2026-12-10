@@ -16,6 +16,7 @@ use Lunar\Models\Channel;
 use Lunar\Models\Currency;
 use Lunar\Models\Product;
 use Lunar\Models\ProductVariant;
+use Lunar\Models\TaxZone;
 
 /**
  * The signed-in member's cart in the current contract: view it, add a variant, change a line's
@@ -232,9 +233,13 @@ final class ContractCart
             return 'Your contract no longer offers this item.';
         }
 
+        $cart = $line->cart;
+        $zone = $cart instanceof Cart && $cart->taxZone instanceof TaxZone ? $cart->taxZone : null;
+
         return match (true) {
             $price === null => 'This item has no price for your contract.',
             $variant->getUnitQuantity() !== 1 => GuardedUnitPrice::PACK_REFUSED,
+            GstRate::percentage($variant, $zone) <= 0 && ! GstRate::isGstFree($variant) => GstRate::NOT_TAXED,
             default => null,
         };
     }

@@ -29,6 +29,36 @@ final class StaffPermissions
             'description' => 'People in client contracts: who can sign in to each contract’s portal.',
             'permissions' => [
                 'Create:Membership' => 'Invite a contract’s main client admin',
+                'ViewAny:PersonAddress' => 'See people’s delivery addresses',
+                'Update:PersonAddress' => 'Add and change people’s delivery addresses',
+            ],
+        ],
+        'Orders' => [
+            'description' => 'Orders that wait for Southern Uniforms approval, and cancelling orders.',
+            'permissions' => [
+                'Approve:Order' => 'Approve or reject orders that need Southern Uniforms approval',
+                'Cancel:Order' => 'Cancel an order',
+            ],
+        ],
+        'Contracts' => [
+            'description' => 'Each contract’s setup in the contract builder, its published versions, where its orders can be delivered, and how its portal looks.',
+            'permissions' => [
+                'ViewAny:Contract' => 'See contracts and how they are set up',
+                'Create:Contract' => 'Create a contract',
+                'Update:Contract' => 'Change how a contract is set up',
+                'ViewAny:ContractVersion' => 'See contract versions',
+                'Publish:Contract' => 'Publish a new contract version',
+                'ViewAny:Account' => 'See branch, site and sub-agent delivery addresses',
+                'Update:Account' => 'Change delivery addresses and mark sub-agents',
+                'ViewAny:ContractBranding' => 'See each contract’s brand',
+                'Update:ContractBranding' => 'Change a contract’s logo, colours, name and help contact',
+            ],
+        ],
+        'Allowances' => [
+            'description' => 'Uniform allowances in client contracts: how many items people get, and changes to one person’s allowance.',
+            'permissions' => [
+                'Update:Contract' => 'Set up allowance groups, rules and resets',
+                'Adjust:Allowance' => 'Adjust a person’s allowance, approve requests and cover paid items',
             ],
         ],
         'Emails' => [
@@ -50,9 +80,11 @@ final class StaffPermissions
 
     /**
      * Permissions used by actions that have no staff screen of their own yet, so Shield doesn't
-     * generate them. Create:Membership moves to the people directory screen (task 11A).
+     * generate them. Create:Membership moves to the people directory screen (task 11A), Update:Contract to
+     * the contract screen (task 8), and the Contracts permissions belong to staff pages (task 12C).
+     * Adjust:Allowance is an action permission.
      */
-    public const ACTION_ONLY = ['Create:Membership'];
+    public const ACTION_ONLY = ['Create:Membership', 'ViewAny:Contract', 'Create:Contract', 'Update:Contract', 'Adjust:Allowance', 'ViewAny:ContractVersion', 'Publish:Contract', 'ViewAny:Account', 'Update:Account', 'ViewAny:ContractBranding', 'Update:ContractBranding', 'ViewAny:PersonAddress', 'Update:PersonAddress', 'Approve:Order', 'Cancel:Order'];
 
     /** @return list<string> */
     public static function names(): array

@@ -2,6 +2,7 @@
 
 namespace App\Auth;
 
+use App\Allowances\Allowances;
 use App\Auth\Notifications\ClientInvited;
 use App\Models\Account;
 use App\Models\Contract;
@@ -124,6 +125,7 @@ final class ClientInvitations
 
             $user->forceFill(['password' => $password, 'activated_at' => now()])->save();
             $invitation->forceFill(['used_at' => now()])->save();
+            app(Allowances::class)->start($membership); // Task 12A: their allowance starts now
 
             return true;
         });
@@ -159,6 +161,10 @@ final class ClientInvitations
     {
         $locked = Membership::query()->whereKey($membership->getKey())->lockForUpdate()->firstOrFail();
         $user = User::query()->findOrFail($locked->user_id);
+
+        if ($locked->is_recipient) {
+            throw new ClientAccessRefused('This person is a recipient. They don’t sign in, so there is nobody to invite.');
+        }
 
         if ($user->getAttribute('activated_at') !== null || ! $locked->isActive()) {
             throw new ClientAccessRefused('Only people who haven’t set their password yet can be sent an invitation.');

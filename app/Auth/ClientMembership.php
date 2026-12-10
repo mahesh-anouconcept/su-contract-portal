@@ -41,7 +41,8 @@ final class ClientMembership
         }
 
         $membership = self::of($person);
-        $contract = $membership?->isActive() ? Contract::query()->find($membership->contract_id) : null;
+        // A recipient never signs in, whatever else is true of their row.
+        $contract = $membership !== null && ! $membership->is_recipient && $membership->isActive() ? Contract::query()->find($membership->contract_id) : null;
 
         return $contract !== null && in_array($contract->status, self::OPEN, true) ? $contract : null;
     }

@@ -2,7 +2,19 @@
 
 namespace App\Providers;
 
+use App\Allowances\OrderLines;
+use App\Auth\ClientAccess;
+use App\Branding\SignInBrand;
+use App\Orders\CheckoutSessions;
+use App\Orders\PlacedLines;
+use App\Orders\SavedOrderLines;
+use App\Payments\CancelsPaymentIntent;
+use App\Payments\Ports\PayableOrders;
+use App\Payments\SavedPayableOrders;
+use App\Policies\ExportPolicy;
 use App\Support\ContractContext;
+use Filament\Actions\Exports\Models\Export;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
@@ -14,6 +26,13 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->scoped(ContractContext::class);
+        $this->app->scoped(ClientAccess::class);
+        // Task 13A's saved order lines serve both ports (12A's ledger and 12B's orders). Task 14's payment port is served by the saved orders too.
+        $this->app->bind(OrderLines::class, SavedOrderLines::class);
+        $this->app->bind(PlacedLines::class, SavedOrderLines::class);
+        $this->app->bind(CheckoutSessions::class, CancelsPaymentIntent::class);
+        $this->app->bind(PayableOrders::class, SavedPayableOrders::class);
+        $this->app->scoped(SignInBrand::class);
     }
 
     /**
@@ -23,6 +42,7 @@ class AppServiceProvider extends ServiceProvider
     {
         // NIST 800-63B: length and a breach check, no composition rules. The breach check sends only
         // the first 5 characters of the password's SHA-1 hash (k-anonymity), never the password.
+        Gate::policy(Export::class, ExportPolicy::class);
         Password::defaults(fn (): Password => Password::min(12)->uncompromised());
     }
 }

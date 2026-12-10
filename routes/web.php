@@ -1,7 +1,11 @@
 <?php
 
+use App\Http\Controllers\BrandedSignInController;
+use App\Http\Controllers\BrandLogoController;
 use App\Http\Controllers\ClientInvitationController;
 use App\Http\Controllers\StaffInvitationController;
+use App\Http\Controllers\StripeWebhookController;
+use App\Http\Middleware\ClientPanelAccess;
 use App\Http\Middleware\UsePanelGuard;
 use Illuminate\Support\Facades\Route;
 
@@ -31,4 +35,25 @@ Route::controller(ClientInvitationController::class)
         Route::get('/', 'show')->name('show');
         Route::post('/', 'accept')->name('accept');
         Route::post('/resend', 'resend')->name('resend');
+    });
+
+// Stripe's webhook: CSRF-exempt (see bootstrap/app.php); the controller verifies the signature
+// over the raw body. Register this URL with Stripe for payment_intent.succeeded,
+// payment_intent.payment_failed, payment_intent.canceled, charge.refunded, refund.updated and refund.failed.
+Route::post('stripe/webhook', StripeWebhookController::class)->name('stripe.webhook');
+
+// The signed-in person's own contract logo (task 7). ClientPanelAccess checks the session and
+// membership and sets the contract context; there is no contract in the address.
+Route::get('/brand/logo', BrandLogoController::class)
+    ->middleware(['web', 'auth:web', ClientPanelAccess::class])
+    ->name('brand.logo');
+
+// A contract's branded sign-in address and logo (task 7B): signed, and keyed by the contract's
+// rotatable entry key. Guests only read the brand; neither route sets the contract context.
+Route::controller(BrandedSignInController::class)
+    ->prefix('c/{entryKey}')
+    ->middleware(['web', 'throttle:60,1'])
+    ->group(function (): void {
+        Route::get('/login', 'show')->name('brand.signin');
+        Route::get('/logo', 'logo')->name('brand.signin-logo');
     });
