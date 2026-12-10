@@ -1,7 +1,9 @@
 <?php
 
+use App\Http\Controllers\BrandLogoController;
 use App\Http\Controllers\ClientInvitationController;
 use App\Http\Controllers\StaffInvitationController;
+use App\Http\Middleware\ClientPanelAccess;
 use App\Http\Middleware\UsePanelGuard;
 use Illuminate\Support\Facades\Route;
 
@@ -32,3 +34,9 @@ Route::controller(ClientInvitationController::class)
         Route::post('/', 'accept')->name('accept');
         Route::post('/resend', 'resend')->name('resend');
     });
+
+// The signed-in person's own contract logo (task 7). ClientPanelAccess checks the session and
+// membership and sets the contract context; there is no contract in the address.
+Route::get('/brand/logo', BrandLogoController::class)
+    ->middleware(['web', 'auth:web', ClientPanelAccess::class])
+    ->name('brand.logo');
