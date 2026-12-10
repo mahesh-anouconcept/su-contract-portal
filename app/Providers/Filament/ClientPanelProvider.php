@@ -2,18 +2,23 @@
 
 namespace App\Providers\Filament;
 
+use App\Auth\ClientAccess;
 use App\Auth\PanelAccess;
+use App\Branding\ContractBrand;
+use App\ContractEngine\PersonAddresses;
 use App\Filament\Auth\AuditedAppAuthentication;
 use App\Filament\Auth\Login;
 use App\Filament\Auth\RequestPasswordReset;
 use App\Filament\Auth\ResetPassword;
 use App\Filament\Client\Pages\MyAllowance;
+use App\Filament\Client\Pages\MyDetails;
 use App\Filament\Client\Pages\OrderApprovalsInbox;
 use App\Filament\Client\Pages\TeamAllowances;
 use App\Filament\Client\Resources\People\PeopleResource;
 use App\Filament\Client\Resources\Roles\ClientRoleResource;
 use App\Http\Middleware\ClientPanelAccess;
 use App\Http\Middleware\UsePanelGuard;
+use App\Support\ContractContext;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -21,6 +26,7 @@ use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
+use Filament\View\PanelsRenderHook;
 use Illuminate\Auth\Events\Login as SignedIn;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
@@ -46,6 +52,12 @@ class ClientPanelProvider extends PanelProvider
         });
     }
 
+    /** The signed-in person's contract brand; the Southern Uniforms brand on pages before sign-in. */
+    private function brand(): ContractBrand
+    {
+        return app(ContractContext::class)->has() ? ContractBrand::for(app(ContractContext::class)->contract()) : ContractBrand::default();
+    }
+
     public function panel(Panel $panel): Panel
     {
         return $panel
@@ -53,13 +65,21 @@ class ClientPanelProvider extends PanelProvider
             ->path('') // the site root: /login, /password-reset/...
             ->authGuard('web')
             ->authPasswordBroker('users')
-            ->brandName('Southern Uniforms')
-            ->brandLogo(fn (): string => asset('images/brand/logo.png'))
+            ->brandName(fn (): string => $this->brand()->name)
+            ->brandLogo(fn (): string => $this->brand()->logoPath === null ? asset('images/brand/logo.png') : route('brand.logo', ['v' => substr(sha1($this->brand()->logoPath), 0, 10)]))
             ->brandLogoHeight('3rem')
             ->favicon(fn (): string => asset('images/brand/icon.png'))
             ->colors(['primary' => '#242256'])
             ->login(Login::class)
-            ->pages([Dashboard::class, MyAllowance::class, TeamAllowances::class, OrderApprovalsInbox::class])
+            ->pages([Dashboard::class, MyAllowance::class, TeamAllowances::class, MyDetails::class, OrderApprovalsInbox::class])
+            ->renderHook(PanelsRenderHook::CONTENT_START, function (): string {
+                $me = app(ClientAccess::class)->current();
+
+                return $me !== null && app(PersonAddresses::class)->needsAddress($me)
+                    ? view('filament.client.address-banner', ['url' => MyDetails::getUrl()])->render()
+                    : '';
+            })
+            ->renderHook(PanelsRenderHook::FOOTER, fn (): string => view('filament.client.brand-footer', ['brand' => $this->brand()])->render())
             ->resources([PeopleResource::class, ClientRoleResource::class])
             ->passwordReset(RequestPasswordReset::class, ResetPassword::class)
             ->multiFactorAuthentication(AuditedAppAuthentication::make()->recoverable(), isRequired: true)

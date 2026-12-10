@@ -4,6 +4,7 @@ namespace App\ContractEngine;
 
 use App\Enums\DeliveryDestination;
 use App\Models\Account;
+use App\Models\PersonAddress;
 
 /** One place an order may be sent, worked out on the server by DeliveryRules. */
 final readonly class DeliveryChoice
@@ -17,7 +18,17 @@ final readonly class DeliveryChoice
         public DeliveryDestination $destination,
         public string $name,
         public array $address,
+        public bool $needsAddress = false,
     ) {}
+
+    /** The wearer has no address yet: checkout shows the address form, then DeliveryRules::saveAddress(). */
+    public static function needsAddress(string $personName): self
+    {
+        return new self('person:new', DeliveryDestination::Person, $personName, [
+            'recipient' => '', 'line_one' => '', 'line_two' => null, 'suburb' => '', 'state' => '',
+            'postcode' => '', 'phone' => null, 'instructions' => null,
+        ], true);
+    }
 
     public static function forAccount(DeliveryDestination $destination, Account $account): self
     {
@@ -30,6 +41,20 @@ final readonly class DeliveryChoice
             'postcode' => (string) $account->address_postcode,
             'phone' => $account->address_phone,
             'instructions' => $account->address_instructions,
+        ]);
+    }
+
+    public static function forPerson(PersonAddress $address, string $personName): self
+    {
+        return new self("person:{$address->id}", DeliveryDestination::Person, $personName, [
+            'recipient' => $address->recipient,
+            'line_one' => $address->line_one,
+            'line_two' => $address->line_two,
+            'suburb' => $address->suburb,
+            'state' => $address->state->value,
+            'postcode' => $address->postcode,
+            'phone' => $address->phone,
+            'instructions' => $address->instructions,
         ]);
     }
 

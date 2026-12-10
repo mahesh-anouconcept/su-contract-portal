@@ -77,10 +77,11 @@ return [
         ["DB::statement('alter table lunar_carts drop constraint lunar_carts_member_only_check');", 'Drops the member-only cart CHECK on rollback.'],
         ["DB::statement('drop index lunar_carts_one_open_per_member');", 'Drops the one-open-cart index on rollback.'],
     ],
-    'database/migrations/2026_12_10_090000_create_allowances.php' => [
-        ["DB::unprepared(<<<'SQL'", 'Static DDL in up(): allowance CHECK constraints, partial unique indexes, the add-only and reversal triggers. No user input.'],
-        ['DB::unprepared("revoke update, delete, truncate on allowance_entries from {$quoted};");', 'Revokes writes on the ledger from the app role. Role name comes from config, quoted by the query grammar.'],
-        ["DB::unprepared(<<<'SQL'", 'Static DDL in down(): drops the trigger functions. No user input.'],
+    'database/migrations/2026_12_10_160000_add_branding_to_contracts.php' => [
+        ["DB::statement(\"alter table contracts add constraint contracts_brand_colours_hex check ((brand_primary is null or brand_primary ~ '^#[0-9A-Fa-f]{6}$') and (brand_accent is null or brand_accent ~ '^#[0-9A-Fa-f]{6}$'))\");", 'Static PostgreSQL CHECK: brand colours are exactly #RRGGBB.'],
+        ["DB::statement(\"alter table contracts add constraint contracts_brand_logo_path_safe check (brand_logo_path is null or brand_logo_path ~ '^brand/[0-9a-f]{40}\\\\.png$')\");", 'Static PostgreSQL CHECK: the logo path is one of our random brand/<hex>.png names.'],
+        ["DB::statement('alter table contracts drop constraint contracts_brand_logo_path_safe');", 'Drops the logo path CHECK on rollback.'],
+        ["DB::statement('alter table contracts drop constraint contracts_brand_colours_hex');", 'Drops the colour CHECK on rollback.'],
     ],
     'database/migrations/2026_12_10_113000_add_delivery_addresses_to_accounts.php' => [
         ["DB::statement(\"alter table accounts add constraint accounts_address_complete check ((address_line_one is null and address_suburb is null and address_state is null and address_postcode is null and address_recipient is null) or (address_line_one is not null and address_suburb is not null and address_state in ('ACT','NSW','NT','QLD','SA','TAS','VIC','WA') and address_postcode ~ '^[0-9]{4}$' and address_recipient is not null))\");", 'Static PostgreSQL CHECK: an account address is complete (recipient, line one, suburb, Australian state, four-digit postcode) or absent.'],
@@ -105,5 +106,17 @@ return [
     'database/migrations/2026_12_10_100000_guard_stripe_events.php' => [
         ["DB::unprepared(<<<'SQL'", 'Static DDL in up(): trigger allowing only received to outcome on stripe_events. No user input.'],
         ["DB::unprepared(<<<'SQL'", 'Static DDL in down(): removes the trigger and function. No user input.'],
+    ],
+    'database/migrations/2026_12_10_090000_create_allowances.php' => [
+        ["DB::unprepared(<<<'SQL'", 'Static DDL in up(): allowance CHECK constraints, partial unique indexes, the add-only and reversal triggers. No user input.'],
+        ['DB::unprepared("revoke update, delete, truncate on allowance_entries from {$quoted};");', 'Revokes writes on the ledger from the app role. Role name comes from config, quoted by the query grammar.'],
+        ["DB::unprepared(<<<'SQL'", 'Static DDL in down(): drops the trigger functions. No user input.'],
+    ],
+    'app/Support/AddressSuggestions.php' => [
+        ['DB::select("select set_config(\'statement_timeout\', ?, true)", [(string) self::TIME_BUDGET_MS]);', 'Static statement with a bound parameter: a transaction-local time budget for the public-data address search.'],
+    ],
+    'database/migrations/2026_12_10_140000_create_person_addresses_table.php' => [
+        ["DB::statement(\"alter table person_addresses add constraint person_addresses_valid check (state in ('ACT','NSW','NT','QLD','SA','TAS','VIC','WA') and postcode ~ '^[0-9]{4}\$' and country = 'AU')\");", 'Static PostgreSQL CHECK: a valid Australian state, four-digit postcode and country.'],
+        ["DB::statement('create unique index person_addresses_one_default on person_addresses (membership_id) where is_default');", 'Static PostgreSQL partial unique index: one default address per person. The schema builder has no partial indexes.'],
     ],
 ];

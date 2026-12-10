@@ -1,8 +1,10 @@
 <?php
 
+use App\Http\Controllers\BrandLogoController;
 use App\Http\Controllers\ClientInvitationController;
 use App\Http\Controllers\StaffInvitationController;
 use App\Http\Controllers\StripeWebhookController;
+use App\Http\Middleware\ClientPanelAccess;
 use App\Http\Middleware\UsePanelGuard;
 use Illuminate\Support\Facades\Route;
 
@@ -38,3 +40,9 @@ Route::controller(ClientInvitationController::class)
 // over the raw body. Register this URL with Stripe for payment_intent.succeeded,
 // payment_intent.payment_failed, payment_intent.canceled, charge.refunded, refund.updated and refund.failed.
 Route::post('stripe/webhook', StripeWebhookController::class)->name('stripe.webhook');
+
+// The signed-in person's own contract logo (task 7). ClientPanelAccess checks the session and
+// membership and sets the contract context; there is no contract in the address.
+Route::get('/brand/logo', BrandLogoController::class)
+    ->middleware(['web', 'auth:web', ClientPanelAccess::class])
+    ->name('brand.logo');

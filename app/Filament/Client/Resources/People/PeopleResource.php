@@ -5,19 +5,24 @@ namespace App\Filament\Client\Resources\People;
 use App\Auth\ClientAccess;
 use App\Auth\ClientInvitations;
 use App\Auth\ClientPermissions;
+use App\ContractEngine\PersonAddresses;
+use App\Filament\Client\Pages\MyDetails;
 use App\Filament\Client\Resources\People\Pages\ManagePeople;
 use App\Filament\Outcome;
 use App\Models\Account;
 use App\Models\ClientRole;
 use App\Models\Membership;
+use App\Models\PersonAddress;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Support\Enums\Width;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Override;
@@ -49,7 +54,7 @@ class PeopleResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => $query->with(['user', 'role', 'account'])
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['user', 'role', 'account'])->withExists('addresses')
                 ->whereIn('contract_user.id', self::visibleIds()))
             ->defaultSort('id')
             ->columns([
@@ -57,6 +62,12 @@ class PeopleResource extends Resource
                 TextColumn::make('user.email')->label('Email')->searchable()->copyable(),
                 TextColumn::make('account.name')->label('Branch'),
                 TextColumn::make('role.name')->label('Role')->badge(),
+                TextColumn::make('address_state')
+                    ->label('Address')
+                    ->visible(fn (): bool => self::actorCan(ClientPermissions::MANAGE_ADDRESSES))
+                    ->state(fn (Membership $record): string => $record->addresses_exists ? 'Has address' : 'No address')
+                    ->badge()
+                    ->color(fn (string $state): string => $state === 'No address' ? 'warning' : 'gray'),
                 TextColumn::make('status')
                     ->label('Status')
                     ->state(fn (Membership $record): string => self::status($record))
@@ -67,11 +78,18 @@ class PeopleResource extends Resource
                         default => 'gray',
                     }),
             ])
+            ->filters([
+                Filter::make('no_address')
+                    ->label('No address')
+                    ->visible(fn (): bool => self::actorCan(ClientPermissions::MANAGE_ADDRESSES))
+                    ->query(fn (Builder $query): Builder => $query->whereDoesntHave('addresses')),
+            ])
             ->emptyStateIcon('heroicon-o-users')
             ->emptyStateHeading('Nobody here yet')
             ->emptyStateDescription('Invite someone with the “Invite person” button.')
             ->recordActions([
                 ActionGroup::make([
+                    self::addressAction(),
                     self::changeRoleAction(),
                     self::moveAction(),
                     self::resendAction(),
@@ -107,6 +125,66 @@ class PeopleResource extends Resource
                 fn () => app(ClientInvitations::class)->inviteNew((string) $data['name'], (string) $data['email'], (int) $data['account_id'], (int) $data['role_id'], self::actor()),
                 'Invitation sent',
             ));
+    }
+
+    public static function remindAction(): Action
+    {
+        return Action::make('remindAddresses')
+            ->label('Remind people to add an address')
+            ->icon('heroicon-m-bell')
+            ->color('gray')
+            ->visible(fn (): bool => self::actorCan(ClientPermissions::MANAGE_ADDRESSES))
+            ->requiresConfirmation()
+            ->modalHeading('Email people with no address?')
+            ->modalDescription('Everyone you can see who has no delivery address gets a reminder. Nobody is emailed more than once a week.')
+            ->modalSubmitActionLabel('Send reminders')
+            ->action(function (): void {
+                $actor = self::actor();
+
+                if ($actor === null) {
+                    return;
+                }
+
+                $sent = null;
+                Outcome::run(function () use ($actor, &$sent): void {
+                    $sent = app(PersonAddresses::class)->sendReminders($actor);
+                }, 'Reminders sent');
+
+                if ($sent !== null && $sent === 0) {
+                    Notification::make()->title('Nobody to remind')->body('Everyone has an address, or was reminded in the last week.')->send();
+                }
+            });
+    }
+
+    private static function addressAction(): Action
+    {
+        return Action::make('address')
+            ->label(fn (Membership $record): string => $record->addresses_exists ? 'Change address' : 'Add address')
+            ->icon('heroicon-m-map-pin')
+            ->authorize(fn (Membership $record): bool => ($actor = self::actor()) !== null && ! $actor->is($record) && app(PersonAddresses::class)->maySee($record, $actor))
+            ->modalHeading(fn (Membership $record): string => "Delivery address for {$record->user->name}")
+            ->modalWidth(Width::Large)
+            ->fillForm(function (Membership $record): array {
+                $current = PersonAddress::query()->where('membership_id', $record->id)->orderByDesc('is_default')->orderBy('id')->first();
+
+                return $current === null ? ['label' => 'Home', 'recipient' => $record->user->name] : [
+                    ...$current->only([...PersonAddress::FIELDS, 'gnaf_pid']),
+                    'state' => $current->state->value,
+                ];
+            })
+            ->schema(MyDetails::formSchema(withDefault: false))
+            ->action(function (Membership $record, array $data): void {
+                $actor = self::actor();
+
+                if ($actor === null) {
+                    return;
+                }
+
+                Outcome::run(function () use ($record, $actor, $data): void {
+                    $current = PersonAddress::query()->where('membership_id', $record->id)->orderByDesc('is_default')->orderBy('id')->first();
+                    app(PersonAddresses::class)->save($record, $current, $data, $actor);
+                }, 'Address saved');
+            });
     }
 
     private static function changeRoleAction(): Action
