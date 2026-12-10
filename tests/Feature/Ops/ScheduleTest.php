@@ -22,7 +22,7 @@ it('has every expected schedule entry', function () {
         'queue-work', 'health-heartbeat', 'health-check',
         'backup-run', 'backup-clean', 'backup-monitor',
         'model-prune', 'prune-failed-jobs', 'exports-prune',
-        'allowances-reset', 'orders-expire', 'payments-send-refunds', 'payments-sweep',
+        'allowances-reset', 'orders-expire', 'payments-send-refunds', 'payments-sweep', 'leavers-purge',
     ]);
 });
 

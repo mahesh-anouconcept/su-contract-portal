@@ -10,6 +10,7 @@ use App\People\LeaverOutcome;
 use App\People\Leavers;
 use App\Support\ContractContext;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Lunar\Admin\Models\Staff;
 use PHPUnit\Framework\ExpectationFailedException;
@@ -92,7 +93,6 @@ function leaverData(): string
     ]);
 }
 
-
 /** The refunds sent so far are done (Stripe confirmed them). */
 function settleRefunds(): void
 {
@@ -114,7 +114,7 @@ function leaverContractClear(): void
 expect()->extend('toBeRefused', function () {
     try {
         ($this->value)();
-    } catch (AuthorizationException|Illuminate\Database\Eloquent\ModelNotFoundException|Refusal $refused) {
+    } catch (AuthorizationException|ModelNotFoundException|Refusal $refused) {
         expect($refused)->not->toBeNull();
 
         return $this;

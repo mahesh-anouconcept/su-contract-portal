@@ -4,16 +4,19 @@ use App\Audit\AuditChain;
 use App\Auth\ClientInvitations;
 use App\Auth\StepUp;
 use App\Jobs\PurgeLeavers;
+use App\Models\Account;
 use App\Models\Audit;
 use App\Models\Contract;
 use App\Models\Membership;
-use App\Models\RefundRequest;
 use App\Models\User;
 use App\People\LeaverRefused;
 use App\People\Leavers;
 use App\People\PersonalData;
+use App\Support\ContractContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
@@ -33,7 +36,7 @@ function purgeAt(string $sydney): array
 }
 
 /** A one-time code for "remove personal data now" on this person. */
-function eraseCode(Illuminate\Contracts\Auth\Authenticatable $staff, Membership $person, int $steps = 0): void
+function eraseCode(Authenticatable $staff, Membership $person, int $steps = 0): void
 {
     test()->travel($steps * 30)->seconds();
     expect(app(StepUp::class)->confirm('staff', PersonalData::STEP_UP, PersonalData::target($person), totp($staff)))->toBeTrue();
@@ -143,8 +146,8 @@ describe('name and email after 2 years', function () {
         $w = $this->w;
         DB::statement('drop index contract_user_one_per_person');
         $other = Contract::factory()->create();
-        inContract($other, function () use ($w): void {
-            $account = App\Models\Account::factory()->create();
+        inContract($other, function (): void {
+            $account = Account::factory()->create();
             (new Membership)->forceFill(['user_id' => $this->person->user_id, 'account_id' => $account->id, 'is_main_admin' => true])->save();
         });
 
@@ -191,7 +194,7 @@ describe('the daily command and job', function () {
         $b = leaverWorld();
         leaverAddress($b['eastUser']);
         markAsClient($b['eastAdmin'], $b['eastUser']);
-        app(App\Support\ContractContext::class)->clear();
+        app(ContractContext::class)->clear();
         $this->travelTo(CarbonImmutable::parse('2028-12-14 10:00', 'Australia/Sydney'));
 
         PurgeLeavers::dispatchSync($this->w['contract']->id);
@@ -201,7 +204,7 @@ describe('the daily command and job', function () {
     });
 
     it('is on the schedule, once a day', function () {
-        $event = collect(app(Illuminate\Console\Scheduling\Schedule::class)->events())->first(fn ($e): bool => str_contains($e->command, 'leavers:purge'));
+        $event = collect(app(Schedule::class)->events())->first(fn ($e): bool => str_contains($e->command, 'leavers:purge'));
 
         expect($event)->not->toBeNull()->and($event->expression)->toBe('45 3 * * *')->and($event->timezone)->toBe('Australia/Sydney');
     });

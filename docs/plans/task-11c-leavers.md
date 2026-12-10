@@ -96,7 +96,7 @@ The service `app/People/Leavers.php` adds one locked, audited action: **Mark as 
 
 ## Checklist
 
-- [ ] Plan review (Fable)
+- [x] Plan review (Fable)
 - [x] Build
 - [ ] Interim review (Opus)
 - [ ] Final review (Fable), CI green, merge

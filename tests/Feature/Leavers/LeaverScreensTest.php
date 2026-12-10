@@ -1,8 +1,10 @@
 <?php
 
+use App\Auth\ClientPermissions;
 use App\Filament\Client\Resources\People\Pages\ManagePeople;
 use App\Filament\Staff\Pages\PeopleDirectory;
 use App\Filament\Staff\Pages\PersonRecord;
+use App\Models\Membership;
 use App\People\PersonalData;
 use App\Support\ContractContext;
 use Carbon\CarbonImmutable;
@@ -74,7 +76,7 @@ describe('the client people list', function () {
             assertTableActionRefused(ManagePeople::class, 'markLeaver', $target);
         }
 
-        $w['branchAdminRole']->forceFill(['permissions' => [App\Auth\ClientPermissions::VIEW_PEOPLE]])->save();
+        $w['branchAdminRole']->forceFill(['permissions' => [ClientPermissions::VIEW_PEOPLE]])->save();
         actAs($w['eastAdmin']);
         assertTableActionRefused(ManagePeople::class, 'markLeaver', $w['eastUser']);
 
@@ -178,8 +180,8 @@ describe('the staff person page and directory', function () {
         signedIn(staffWith(['ViewAny:Membership']));
 
         Livewire::test(PeopleDirectory::class)->assertSee('Left 14/12/2026')
-            ->filterTable('left')->assertCanSeeTableRecords([DB::table('contract_user')->where('id', $this->person->id)->first() ? App\Models\Membership::query()->withoutGlobalScopes()->find($this->person->id) : null])
-            ->assertCanNotSeeTableRecords([App\Models\Membership::query()->withoutGlobalScopes()->find($other->id)]);
+            ->filterTable('left')->assertCanSeeTableRecords([DB::table('contract_user')->where('id', $this->person->id)->first() ? Membership::query()->withoutGlobalScopes()->find($this->person->id) : null])
+            ->assertCanNotSeeTableRecords([Membership::query()->withoutGlobalScopes()->find($other->id)]);
     });
 
     it('has a purge permission list that registers both permissions as action only', function () {
