@@ -12,7 +12,6 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Validation\Rule;
 use OwenIt\Auditing\Auditable;
 use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
@@ -29,6 +28,7 @@ class Account extends Model implements AuditableContract, ContractOwned, Recover
 {
     use Auditable;
     use BelongsToContract;
+
     /** @use HasFactory<AccountFactory> */
     use HasFactory;
 
@@ -63,13 +63,13 @@ class Account extends Model implements AuditableContract, ContractOwned, Recover
     /** @return list<string> */
     public static function rebuildable(): array
     {
-        return ['name', 'who_orders'];
+        return ['name'];
     }
 
     /** @return array<string, list<mixed>> */
     public static function rebuildRules(): array
     {
-        return ['name' => ['required', 'string', 'max:255'], 'who_orders' => ['required', Rule::enum(WhoOrders::class)]];
+        return ['name' => ['required', 'string', 'max:255']];
     }
 
     /** @return list<Model|null> */

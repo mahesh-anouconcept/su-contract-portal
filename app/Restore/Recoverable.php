@@ -51,6 +51,14 @@ interface Recoverable
     /** Refuses (RestoreRefused) when this record may not come back as it is. $by is the client restorer, or null for staff. */
     public function checkRestore(?Membership $by): void;
 
+    /**
+     * Refuses (RestoreRefused) when writing these rebuilt values would clash with a live record.
+     * Runs before any code is spent.
+     *
+     * @param  array<string, mixed>  $values
+     */
+    public function checkRebuild(array $values): void;
+
     /** Sets what must change as the record comes back (for example deactivated, access cleared). Does not save. */
     public function prepareRestore(): void;
 

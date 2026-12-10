@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use OwenIt\Auditing\Auditable;
 use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
@@ -34,6 +35,7 @@ class Membership extends Model implements AuditableContract, ContractOwned, Reco
 {
     use Auditable;
     use BelongsToContract;
+
     /** @use HasFactory<MembershipFactory> */
     use HasFactory;
 
@@ -109,6 +111,11 @@ class Membership extends Model implements AuditableContract, ContractOwned, Reco
      */
     public function checkRestore(?Membership $by): void
     {
+        // One live place per person, across contracts: a plain existence check, no other contract's data is read.
+        if (DB::table($this->getTable())->where('user_id', $this->user_id)->whereNull('deleted_at')->where('id', '!=', $this->getKey())->exists()) {
+            throw new RestoreRefused('This person already has a live place in a contract, so restoring this one would clash.');
+        }
+
         if ($by !== null && $this->is_main_admin) {
             throw new RestoreRefused('Only Southern Uniforms staff can restore a main admin.');
         }

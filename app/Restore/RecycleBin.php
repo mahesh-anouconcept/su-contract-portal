@@ -185,7 +185,11 @@ final class RecycleBin
                 }
 
                 $this->consume(StaffRoles::GUARD, self::REBUILD_AUDIT, self::target($record), 'rebuild');
-                $record->forceFill(array_map(fn (array $pair): mixed => $pair[1], $changes))->save();
+                try {
+                    $record->forceFill(array_map(fn (array $pair): mixed => $pair[1], $changes))->save();
+                } catch (UniqueConstraintViolationException) {
+                    throw new RestoreRefused('Rebuilding this would clash with a live record that uses the same name. Change or remove that one first.');
+                }
 
                 return $changes;
             });

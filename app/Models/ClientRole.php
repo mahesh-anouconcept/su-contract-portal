@@ -6,6 +6,7 @@ use App\Models\Concerns\BelongsToContract;
 use App\Models\Contracts\ContractOwned;
 use App\Restore\Recoverable;
 use App\Restore\RecycleBinRecord;
+use App\Restore\RestoreRefused;
 use Database\Factories\ClientRoleFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -26,6 +27,7 @@ class ClientRole extends Model implements AuditableContract, ContractOwned, Reco
 {
     use Auditable;
     use BelongsToContract;
+
     /** @use HasFactory<ClientRoleFactory> */
     use HasFactory;
 
@@ -71,6 +73,30 @@ class ClientRole extends Model implements AuditableContract, ContractOwned, Reco
     public static function rebuildRules(): array
     {
         return ['name' => ['required', 'string', 'max:60']];
+    }
+
+    /** A live role with the same name (any case) refuses a restore or a rebuild. */
+    public function checkRestore(?Membership $by): void
+    {
+        $this->assertNameFree($this->name);
+    }
+
+    /** @param  array<string, mixed>  $values */
+    public function checkRebuild(array $values): void
+    {
+        if (isset($values['name'])) {
+            $this->assertNameFree((string) $values['name']);
+        }
+    }
+
+    private function assertNameFree(string $name): void
+    {
+        $taken = static::query()->whereKeyNot($this->getKey())->pluck('name')
+            ->contains(fn (string $other): bool => mb_strtolower($other) === mb_strtolower($name));
+
+        if ($taken) {
+            throw new RestoreRefused('A live role already has the name “'.$name.'”. That would clash. Rename or remove it first.');
+        }
     }
 
     /**

@@ -29,7 +29,7 @@ const NOT_IN_RECYCLE_BIN = [
     'App\Models\Audit' => 'Append-only history: never deleted.',
     'App\Lunar\Models\Cart' => 'Scratch data; Lunar already soft deletes it. Decided by the checkout task.',
     'App\Lunar\Models\CartLine' => 'Belongs to a cart: decided with the cart.',
-    'App\Lunar\Models\Price' => 'Money: corrected by a new price, never restored from here (pricing task).',
+    'App\Lunar\Models\Price' => 'Catalogue price, not a ledger row: changes are audited, and the pricing task decides on restore.',
     'App\Lunar\Models\CustomerGroup' => 'Contract plumbing created with the contract: never deleted on its own.',
 ];
 

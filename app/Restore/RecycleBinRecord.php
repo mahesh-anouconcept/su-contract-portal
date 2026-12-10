@@ -39,6 +39,9 @@ trait RecycleBinRecord
 
     public function checkRestore(?Membership $by): void {}
 
+    /** @param  array<string, mixed>  $values */
+    public function checkRebuild(array $values): void {}
+
     public function prepareRestore(): void {}
 
     public function afterRestore(): void {}

@@ -48,6 +48,8 @@ final class AuditRebuild
             }
         }
 
+        $record->checkRebuild(array_map(fn (array $pair): mixed => $pair[1], $changes));
+
         return $changes;
     }
 

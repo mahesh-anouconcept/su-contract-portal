@@ -365,17 +365,38 @@ it('refuses a client restoring a person whose role is not below their level or o
     });
 });
 
-it('refuses a restore that would clash with a live record', function () {
+it('refuses a restore that would clash with a live record, and does not spend the code', function () {
     $w = $this->a;
     $role = trash($w, $w['userRole']);
-    inContract($w['contract'], fn () => ClientRole::factory()->create(['name' => 'user', 'level' => 11]));
+    $live = inContract($w['contract'], fn () => ClientRole::factory()->create(['name' => 'user', 'level' => 11]));
 
     staffCode($this->admin, 'restore', $role);
-    expect(fn () => $this->bin->restoreAsStaff(ClientRole::class, $role->id, $this->admin))->toThrow(RestoreRefused::class, 'clash');
-    expect(inContract($w['contract'], fn () => ClientRole::onlyTrashed()->find($role->id)))->not->toBeNull();
+    expect(fn () => $this->bin->restoreAsStaff(ClientRole::class, $role->id, $this->admin))->toThrow(RestoreRefused::class, 'clash')
+        ->and(inContract($w['contract'], fn () => ClientRole::onlyTrashed()->find($role->id)))->not->toBeNull();
 
-    // A deleted role's name does not block a new role with that name.
-    inContract($w['contract'], fn () => ClientRole::factory()->create(['name' => 'Branch admin 2', 'level' => 12]));
+    // The same code still works once the clash is fixed.
+    inContract($w['contract'], fn () => $live->fresh()->forceFill(['name' => 'Other'])->save());
+    $this->bin->restoreAsStaff(ClientRole::class, $role->id, $this->admin);
+    expect(inContract($w['contract'], fn () => ClientRole::query()->find($role->id)))->not->toBeNull();
+});
+
+it('refuses a rebuild that would clash with a live role name, and does not spend the code', function () {
+    $w = $this->a;
+    $role = $w['userRole'];
+    $asOf = now()->addMinutes(5);
+    $this->travelTo(now()->addMinutes(10));
+    inContract($w['contract'], function () use ($role) {
+        $role->fresh()->forceFill(['name' => 'Renamed'])->save();
+        ClientRole::factory()->create(['name' => 'User', 'level' => 11]);
+    });
+    $this->travelTo(now()->addMinutes(20));
+
+    staffCode($this->admin, 'rebuild-audit', $role);
+    expect(fn () => $this->bin->rebuildFromAudit(ClientRole::class, $role->id, $asOf, $this->admin))->toThrow(RestoreRefused::class, 'clash');
+
+    inContract($w['contract'], fn () => ClientRole::query()->where('name', 'User')->sole()->forceFill(['name' => 'Elsewhere'])->save());
+    $this->bin->rebuildFromAudit(ClientRole::class, $role->id, $asOf, $this->admin);
+    expect(inContract($w['contract'], fn () => ClientRole::query()->findOrFail($role->id)->name))->toBe('User');
 });
 
 it('refuses a restore of a record that is not deleted or does not exist', function () {
@@ -468,7 +489,7 @@ it('changes nothing for people and invitations on a rebuild: no field of theirs 
     expect(Membership::rebuildable())->toBe([])
         ->and(UserInvitation::rebuildable())->toBe([])
         ->and(ClientRole::rebuildable())->toBe(['name'])
-        ->and(Account::rebuildable())->toBe(['name', 'who_orders']);
+        ->and(Account::rebuildable())->toBe(['name']);
 
     foreach (RecycleBin::TYPES as $class) {
         expect(array_intersect($class::rebuildable(), ['contract_id', 'id', 'user_id', 'password', 'token_hash', 'is_main_admin', 'can_restore', 'deactivated_at', 'permissions', 'level', 'client_role_id', 'account_id', 'price', 'app_authentication_secret']))->toBe([]);
