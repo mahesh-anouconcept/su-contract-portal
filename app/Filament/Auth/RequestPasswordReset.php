@@ -3,8 +3,8 @@
 namespace App\Filament\Auth;
 
 use App\Auth\PanelAccess;
+use App\Notifications\PasswordReset;
 use DanHarrin\LivewireRateLimiting\Exceptions\TooManyRequestsException;
-use Filament\Auth\Notifications\ResetPassword as ResetPasswordNotification;
 use Filament\Auth\Pages\PasswordReset\RequestPasswordReset as FilamentRequestPasswordReset;
 use Filament\Facades\Filament;
 use Filament\Support\Components\Attributes\Exposed;
@@ -48,12 +48,9 @@ class RequestPasswordReset extends FilamentRequestPasswordReset
             try {
                 // The broker's own per-account throttle may refuse; the response stays the same.
                 $broker->sendResetLink($credentials, function (CanResetPassword $user, #[SensitiveParameter] string $token): void {
-                    $notification = app(ResetPasswordNotification::class, ['token' => $token]);
-                    $notification->url = Filament::getResetPasswordUrl($token, $user);
-
-                    // Sent now, never queued: the reset token must not sit in the jobs table.
-                    if (method_exists($user, 'notifyNow')) {
-                        $user->notifyNow($notification);
+                    // Queued encrypted (PasswordReset), so the token never sits readable in the jobs table.
+                    if (method_exists($user, 'notify')) {
+                        $user->notify(new PasswordReset(Filament::getResetPasswordUrl($token, $user)));
                     }
                 });
             } catch (UniqueConstraintViolationException) {

@@ -31,6 +31,12 @@ final class StaffPermissions
                 'Create:Membership' => 'Invite a contract’s main client admin',
             ],
         ],
+        'Emails' => [
+            'description' => 'Which optional emails each contract sends. Required emails cannot be switched off.',
+            'permissions' => [
+                'View:ContractEmailsPage' => 'Switch optional emails on or off for a contract',
+            ],
+        ],
         'Roles' => [
             'description' => 'The roles staff can hold, and what each role allows.',
             'permissions' => [

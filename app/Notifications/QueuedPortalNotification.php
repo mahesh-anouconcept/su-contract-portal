@@ -1,0 +1,46 @@
+<?php
+
+namespace App\Notifications;
+
+use App\Emails\EmailAudit;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Support\Facades\Log;
+use Throwable;
+
+/**
+ * A portal email sent from the queue, with retries and back-off. When it finally fails, the
+ * failure is audited and the super admin is alerted at once (the alert is never queued).
+ */
+abstract class QueuedPortalNotification extends PortalNotification implements ShouldQueue
+{
+    use Queueable;
+
+    public int $tries = 5;
+
+    /** @return list<int> */
+    public function backoff(): array
+    {
+        return [60, 300, 900, 3600];
+    }
+
+    public function failed(Throwable $exception): void
+    {
+        Log::error('A portal email failed to send.', [
+            'email' => static::type()->value,
+            'contract_id' => $this->contractId,
+            'exception' => $exception::class,
+        ]);
+
+        try {
+            EmailAudit::failed($this);
+            SystemAlert::send('An email failed to send', [
+                'Email: '.static::type()->label(),
+                'Contract: '.($this->contractId ?? 'none'),
+                'Check the failed jobs list.',
+            ]);
+        } catch (Throwable $alertFailure) {
+            Log::critical('The email failure alert could not be sent.', ['exception' => $alertFailure::class]);
+        }
+    }
+}
