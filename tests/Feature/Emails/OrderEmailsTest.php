@@ -3,9 +3,11 @@
 use App\Emails\ContractEmails;
 use App\Enums\EmailType;
 use App\Enums\Payer;
+use App\Lunar\Cart\CartRefused;
 use App\Models\Membership;
 use App\Models\RefundRequest;
 use App\Models\User;
+use App\Orders\Checkout;
 use App\Orders\OrderApprovals;
 use App\Orders\OrderExits;
 use App\Orders\OrderPayments;
@@ -15,6 +17,7 @@ use App\Payments\RefundReconciler;
 use App\Payments\RefundSender;
 use App\Support\ContractContext;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\Support\FakeSessions;
 
 /*
@@ -335,5 +338,38 @@ describe('refund notice', function () {
         }
 
         expect(DB::table('jobs')->count())->toBe(0);
+    });
+});
+
+describe('through the real checkout', function () {
+    beforeEach(function () {
+        $this->w = shopWorld();
+        $this->person = $this->w['eastUser'];
+        $this->place = fn (string $key) => app(Checkout::class)->place($this->person->id, 'branch:'.$this->w['east']->id, [], $key);
+    });
+
+    it('sends one confirmation with the order’s own address, and none when the same checkout is retried', function () {
+        stockCart($this->person, $this->w['tops'], 1);
+        $key = (string) Str::uuid();
+        $order = ($this->place)($key);
+        ($this->place)($key);
+
+        expect(DB::table('jobs')->count())->toBe(1);
+
+        $this->artisan('queue:work', ['--stop-when-empty' => true, '--tries' => 1])->assertSuccessful();
+        $messages = app('mail.manager')->mailer('array')->getSymfonyTransport()->messages()->all();
+        $html = $messages[0]->getOriginalMessage()->getHtmlBody();
+
+        expect($messages)->toHaveCount(1)
+            ->and($messages[0]->getOriginalMessage()->getSubject())->toBe("Order #{$order->order_id} received")
+            ->and($messages[0]->getOriginalMessage()->getTo()[0]->getAddress())->toBe(emailOf($this->person))
+            ->and($html)->toContain('1 East Street')->toContain('/orders?')->toContain('signature=');
+    });
+
+    it('sends nothing when the checkout is refused', function () {
+        actAs($this->person);
+
+        expect(fn () => ($this->place)((string) Str::uuid()))->toThrow(CartRefused::class)
+            ->and(DB::table('jobs')->count())->toBe(0);
     });
 });
