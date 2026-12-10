@@ -61,6 +61,9 @@ class InvoicesPage extends Page implements HasTable
     #[Override]
     public function content(Schema $schema): Schema
     {
+        // A contract named in the address that this person may not see is not found (never a blank "choose" page).
+        abort_if($this->contractId === null && request()->query('contract') !== null, 404);
+
         if ($this->contractId === null) {
             return $schema->components([]);
         }

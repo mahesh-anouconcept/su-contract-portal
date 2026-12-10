@@ -59,10 +59,8 @@ class InvoiceRecord extends Page
     public function mount(): void
     {
         abort_unless(static::canAccess(), 403);
-        abort_if($this->contractId === null, 404);
 
         $this->invoiceId = request()->integer('invoice') ?: null;
-        $this->invoice();
     }
 
     public function getTitle(): string
@@ -204,6 +202,9 @@ class InvoiceRecord extends Page
     /** The invoice inside its contract (already set). Another contract's invoice is not found. */
     private function invoice(): Invoice
     {
+        // No contract (none given, or one this person may not see) or no invoice in it: not found.
+        abort_if($this->contractId === null || $this->invoiceId === null, 404);
+
         return Invoice::query()->whereKey((int) $this->invoiceId)->firstOrFail();
     }
 
