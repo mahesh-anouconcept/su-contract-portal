@@ -103,6 +103,7 @@ One private B2B platform that runs every Southern Uniforms contract portal.
   7. The other agent reviews.
   8. Fix and re-review.
   9. Merge only when CI is green, the other agent has approved and the owner has given OK, all recorded on the pull request.
+     - **When Codex is unavailable** (owner decision, 10 December 2026): a fresh Fable review stands in for the other agent's approval. The owner's OK may be given once, in writing, for a whole stack of pull requests. Codex reviews merged work after the fact when it returns.
      - The lead presses merge, including on Claude-authored pull requests, but only once all three are recorded.
      - Without the other agent's approval, nothing merges, whoever wrote it.
 - **Trials (`trial/*` branches) are experiments and are never merged.**
