@@ -220,8 +220,9 @@ describe('refusals change nothing', function () {
     });
 
     it('refuses a contract that has not started', function () {
-        $w = shopWorld(publish: false);
+        $w = shopWorld();
         stockCart($w['eastUser'], $w['tops'], 1);
+        $this->travelTo(now()->subDays(2));
         $before = checkoutData();
 
         expect(fn () => app(Checkout::class)->place($w['eastUser']->id, 'branch:'.$w['east']->id, [], ($this->key)()))->toThrow(ContractRulesRefused::class, 'isn’t ready')

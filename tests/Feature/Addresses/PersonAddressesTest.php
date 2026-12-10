@@ -155,11 +155,11 @@ describe('admins above a person', function () {
 
     it('need the permission, within the contract ceiling', function () {
         $admin = actAs($this->w['eastAdmin']);
-        $this->w['contract']->forceFill(['client_ceiling' => [P::ORDER_OWN, P::VIEW_PEOPLE]])->save();
+        setCeiling($this->w['contract'], [P::ORDER_OWN, P::VIEW_PEOPLE]);
 
         expect(fn () => $this->addresses->save($this->w['eastUser'], null, addressInput(), $admin))->toThrow(AuthorizationException::class);
 
-        $this->w['contract']->forceFill(['client_ceiling' => P::all()])->save();
+        setCeiling($this->w['contract'], P::all());
         $this->w['branchAdminRole']->forceFill(['permissions' => [P::ORDER_OWN, P::VIEW_PEOPLE]])->save();
         expect(fn () => $this->addresses->save($this->w['eastUser'], null, addressInput(), $admin))->toThrow(AuthorizationException::class)
             ->and($this->addresses->maySee($this->w['eastUser'], $admin))->toBeFalse();

@@ -201,7 +201,9 @@ describe('when no client approver is eligible', function () {
     it('sends the order to Southern Uniforms when nobody above the buyer may approve', function () {
         $this->w = clientWorld(ceiling: array_values(array_diff(P::all(), [P::APPROVE_ORDERS])));
         useStubOrders();
-        publishVersion(orderParts(approvals: ['mode' => 'client_admin']));
+        $parts = orderParts(approvals: ['mode' => 'client_admin']);
+        $parts['client_access'] = [['type' => 'access_ceiling', 'data' => ['permissions' => array_values(array_diff(P::all(), [P::APPROVE_ORDERS]))]]];
+        publishVersion($parts);
         $this->w['product'] = contractProduct();
         $this->w['tops'] = allowanceGroup('Tops', [$this->w['product']]);
         app(Allowances::class)->start($this->w['eastUser']);
@@ -268,7 +270,7 @@ describe('who may decide a client step', function () {
     });
 
     it('refuses an approver whose permission or ceiling was lowered, straight away', function () {
-        $this->w['contract']->forceFill(['client_ceiling' => array_values(array_diff(P::all(), [P::APPROVE_ORDERS]))])->save();
+        setCeiling($this->w['contract'], array_values(array_diff(P::all(), [P::APPROVE_ORDERS])));
 
         expect(fn () => ($this->try)($this->w['eastAdmin']))->toThrow(AuthorizationException::class);
     });

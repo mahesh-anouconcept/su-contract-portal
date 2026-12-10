@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Allowances\OrderLines;
+use App\Auth\ClientAccess;
 use App\Orders\CheckoutSessions;
 use App\Orders\PlacedLines;
 use App\Orders\SavedOrderLines;
@@ -24,6 +25,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->scoped(ContractContext::class);
+        $this->app->scoped(ClientAccess::class);
         // Task 13A's saved order lines serve both ports (12A's ledger and 12B's orders). Task 14's payment port is served by the saved orders too.
         $this->app->bind(OrderLines::class, SavedOrderLines::class);
         $this->app->bind(PlacedLines::class, SavedOrderLines::class);

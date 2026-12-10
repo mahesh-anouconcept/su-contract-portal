@@ -7,8 +7,11 @@ use App\Auth\ClientPermissions as P;
 use App\Auth\StaffRoles;
 use App\Auth\StepUp;
 use App\Auth\TermsAcceptance;
+use App\ContractEngine\Blocks\ContractProductOptions;
+use App\ContractEngine\ContractParts;
 use App\ContractEngine\ContractVersions;
 use App\Enums\AllowanceMode;
+use App\Enums\ContractPartName;
 use App\Enums\Payer;
 use App\Lunar\Cart\ContractCart;
 use App\Lunar\Models\ContractProduct;
@@ -24,6 +27,7 @@ use App\Models\AllowanceRule;
 use App\Models\AllowanceSettings;
 use App\Models\ClientRole;
 use App\Models\Contract;
+use App\Models\ContractPart;
 use App\Models\ContractVersion;
 use App\Models\Membership;
 use App\Models\OrderDetail;
@@ -240,12 +244,18 @@ function rolesOf(Staff $staff): array
  * Contract with a main account and two branches. Roles: Branch admin (50) and User (10).
  * People: main admin, a branch admin and a user in each branch.
  *
+ * The ceiling is published as version 1 (clients hold nothing without a live version). Pass
+ * `published: false` for a test that publishes its own versions; the world then has none.
+ *
  * @return array<string, mixed>
  */
-function clientWorld(?array $ceiling = null): array
+function clientWorld(?array $ceiling = null, bool $published = true): array
 {
-    $contract = Contract::factory()->create(['client_ceiling' => $ceiling ?? P::all()]);
+    $contract = Contract::factory()->create();
     app(ContractContext::class)->set($contract);
+    if ($published) {
+        setCeiling($contract, $ceiling ?? P::all());
+    }
 
     $main = Account::factory()->create(['name' => 'Head office']);
     $east = Account::factory()->create(['name' => 'East', 'parent_id' => $main->id]);
@@ -345,7 +355,8 @@ function catalogueSelection(ProductVariant $variant): ContractProductVariant
 }
 
 /**
- * A contract's parts with a Delivery block and, optionally, one custom fields block in Ordering.
+ * A contract's parts with a Delivery block, the widest Access ceiling (every client permission, as a
+ * version always carries one) and, optionally, one custom fields block in Ordering.
  *
  * @param  list<string>  $destinations
  * @param  list<array<string, mixed>>  $fields
@@ -353,7 +364,10 @@ function catalogueSelection(ProductVariant $variant): ContractProductVariant
  */
 function contractParts(array $destinations = ['branch'], array $fields = []): array
 {
-    $parts = ['delivery' => [['type' => 'delivery', 'data' => ['destinations' => $destinations]]]];
+    $parts = [
+        'client_access' => [['type' => 'access_ceiling', 'data' => ['permissions' => P::all()]]],
+        'delivery' => [['type' => 'delivery', 'data' => ['destinations' => $destinations]]],
+    ];
 
     if ($fields !== []) {
         $parts['ordering'] = [['type' => 'custom_fields', 'data' => ['fields' => $fields]]];
@@ -384,6 +398,25 @@ function publishVersion(?array $parts = null, array $windows = [], ?string $on =
     ));
 }
 
+/**
+ * Publishes a version (starting today) whose Access ceiling is these permissions; null or an empty
+ * list publishes no ceiling at all. The ceiling is read from the live version, so this is how a
+ * test changes what a contract's clients may do.
+ *
+ * @param  list<string>|null  $permissions
+ */
+function setCeiling(Contract $contract, ?array $permissions): ContractVersion
+{
+    $parts = contractParts();
+    unset($parts['client_access']);
+
+    if ($permissions !== null) {
+        $parts['client_access'] = [['type' => 'access_ceiling', 'data' => ['permissions' => $permissions]]];
+    }
+
+    return inContract($contract, fn () => publishVersion($parts));
+}
+
 /** An empty Lunar order in the current contract, to attach order details to. */
 function lunarOrder(): Order
 {
@@ -408,6 +441,74 @@ function giveAddress(Account $account, array $overrides = [], bool $subAgent = f
     ])->save();
 
     return $account;
+}
+
+/**
+ * Blocks that make every part of a contract complete, keyed by part name. Overrides replace a
+ * whole part's blocks.
+ *
+ * @param  array<string, list<array<string, mixed>>>  $overrides
+ * @return array<string, list<array{type: string, data: array<string, mixed>}>>
+ */
+function builderBlocks(array $overrides = []): array
+{
+    return [
+        'basic_info' => [
+            ['type' => 'client_details', 'data' => ['client_name' => 'Harbour Hotels']],
+            ['type' => 'contract_dates', 'data' => ['starts_on' => '2027-01-01', 'ends_on' => '2028-12-31']],
+        ],
+        'people_accounts' => [
+            ['type' => 'staff_details', 'data' => ['departments' => ['Kitchen'], 'job_titles' => [], 'employment_types' => []]],
+            ['type' => 'branches', 'data' => ['label' => 'Branch']],
+        ],
+        'client_access' => [['type' => 'access_ceiling', 'data' => ['permissions' => [P::ORDER_OWN, P::VIEW_PEOPLE]]]],
+        'products_prices' => [['type' => 'products', 'data' => ['price_display' => 'show']]],
+        'ordering' => [['type' => 'who_can_order', 'data' => ['who_orders' => 'both', 'order_edit_hours' => 24]]],
+        'payments' => [['type' => 'who_pays', 'data' => ['payer_model' => 'allowance', 'card_extras_allowed' => true]]],
+        'delivery' => [['type' => 'delivery', 'data' => ['destinations' => ['branch'], 'default_destination' => 'branch']]],
+        'returns' => [['type' => 'returns', 'data' => ['return_days' => 30, 'reasons' => ['Wrong size']]]],
+        'invoices' => [['type' => 'invoice_schedule', 'data' => ['frequency' => 'monthly', 'recipient_name' => 'Accounts', 'recipient_email' => 'ap@example.com', 'payment_terms_days' => 14]]],
+        ...$overrides,
+    ];
+}
+
+/** Staff who may see, change and publish contracts. */
+function builderStaff(array $extra = []): Staff
+{
+    return staffWith(['ViewAny:Contract', 'Update:Contract', 'Publish:Contract', 'ViewAny:ContractVersion', ...$extra]);
+}
+
+/**
+ * Saves a part of the current contract as the given staff member, signed in just for the call.
+ *
+ * @param  array<mixed>  $blocks
+ */
+function saveBuilderPart(string $part, array $blocks, Staff $by, ?string $loaded = null): ContractPart
+{
+    return asStaff($by, fn () => app(ContractParts::class)->save(
+        ContractPartName::from($part), $blocks, $by, $loaded ?? app(ContractParts::class)->token(ContractPartName::from($part)),
+    ));
+}
+
+/** Fills every part of the current contract, as the given staff member. */
+function completeContract(Staff $by, array $overrides = []): void
+{
+    foreach (builderBlocks($overrides) as $part => $blocks) {
+        saveBuilderPart($part, $blocks, $by);
+    }
+}
+
+/** A product in the current contract (task 6A's contract_products), returning the product id. */
+function builderProduct(string $name = 'Chef jacket'): int
+{
+    Language::query()->firstOr(fn () => Language::factory()->create(['code' => 'en', 'default' => true]));
+    $product = Product::factory()->create(['status' => 'published', 'attribute_data' => collect(['name' => new TranslatedText(collect(['en' => $name]))])]);
+    $selection = new ContractProduct;
+    $selection->product_id = $product->id;
+    $selection->save();
+    app()->forgetInstance(ContractProductOptions::class);
+
+    return $product->id;
 }
 
 /*
@@ -684,7 +785,7 @@ function shopWorld(array $whoPays = ['card_extras' => true], array $approvals = 
         TaxRateAmount::factory()->create(['tax_rate_id' => TaxRate::factory()->create(['tax_zone_id' => $zone->id, 'name' => 'GST'])->id, 'tax_class_id' => $taxClass->id, 'percentage' => 10]);
     }
 
-    $w = clientWorld();
+    $w = clientWorld(published: $publish);
     $parts = orderParts($whoPays, $approvals);
     $parts['delivery'] = contractParts($destinations)['delivery'];
 

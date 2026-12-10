@@ -131,6 +131,26 @@ final class ContractSnapshot
     }
 
     /**
+     * The client permission ceiling in a stored snapshot: the first Access ceiling block's
+     * permissions, or none.
+     *
+     * @param  array<mixed>  $snapshot
+     * @return list<string>
+     */
+    public static function ceiling(array $snapshot): array
+    {
+        foreach ((array) ($snapshot['parts'] ?? []) as $blocks) {
+            foreach ((array) $blocks as $block) {
+                if (($block['type'] ?? null) === 'access_ceiling') {
+                    return array_values(array_filter((array) ($block['data']['permissions'] ?? []), 'is_string'));
+                }
+            }
+        }
+
+        return [];
+    }
+
+    /**
      * Who the contract's people contact for help, shown in the shop's footer: the contract's
      * own help block, or null if it has none.
      *
