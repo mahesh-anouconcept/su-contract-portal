@@ -66,11 +66,22 @@ Developers and AI agents only. Nothing changes for end users. Behaviour stays id
 10. Pest helpers split.
 11. Docs split. This removes the duplicated "Addresses (Task 12D)" heading. Then the AGENTS.md section "How to add a feature".
 
-The pinning test stays as a permanent guard on access lists.
+## Changes from the Fable plan review (11/12/2026)
+
+Fable approved the approach and the `app/Features` folder. It rejected `config/features/`, because Laravel would load and cache it. These changes are required:
+
+1. **Routes are bound to their classes.** The route test proves each declared route resolves to the class it is declared under. Every declared class must be in `App\Filament\Staff` or `App\Filament\Client`, so a manifest cannot open a Lunar route.
+2. **The pinning test is temporary.** It checks behaviour: the registered panel pages, and route probes through the middleware, because `WITH_MFA` is private. It guards steps 1 to 7. It is then replaced by permanent invariant tests (item 1, plus the access tests), so it does not become a new shared list. Fable approved removing it.
+3. **The `canAccess()` arch test uses reflection.** The declaring class must not be a Filament class. Traits count: `ChecksShopAccess` provides it for the cart, checkout and confirmation pages.
+4. **There is a client-side refusal test** for every declared client page, as well as the staff one.
+5. **The loader is pure.** It uses no facades, no `config()`, no closures in manifests and no static cache. It takes the directory as a parameter, so tests can load bad fixtures. `config/filament-shield.php` runs before facades exist.
+6. **Each page has an explicit Shield key** (`shield_exclude: true|false`). `ContractEmailsPage` is deliberately not excluded today.
+7. **Two things stay central:** `pages.dashboard` and `BEFORE_MFA` stay in `StaffPanelAccess`.
+8. **Steps 10 and 11 (Pest helpers, docs) land last,** as separate commits.
 
 ## Checklist
 
-- [ ] Plan reviewed (Fable)
+- [x] Plan reviewed (Fable: CHANGES, all folded in above)
 - [ ] Steps 1–11
 - [ ] Interim review (Claude subagent)
 - [ ] Final review (Fable for Codex), CI green, merge
