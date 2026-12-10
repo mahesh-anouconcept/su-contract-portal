@@ -602,3 +602,77 @@ describe('review fixes', function () {
             ->and(DB::scalar('select has_table_privilege(?, ?, ?)', [$role, 'stock_movements', 'DELETE']))->toBeFalse();
     });
 });
+
+describe('re-adding removed contract products and variants', function () {
+    beforeEach(function () {
+        $this->products = Product::factory()->count(2)->create(['status' => 'published']);
+        $this->variants = [
+            ProductVariant::factory()->for($this->products[0], 'product')->create(['sku' => 'R-1'])->refresh(),
+            ProductVariant::factory()->for($this->products[0], 'product')->create(['sku' => 'R-2'])->refresh(),
+        ];
+        [$this->a, $this->b] = [$this->contracts[0], $this->contracts[1]];
+        $this->writes = fn (): ContractCatalogueWrites => app(ContractCatalogueWrites::class);
+        catalogueStaff(['Update:ContractProduct', 'Update:ContractPrice', 'ViewAny:ContractCatalogue']);
+    });
+
+    it('restores a removed product instead of inserting a duplicate, and audits it', function () {
+        ($this->writes)()->setProducts($this->a, [$this->products[0]->id]);
+        ($this->writes)()->setProducts($this->a, []);
+        ($this->writes)()->setProducts($this->a, [$this->products[0]->id]);
+
+        $rows = inContract($this->a, fn () => ContractProduct::withTrashed()->get());
+        expect($rows)->toHaveCount(1)->and($rows[0]->trashed())->toBeFalse()
+            ->and(auditsOf($rows[0], 'restored'))->toHaveCount(1);
+    });
+
+    it('restores a removed variant and leaves it without a price until one is set', function () {
+        ($this->writes)()->setProducts($this->a, [$this->products[0]->id]);
+        ($this->writes)()->setVariants($this->a, $this->products[0], [$this->variants[0]->id]);
+        ($this->writes)()->setPrice($this->a, $this->variants[0], 1250, 'Contract signed');
+        ($this->writes)()->changeVariant($this->a, $this->variants[0], false);
+        ($this->writes)()->changeVariant($this->a, $this->variants[0], true);
+
+        $rows = inContract($this->a, fn () => ContractProductVariant::withTrashed()->get());
+        expect($rows)->toHaveCount(1)->and($rows[0]->trashed())->toBeFalse()
+            ->and(auditsOf($rows[0], 'restored'))->toHaveCount(1)
+            ->and(($this->writes)()->currentPrice($this->a, $this->variants[0]))->toBeNull();
+
+        ($this->writes)()->setPrice($this->a, $this->variants[0], 1500, 'Re-added');
+        expect(($this->writes)()->currentPrice($this->a, $this->variants[0]))->toBe(1500);
+
+        ($this->writes)()->setVariants($this->a, $this->products[0], []);
+        ($this->writes)()->setVariants($this->a, $this->products[0], [$this->variants[0]->id]);
+        inContract($this->a, fn () => expect(ContractProductVariant::withTrashed()->count())->toBe(1));
+    });
+
+    it('restores a product and its variants when the whole product is removed and re-added', function () {
+        ($this->writes)()->setProducts($this->a, [$this->products[0]->id]);
+        ($this->writes)()->setVariants($this->a, $this->products[0], [$this->variants[0]->id]);
+        ($this->writes)()->setProducts($this->a, []);
+        ($this->writes)()->setProducts($this->a, [$this->products[0]->id]);
+        ($this->writes)()->setVariants($this->a, $this->products[0], [$this->variants[0]->id]);
+
+        inContract($this->a, fn () => expect(ContractProduct::withTrashed()->count())->toBe(1)->and(ContractProductVariant::withTrashed()->count())->toBe(1)
+            ->and(ContractProductVariant::query()->count())->toBe(1));
+    });
+
+    it('never touches another contract\'s removed rows, and the recycle bin restore still works', function () {
+        foreach ([$this->b, $this->a] as $contract) {
+            ($this->writes)()->setProducts($contract, [$this->products[0]->id]);
+            ($this->writes)()->setVariants($contract, $this->products[0], [$this->variants[0]->id]);
+        }
+        ($this->writes)()->setProducts($this->b, []);
+        ($this->writes)()->setProducts($this->a, []);
+        ($this->writes)()->setProducts($this->a, [$this->products[0]->id]);
+        ($this->writes)()->setVariants($this->a, $this->products[0], [$this->variants[0]->id]);
+
+        inContract($this->a, fn () => expect(ContractProduct::withTrashed()->count())->toBe(1));
+        inContract($this->b, function () {
+            expect(ContractProduct::withTrashed()->sole()->trashed())->toBeTrue()
+                ->and(ContractProductVariant::withTrashed()->sole()->trashed())->toBeTrue();
+
+            ContractProduct::withTrashed()->sole()->restore();
+            expect(ContractProduct::withTrashed()->count())->toBe(1)->and(ContractProduct::query()->count())->toBe(1);
+        });
+    });
+});

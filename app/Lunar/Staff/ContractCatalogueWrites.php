@@ -57,9 +57,7 @@ final class ContractCatalogueWrites
             }
 
             foreach (array_diff($wanted, $current->keys()->all()) as $productId) {
-                $row = new ContractProduct;
-                $row->product_id = $productId;
-                $row->save();
+                $this->sellProduct($productId);
             }
 
             foreach ($current->reject(fn (ContractProduct $row): bool => in_array($row->product_id, $wanted, true)) as $row) {
@@ -99,8 +97,7 @@ final class ContractCatalogueWrites
             }
 
             foreach (array_diff($wanted, $current->keys()->all()) as $variantId) {
-                $selection = new ContractProductVariant;
-                $selection->forceFill(['product_id' => $product->getKey(), 'product_variant_id' => $variantId])->save();
+                $this->sellVariant($product->getKey(), $variantId);
             }
 
             foreach ($current->reject(fn (ContractProductVariant $selection): bool => in_array($selection->product_variant_id, $wanted, true)) as $selection) {
@@ -122,8 +119,7 @@ final class ContractCatalogueWrites
                     throw new ContractMismatch('This contract does not sell that product.');
                 }
 
-                $selection = new ContractProductVariant;
-                $selection->forceFill(['product_id' => $variant->product_id, 'product_variant_id' => $variant->getKey()])->save();
+                $this->sellVariant($variant->product_id, $variant->getKey());
             } elseif (! $sell && $selection !== null) {
                 $this->removeVariant($selection);
             }
@@ -217,11 +213,61 @@ final class ContractCatalogueWrites
         }
     }
 
-    private function removeVariant(ContractProductVariant $selection): void
+    /**
+     * Adds a product to the contract. A removed row is soft-deleted but still holds the unique key,
+     * so it is restored (an audited restore) rather than inserted again. Call inside the contract.
+     */
+    private function sellProduct(int $productId): void
     {
-        foreach (Price::query()->where('priceable_type', ProductVariant::morphName())->where('priceable_id', $selection->product_variant_id)->get() as $price) {
+        $row = ContractProduct::withTrashed()->where('product_id', $productId)->lockForUpdate()->first();
+
+        if ($row === null) {
+            $row = new ContractProduct;
+            $row->product_id = $productId;
+            $row->save();
+        } elseif ($row->trashed()) {
+            $row->restore();
+        }
+    }
+
+    /**
+     * Adds a variant to the contract, restoring a removed row instead of inserting a duplicate. Its
+     * price was deleted on removal, so a restored variant starts with none, like a new one; any
+     * stray price is cleared so it can never come back stale. Call inside the contract.
+     */
+    private function sellVariant(int $productId, int $variantId): void
+    {
+        $selection = ContractProductVariant::withTrashed()->where('product_variant_id', $variantId)->lockForUpdate()->first();
+
+        if ($selection === null) {
+            $selection = new ContractProductVariant;
+            $selection->forceFill(['product_id' => $productId, 'product_variant_id' => $variantId])->save();
+
+            return;
+        }
+
+        if (! $selection->trashed()) {
+            return;
+        }
+
+        if ((int) $selection->product_id !== $productId) {
+            throw new ContractMismatch('A chosen variant does not belong to that product.');
+        }
+
+        $this->deletePrices($variantId);
+        $selection->restore();
+    }
+
+    private function deletePrices(int $variantId): void
+    {
+        foreach (Price::query()->where('priceable_type', ProductVariant::morphName())->where('priceable_id', $variantId)->get() as $price) {
             $price->delete();
         }
+    }
+
+    private function removeVariant(ContractProductVariant $selection): void
+    {
+        $this->deletePrices((int) $selection->product_variant_id);
 
         $selection->delete();
     }
