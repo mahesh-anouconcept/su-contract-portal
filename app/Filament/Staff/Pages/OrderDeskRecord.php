@@ -6,6 +6,7 @@ use App\Allowances\StaffActor;
 use App\Enums\OrderState;
 use App\Enums\Payer;
 use App\Enums\RefundStatus;
+use App\Filament\Concerns\RequestsReturns;
 use App\Filament\OrderScreens;
 use App\Filament\Outcome;
 use App\Lunar\Staff\Cents;
@@ -20,6 +21,7 @@ use App\Orders\PlacedLine;
 use App\Orders\PlacedLines;
 use App\Orders\StaffOrderReader;
 use App\Orders\StaffRefunds;
+use App\Returns\ReturnRequests;
 use App\Shipping\OrderShipping;
 use App\Support\ContractContext;
 use Filament\Actions\Action;
@@ -31,6 +33,7 @@ use Filament\Pages\Page;
 use Illuminate\Auth\Access\AuthorizationException;
 use InvalidArgumentException;
 use Livewire\Attributes\Locked;
+use Lunar\Admin\Models\Staff;
 use UnitEnum;
 
 /**
@@ -44,6 +47,7 @@ use UnitEnum;
 class OrderDeskRecord extends Page
 {
     use ChecksDeskAccess;
+    use RequestsReturns;
     use StaffAllowanceActor;
 
     protected static ?string $slug = 'order-desk/order';
@@ -105,7 +109,7 @@ class OrderDeskRecord extends Page
     /** @return list<Action> */
     protected function getHeaderActions(): array
     {
-        return [$this->approveAction(), $this->rejectAction(), $this->cancelAction(), $this->refundAction(), $this->alternativeAction()];
+        return [$this->approveAction(), $this->rejectAction(), $this->cancelAction(), $this->refundAction(), $this->alternativeAction(), $this->returnItemsAction()];
     }
 
     private function approveAction(): Action
@@ -140,6 +144,16 @@ class OrderDeskRecord extends Page
                     : app(OrderExits::class)->cancel((int) $this->orderId, self::actor(), (string) $data['reason']),
                 $this->partlyShipped() ? 'The rest of the order is cancelled' : 'Order cancelled',
             ));
+    }
+
+    private function returnItemsAction(): Action
+    {
+        return $this->returnAction(
+            fn (): int => (int) $this->orderId,
+            fn (): Staff => self::actor(),
+            fn (): bool => StaffActor::allows(Filament::auth()->user(), ReturnRequests::CREATE_PERMISSION),
+            true,
+        );
     }
 
     private function partlyShipped(): bool

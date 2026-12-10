@@ -15,6 +15,10 @@ enum EmailType: string
     case InvoiceSent = 'invoice_sent';
     case CardReceipt = 'card_receipt';
     case Refund = 'refund';
+    case ReturnRequested = 'return_requested';
+    case ReturnDecision = 'return_decision';
+    case ReturnReceived = 'return_received';
+    case ReturnCompleted = 'return_completed';
     case Invitation = 'invitation';
     case AddressReminder = 'address_reminder';
     case PasswordReset = 'password_reset';
@@ -31,6 +35,10 @@ enum EmailType: string
             self::InvoiceSent => 'Invoice sent',
             self::CardReceipt => 'Card payment receipt',
             self::Refund => 'Refund',
+            self::ReturnRequested => 'Return requested',
+            self::ReturnDecision => 'Return approved or rejected',
+            self::ReturnReceived => 'Return received',
+            self::ReturnCompleted => 'Return completed (refund or credit)',
             self::Invitation => 'Invitation to the portal',
             self::AddressReminder => 'Reminder to add a delivery address',
             self::PasswordReset => 'Password reset',
