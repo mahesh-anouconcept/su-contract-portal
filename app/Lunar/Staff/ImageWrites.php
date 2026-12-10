@@ -44,7 +44,7 @@ final class ImageWrites
     /**
      * Sets the display order to exactly the given media ids (every image of the product, once each).
      *
-     * @param  list<int>  $orderedIds
+     * @param  array<int, int|string>  $orderedIds  checked to be a list
      */
     public function reorder(Product $product, array $orderedIds): void
     {
@@ -53,11 +53,11 @@ final class ImageWrites
         DB::transaction(function () use ($product, $orderedIds): void {
             $images = $this->images($product)->lockForUpdate()->get()->keyBy('id');
 
-            if ($images->keys()->sort()->values()->all() !== collect($orderedIds)->map(fn (mixed $id): int => (int) $id)->sort()->values()->all()) {
+            if (! array_is_list($orderedIds) || $images->keys()->sort()->values()->all() !== collect($orderedIds)->map(fn (mixed $id): int => (int) $id)->sort()->values()->all()) {
                 throw ValidationException::withMessages(['order' => 'The images changed while you were reordering. Reload and try again.']);
             }
 
-            foreach (array_values($orderedIds) as $position => $id) {
+            foreach ($orderedIds as $position => $id) {
                 $media = $images[(int) $id];
 
                 if ((int) $media->order_column !== $position + 1) {

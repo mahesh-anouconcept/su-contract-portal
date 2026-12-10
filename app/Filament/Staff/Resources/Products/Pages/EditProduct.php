@@ -8,6 +8,7 @@ use App\Lunar\Models\Product;
 use App\Lunar\Staff\ProductWrites;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Database\Eloquent\Model;
+use Lunar\Models\Collection;
 
 /** Saves through the audited ProductWrites action. Archive is a button on the product list. */
 class EditProduct extends EditRecord
@@ -28,7 +29,7 @@ class EditProduct extends EditRecord
             'description' => (string) $product->translateAttribute('description'),
             'status' => $product->status,
             'product_type_id' => $product->product_type_id,
-            'collection_ids' => $product->collections()->pluck((new \Lunar\Models\Collection)->getQualifiedKeyName())->all(),
+            'collection_ids' => $product->collections()->pluck((new Collection)->getQualifiedKeyName())->all(),
         ];
     }
 

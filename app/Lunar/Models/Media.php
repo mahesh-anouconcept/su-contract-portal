@@ -19,7 +19,7 @@ final class Media extends SpatieMedia implements AuditableContract
      */
     public function markAsConversionGenerated(string $conversionName): static
     {
-        $this->setRawAttributes(static::query()->whereKey($this->getKey())->firstOrFail()->getAttributes(), true);
+        $this->setRawAttributes(self::query()->whereKey($this->getKey())->firstOrFail()->getAttributes(), true);
 
         return parent::markAsConversionGenerated($conversionName);
     }

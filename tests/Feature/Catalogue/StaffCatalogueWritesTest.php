@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\ContractStatus;
 use App\Exceptions\ContractMismatch;
 use App\Lunar\Models\ContractProduct;
 use App\Lunar\Models\ContractProductVariant;
@@ -17,6 +18,8 @@ use App\Lunar\Staff\VariantWrites;
 use App\Models\Audit;
 use App\Models\Contract;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -55,7 +58,7 @@ function orderAudits(Media $media): Illuminate\Support\Collection
     return auditsOf($media, 'updated')->filter(fn ($audit) => str_contains($audit->old_values, 'order_column'))->values();
 }
 
-function auditsOf(Illuminate\Database\Eloquent\Model $model, ?string $event = null): Illuminate\Support\Collection
+function auditsOf(Model $model, ?string $event = null): Illuminate\Support\Collection
 {
     return DB::table('audits')->where('auditable_type', $model->getMorphClass())->where('auditable_id', $model->getKey())
         ->when($event, fn ($query) => $query->where('event', $event))->orderBy('id')->get();
@@ -336,7 +339,7 @@ describe('images', function () {
         $mine2 = $writes->upload($this->product, UploadedFile::fake()->image('b.png'));
         $theirs = $writes->upload($this->other, UploadedFile::fake()->image('c.png'));
 
-        expect(fn () => $writes->delete($this->product, $theirs->id))->toThrow(Illuminate\Database\Eloquent\ModelNotFoundException::class)
+        expect(fn () => $writes->delete($this->product, $theirs->id))->toThrow(ModelNotFoundException::class)
             ->and(fn () => $writes->reorder($this->product, [$mine->id, $theirs->id]))->toThrow(ValidationException::class)
             ->and(fn () => $writes->reorder($this->product, [$mine->id]))->toThrow(ValidationException::class)
             ->and(Media::query()->count())->toBe(3);
@@ -476,8 +479,8 @@ describe('contract products and prices', function () {
         expect(fn () => ($this->writes)()->setProducts($this->a, [999]))->toThrow(ValidationException::class)
             ->and(fn () => ($this->writes)()->setVariants($this->a, $this->products[0], ['x']))->toThrow(ValidationException::class);
 
-        $this->a->update(['status' => App\Enums\ContractStatus::Archived]);
-        expect(fn () => ($this->writes)()->setProducts($this->a, []))->toThrow(Illuminate\Database\Eloquent\ModelNotFoundException::class);
+        $this->a->update(['status' => ContractStatus::Archived]);
+        expect(fn () => ($this->writes)()->setProducts($this->a, []))->toThrow(ModelNotFoundException::class);
         inContract($this->a, fn () => expect(Price::query()->count())->toBe(0)->and(ContractProduct::query()->count())->toBe(1));
     });
 

@@ -3,6 +3,7 @@
 use App\Auth\StaffPermissions;
 use App\Auth\StaffRoles;
 use App\Lunar\Models\CustomerGroup;
+use App\Lunar\Models\ProductVariant;
 use App\Models\Audit;
 use App\Models\Contract;
 use App\Models\Permission;
@@ -11,7 +12,6 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Lunar\Models\Language;
-use App\Lunar\Models\ProductVariant;
 
 it('installs the Lunar staff schema, and migrations seed no roles or permissions (Lunar\'s base roles are retired)', function () {
     expect(Schema::getColumnListing('lunar_staff'))->toEqualCanonicalizing([

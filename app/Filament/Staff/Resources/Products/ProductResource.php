@@ -16,6 +16,7 @@ use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
@@ -64,8 +65,7 @@ class ProductResource extends Resource
                 Select::make('product_type_id')->label('Product type')->required()
                     ->options(fn (): array => ProductType::query()->orderBy('name')->pluck('name', 'id')->all()),
                 Select::make('collection_ids')->label('Collections')->multiple()->preload()
-                    ->options(fn (): array => Collection::query()->get()
-                        ->mapWithKeys(fn (Collection $collection): array => [$collection->getKey() => (string) ($collection->translateAttribute('name') ?? "Collection {$collection->getKey()}")])->all()),
+                    ->options(fn (): array => self::collectionOptions()),
             ])->columns(['md' => 2])->columnSpanFull(),
         ]);
     }
@@ -108,7 +108,21 @@ class ProductResource extends Resource
             ->action(fn (Product $record) => Outcome::run(fn () => app(ProductWrites::class)->archive($record), 'Product archived'));
     }
 
-    /** @return array<string, class-string> */
+    /** @return array<int, string> */
+    private static function collectionOptions(): array
+    {
+        $options = [];
+
+        foreach (Collection::query()->get() as $collection) {
+            if ($collection instanceof Collection) {
+                $options[(int) $collection->getKey()] = (string) ($collection->translateAttribute('name') ?? "Collection {$collection->getKey()}");
+            }
+        }
+
+        return $options;
+    }
+
+    /** @return array<class-string<RelationManager>> */
     #[Override]
     public static function getRelations(): array
     {

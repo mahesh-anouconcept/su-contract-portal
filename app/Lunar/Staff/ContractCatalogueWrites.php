@@ -126,7 +126,7 @@ final class ContractCatalogueWrites
                 ]);
             }
 
-            $price->price = (int) $clean['cents'];
+            $price->fill(['price' => (int) $clean['cents']]);
             $price->changeReason = (string) $clean['reason'];
             $price->save();
 

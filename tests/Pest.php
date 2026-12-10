@@ -6,6 +6,7 @@ use App\Auth\StepUp;
 use App\Lunar\Models\ContractProduct;
 use App\Lunar\Models\ContractProductVariant;
 use App\Lunar\Models\Price;
+use App\Lunar\Models\ProductVariant;
 use App\Models\Account;
 use App\Models\ClientRole;
 use App\Models\Contract;
@@ -22,7 +23,6 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Lunar\Admin\Models\Staff;
-use App\Lunar\Models\ProductVariant;
 use PragmaRX\Google2FAQRCode\Google2FA;
 use Tests\TestCase;
 

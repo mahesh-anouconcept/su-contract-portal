@@ -30,6 +30,8 @@ use Livewire\Attributes\Url;
 use UnitEnum;
 
 /**
+ * @property-read Schema $form
+ *
  * What one contract sells, and at what price: choose its products, choose its variants, set each
  * price. Every change goes through ContractCatalogueWrites (permission, same-contract checks,
  * audit). Prices are shown as stored, in AUD; the GST figures arrive with the business-details
@@ -119,7 +121,7 @@ class ContractCatalogue extends Page implements HasSchemas, HasTable
                 ->whereIn('product_id', $this->contract() === null ? [] : $this->overview()['products'])->orderBy('product_id')->orderBy('id'))
             ->columns([
                 TextColumn::make('product')->label('Product')
-                    ->state(fn (ProductVariant $record): string => (string) ($record->product->translateAttribute('name') ?? "Product {$record->product_id}")),
+                    ->state(fn (ProductVariant $record): string => (string) ($this->productOf($record)->translateAttribute('name') ?? "Product {$record->product_id}")),
                 TextColumn::make('sku')->label('SKU')->searchable(),
                 IconColumn::make('sold')->label('Sold')->boolean()
                     ->state(fn (ProductVariant $record): bool => $this->isSold($record)),
@@ -140,7 +142,7 @@ class ContractCatalogue extends Page implements HasSchemas, HasTable
                         $wanted = collect($this->overview()['variants'])->filter(fn (int $productId): bool => $productId === (int) $record->product_id)->keys()
                             ->reject(fn (int $id): bool => $sold && $id === (int) $record->getKey())
                             ->when(! $sold, fn ($ids) => $ids->push((int) $record->getKey()))->values()->all();
-                        Outcome::run(fn () => app(ContractCatalogueWrites::class)->setVariants($contract, $record->product, $wanted), $sold ? 'Variant removed' : 'Variant added');
+                        Outcome::run(fn () => app(ContractCatalogueWrites::class)->setVariants($contract, $this->productOf($record), $wanted), $sold ? 'Variant removed' : 'Variant added');
                         $this->overviewCache = null;
                     }),
                 Action::make('setPrice')->label('Set price')
@@ -167,6 +169,14 @@ class ContractCatalogue extends Page implements HasSchemas, HasTable
     public function contract(): ?Contract
     {
         return $this->contractId === null ? null : Contract::query()->find($this->contractId);
+    }
+
+    private function productOf(ProductVariant $variant): Product
+    {
+        $product = $variant->product;
+        abort_unless($product instanceof Product, 404);
+
+        return $product;
     }
 
     private function isSold(ProductVariant $variant): bool

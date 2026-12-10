@@ -34,8 +34,7 @@ class VariantsRelationManager extends RelationManager
         return $schema->components([
             TextInput::make('sku')->label('SKU')->required()->maxLength(255),
             Select::make('option_value_ids')->label('Options (size, colour)')->multiple()->preload()
-                ->options(fn (): array => ProductOptionValue::query()->get()
-                    ->mapWithKeys(fn (ProductOptionValue $value): array => [$value->getKey() => (string) $value->translate('name')])->all()),
+                ->options(fn (): array => self::valueNames(ProductOptionValue::query()->get())),
         ]);
     }
 
@@ -47,7 +46,7 @@ class VariantsRelationManager extends RelationManager
             ->columns([
                 TextColumn::make('sku')->label('SKU')->searchable(),
                 TextColumn::make('options')->label('Options')
-                    ->state(fn (ProductVariant $record): string => $record->values->map(fn (ProductOptionValue $value): string => (string) $value->translate('name'))->implode(', ')),
+                    ->state(fn (ProductVariant $record): string => implode(', ', self::valueNames($record->values))),
                 TextColumn::make('stock')->label('In stock')->numeric(),
             ])
             ->headerActions([
@@ -67,6 +66,23 @@ class VariantsRelationManager extends RelationManager
                     ->modalDescription('Contracts stop selling this variant straight away. Its prices and history are kept.')
                     ->action(fn (ProductVariant $record) => Outcome::run(fn () => app(VariantWrites::class)->archive($record), 'Variant archived')),
             ]);
+    }
+
+    /**
+     * @param  iterable<mixed>  $values
+     * @return array<int, string>
+     */
+    private static function valueNames(iterable $values): array
+    {
+        $names = [];
+
+        foreach ($values as $value) {
+            if ($value instanceof ProductOptionValue) {
+                $names[(int) $value->getKey()] = (string) $value->translate('name');
+            }
+        }
+
+        return $names;
     }
 
     private function stockAction(): Action

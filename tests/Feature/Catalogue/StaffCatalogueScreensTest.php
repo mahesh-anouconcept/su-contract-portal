@@ -6,6 +6,7 @@ use App\Filament\Staff\Resources\Products\Pages\EditProduct;
 use App\Filament\Staff\Resources\Products\Pages\ListProducts;
 use App\Filament\Staff\Resources\Products\RelationManagers\ImagesRelationManager;
 use App\Filament\Staff\Resources\Products\RelationManagers\VariantsRelationManager;
+use App\Lunar\Models\ContractProduct;
 use App\Lunar\Models\Media;
 use App\Lunar\Models\Price;
 use App\Lunar\Models\Product;
@@ -15,10 +16,12 @@ use App\Lunar\Staff\ContractCatalogueWrites;
 use App\Models\Contract;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Lunar\Models\Currency;
 use Lunar\Models\Language;
@@ -29,7 +32,7 @@ use Lunar\Models\TaxClass;
  * Submits a button straight to the server the way a crafted Livewire request would, even when the
  * screen hides it, and asserts the server refused to mount it, so its code never ran.
  */
-function forceAction(\Livewire\Features\SupportTesting\Testable $component, string $name, ?Illuminate\Database\Eloquent\Model $record = null, array $data = []): void
+function forceAction(Testable $component, string $name, ?Model $record = null, array $data = []): void
 {
     $component->call('mountAction', $name, [], $record === null ? [] : ['table' => true, 'recordKey' => (string) $record->getKey()]);
     expect($component->instance()->mountedActions)->toBe([]);
@@ -203,7 +206,7 @@ it('refuses contract catalogue buttons without the matching permission and never
     $page->assertActionHidden('saveProducts')->assertCountTableRecords(0);
     $page->set('data.productIds', [$product->id]);
     forceAction($page, 'saveProducts');
-    inContract($contracts[0], fn () => expect(App\Lunar\Models\ContractProduct::query()->count())->toBe(0));
+    inContract($contracts[0], fn () => expect(ContractProduct::query()->count())->toBe(0));
 
     signedIn(staffWith(['ViewAny:ContractCatalogue', 'Update:ContractProduct']));
     $page = Livewire::test(ContractCatalogue::class, ['contractId' => $contracts[0]->id])->set('data.productIds', [$product->id])->callAction('saveProducts');
