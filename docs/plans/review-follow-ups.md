@@ -113,17 +113,24 @@ Each item is a later fix task. It is not a merge condition, unless it is marked 
 ## #36 (7B): nits after the fix
 - Offer a "Use the standard sign-in" link that forgets the remembered contract.
 
-## #29 (17 emails)
-- Nit: the failure audit says who (being fixed now).
+## #29 (17 emails): merged 10/12/2026
+- Nit: check that the failure audit says who.
+- **Email triggers are not wired yet.** Nothing sends OrderConfirmation, ApprovalRequest, ApprovalResult, CardReceipt, Refund, InvoiceSent, OrderShipped or SystemAlert. Wire each one in its task: 12B (approvals), 13A (order confirmation), 14 (receipt, refund), 16 (invoice, shipped), 20 (system alert).
+- 12D's own AddDeliveryAddress email bypasses Task 17's AddressReminder, so it has no contract switch, brand or audit. Route it through Task 17.
+- Fixed before merge: the staff emails page was missing from the after-MFA allow-list, so every staff member got 403. It now has an HTTP test in both directions.
 
-## #37 (13A) final review: being fixed on the branch
-- Fixes in progress: the overdue allowance reset, the address mask and the zero-tax refusal. The version is read once.
+## #37 (13A): merged
+- Fixed before merge: the overdue allowance reset, the address mask and the zero-tax refusal. The version is read once.
+- `pages.people-addresses` and `PeopleAddresses` appear twice in the shared lists after the merge. Remove the duplicates. Check the help-footer comment and the "Need help?" label.
 - Later:
   - Card total database tie: add `payer = 'employee'` to the refund cap trigger.
   - A deferred check on the sum.
 
-## #32 (19 restore) final review: being fixed on the branch
-- Fixes in progress:
+## #32 (19 restore): merged 10/12/2026
+- Fixed before merge, after the #31 catalogue merge: re-adding a removed contract product or variant hit the unique key on the soft-deleted row and gave a 500 error. It now restores the row, with an audit entry.
+- **Recycle bin gap:** PersonAddress, AllowanceGroup, AllowanceRule and AllowanceGroupProduct are hard-deleted (audited). Add soft deletes, restore and tests. RecycleBinRulesTest marks this as a FOLLOW-UP.
+- No test covers the `ContractMismatch` branch in `sellVariant()`. The composite foreign key makes it unreachable.
+- Fixed before merge:
   - Step-up brute force: window of 1, escalating lock, audit.
   - Restore-grant gap.
   - Pint.
@@ -133,7 +140,8 @@ Each item is a later fix task. It is not a merge condition, unless it is marked 
   - The code is spent before the write.
   - Per-contract staff limits (11A).
 
-## #28 (20 ops) final review: being fixed on the branch
+## #28 (20 ops): merged 11/12/2026
+- Fixed before merge: contract logos (`storage/app/private/brand`) are now backed up, and the nightly backup runs in the background.
 - Packages approved by Fable: spatie/laravel-backup 10.3.3 and spatie/laravel-health 1.42.0.
 - The owner must choose a free dead-man's-switch service for `SCHEDULE_HEARTBEAT_URL`.
 
@@ -166,3 +174,8 @@ Each item is a later fix task. It is not a merge condition, unless it is marked 
 - **#38:**
   - Export files are never removed. Clean them up before launch, because they contain names.
   - No Stripe timeout is set.
+
+## Merge chain, last PRs (11/12/2026)
+- #31 (18 catalogue): the arch rule that bans bulk writes covers only the ContractCatalogue page. Extend it to every staff page.
+- #36 (7B) and #35 (8): two migrations share the timestamp `2026_12_10_170000` (entry_key and the client_ceiling drop). They are merged, so do not rename them. They do not depend on each other. Give future migrations unique timestamps.
+- One full local run had a single failing test that did not repeat in three later runs. The output did not name the test. Watch CI for a flaky test.

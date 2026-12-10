@@ -199,3 +199,19 @@ Paths per task are listed in each task's pull request plan.
 - **#40 (task 21, integration settings):** the owner approved squashing the branch. An earlier commit held literal fake Stripe keys that failed the full-history gitleaks scan for every PR. Tests now build fake keys at runtime with `fakeKey()`.
 - **Fable approved, waiting for sync, CI and merge:** #34 (sync in progress), #35, #36, #37, #38, #40, #28, #29, #31 and #32.
 - **Next merge order:** #34, #37, #38, #40, #35, #36, #28, #29, #31, #32. Then #30 (superseded by #34, close it) and #39 (this PR).
+
+### Progress, 11 December 2026: merge chain complete
+
+- **Every build PR is merged to main:** Tasks 4B, 6B, 7, 7B, 8, 12A to 12D, 13A, 13B, 14, 17, 18, 19, 20 and 21.
+- **Merge fixes caught by the final Fable reviews:**
+  - #29: the staff emails page was refused to every staff member.
+  - #32: re-adding a removed catalogue product failed.
+  - #28: contract logos were missing from the backup.
+  - All three were fixed and tested before merge.
+- **Open PRs:**
+  - Plan PRs: #9, #12, #15, #16, #18, #19, #20, #21, #10 and #14. Their tasks are built, so close them or keep them as records.
+  - #2 is a trial and is never merged.
+- **Next step:**
+  1. Follow-up task: split the shared lists (StaffPermissions ACTION_ONLY, StaffPanelAccess WITH_MFA, the panel `pages()` lists, the filament-shield exclusions, AppServiceProvider bindings, raw-sql-allowlist, the Pest helpers) so each feature registers itself in its own file.
+  2. Follow-up fixes from `docs/plans/review-follow-ups.md`: email triggers, the recycle bin gap, duplicate list entries.
+  3. Build 11A (back office), 11B (reports), 15 (invoices), 16 (ShipStation) and A1, one task at a time, branched from main.
