@@ -17,6 +17,13 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property string $name
  * @property ContractStatus $status
  * @property Carbon|null $ends_on
+ * @property string|null $brand_name
+ * @property string|null $brand_primary
+ * @property string|null $brand_accent
+ * @property string|null $brand_logo_path
+ * @property string|null $help_name
+ * @property string|null $help_email
+ * @property string|null $help_phone
  * @property list<string>|null $client_ceiling The published client permission ceiling (task 8 sets it; never mass-assigned)
  */
 class Contract extends Model implements AuditableContract
