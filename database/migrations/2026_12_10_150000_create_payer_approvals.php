@@ -64,7 +64,17 @@ return new class extends Migration
             $table->string('cause', 60);
             $table->unsignedBigInteger('amount_cents');
             $table->string('status', 10)->default('pending'); // task 14 moves it on
+            // Task 14. The intent is filled in when the refund is sent, from the order, if 12B did not know it.
+            $table->string('payment_intent_id')->nullable();
+            $table->string('stripe_refund_id')->nullable()->unique();
+            $table->unsignedSmallInteger('attempts')->default(0);
+            $table->string('failure_reason', 500)->nullable();
+            // A failed refund repaid another way (a bank transfer). Only then does it count against the cap again.
+            $table->string('alternative_refund_reference', 120)->nullable();
+            $table->timestamp('alternative_refund_recorded_at')->nullable();
             $table->timestamps();
+
+            $table->unique(['contract_id', 'id']);
 
             // A retry of the same cause is refused; a different cause is a new refund.
             $table->unique(['order_line_id', 'cause']);
@@ -111,6 +121,8 @@ return new class extends Migration
 
             alter table refund_requests add constraint refund_requests_amount_check check (amount_cents > 0);
             alter table refund_requests add constraint refund_requests_status_check check (status in ('pending', 'sent', 'done', 'failed'));
+            alter table refund_requests add constraint refund_requests_sent_has_refund check (status not in ('sent', 'done') or stripe_refund_id is not null);
+            alter table refund_requests add constraint refund_requests_alternative_when_failed check (alternative_refund_recorded_at is null or status = 'failed');
 
             alter table order_state_changes add constraint order_state_changes_states_check
                 check (from_state in ({$states}) and to_state in ({$states}) and from_state <> to_state);

@@ -1,5 +1,7 @@
 <?php
 
+use App\Enums\OrderState;
+use App\Enums\Payer;
 use App\Exceptions\ContractMismatch;
 use App\Models\OrderApproval;
 use App\Models\OrderDetail;
@@ -30,7 +32,7 @@ beforeEach(function () {
     $this->b = orderWorld(approvals: ['mode' => 'su']);
     $this->orderB = submitOrder($this->b['eastUser'], $this->b['eastUser'], [
         plannedLine($this->b['product'], 2, group: $this->b['tops']->id),
-        plannedLine($this->b['product'], 1, App\Enums\Payer::Employee),
+        plannedLine($this->b['product'], 1, Payer::Employee),
     ]);
     app(OrderPayments::class)->received($this->orderB);
     $this->draftB = placeOrder($this->b['eastUser'], $this->b['eastUser'], [plannedLine($this->b['product'], 1, group: $this->b['tops']->id)]);
@@ -63,7 +65,7 @@ it('refuses every action on contract B’s order by id, whoever asks, and change
         'expire payment' => fn () => app(OrderExits::class)->expirePayment($b),
         'expire approval' => fn () => app(OrderExits::class)->expireApproval($b),
         'payment received' => fn () => app(OrderPayments::class)->received($b),
-        'shipping move' => fn () => app(OrderStates::class)->move($b, App\Enums\OrderState::SentToShipstation, OrderActor::system('x')),
+        'shipping move' => fn () => app(OrderStates::class)->move($b, OrderState::SentToShipstation, OrderActor::system('x')),
         'submit' => fn () => app(OrderSubmission::class)->submit($this->draftB, $this->a['eastUser']),
     ];
 
@@ -75,7 +77,7 @@ it('refuses every action on contract B’s order by id, whoever asks, and change
 });
 
 it('refuses a refund against contract B’s order or line', function () {
-    $foreign = new PlacedLine($this->lineB, $this->a['eastUser']->id, $this->a['product'], 'Polo', 1, 0, App\Enums\Payer::Employee, null, 1100, 1100, 100);
+    $foreign = new PlacedLine($this->lineB, $this->a['eastUser']->id, $this->a['product'], 'Polo', 1, 0, Payer::Employee, null, 1100, 1100, 100);
 
     expect(fn () => DB::transaction(fn () => app(RefundRequests::class)->request(app(OrderStates::class)->lock($this->orderB), $foreign, 'x', 100)))
         ->toThrow(ModelNotFoundException::class);

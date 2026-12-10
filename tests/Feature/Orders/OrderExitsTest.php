@@ -2,6 +2,7 @@
 
 use App\Enums\OrderState;
 use App\Enums\Payer;
+use App\Enums\RefundStatus;
 use App\Models\AllowanceEntry;
 use App\Models\Audit;
 use App\Models\OrderStateChange;
@@ -261,6 +262,19 @@ describe('refund requests', function () {
 
         expect(fn () => ($this->ask)('edit:3', 1))->toThrow(OrderRefused::class, 'more than was paid')
             ->and((int) RefundRequest::query()->sum('amount_cents'))->toBe(1100);
+    });
+
+    it('lets a failed refund free its share only until staff record the bank transfer', function () {
+        $failed = ($this->ask)('edit:1', 1100);
+        DB::transaction(fn () => $failed->forceFill(['status' => RefundStatus::Failed])->save());
+
+        // a failed refund no longer counts, so the line can be asked for again...
+        $again = ($this->ask)('edit:2', 1100);
+        expect($again->amount_cents)->toBe(1100);
+
+        // ...and counts again once staff repaid it another way
+        app(RefundRequests::class)->recordAlternativeRefund($failed->id, 'BANK-1');
+        expect(fn () => ($this->ask)('edit:3', 1))->toThrow(OrderRefused::class, 'more than was paid');
     });
 
     it('refuses a retry of the same cause, but a different cause is a new refund', function () {
