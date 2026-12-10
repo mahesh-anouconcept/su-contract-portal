@@ -1,0 +1,119 @@
+<?php
+
+namespace App\Filament\Staff\Pages;
+
+use App\Branding\ContractBrand;
+use App\Branding\ContractBranding;
+use App\Filament\Outcome;
+use App\Models\Contract;
+use BackedEnum;
+use Filament\Actions\Action;
+use Filament\Facades\Filament;
+use Filament\Forms\Components\ColorPicker;
+use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Pages\Page;
+use Filament\Schemas\Components\Text;
+use Filament\Schemas\Components\View;
+use Filament\Schemas\Schema;
+use Filament\Support\Enums\Width;
+use Illuminate\Http\UploadedFile;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use Lunar\Admin\Models\Staff;
+use UnitEnum;
+
+/**
+ * A contract's brand: display name, logo, colours and the help contact shown in its client
+ * panel. Staff with "Change a contract's logo, colours, name and help contact" edit it;
+ * App\Branding\ContractBranding checks the permission, colours, contrast and logo again.
+ */
+class ContractBrandPage extends Page
+{
+    use WorksInOneContract;
+
+    protected static ?string $slug = 'contract-branding';
+
+    protected static ?string $title = 'Contract branding';
+
+    protected static string|UnitEnum|null $navigationGroup = 'Contracts';
+
+    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-paint-brush';
+
+    protected static ?int $navigationSort = 3;
+
+    public static function canAccess(): bool
+    {
+        return self::permits(ContractBranding::VIEW_PERMISSION);
+    }
+
+    public function getSubheading(): ?string
+    {
+        return $this->contractId === null ? null : $this->contractName().': the logo, colours and help contact its people see.';
+    }
+
+    public function content(Schema $schema): Schema
+    {
+        $contract = $this->contractId === null ? null : Contract::query()->find($this->contractId);
+
+        return $schema->components([
+            $contract === null
+                ? Text::make('No contracts yet. Create a contract first.')
+                : View::make('filament.staff.contract-brand')->viewData([
+                    'brand' => ContractBrand::for($contract),
+                    'contractName' => $contract->name,
+                    'logo' => ContractBrand::for($contract)->logoContents(),
+                ]),
+        ]);
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [$this->editBrandAction(), $this->chooseContractAction()];
+    }
+
+    private function editBrandAction(): Action
+    {
+        return Action::make('editBrand')
+            ->label('Edit branding')
+            ->icon('heroicon-m-pencil-square')
+            ->visible(fn (): bool => $this->contractId !== null)
+            ->authorize(fn (): bool => self::permits(ContractBranding::PERMISSION))
+            ->modalWidth(Width::Large)
+            ->fillForm(function (): array {
+                $contract = Contract::query()->findOrFail($this->contractId);
+
+                return [
+                    'brand_name' => $contract->brand_name, 'brand_primary' => $contract->brand_primary,
+                    'brand_accent' => $contract->brand_accent, 'help_name' => $contract->help_name,
+                    'help_email' => $contract->help_email, 'help_phone' => $contract->help_phone,
+                ];
+            })
+            ->schema([
+                TextInput::make('brand_name')->label('Display name')->helperText('For example “Aeralife Uniforms”. Leave empty for Southern Uniforms.')->maxLength(80),
+                ColorPicker::make('brand_primary')->label('Primary colour')->helperText('Buttons and links. White text on it must be easy to read.')->regex(ContractBrand::HEX),
+                ColorPicker::make('brand_accent')->label('Accent colour (optional)')->regex(ContractBrand::HEX),
+                FileUpload::make('logo')->label('Logo')->helperText('PNG, JPG or WebP, up to 1 MB and 2000 by 2000 pixels. SVG is not accepted.')
+                    ->image()->acceptedFileTypes(['image/png', 'image/jpeg', 'image/webp'])->maxSize(ContractBranding::MAX_KILOBYTES)
+                    ->storeFiles(false),
+                Toggle::make('remove_logo')->label('Remove the current logo'),
+                TextInput::make('help_name')->label('Help contact name')->maxLength(80),
+                TextInput::make('help_email')->label('Help contact email')->email()->maxLength(120),
+                TextInput::make('help_phone')->label('Help contact phone')->tel()->maxLength(30),
+            ])
+            ->action(function (array $data): void {
+                $by = Filament::auth()->user();
+                $logo = $data['logo'] ?? null;
+                $logo = is_array($logo) ? (array_values($logo)[0] ?? null) : $logo;
+
+                if ($by instanceof Staff) {
+                    Outcome::run(fn () => app(ContractBranding::class)->save(
+                        Contract::query()->findOrFail($this->contractId),
+                        $data,
+                        $logo instanceof TemporaryUploadedFile || $logo instanceof UploadedFile ? $logo : null,
+                        $by,
+                    ), 'Branding saved');
+                }
+            });
+    }
+}

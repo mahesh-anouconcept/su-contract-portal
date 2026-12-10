@@ -47,7 +47,7 @@ final class OrderWriter
             'shipping_total' => 0,
             'discount_total' => 0,
             'total' => $total,
-            'tax_breakdown' => [['description' => 'GST', 'identifier' => 'gst', 'percentage' => 10, 'total' => $gst]],
+            'tax_breakdown' => $this->breakdown($plan),
             'currency_code' => 'AUD',
             'placed_at' => now(),
         ])->save();
@@ -60,6 +60,32 @@ final class OrderWriter
         $this->writeAddress($order, [...$billing, 'type' => 'billing'], 'billing');
 
         return $order;
+    }
+
+    /**
+     * GST per rate actually charged, from the lines (the rate comes from the cart's pricing; a line
+     * without one falls back to its GST share of the price).
+     *
+     * @param  list<PlannedLine>  $plan
+     * @return list<array{description: string, identifier: string, percentage: float, total: int}>
+     */
+    private function breakdown(array $plan): array
+    {
+        $byRate = [];
+
+        foreach ($plan as $planned) {
+            $net = $planned->lineTotalCents() - $planned->gstCents();
+            $rate = $planned->taxPercent ?? ($net > 0 ? round($planned->gstCents() / $net * 100, 2) : 0.0);
+            $byRate[(string) $rate] = ($byRate[(string) $rate] ?? 0) + $planned->gstCents();
+        }
+
+        $breakdown = [];
+
+        foreach ($byRate as $rate => $total) {
+            $breakdown[] = ['description' => 'GST', 'identifier' => 'gst', 'percentage' => (float) $rate, 'total' => $total];
+        }
+
+        return $breakdown;
     }
 
     private function writeLine(Order $order, Membership $wearer, PlannedLine $planned, ContractVersion $version): void
@@ -88,7 +114,7 @@ final class OrderWriter
             'quantity' => $planned->quantity,
             'sub_total' => $total - $gst,
             'discount_total' => 0,
-            'tax_breakdown' => [['description' => 'GST', 'identifier' => 'gst', 'percentage' => 10, 'total' => $gst]],
+            'tax_breakdown' => $this->breakdown([$planned]),
             'tax_total' => $gst,
             'total' => $total,
         ])->save();

@@ -13,6 +13,7 @@ use App\Enums\ApprovalMode;
 use App\Enums\OrderState;
 use App\Lunar\Cart\CartRefused;
 use App\Lunar\Cart\ContractCart;
+use App\Lunar\Cart\GstRate;
 use App\Lunar\Models\Cart;
 use App\Lunar\Models\CartLine;
 use App\Models\ContractVersion;
@@ -27,6 +28,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Lunar\Models\Product;
 use Lunar\Models\ProductVariant;
+use Lunar\Models\TaxZone;
 use Throwable;
 
 /**
@@ -120,7 +122,7 @@ final class Checkout
             $choice = $this->delivery->resolve($wearer, $deliveryKey, $version);
             $plan = $this->split->plan($wearer, $this->items($cart), $version);
             $order = $this->writer->write($wearer, $plan, $version, $choice, $this->billingAddress($buyer, $choice, PayerSplit::totals($plan)['card_cents'] > 0));
-            $this->versions->pinOrder($order->getKey(), $fields, $checkoutKey);
+            $this->versions->pinOrder($order->getKey(), $fields, $checkoutKey, $version);
             $this->submission->submit($order->getKey(), $wearer);
             $this->complete($cart);
 
@@ -213,6 +215,7 @@ final class Checkout
             $items[] = new PricedItem(
                 (int) $variant->product_id, $option === '' ? $name : "{$name} ({$option})", (int) $line->quantity,
                 $incl, $incl - (int) $line->unitPrice->value, (int) $variant->getKey(),
+                GstRate::require($variant, $cart->taxZone instanceof TaxZone ? $cart->taxZone : null),
             );
         }
 
