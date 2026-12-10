@@ -41,12 +41,14 @@ final class StaffPermissions
             ],
         ],
         'Contracts' => [
-            'description' => 'Each contract’s published versions, and where its orders can be delivered.',
+            'description' => 'Each contract’s published versions, where its orders can be delivered, and how its portal looks.',
             'permissions' => [
                 'ViewAny:ContractVersion' => 'See contract versions',
                 'Publish:Contract' => 'Publish a new contract version',
                 'ViewAny:Account' => 'See branch, site and sub-agent delivery addresses',
                 'Update:Account' => 'Change delivery addresses and mark sub-agents',
+                'ViewAny:ContractBranding' => 'See each contract’s brand',
+                'Update:ContractBranding' => 'Change a contract’s logo, colours, name and help contact',
             ],
         ],
         'Allowances' => [
@@ -73,7 +75,7 @@ final class StaffPermissions
      * the contract screen (task 8), and the Contracts permissions belong to staff pages (task 12C).
      * Adjust:Allowance is an action permission.
      */
-    public const ACTION_ONLY = ['Create:Membership', 'Update:Contract', 'Adjust:Allowance', 'ViewAny:ContractVersion', 'Publish:Contract', 'ViewAny:Account', 'Update:Account', 'ViewAny:PersonAddress', 'Update:PersonAddress', 'Approve:Order', 'Cancel:Order'];
+    public const ACTION_ONLY = ['Create:Membership', 'Update:Contract', 'Adjust:Allowance', 'ViewAny:ContractVersion', 'Publish:Contract', 'ViewAny:Account', 'Update:Account', 'ViewAny:ContractBranding', 'Update:ContractBranding', 'ViewAny:PersonAddress', 'Update:PersonAddress', 'Approve:Order', 'Cancel:Order'];
 
     /** @return list<string> */
     public static function names(): array
