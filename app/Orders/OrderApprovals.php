@@ -1,0 +1,256 @@
+<?php
+
+namespace App\Orders;
+
+use App\Allowances\StaffActor;
+use App\Auth\ClientAccess;
+use App\Auth\ClientPermissions;
+use App\ContractEngine\TimeWindows;
+use App\Enums\ApprovalMode;
+use App\Enums\OrderState;
+use App\Models\Account;
+use App\Models\Membership;
+use App\Models\OrderApproval;
+use App\Models\OrderDetail;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\DB;
+use Lunar\Admin\Models\Staff;
+
+/**
+ * Approval routing and decisions (plan, "Approvals").
+ *
+ * - The mode comes from the order's own pinned contract version (OrderRules). `both` is two steps
+ *   in sequence, client admin first, then Southern Uniforms. Step 2 starts only when step 1 is
+ *   approved, so each step's window counts from its own start.
+ * - The client step is for a client admin holding `orders.approve` whose account subtree holds the
+ *   buyer and whose level is above the buyer's (see down, never sideways: ClientAccess::canSee).
+ *   Nobody approves their own order, as buyer or wearer. If no such person exists (the main
+ *   admin's own order, or nobody above the buyer) the client step goes to Southern Uniforms.
+ * - The Southern Uniforms step needs the staff permission `Approve:Order`, re-read for the person
+ *   signed in on the staff guard (no staff-access lock). When the "assigned contracts" scope for
+ *   staff exists, it must be checked here too.
+ * - Lock order: actor (and the buyer, for a client approver), the order row, then allowance
+ *   accounts (rejection releases them).
+ */
+final class OrderApprovals
+{
+    public const APPROVE_PERMISSION = 'Approve:Order';
+
+    public function __construct(
+        private readonly ClientAccess $access,
+        private readonly OrderStates $states,
+        private readonly OrderExits $exits,
+    ) {}
+
+    /**
+     * Starts approval for a locked order that is ready for it (after submit, or after payment):
+     * the order becomes approved at once if no approval is needed, or waits with step 1 open.
+     */
+    public function start(OrderDetail $locked, OrderActor $actor, ?string $reason = null): void
+    {
+        $mode = $locked->approval_mode ?? throw new OrderRefused('This order has not been submitted.');
+
+        if (! $this->needsApproval($mode, $locked)) {
+            $this->states->apply($locked, OrderState::Approved, $actor, $reason ?? 'No approval needed');
+
+            return;
+        }
+
+        $buyer = Membership::query()->findOrFail($locked->buyer_membership_id);
+        $kind = match ($mode) {
+            ApprovalMode::Su => OrderApproval::SU,
+            ApprovalMode::OverAllocationOnly => OrderRules::overAllocationApprover($locked->version),
+            ApprovalMode::ClientAdmin, ApprovalMode::Both => OrderApproval::CLIENT_ADMIN,
+            ApprovalMode::None => throw new OrderRefused('This order needs no approval.'),
+        };
+
+        // The client step falls back to Southern Uniforms if nobody on the client's side may approve.
+        if ($kind === OrderApproval::CLIENT_ADMIN && ! $this->hasClientApprover($buyer, $locked->wearer_membership_id)) {
+            $kind = OrderApproval::SU;
+        }
+
+        $round = (int) OrderApproval::query()->where('order_id', $locked->order_id)->max('round') + 1;
+        $this->openStep($locked, $round, 1, $kind);
+        $this->states->apply($locked, OrderState::AwaitingApproval, $actor, $reason ?? 'Waiting for '.($kind === OrderApproval::SU ? 'Southern Uniforms' : 'the client admin'));
+    }
+
+    /**
+     * Sends an approved order back for approval (task 16: an edit changed what must be approved).
+     * Runs the routing again with a new round of steps.
+     */
+    public function restart(int $orderId, OrderActor $actor, string $reason): void
+    {
+        if ($actor->type !== OrderActor::SYSTEM) {
+            throw new OrderRefused('Only the system restarts an approval.');
+        }
+
+        DB::transaction(function () use ($orderId, $actor, $reason): void {
+            $locked = $this->states->lock($orderId);
+
+            if ($locked->state !== OrderState::Approved) {
+                throw new OrderRefused('Only an approved order can be sent back for approval.');
+            }
+
+            $mode = $locked->approval_mode ?? throw new OrderRefused('This order has not been submitted.');
+
+            if (! $this->needsApproval($mode, $locked)) {
+                return;
+            }
+
+            $this->start($locked, $actor, $reason);
+        });
+    }
+
+    /** @param  Staff|Membership  $by  the signed-in person; re-read here */
+    public function approve(int $orderId, Staff|Membership $by, ?string $note = null): void
+    {
+        $this->decide($orderId, $by, true, $note);
+    }
+
+    /** @param  Staff|Membership  $by  the signed-in person; re-read here */
+    public function reject(int $orderId, Staff|Membership $by, string $reason): void
+    {
+        $this->decide($orderId, $by, false, $reason);
+    }
+
+    /** May this client person approve this buyer's order? (No locks: for screens and routing.) */
+    public function mayApprove(Membership $approver, Membership $buyer, ?int $wearerId = null): bool
+    {
+        return $approver->isActive()
+            && ! $approver->is($buyer)
+            && $approver->getKey() !== $wearerId
+            && $this->access->can($approver, ClientPermissions::APPROVE_ORDERS)
+            && $this->access->canSee($approver, $buyer);
+    }
+
+    private function decide(int $orderId, Staff|Membership $by, bool $approve, ?string $text): void
+    {
+        $text = $text === null ? null : trim($text);
+
+        if (! $approve && ($text === null || mb_strlen($text) < 3)) {
+            throw new OrderRefused('Say why the order is rejected.');
+        }
+
+        if ($text !== null && mb_strlen($text) > 500) {
+            throw new OrderRefused('Keep the note to 500 characters.');
+        }
+
+        DB::transaction(function () use ($orderId, $by, $approve, $text): void {
+            if ($by instanceof Staff) {
+                $staff = StaffActor::assert($by, self::APPROVE_PERMISSION);
+                $member = null;
+                $actor = OrderActor::staff($staff);
+            } else {
+                $member = $this->lockClientApprover($orderId, $by);
+                $staff = null;
+                $actor = OrderActor::client($member);
+            }
+
+            $locked = $this->states->lock($orderId);
+
+            if ($locked->state !== OrderState::AwaitingApproval) {
+                throw new OrderRefused('This order isn’t waiting for approval.');
+            }
+
+            $step = $this->currentStep($locked) ?? throw new OrderRefused('This order has no open approval step.');
+            $kind = $staff === null ? OrderApproval::CLIENT_ADMIN : OrderApproval::SU;
+
+            if ($step->kind !== $kind) {
+                throw new AuthorizationException('You don’t have permission to do that.');
+            }
+
+            if ($step->expires_at->lte(now())) {
+                throw new OrderRefused('The time to approve this order has run out.');
+            }
+
+            $step->forceFill([
+                'decision' => $approve ? OrderApproval::APPROVED : OrderApproval::REJECTED,
+                'decided_by_membership_id' => $member?->getKey(),
+                'decided_by_staff_id' => $staff?->getKey(),
+                'decided_at' => now(),
+                'reason' => $text === '' ? null : $text,
+            ])->save();
+
+            if (! $approve) {
+                $this->exits->leave($locked, OrderState::Rejected, $actor, $text ?? '');
+
+                return;
+            }
+
+            if ($step->step === 1 && $step->kind === OrderApproval::CLIENT_ADMIN && $locked->approval_mode === ApprovalMode::Both) {
+                $this->openStep($locked, $step->round, 2, OrderApproval::SU);
+
+                return;
+            }
+
+            $this->states->apply($locked, OrderState::Approved, $actor, $text);
+        });
+    }
+
+    /**
+     * Locks the signed-in client approver and the buyer (ascending id), after checking the order
+     * is not their own. The order row is locked after this, in decide().
+     */
+    private function lockClientApprover(int $orderId, Membership $by): Membership
+    {
+        $detail = OrderDetail::query()->where('order_id', $orderId)->firstOrFail();
+        $buyer = $detail->buyer_membership_id === null ? null : Membership::query()->find($detail->buyer_membership_id);
+
+        if ($buyer === null) {
+            throw new OrderRefused('This order has no buyer to approve for.');
+        }
+
+        if ($by->getKey() === $buyer->getKey() || $by->getKey() === $detail->wearer_membership_id) {
+            throw new OrderRefused('Nobody approves their own order.');
+        }
+
+        [$approver] = $this->access->lockActorAndTarget($by, $buyer, ClientPermissions::APPROVE_ORDERS);
+
+        return $approver;
+    }
+
+    private function currentStep(OrderDetail $locked): ?OrderApproval
+    {
+        $round = (int) OrderApproval::query()->where('order_id', $locked->order_id)->max('round');
+
+        return OrderApproval::query()->where('order_id', $locked->order_id)->where('round', $round)
+            ->where('decision', OrderApproval::PENDING)->orderBy('step')->lockForUpdate()->first();
+    }
+
+    private function openStep(OrderDetail $locked, int $round, int $step, string $kind): void
+    {
+        $approval = new OrderApproval;
+        $approval->forceFill([
+            'order_id' => $locked->order_id,
+            'round' => $round,
+            'step' => $step,
+            'kind' => $kind,
+            'decision' => OrderApproval::PENDING,
+            'expires_at' => TimeWindows::of($locked->version)->approvalExpiresAt(now()),
+        ])->save();
+    }
+
+    private function needsApproval(ApprovalMode $mode, OrderDetail $order): bool
+    {
+        return match ($mode) {
+            ApprovalMode::None => false,
+            ApprovalMode::OverAllocationOnly => $order->card_total_cents > 0,
+            default => true,
+        };
+    }
+
+    private function hasClientApprover(Membership $buyer, ?int $wearerId): bool
+    {
+        $ancestors = [];
+        $parents = Account::query()->pluck('parent_id', 'id');
+
+        for ($id = $buyer->account_id; $id !== null && ! in_array($id, $ancestors, true); $id = $parents[$id] ?? null) {
+            $ancestors[] = (int) $id;
+        }
+
+        return Membership::query()->with('role')->whereNull('deactivated_at')
+            ->where(fn ($query) => $query->whereIn('account_id', $ancestors)->orWhere('is_main_admin', true))
+            ->orderBy('id')->get()
+            ->contains(fn (Membership $candidate): bool => $this->mayApprove($candidate, $buyer, $wearerId));
+    }
+}

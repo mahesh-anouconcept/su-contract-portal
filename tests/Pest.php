@@ -8,6 +8,7 @@ use App\Auth\StaffRoles;
 use App\Auth\StepUp;
 use App\ContractEngine\ContractVersions;
 use App\Enums\AllowanceMode;
+use App\Enums\Payer;
 use App\Lunar\Models\ContractProduct;
 use App\Lunar\Models\ContractProductVariant;
 use App\Lunar\Models\Price;
@@ -21,8 +22,12 @@ use App\Models\ClientRole;
 use App\Models\Contract;
 use App\Models\ContractVersion;
 use App\Models\Membership;
+use App\Models\OrderDetail;
 use App\Models\Role;
 use App\Models\User;
+use App\Orders\OrderSubmission;
+use App\Orders\PlacedLines;
+use App\Orders\PlannedLine;
 use App\Support\ContractContext;
 use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthentication;
 use Filament\Facades\Filament;
@@ -41,6 +46,7 @@ use Lunar\Models\Product;
 use Lunar\Models\ProductVariant;
 use PragmaRX\Google2FAQRCode\Google2FA;
 use Tests\Support\StubOrderLines;
+use Tests\Support\StubPlacedLines;
 use Tests\TestCase;
 
 pest()->extend(TestCase::class)
@@ -493,4 +499,130 @@ function giveAddress(Account $account, array $overrides = [], bool $subAgent = f
     ])->save();
 
     return $account;
+}
+
+/*
+ * Payer split, approvals and order states (Task 12B).
+ */
+
+/** The stub order lines for allowances (12A) and the same lines as 12B reads them (13A builds the real ones). */
+function useStubOrders(): void
+{
+    useStubOrderLines();
+    app()->bind(PlacedLines::class, StubPlacedLines::class);
+}
+
+/**
+ * A contract's parts with the "who pays" and approval blocks.
+ *
+ * @param  array<string, mixed>  $whoPays
+ * @param  array<string, mixed>  $approvals
+ * @return array<string, mixed>
+ */
+function orderParts(array $whoPays = ['card_extras' => true], array $approvals = ['mode' => 'su']): array
+{
+    return [
+        ...contractParts(),
+        'payments' => [['type' => 'who_pays', 'data' => $whoPays]],
+        'ordering' => [['type' => 'approvals', 'data' => $approvals]],
+    ];
+}
+
+/**
+ * A client world with a live version, a "Tops" allowance of $allowance units and a product in it.
+ * The east user has started their allowance. Returns clientWorld() plus: product, tops, version.
+ *
+ * @param  array<string, mixed>  $whoPays
+ * @param  array<string, mixed>  $approvals
+ * @return array<string, mixed>
+ */
+function orderWorld(array $whoPays = ['card_extras' => true], array $approvals = ['mode' => 'su'], int $allowance = 2): array
+{
+    useStubOrders();
+    $w = clientWorld();
+    $w['version'] = publishVersion(orderParts($whoPays, $approvals));
+    $w['product'] = contractProduct();
+    $w['tops'] = allowanceGroup('Tops', [$w['product']], [['kind' => 'replacement', 'quantity' => $allowance]]);
+
+    foreach (['eastUser', 'westUser', 'eastAdmin', 'owner'] as $who) {
+        app(Allowances::class)->start($w[$who]);
+    }
+
+    return $w;
+}
+
+/**
+ * Saves an order the way 13A will: a Lunar order, its contract terms (as $buyer) and the planned
+ * lines in the stub tables. Returns the order id. $buyer is left signed in.
+ *
+ * @param  list<PlannedLine>  $plan
+ */
+function placeOrder(Membership $buyer, Membership $wearer, array $plan): int
+{
+    actAs($buyer);
+    $order = lunarOrder();
+    app(ContractVersions::class)->pinOrder($order->id, []);
+    DB::table('stub_orders')->insert(['id' => $order->id, 'contract_id' => app(ContractContext::class)->id()]);
+
+    foreach ($plan as $line) {
+        StubOrderLines::line(app(ContractContext::class)->id(), $wearer->id, $line->productId, $line->quantity, [
+            'label' => $line->label,
+            'employer_funded' => $line->payer === Payer::Employer && $line->allowanceGroupId !== null,
+            'paid_by_card' => $line->payer === Payer::Employee,
+            'payer' => $line->payer->value,
+            'allowance_group_id' => $line->allowanceGroupId,
+            'unit_cents' => $line->unitCents,
+            'line_total_cents' => $line->lineTotalCents(),
+            'gst_cents' => $line->gstCents(),
+        ], $order->id);
+    }
+
+    return $order->id;
+}
+
+/** One planned line, by default the employer paying for 1 funded top at $11.00 with $1.00 GST. */
+function plannedLine(int $productId, int $quantity = 1, Payer $payer = Payer::Employer, ?int $group = null, int $unit = 1100, int $gst = 100): PlannedLine
+{
+    return new PlannedLine($productId, 'Polo shirt', $quantity, $payer, $group, $unit, $gst);
+}
+
+/** Places and submits an order for $wearer, bought by $buyer, with the given lines. Returns the order id. */
+function submitOrder(Membership $buyer, Membership $wearer, array $plan): int
+{
+    $id = placeOrder($buyer, $wearer, $plan);
+    actAs($buyer);
+    app(OrderSubmission::class)->submit($id, $wearer);
+
+    return $id;
+}
+
+function orderOf(int $orderId): OrderDetail
+{
+    return OrderDetail::query()->where('order_id', $orderId)->firstOrFail();
+}
+
+/** An order's state, read straight from the database. */
+function stateOf(int $orderId): string
+{
+    return (string) DB::table('order_details')->where('order_id', $orderId)->value('state');
+}
+
+/** Every order, approval, refund, log and allowance row plus the audit count, to prove a refused action changed nothing. */
+function orderData(): string
+{
+    return json_encode([
+        DB::table('order_details')->orderBy('id')->get(),
+        DB::table('order_approvals')->orderBy('id')->get(),
+        DB::table('refund_requests')->orderBy('id')->get(),
+        DB::table('order_state_changes')->orderBy('id')->get(),
+        allowanceData(),
+    ]);
+}
+
+/** A client admin of the given branch who may approve orders (level 50). */
+function approverIn(Account $account, int $level = 50): Membership
+{
+    $role = ClientRole::factory()->create(['name' => 'Approver '.Str::random(5), 'level' => $level, 'permissions' => [P::ORDER_OWN, P::APPROVE_ORDERS, P::VIEW_PEOPLE]]);
+
+    return clientMember($account, $role);
 }

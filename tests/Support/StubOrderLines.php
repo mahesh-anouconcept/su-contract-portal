@@ -42,6 +42,13 @@ final class StubOrderLines implements OrderLines
             $table->boolean('employer_funded')->default(true);
             $table->boolean('paid_by_card')->default(false);
             $table->date('delivered_on')->nullable();
+            // Task 12B reads the same stub lines (Tests\Support\StubPlacedLines).
+            $table->string('label')->default('Item');
+            $table->string('payer')->default('employer');
+            $table->unsignedBigInteger('allowance_group_id')->nullable();
+            $table->unsignedBigInteger('unit_cents')->default(0);
+            $table->unsignedBigInteger('line_total_cents')->default(0);
+            $table->unsignedBigInteger('gst_cents')->default(0);
         });
     }
 

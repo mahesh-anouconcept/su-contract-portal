@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Enums\ApprovalMode;
 use App\Enums\FieldShowsOn;
+use App\Enums\OrderState;
 use App\Exceptions\ContractMismatch;
 use App\Models\Concerns\BelongsToContract;
 use App\Models\Contracts\ContractOwned;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
 use LogicException;
 use OwenIt\Auditing\Auditable;
 use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
@@ -16,13 +19,23 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * Our record beside a Lunar order: the contract version it was placed under, and the values of
  * the contract's checkout fields. Written only by App\ContractEngine\ContractVersions::pinOrder().
  * The pinned version and order never change, and the record is never deleted (database too).
- * 12B adds the buyer, wearer and payer.
+ * Task 12B adds the state (OrderState: written only by App\Orders\OrderStates), the buyer, the
+ * wearer, the money totals in integer cents and the payment time.
  *
  * @property int $id
  * @property int $contract_id
  * @property int $order_id
  * @property int $contract_version_id
  * @property list<array{key: string, label: string, type: string, value: string, shows_on: list<string>}> $checkout_fields
+ * @property OrderState $state
+ * @property int|null $buyer_membership_id the person who placed the order
+ * @property int|null $wearer_membership_id the person the uniform is for
+ * @property int $employer_total_cents what the employer pays, GST included
+ * @property int $card_total_cents what the person pays by card, GST included
+ * @property int $gst_total_cents the GST inside both totals
+ * @property ApprovalMode|null $approval_mode the mode that applied when the order was placed
+ * @property Carbon|null $submitted_at
+ * @property Carbon|null $card_paid_at
  */
 class OrderDetail extends Model implements AuditableContract, ContractOwned
 {
@@ -39,6 +52,13 @@ class OrderDetail extends Model implements AuditableContract, ContractOwned
     {
         return [
             'checkout_fields' => 'array',
+            'state' => OrderState::class,
+            'approval_mode' => ApprovalMode::class,
+            'employer_total_cents' => 'integer',
+            'card_total_cents' => 'integer',
+            'gst_total_cents' => 'integer',
+            'submitted_at' => 'datetime',
+            'card_paid_at' => 'datetime',
         ];
     }
 
@@ -60,6 +80,18 @@ class OrderDetail extends Model implements AuditableContract, ContractOwned
             fn (array $field): array => ['label' => $field['label'], 'value' => $field['value']],
             array_filter($this->checkout_fields, fn (array $field): bool => in_array($place->value, $field['shows_on'], true)),
         ));
+    }
+
+    /** @return BelongsTo<Membership, $this> */
+    public function buyer(): BelongsTo
+    {
+        return $this->belongsTo(Membership::class, 'buyer_membership_id');
+    }
+
+    /** @return BelongsTo<Membership, $this> */
+    public function wearer(): BelongsTo
+    {
+        return $this->belongsTo(Membership::class, 'wearer_membership_id');
     }
 
     public function delete(): never

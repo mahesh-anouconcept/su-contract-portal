@@ -38,6 +38,13 @@ final class StaffPermissions
                 'Adjust:Allowance' => 'Adjust a person’s allowance, approve requests and cover paid items',
             ],
         ],
+        'Orders' => [
+            'description' => 'Orders that wait for Southern Uniforms approval, and cancelling orders.',
+            'permissions' => [
+                'Approve:Order' => 'Approve or reject orders that need Southern Uniforms approval',
+                'Cancel:Order' => 'Cancel an order',
+            ],
+        ],
         'Contracts' => [
             'description' => 'Each contract’s published versions, and where its orders can be delivered.',
             'permissions' => [
@@ -64,7 +71,7 @@ final class StaffPermissions
      * Create:Membership moves to the people directory screen (task 11A), and Update:Contract to
      * the contract screen (task 8). Adjust:Allowance is an action permission.
      */
-    public const ACTION_ONLY = ['Create:Membership', 'Update:Contract', 'Adjust:Allowance', 'ViewAny:ContractVersion', 'Publish:Contract', 'ViewAny:Account', 'Update:Account'];
+    public const ACTION_ONLY = ['Create:Membership', 'Update:Contract', 'Adjust:Allowance', 'ViewAny:ContractVersion', 'Publish:Contract', 'ViewAny:Account', 'Update:Account', 'Approve:Order', 'Cancel:Order'];
 
     /** @return list<string> */
     public static function names(): array
