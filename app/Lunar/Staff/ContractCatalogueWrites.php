@@ -36,18 +36,25 @@ final class ContractCatalogueWrites
      * and prices from the contract (each an audited delete).
      *
      * @param  list<int>  $productIds
+     * @param  list<int>|null  $loadedProductIds  the set the person's screen was showing; if the stored set differs, the save is refused
      */
-    public function setProducts(Contract $contract, array $productIds): void
+    public function setProducts(Contract $contract, array $productIds, ?array $loadedProductIds = null): void
     {
         $this->actor('Update:ContractProduct');
         $clean = $this->validated(['product_ids' => $productIds], [
             'product_ids' => ['present', 'array'],
-            'product_ids.*' => ['integer', Rule::exists((new Product)->getTable(), 'id')->whereNull('deleted_at')],
+            'product_ids.*' => ['integer', Rule::exists((new Product)->getTable(), 'id')],
         ]);
-        $wanted = array_values(array_unique(array_map('intval', $clean['product_ids'])));
 
-        $this->inContract($contract, function () use ($wanted): void {
-            $current = ContractProduct::query()->lockForUpdate()->get()->keyBy('product_id');
+        $this->inContract($contract, function () use ($clean, $loadedProductIds): void {
+            // Archived products are left out: they are neither listed nor removed, so they never block a save.
+            $live = Product::query()->select('id')->toBase();
+            $wanted = Product::query()->whereKey(array_map('intval', $clean['product_ids']))->pluck('id')->map(fn (mixed $id): int => (int) $id)->all();
+            $current = ContractProduct::query()->whereIn('product_id', $live)->lockForUpdate()->get()->keyBy('product_id');
+
+            if ($loadedProductIds !== null) {
+                $this->assertUnchanged($current->keys()->map(fn (mixed $id): int => (int) $id)->all(), $loadedProductIds);
+            }
 
             foreach (array_diff($wanted, $current->keys()->all()) as $productId) {
                 $row = new ContractProduct;
@@ -68,14 +75,15 @@ final class ContractCatalogueWrites
      * Makes the contract sell exactly these variants of one of its products.
      *
      * @param  list<int>  $variantIds
+     * @param  list<int>|null  $loadedVariantIds  the set the person's screen was showing; if the stored set differs, the save is refused
      */
-    public function setVariants(Contract $contract, Product $product, array $variantIds): void
+    public function setVariants(Contract $contract, Product $product, array $variantIds, ?array $loadedVariantIds = null): void
     {
         $this->actor('Update:ContractProduct');
         $clean = $this->validated(['variant_ids' => $variantIds], ['variant_ids' => ['present', 'array'], 'variant_ids.*' => ['integer']]);
         $wanted = array_values(array_unique(array_map('intval', $clean['variant_ids'])));
 
-        $this->inContract($contract, function () use ($product, $wanted): void {
+        $this->inContract($contract, function () use ($product, $wanted, $loadedVariantIds): void {
             if (! ContractProduct::query()->where('product_id', $product->getKey())->lockForUpdate()->exists()) {
                 throw new ContractMismatch('This contract does not sell that product.');
             }
@@ -86,12 +94,37 @@ final class ContractCatalogueWrites
 
             $current = ContractProductVariant::query()->where('product_id', $product->getKey())->get()->keyBy('product_variant_id');
 
+            if ($loadedVariantIds !== null) {
+                $this->assertUnchanged($current->keys()->map(fn (mixed $id): int => (int) $id)->all(), $loadedVariantIds);
+            }
+
             foreach (array_diff($wanted, $current->keys()->all()) as $variantId) {
                 $selection = new ContractProductVariant;
                 $selection->forceFill(['product_id' => $product->getKey(), 'product_variant_id' => $variantId])->save();
             }
 
             foreach ($current->reject(fn (ContractProductVariant $selection): bool => in_array($selection->product_variant_id, $wanted, true)) as $selection) {
+                $this->removeVariant($selection);
+            }
+        });
+    }
+
+    /** Adds or removes one variant of a product the contract sells, leaving every other variant as it is. */
+    public function changeVariant(Contract $contract, ProductVariant $variant, bool $sell): void
+    {
+        $this->actor('Update:ContractProduct');
+
+        $this->inContract($contract, function () use ($variant, $sell): void {
+            $selection = ContractProductVariant::query()->where('product_variant_id', $variant->getKey())->lockForUpdate()->first();
+
+            if ($sell && $selection === null) {
+                if (! ContractProduct::query()->where('product_id', $variant->product_id)->exists()) {
+                    throw new ContractMismatch('This contract does not sell that product.');
+                }
+
+                $selection = new ContractProductVariant;
+                $selection->forceFill(['product_id' => $variant->product_id, 'product_variant_id' => $variant->getKey()])->save();
+            } elseif (! $sell && $selection !== null) {
                 $this->removeVariant($selection);
             }
         });
@@ -161,10 +194,25 @@ final class ContractCatalogueWrites
         $this->actor('ViewAny:ContractCatalogue');
 
         return $this->inContract($contract, fn (): array => [
-            'products' => ContractProduct::query()->pluck('product_id')->map(fn (mixed $id): int => (int) $id)->all(),
+            'products' => ContractProduct::query()->whereIn('product_id', Product::query()->select('id')->toBase())->pluck('product_id')->map(fn (mixed $id): int => (int) $id)->all(),
             'variants' => ContractProductVariant::query()->pluck('product_id', 'product_variant_id')->map(fn (mixed $id): int => (int) $id)->all(),
             'prices' => $this->catalogue->unitPricesByVariant(),
         ]);
+    }
+
+    /**
+     * @param  list<int>  $stored
+     * @param  list<int>  $loaded
+     */
+    private function assertUnchanged(array $stored, array $loaded): void
+    {
+        $loaded = array_map('intval', $loaded);
+        sort($stored);
+        sort($loaded);
+
+        if ($stored !== $loaded) {
+            throw ValidationException::withMessages(['list' => 'This list changed since you opened it. Reload']);
+        }
     }
 
     private function removeVariant(ContractProductVariant $selection): void

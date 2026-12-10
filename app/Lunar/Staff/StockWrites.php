@@ -17,6 +17,14 @@ final class StockWrites
 
     public const MAX_QUANTITY = 1_000_000;
 
+    private static bool $writing = false;
+
+    /** Is a stock count being set by this writer (which writes its own movement row)? */
+    public static function isWriting(): bool
+    {
+        return self::$writing;
+    }
+
     public function set(ProductVariant $variant, int|string $quantity, string $reason): StockMovement
     {
         $staff = $this->actor('Update:ProductStock');
@@ -29,7 +37,14 @@ final class StockWrites
             $variant = ProductVariant::query()->whereKey($variant->getKey())->lockForUpdate()->firstOrFail();
             $previous = (int) $variant->stock;
             $variant->stock = (int) $clean['quantity'];
-            $variant->save();
+
+            self::$writing = true;
+
+            try {
+                $variant->save();
+            } finally {
+                self::$writing = false;
+            }
 
             $movement = new StockMovement;
             $movement->fill([

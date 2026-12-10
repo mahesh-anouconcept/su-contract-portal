@@ -2,8 +2,8 @@
 
 namespace App\Lunar;
 
+use App\Audit\AuditRow;
 use App\Exceptions\StaleRecord;
-use App\Models\Audit;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Events\NullDispatcher;
 use Illuminate\Support\Facades\Auth;
@@ -62,16 +62,7 @@ final class GlobalCatalogueWriter
 
             $after = $record->newQuery()->whereKey($record->getKey())->firstOrFail()->getRawOriginal();
             if ($before !== $after) {
-                Audit::query()->create([
-                    'contract_id' => null,
-                    'user_type' => $staff->getMorphClass(),
-                    'user_id' => $staff->getKey(),
-                    'event' => $before === [] ? 'created' : 'updated',
-                    'auditable_type' => $record->getMorphClass(),
-                    'auditable_id' => $record->getKey(),
-                    'old_values' => $before,
-                    'new_values' => $after,
-                ]);
+                AuditRow::write($record, $before === [] ? 'created' : 'updated', $staff, $before, $after);
             }
         }));
     }

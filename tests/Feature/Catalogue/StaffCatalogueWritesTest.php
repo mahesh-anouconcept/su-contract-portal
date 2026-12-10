@@ -81,6 +81,7 @@ describe('products', function () {
 
         $product = $writes->create(productData(['collection_ids' => [$collection->id]]));
         expect($product->translateAttribute('name'))->toBe('Polo shirt')
+            ->and(DB::table('lunar_customer_group_product')->count())->toBe(0)
             ->and(auditsOf($product, 'created'))->toHaveCount(1)
             ->and(auditsOf($product, 'collections_changed')->sole()->new_values)->toBe(json_encode(['collection_ids' => [$collection->id]]));
 
@@ -516,4 +517,88 @@ it('refuses writes to staff catalogue models made through the unaudited base cla
     foreach ([Lunar\Models\Product::class, Lunar\Models\ProductVariant::class, Spatie\MediaLibrary\MediaCollections\Models\Media::class] as $base) {
         expect(fn () => (new $base)->forceFill(['name' => 'x'])->save())->toThrow(LogicException::class);
     }
+});
+
+describe('review fixes', function () {
+    beforeEach(function () {
+        $this->products = Product::factory()->count(2)->create(['status' => 'published']);
+        $this->variants = [
+            ProductVariant::factory()->for($this->products[0], 'product')->create(['sku' => 'R-1'])->refresh(),
+            ProductVariant::factory()->for($this->products[0], 'product')->create(['sku' => 'R-2'])->refresh(),
+        ];
+        $this->a = $this->contracts[0];
+        $this->writes = fn (): ContractCatalogueWrites => app(ContractCatalogueWrites::class);
+    });
+
+    it('refuses a save from a stale list, so two staff editing at once never delete each other\'s work', function () {
+        catalogueStaff(['Update:ContractProduct', 'ViewAny:ContractCatalogue']);
+        ($this->writes)()->setProducts($this->a, [$this->products[0]->id]);
+        $seenByBoth = [$this->products[0]->id];
+
+        // The first person adds product 2 and saves.
+        ($this->writes)()->setProducts($this->a, [$this->products[0]->id, $this->products[1]->id], $seenByBoth);
+
+        // The second person, still on the old list, saves: refused, nothing removed.
+        expect(fn () => ($this->writes)()->setProducts($this->a, [], $seenByBoth))
+            ->toThrow(ValidationException::class, 'This list changed since you opened it. Reload');
+        inContract($this->a, fn () => expect(ContractProduct::query()->count())->toBe(2));
+
+        $loaded = [$this->variants[0]->id];
+        ($this->writes)()->setVariants($this->a, $this->products[0], [$this->variants[0]->id]);
+        ($this->writes)()->setVariants($this->a, $this->products[0], [$this->variants[0]->id, $this->variants[1]->id], $loaded);
+        expect(fn () => ($this->writes)()->setVariants($this->a, $this->products[0], [], $loaded))->toThrow(ValidationException::class, 'Reload');
+    });
+
+    it('adds or removes one variant without touching the others', function () {
+        catalogueStaff(['Update:ContractProduct']);
+        ($this->writes)()->setProducts($this->a, [$this->products[0]->id]);
+        ($this->writes)()->changeVariant($this->a, $this->variants[0], true);
+        ($this->writes)()->changeVariant($this->a, $this->variants[1], true);
+        ($this->writes)()->changeVariant($this->a, $this->variants[0], false);
+        ($this->writes)()->changeVariant($this->a, $this->variants[0], false);
+
+        inContract($this->a, fn () => expect(ContractProductVariant::query()->pluck('product_variant_id')->all())->toBe([$this->variants[1]->id]));
+        catalogueStaff([]);
+        expect(fn () => ($this->writes)()->changeVariant($this->a, $this->variants[1], false))->toThrow(AuthorizationException::class);
+    });
+
+    it('leaves archived products out of the overview and the wanted list, so they never block saving', function () {
+        catalogueStaff(['Update:ContractProduct', 'ViewAny:ContractCatalogue', 'Delete:Product']);
+        ($this->writes)()->setProducts($this->a, [$this->products[0]->id, $this->products[1]->id]);
+        app(ProductWrites::class)->archive($this->products[1]);
+
+        $overview = ($this->writes)()->overview($this->a);
+        expect($overview['products'])->toBe([$this->products[0]->id]);
+
+        ($this->writes)()->setProducts($this->a, [$this->products[0]->id, $this->products[1]->id], $overview['products']);
+        ($this->writes)()->setProducts($this->a, [$this->products[0]->id], $overview['products']);
+        inContract($this->a, fn () => expect(ContractProduct::query()->pluck('product_id')->sort()->values()->all())->toBe([$this->products[0]->id, $this->products[1]->id]));
+        expect(fn () => ($this->writes)()->setProducts($this->a, [999], $overview['products']))->toThrow(ValidationException::class);
+    });
+
+    it('keeps stock movements as a permanent record, and records a movement for any stock change', function () {
+        catalogueStaff(['Update:ProductStock']);
+        $movement = app(StockWrites::class)->set($this->variants[0], 7, 'Count');
+
+        $movement->reason = 'Edited';
+        expect(fn () => $movement->save())->toThrow(LogicException::class)
+            ->and(fn () => $movement->delete())->toThrow(LogicException::class)
+            ->and(StockMovement::query()->sole()->reason)->toBe('Count');
+
+        // A stock change made outside StockWrites still leaves a movement row.
+        $variant = ProductVariant::query()->findOrFail($this->variants[1]->id);
+        $variant->update(['stock' => 4]);
+        $other = StockMovement::query()->where('product_variant_id', $variant->id)->sole();
+        expect([$other->previous_quantity, $other->new_quantity])->toBe([0, 4])->and(StockMovement::query()->count())->toBe(2);
+    });
+
+    it('revokes update and delete on stock movements from the app database role', function () {
+        $role = config('audit.app_role');
+        if (! is_string($role) || $role === '') {
+            $this->markTestSkipped('audit.app_role is not set.');
+        }
+
+        expect(DB::scalar('select has_table_privilege(?, ?, ?)', [$role, 'stock_movements', 'UPDATE']))->toBeFalse()
+            ->and(DB::scalar('select has_table_privilege(?, ?, ?)', [$role, 'stock_movements', 'DELETE']))->toBeFalse();
+    });
 });

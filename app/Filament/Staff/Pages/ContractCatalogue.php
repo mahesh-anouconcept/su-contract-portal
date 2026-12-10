@@ -62,6 +62,9 @@ class ContractCatalogue extends Page implements HasSchemas, HasTable
     #[Url]
     public ?int $contractId = null;
 
+    /** @var list<int> The product set this screen loaded; a save is refused if the stored set has changed since. */
+    public array $loadedProductIds = [];
+
     /** @var array{products: list<int>, variants: array<int, int>, prices: array<int, int>}|null */
     private ?array $overviewCache = null;
 
@@ -75,7 +78,8 @@ class ContractCatalogue extends Page implements HasSchemas, HasTable
     public function mount(): void
     {
         abort_unless(static::canAccess(), 403);
-        $this->form->fill(['contractId' => $this->contractId, 'productIds' => $this->contract() === null ? [] : $this->overview()['products']]);
+        $this->loadedProductIds = $this->contract() === null ? [] : $this->overview()['products'];
+        $this->form->fill(['contractId' => $this->contractId, 'productIds' => $this->loadedProductIds]);
     }
 
     public function form(Schema $schema): Schema
@@ -86,7 +90,8 @@ class ContractCatalogue extends Page implements HasSchemas, HasTable
                 ->afterStateUpdated(function (?string $state, $set): void {
                     $this->contractId = $state === null ? null : (int) $state;
                     $this->overviewCache = null;
-                    $set('productIds', $this->contract() === null ? [] : $this->overview()['products']);
+                    $this->loadedProductIds = $this->contract() === null ? [] : $this->overview()['products'];
+                    $set('productIds', $this->loadedProductIds);
                     $this->resetTable();
                 }),
             CheckboxList::make('productIds')->label('Products this contract sells')->bulkToggleable()->searchable()->columns(['md' => 2])
@@ -107,8 +112,14 @@ class ContractCatalogue extends Page implements HasSchemas, HasTable
                 ->modalDescription('Products you untick are removed from this contract, with their variants and prices.')
                 ->action(function (): void {
                     $contract = $this->contract() ?? abort(404);
-                    Outcome::run(fn () => app(ContractCatalogueWrites::class)->setProducts($contract, array_map('intval', (array) ($this->data['productIds'] ?? []))), 'Products saved');
+                    $saved = Outcome::run(fn () => app(ContractCatalogueWrites::class)->setProducts($contract, array_map('intval', (array) ($this->data['productIds'] ?? [])), $this->loadedProductIds), 'Products saved');
                     $this->overviewCache = null;
+
+                    // After a refusal the loaded set stays the old one, so the person must reload before saving again.
+                    if ($saved) {
+                        $this->loadedProductIds = $this->overview()['products'];
+                    }
+
                     $this->resetTable();
                 }),
         ];
@@ -139,10 +150,7 @@ class ContractCatalogue extends Page implements HasSchemas, HasTable
                     ->action(function (ProductVariant $record): void {
                         $contract = $this->contract() ?? abort(404);
                         $sold = $this->isSold($record);
-                        $wanted = collect($this->overview()['variants'])->filter(fn (int $productId): bool => $productId === (int) $record->product_id)->keys()
-                            ->reject(fn (int $id): bool => $sold && $id === (int) $record->getKey())
-                            ->when(! $sold, fn ($ids) => $ids->push((int) $record->getKey()))->values()->all();
-                        Outcome::run(fn () => app(ContractCatalogueWrites::class)->setVariants($contract, $this->productOf($record), $wanted), $sold ? 'Variant removed' : 'Variant added');
+                        Outcome::run(fn () => app(ContractCatalogueWrites::class)->changeVariant($contract, $record, ! $sold), $sold ? 'Variant removed' : 'Variant added');
                         $this->overviewCache = null;
                     }),
                 Action::make('setPrice')->label('Set price')

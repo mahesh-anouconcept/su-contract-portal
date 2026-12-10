@@ -20,6 +20,9 @@ return [
         ["\$connection->statement('set transaction isolation level repeatable read, read only');", 'Static statement: verification reads rows and head from one consistent, read-only snapshot.'],
         ["\$head = (new Audit)->getConnection()->table('audit_chain_head')->where('id', 1)->value('hash');", 'Query builder read of the chain head on the audit connection. No raw SQL.'],
     ],
+    'database/migrations/2026_12_10_090000_create_stock_movements.php' => [
+        ['DB::unprepared("revoke update, delete, truncate on stock_movements from {$quoted}");', 'Revokes UPDATE, DELETE and TRUNCATE on stock movements from the app role. Role name comes from config, quoted by the query grammar.'],
+    ],
     'database/migrations/2026_12_09_080200_create_audits_table.php' => [
         ["DB::connection(\$connection)->table('audit_chain_head')->insert(['id' => 1, 'hash' => '']);", 'Query builder insert of the single chain head row. No raw SQL.'],
     ],
