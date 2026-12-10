@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Allowances\NoOrderLines;
+use App\Allowances\OrderLines;
 use App\Support\ContractContext;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
@@ -14,6 +16,8 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->scoped(ContractContext::class);
+        // Order lines arrive with task 13A, which binds its own implementation.
+        $this->app->bind(OrderLines::class, NoOrderLines::class);
     }
 
     /**

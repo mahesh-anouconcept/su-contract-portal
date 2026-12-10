@@ -2,6 +2,7 @@
 
 namespace App\Filament;
 
+use App\Allowances\AllowanceRefused;
 use App\Auth\ClientAccessRefused;
 use App\Auth\StaffRoleRefused;
 use App\Auth\StaffRoles;
@@ -24,7 +25,7 @@ final class Outcome
     {
         try {
             $change();
-        } catch (StaffRoleRefused|ClientAccessRefused|ContractRulesRefused|AuthorizationException|ValidationException $refused) {
+        } catch (StaffRoleRefused|ClientAccessRefused|ContractRulesRefused|AllowanceRefused|AuthorizationException|ValidationException $refused) {
             $reason = $refused instanceof ValidationException ? $refused->validator->errors()->first() : $refused->getMessage();
             Notification::make()->danger()->title('Not changed')->body($reason)->persistent()->send();
 

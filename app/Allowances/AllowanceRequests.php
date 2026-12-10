@@ -1,0 +1,127 @@
+<?php
+
+namespace App\Allowances;
+
+use App\Auth\ClientAccess;
+use App\Auth\ClientPermissions;
+use App\Models\AllowanceAdjustmentRequest;
+use App\Models\AllowanceEntry;
+use App\Models\AllowanceGroup;
+use App\Models\Membership;
+use Illuminate\Support\Facades\DB;
+use Lunar\Admin\Models\Staff;
+
+/**
+ * Client admins can't change an allowance: they ask, here, and Southern Uniforms staff decide.
+ * A request names the person (someone the admin can see: below their level, in their subtree),
+ * the group, how many, why, and optionally a paid order line to cover. Approving posts the
+ * adjustment; an approved request naming a line is also the client's approval to cover it.
+ */
+final class AllowanceRequests
+{
+    public function __construct(private readonly ClientAccess $access, private readonly Allowances $allowances) {}
+
+    public function request(Membership $person, int $groupId, int $quantity, string $reason, ?int $orderLineId, Membership $by): AllowanceAdjustmentRequest
+    {
+        return DB::transaction(function () use ($person, $groupId, $quantity, $reason, $orderLineId, $by): AllowanceAdjustmentRequest {
+            [$actor, $target] = $this->access->lockActorAndTarget($by, $person, ClientPermissions::REQUEST_ALLOWANCES);
+            $reason = trim($reason);
+
+            if (! AllowanceGroup::query()->whereKey($groupId)->exists()) {
+                throw new AllowanceRefused('Choose one of this contract’s allowance groups.');
+            }
+
+            if ($quantity === 0 || abs($quantity) > 999) {
+                throw new AllowanceRefused('Ask for between 1 and 999 items, up or down.');
+            }
+
+            if (mb_strlen($reason) < 3 || mb_strlen($reason) > 500) {
+                throw new AllowanceRefused('Give a reason (up to 500 characters).');
+            }
+
+            if ($orderLineId !== null && ($quantity < 0 || $orderLineId < 1)) {
+                throw new AllowanceRefused('Only an increase can be applied to a paid order.');
+            }
+
+            $request = new AllowanceAdjustmentRequest;
+            $request->forceFill([
+                'membership_id' => $target->getKey(),
+                'allowance_group_id' => $groupId,
+                'quantity' => $quantity,
+                'reason' => $reason,
+                'order_line_id' => $orderLineId,
+                'requested_by_membership_id' => $actor->getKey(),
+                'status' => AllowanceAdjustmentRequest::PENDING,
+            ])->save();
+
+            return $request;
+        });
+    }
+
+    /** Approves a pending request and posts its adjustment. */
+    public function approve(AllowanceAdjustmentRequest $request, Staff $by, ?string $note = null): AllowanceEntry
+    {
+        return DB::transaction(function () use ($request, $by, $note): AllowanceEntry {
+            $actor = StaffActor::assert($by, StaffActor::ADJUST);
+            $locked = $this->lockPending($request);
+            $requester = Membership::query()->with('user')->find($locked->requested_by_membership_id);
+            $person = Membership::query()->findOrFail($locked->membership_id);
+
+            $entry = $this->allowances->adjust(
+                $person,
+                $locked->allowance_group_id,
+                $locked->quantity,
+                $locked->reason,
+                'Client request #'.$locked->getKey().' by '.($requester?->user->name ?? 'a client admin'),
+                null,
+                $actor,
+                $locked,
+            );
+
+            $this->decide($locked, AllowanceAdjustmentRequest::APPROVED, $actor, $note);
+
+            return $entry;
+        });
+    }
+
+    public function decline(AllowanceAdjustmentRequest $request, Staff $by, string $note): void
+    {
+        DB::transaction(function () use ($request, $by, $note): void {
+            $actor = StaffActor::assert($by, StaffActor::ADJUST);
+            $locked = $this->lockPending($request);
+
+            if (mb_strlen(trim($note)) < 3) {
+                throw new AllowanceRefused('Say why the request is declined.');
+            }
+
+            $this->decide($locked, AllowanceAdjustmentRequest::DECLINED, $actor, $note);
+        });
+    }
+
+    private function lockPending(AllowanceAdjustmentRequest $request): AllowanceAdjustmentRequest
+    {
+        $locked = AllowanceAdjustmentRequest::query()->whereKey($request->getKey())->lockForUpdate()->firstOrFail();
+
+        if ($locked->status !== AllowanceAdjustmentRequest::PENDING) {
+            throw new AllowanceRefused('This request has already been decided.');
+        }
+
+        return $locked;
+    }
+
+    private function decide(AllowanceAdjustmentRequest $request, string $status, Staff $actor, ?string $note): void
+    {
+        $note = $note === null ? null : trim($note);
+
+        if ($note !== null && mb_strlen($note) > 500) {
+            throw new AllowanceRefused('Keep the note to 500 characters.');
+        }
+
+        $request->forceFill([
+            'status' => $status,
+            'decided_by_staff_id' => $actor->getKey(),
+            'decided_at' => now(),
+            'decision_note' => $note === '' ? null : $note,
+        ])->save();
+    }
+}

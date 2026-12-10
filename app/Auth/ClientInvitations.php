@@ -2,6 +2,7 @@
 
 namespace App\Auth;
 
+use App\Allowances\Allowances;
 use App\Auth\Notifications\ClientInvited;
 use App\Models\Account;
 use App\Models\Contract;
@@ -124,6 +125,7 @@ final class ClientInvitations
 
             $user->forceFill(['password' => $password, 'activated_at' => now()])->save();
             $invitation->forceFill(['used_at' => now()])->save();
+            app(Allowances::class)->start($membership); // Task 12A: their allowance starts now
 
             return true;
         });

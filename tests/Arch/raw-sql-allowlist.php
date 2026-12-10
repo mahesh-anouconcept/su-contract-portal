@@ -91,6 +91,11 @@ return [
         ["DB::unprepared(<<<'SQL'", 'Static DDL in up(): triggers that keep an order on its pinned version and refuse deletes and TRUNCATE. No user input.'],
         ["DB::unprepared(<<<'SQL'", 'Static DDL in down(): removes those triggers and functions. No user input.'],
     ],
+    'database/migrations/2026_12_10_090000_create_allowances.php' => [
+        ["DB::unprepared(<<<'SQL'", 'Static DDL in up(): allowance CHECK constraints, partial unique indexes, the add-only and reversal triggers. No user input.'],
+        ['DB::unprepared("revoke update, delete, truncate on allowance_entries from {$quoted};");', 'Revokes writes on the ledger from the app role. Role name comes from config, quoted by the query grammar.'],
+        ["DB::unprepared(<<<'SQL'", 'Static DDL in down(): drops the trigger functions. No user input.'],
+    ],
     'app/Support/AddressSuggestions.php' => [
         ['DB::select("select set_config(\'statement_timeout\', ?, true)", [(string) self::TIME_BUDGET_MS]);', 'Static statement with a bound parameter: a transaction-local time budget for the public-data address search.'],
     ],
