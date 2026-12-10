@@ -31,6 +31,15 @@ final class StaffPermissions
                 'Create:Membership' => 'Invite a contract’s main client admin',
             ],
         ],
+        'Contracts' => [
+            'description' => 'Each contract’s published versions, and where its orders can be delivered.',
+            'permissions' => [
+                'ViewAny:ContractVersion' => 'See contract versions',
+                'Publish:Contract' => 'Publish a new contract version',
+                'ViewAny:Account' => 'See branch, site and sub-agent delivery addresses',
+                'Update:Account' => 'Change delivery addresses and mark sub-agents',
+            ],
+        ],
         'Roles' => [
             'description' => 'The roles staff can hold, and what each role allows.',
             'permissions' => [
@@ -44,9 +53,10 @@ final class StaffPermissions
 
     /**
      * Permissions used by actions that have no staff screen of their own yet, so Shield doesn't
-     * generate them. Create:Membership moves to the people directory screen (task 11A).
+     * generate them. The Contracts permissions belong to staff pages (task 12C), not resources.
+     * Create:Membership moves to the people directory screen (task 11A).
      */
-    public const ACTION_ONLY = ['Create:Membership'];
+    public const ACTION_ONLY = ['Create:Membership', 'ViewAny:ContractVersion', 'Publish:Contract', 'ViewAny:Account', 'Update:Account'];
 
     /** @return list<string> */
     public static function names(): array

@@ -6,10 +6,12 @@ use App\Auth\ClientAccessRefused;
 use App\Auth\StaffRoleRefused;
 use App\Auth\StaffRoles;
 use App\Auth\StepUp;
+use App\ContractEngine\ContractRulesRefused;
 use Closure;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Validation\ValidationException;
 use SensitiveParameter;
 
 /**
@@ -22,8 +24,9 @@ final class Outcome
     {
         try {
             $change();
-        } catch (StaffRoleRefused|ClientAccessRefused|AuthorizationException $refused) {
-            Notification::make()->danger()->title('Not changed')->body($refused->getMessage())->persistent()->send();
+        } catch (StaffRoleRefused|ClientAccessRefused|ContractRulesRefused|AuthorizationException|ValidationException $refused) {
+            $reason = $refused instanceof ValidationException ? $refused->validator->errors()->first() : $refused->getMessage();
+            Notification::make()->danger()->title('Not changed')->body($reason)->persistent()->send();
 
             return false;
         }
