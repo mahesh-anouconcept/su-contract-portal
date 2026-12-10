@@ -35,12 +35,12 @@ class OrderConfirmationPage extends Page
 
     public static function getRoutePath(Panel $panel): string
     {
-        return '/orders/{order}';
+        return '/orders/{orderId}';
     }
 
-    public function mount(int $order): void
+    public function mount(int $orderId): void
     {
-        $this->order = $order;
+        $this->order = $orderId;
         abort_if($this->detail() === null, 404);
     }
 

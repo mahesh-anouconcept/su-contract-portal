@@ -4,7 +4,7 @@
         <div class="sf-gallery">
             <div class="sf-gallery__main">
                 @if ($this->imageId !== null)
-                    <img src="{{ route('filament.portal.shop-media', ['product' => $product['id'], 'media' => $this->imageId, 'size' => 'medium']) }}" alt="{{ $product['name'] }}">
+                    <img src="{{ route('filament.portal.shop-media', ['productId' => $product['id'], 'mediaId' => $this->imageId, 'size' => 'medium']) }}" alt="{{ $product['name'] }}">
                 @else
                     No photo yet
                 @endif
@@ -13,7 +13,7 @@
                 <div class="sf-thumbs">
                     @foreach ($product['images'] as $image)
                         <button type="button" class="sf-thumb" wire:click="chooseImage({{ $image }})" aria-pressed="{{ $this->imageId === $image ? 'true' : 'false' }}" aria-label="Show photo {{ $loop->iteration }}">
-                            <img src="{{ route('filament.portal.shop-media', ['product' => $product['id'], 'media' => $image, 'size' => 'small']) }}" alt="">
+                            <img src="{{ route('filament.portal.shop-media', ['productId' => $product['id'], 'mediaId' => $image, 'size' => 'small']) }}" alt="">
                         </button>
                     @endforeach
                 </div>

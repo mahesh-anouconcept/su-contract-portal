@@ -77,7 +77,7 @@ class ClientPanelProvider extends PanelProvider
             ->login(Login::class)
             ->pages([Shop::class, ProductPage::class, CartPage::class, CheckoutPage::class, OrderConfirmationPage::class, AcceptTerms::class, PrivacyNotice::class, MyAllowance::class, TeamAllowances::class, OrderApprovalsInbox::class, MyDetails::class])
             ->authenticatedRoutes(function (): void {
-                Route::get('/shop/media/{product}/{media}/{size?}', ShopMediaController::class)
+                Route::get('/shop/media/{productId}/{mediaId}/{size?}', ShopMediaController::class)
                     ->whereNumber(['product', 'media'])->whereIn('size', ['small', 'medium', 'original'])->name('shop-media');
             })
             ->renderHook(PanelsRenderHook::HEAD_END, fn (): string => '<link rel="stylesheet" href="'.e(asset('css/storefront.css')).'?v=1">')

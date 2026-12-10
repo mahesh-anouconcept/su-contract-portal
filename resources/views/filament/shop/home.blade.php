@@ -39,10 +39,10 @@
         @else
             <div class="sf-grid">
                 @foreach ($products as $product)
-                    <a class="sf-product" href="{{ \App\Filament\Client\Pages\ProductPage::getUrl(['product' => $product['id']]) }}" wire:key="p{{ $product['id'] }}">
+                    <a class="sf-product" href="{{ \App\Filament\Client\Pages\ProductPage::getUrl(['productId' => $product['id']]) }}" wire:key="p{{ $product['id'] }}">
                         <div class="sf-product__img">
                             @if ($product['image'] !== null)
-                                <img src="{{ route('filament.portal.shop-media', ['product' => $product['id'], 'media' => $product['image'], 'size' => 'small']) }}" alt="{{ $product['name'] }}" loading="lazy">
+                                <img src="{{ route('filament.portal.shop-media', ['productId' => $product['id'], 'mediaId' => $product['image'], 'size' => 'small']) }}" alt="{{ $product['name'] }}" loading="lazy">
                             @else
                                 No photo yet
                             @endif

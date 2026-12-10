@@ -111,7 +111,7 @@
             </section>
 
             <button type="button" class="sf-btn sf-btn--big" wire:click="placeOrder" wire:loading.attr="disabled" wire:target="placeOrder"
-                    @disabled($preview === null || $delivery === '')>
+                    @disabled($preview === null || $this->delivery === '')>
                 <span wire:loading.remove wire:target="placeOrder">Place order</span>
                 <span wire:loading wire:target="placeOrder">Placing your order…</span>
             </button>

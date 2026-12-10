@@ -12,6 +12,7 @@ use Filament\Pages\Page;
 use Filament\Panel;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Livewire\Attributes\Locked;
 use Override;
 
@@ -47,13 +48,18 @@ class ProductPage extends Page
 
     public static function getRoutePath(Panel $panel): string
     {
-        return '/shop/products/{product}';
+        return '/shop/products/{productId}';
     }
 
-    public function mount(int $product): void
+    public function mount(int $productId): void
     {
-        $this->product = $product;
-        $found = app(Storefront::class)->product($product);
+        $this->product = $productId;
+        try {
+            $found = app(Storefront::class)->product($productId);
+        } catch (ModelNotFoundException) {
+            abort(404);
+        }
+
         $this->variantId = count($found['variants']) === 1 ? $found['variants'][0]['id'] : null;
         $this->imageId = $found['images'][0] ?? null;
     }
@@ -70,12 +76,14 @@ class ProductPage extends Page
 
     public function chooseVariant(int $variantId): void
     {
-        $this->variantId = $variantId;
+        // Only a size of this product counts; anything else the browser sends is dropped.
+        $found = collect(app(Storefront::class)->product($this->product)['variants'])->firstWhere('id', $variantId);
+        $this->variantId = $found === null ? null : $variantId;
     }
 
     public function chooseImage(int $mediaId): void
     {
-        $this->imageId = $mediaId;
+        $this->imageId = in_array($mediaId, app(Storefront::class)->product($this->product)['images'], true) ? $mediaId : $this->imageId;
     }
 
     public function step(int $by): void
@@ -110,11 +118,12 @@ class ProductPage extends Page
     {
         $shop = app(Storefront::class);
         $product = $shop->product($this->product);
-        $cover = $this->variantId === null ? null : $shop->cover($this->variantId, $this->quantity);
+        $chosen = collect($product['variants'])->firstWhere('id', $this->variantId);
+        $cover = $chosen === null ? null : $shop->cover((int) $chosen['id'], $this->quantity);
 
         return $schema->components([View::make('filament.shop.product')->viewData([
             'product' => $product,
-            'chosen' => collect($product['variants'])->firstWhere('id', $this->variantId),
+            'chosen' => $chosen,
             'cover' => $cover,
         ])]);
     }

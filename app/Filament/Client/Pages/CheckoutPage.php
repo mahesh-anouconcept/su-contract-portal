@@ -89,7 +89,7 @@ class CheckoutPage extends Page
             return;
         }
 
-        $this->redirect(OrderConfirmationPage::getUrl(['order' => $order->order_id]));
+        $this->redirect(OrderConfirmationPage::getUrl(['orderId' => $order->order_id]));
     }
 
     protected function getHeaderActions(): array

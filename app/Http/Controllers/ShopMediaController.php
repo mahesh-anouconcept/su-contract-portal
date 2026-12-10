@@ -15,11 +15,11 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class ShopMediaController extends Controller
 {
-    public function __invoke(ClientAccess $access, Catalogue $catalogue, int $product, int $media, string $size = 'original'): Response
+    public function __invoke(ClientAccess $access, Catalogue $catalogue, int $productId, int $mediaId, string $size = 'original'): Response
     {
         abort_unless($access->current()?->isActive() === true, 403);
 
-        $found = $catalogue->media($product, $media);
+        $found = $catalogue->media($productId, $mediaId);
         abort_unless(str_starts_with((string) $found['mime_type'], 'image/'), 404);
 
         $file = Media::query()->findOrFail($found['id']);
