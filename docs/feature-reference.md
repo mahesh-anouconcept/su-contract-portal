@@ -228,7 +228,7 @@ Each contract can set how its client portal looks: a display name, a logo, colou
 
 - **Colours reach CSS only through `ContractBrand`,** which checks `#RRGGBB` again every time it reads, so a bad database value falls back to the default. The database also refuses it.
 - **Plain text only.** Names and the help contact have control characters removed and are always shown escaped.
-- **Not built yet (needs a later task or the owner's OK):** the branded sign-in page (`/c/{key}/login`, signed and keyed, with a rotatable key), emails that embed the logo, and order PDFs. Until then, sign-in pages and invitation pages use the Southern Uniforms brand.
+- **Not built yet:** emails that embed the logo, and order PDFs (later tasks).
 
 ## Payer, approvals and order states (Task 12B)
 
@@ -384,8 +384,6 @@ Safety rules built in:
 - The Stripe client reads its key when first needed in a request or job, so a changed key applies at once.
 - Outside production the Stripe client refuses any key that is not `sk_test_` or `rk_test_`, whether it comes from the database or from `.env`.
 - The webhook ignores (records as `ignored:livemode_mismatch`) any event whose `livemode` differs from the configured mode.
-
-- **Not built yet:** emails that embed the logo, and order PDFs (later tasks).
 
 ## Branded sign-in page (Task 7B)
 
