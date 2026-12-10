@@ -195,6 +195,14 @@ describe('a refund that failed', function () {
         expect(array_sum(refundRows($this->order)))->toBe(3200);
     });
 
+    it('refuses to record a repayment once the item was refunded again up to its shipped value', function () {
+        $this->refunds->refund($this->order, $this->line, 2200, 'Re-issued', StaffRefunds::newToken(), $this->staff);
+
+        expect(fn () => $this->refunds->recordAlternative($this->order, $this->refund->id, 'BANK-9', $this->staff))->toThrow(OrderRefused::class, 'shipped value')
+            ->and(array_sum(refundRows($this->order)))->toBe(3200)
+            ->and(DB::table('audits')->where('event', 'staff_alternative_refund')->count())->toBe(0);
+    });
+
     it('needs a reference, a failed refund of this order, and the permission', function () {
         expect(fn () => $this->refunds->recordAlternative($this->order, $this->refund->id, '  ', $this->staff))->toThrow(OrderRefused::class)
             ->and(fn () => $this->refunds->recordAlternative($this->order, 999_999, 'X', $this->staff))->toThrow(ModelNotFoundException::class)

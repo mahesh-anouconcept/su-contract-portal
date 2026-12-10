@@ -37,3 +37,7 @@ Southern Uniforms staff see orders and people across contracts in one place. A s
 - **Notices to staff:** `StaffContracts::recipientsFor()` lists staff to tell about an order in a contract: active, with an authenticator app, holding the permission and allowed to see the contract. The approval email sender must use it (no sender exists yet).
 - **Not built here:** leavers (people who left a contract) are Task 11C.
 - **For Tasks 15 and 16:** an order that goes from partly shipped to cancelled never reaches delivered, so its shipped employer-paid goods never become billable. Tasks 15 and 16 must handle this.
+
+## Deployment note
+
+The migration limits every existing staff member who is not a super admin to **no contracts**. After the release, a super admin grants each staff member their contracts on the staff contract access screen.

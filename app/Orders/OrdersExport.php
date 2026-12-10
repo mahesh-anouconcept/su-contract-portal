@@ -39,8 +39,13 @@ final class OrdersExport
         $staff = StaffActor::assert($by, self::PERMISSION);
         $key = 'orders-export:'.$staff->getKey();
 
-        // attempt() counts and checks in one step, so parallel requests cannot all slip under the limit.
-        $response = RateLimiter::attempt($key, self::PER_MINUTE, function () use ($staff, $contractId, $state, $search): StreamedResponse {
+        // Count first, then check: hit() increments atomically, so parallel requests cannot all
+        // slip under the limit, and a refused (over-cap) export still counts.
+        if (RateLimiter::hit($key, 60) > self::PER_MINUTE) {
+            throw new OrderRefused('You have exported several times in the last minute. Wait a moment and try again.');
+        }
+
+        $response = (function () use ($staff, $contractId, $state, $search): StreamedResponse {
             $orders = $this->reader->matching($this->reader->filtered($this->reader->orders($staff), $contractId, $state), $search);
             $rows = $orders->count();
 
@@ -56,11 +61,7 @@ final class OrdersExport
             ]));
 
             return $this->stream($orders);
-        }, 60);
-
-        if (! $response instanceof StreamedResponse) {
-            throw new OrderRefused('You have exported several times in the last minute. Wait a moment and try again.');
-        }
+        })();
 
         return $response;
     }

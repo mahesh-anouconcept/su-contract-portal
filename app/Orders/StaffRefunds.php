@@ -91,8 +91,20 @@ final class StaffRefunds
     public function recordAlternative(int $orderId, int $refundRequestId, string $reference, Staff $by): RefundRequest
     {
         return $this->inOrder($orderId, $by, function (OrderDetail $order, Staff $staff) use ($refundRequestId, $reference): RefundRequest {
-            if (! RefundRequest::query()->whereKey($refundRequestId)->where('order_id', $order->order_id)->exists()) {
-                throw (new ModelNotFoundException)->setModel(RefundRequest::class, [$refundRequestId]);
+            $locked = $this->states->lock($order->order_id);
+            $failed = RefundRequest::query()->whereKey($refundRequestId)->where('order_id', $locked->order_id)->first()
+                ?? throw (new ModelNotFoundException)->setModel(RefundRequest::class, [$refundRequestId]);
+
+            // A staff refund repaid another way counts again, so it must still fit the shipped cap
+            // (a failed refund may already have been re-issued).
+            if (str_starts_with((string) $failed->cause, self::CAUSE_PREFIX) && $failed->alternative_refund_recorded_at === null) {
+                $line = collect($this->lines->ofOrder($locked->order_id))->first(fn (PlacedLine $saved): bool => $saved->id === (int) $failed->order_line_id)
+                    ?? throw new OrderRefused('That item isn’t part of this order.');
+                $shipped = $line->lineTotalCents - $line->unshippedCents();
+
+                if ($this->counted($line->id, self::CAUSE_PREFIX.'%') + (int) $failed->amount_cents > $shipped) {
+                    throw new OrderRefused('This item has already been refunded up to its shipped value, so this repayment cannot be recorded.');
+                }
             }
 
             $request = $this->refunds->recordAlternativeRefund($refundRequestId, $reference);

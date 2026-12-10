@@ -129,6 +129,18 @@ describe('limits', function () {
             ->and(DB::table('audits')->where('event', 'orders_exported')->count())->toBe(OrdersExport::PER_MINUTE);
     });
 
+    it('counts refused (over-cap) attempts towards the limit too', function () {
+        $admin = signedIn(superAdmin());
+        RateLimiter::clear('orders-export:'.$admin->id);
+        $small = new OrdersExport(app(StaffOrderReader::class), cap: 1);
+
+        foreach (range(1, OrdersExport::PER_MINUTE) as $time) {
+            expect(fn () => $small->download($admin, null, null, ''))->toThrow(OrderRefused::class, 'at most 1');
+        }
+
+        expect(fn () => app(OrdersExport::class)->download($admin, $this->a->id, null, ''))->toThrow(OrderRefused::class, 'Wait a moment');
+    });
+
     it('writes the audit row before the first byte, with who, the filters and the row count', function () {
         $admin = signedIn(superAdmin());
         $response = app(OrdersExport::class)->download($admin, $this->a->id, 'awaiting_approval', 'Rose');
