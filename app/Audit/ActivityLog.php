@@ -11,6 +11,7 @@ use App\Models\Membership;
 use App\Models\Scopes\ContractScope;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 use Lunar\Admin\Models\Staff;
 
@@ -43,7 +44,7 @@ final class ActivityLog
     public function forStaff(?Staff $staff = null): Builder
     {
         $staff ??= StaffContracts::signedIn();
-        $query = Audit::query()->withoutGlobalScope(ContractScope::class)->with('user')->latest('audits.created_at')->latest('audits.id');
+        $query = $this->withActors(Audit::query()->withoutGlobalScope(ContractScope::class));
 
         if (PanelAccess::isActiveSuperAdmin($staff)) {
             return $query;
@@ -57,7 +58,7 @@ final class ActivityLog
     /** @return Builder<Audit> */
     public function forClient(?Membership $me): Builder
     {
-        $query = Audit::query()->with('user')->latest('audits.created_at')->latest('audits.id');
+        $query = $this->withActors(Audit::query());
 
         if ($me === null || ! $me->isActive() || ! $this->access->can($me, ClientPermissions::VIEW_ACTIVITY)) {
             return $query->whereIn('audits.id', []);
@@ -68,14 +69,33 @@ final class ActivityLog
         return $query->where('audits.user_type', (new User)->getMorphClass())->whereIn('audits.user_id', $people);
     }
 
+    /**
+     * Newest first, with the actor's name read in the same query. (A morph relation would build its own
+     * Audit query, which carries the contract scope again, so it is not used.)
+     *
+     * @param  Builder<Audit>  $query
+     * @return Builder<Audit>
+     */
+    private function withActors(Builder $query): Builder
+    {
+        $users = (new User)->getTable();
+        $staff = (new Staff)->getTable();
+
+        return $query->select('audits.*')
+            ->selectSub(User::query()->select('name')->whereColumn("{$users}.id", 'audits.user_id')->limit(1), 'actor_user_name')
+            ->selectSub(Staff::query()->select('first_name')->whereColumn("{$staff}.id", 'audits.user_id')->limit(1), 'actor_staff_first')
+            ->selectSub(Staff::query()->select('last_name')->whereColumn("{$staff}.id", 'audits.user_id')->limit(1), 'actor_staff_last')
+            ->latest('audits.created_at')->latest('audits.id');
+    }
+
     /** The person's name for the screens: a client user, a staff member, or "System". */
     public static function actorName(Audit $audit): string
     {
-        $actor = $audit->user;
+        $type = $audit->user_type === null ? null : Model::getActualClassNameForMorph($audit->user_type);
 
-        return match (true) {
-            $actor instanceof User => (string) $actor->name,
-            $actor instanceof Staff => trim($actor->first_name.' '.$actor->last_name),
+        return match ($type) {
+            User::class => (string) ($audit->getAttribute('actor_user_name') ?? 'Unknown person'),
+            Staff::class => trim($audit->getAttribute('actor_staff_first').' '.$audit->getAttribute('actor_staff_last')) ?: 'Staff member',
             default => 'System',
         };
     }
