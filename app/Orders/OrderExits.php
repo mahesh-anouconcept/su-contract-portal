@@ -7,10 +7,12 @@ use App\Allowances\StaffActor;
 use App\Auth\ClientAccess;
 use App\Enums\OrderState;
 use App\Enums\Payer;
+use App\Lunar\Models\OrderLine;
 use App\Models\AllowanceEntry;
 use App\Models\Membership;
 use App\Models\OrderApproval;
 use App\Models\OrderDetail;
+use App\Shipping\ShipStationOrders;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Lunar\Admin\Models\Staff;
@@ -26,12 +28,17 @@ use Throwable;
  *
  * - rejected, approval_expired, cancelled: release, and refund the card lines (if they were paid).
  * - payment_expired: nothing was paid, so only the release.
- * - cancelled after part shipped: only the unshipped units are released and refunded.
+ * - the rest of a partly shipped order (cancelRest): the unshipped units are released and refunded, a
+ *   `cancelled` count is written on each line, and the order ends in `shipped`, not `cancelled`, so it is
+ *   still delivered and billed for what shipped.
  * Cancelling or expiring a payment also expires the open Checkout Session (task 14), after commit.
  */
 final class OrderExits
 {
     public const CANCEL_PERMISSION = 'Cancel:Order';
+
+    /** The refund cause for the units cancelled by cancelRest (one per line: a repeat is refused). */
+    public const CANCEL_REST_CAUSE = 'cancel_rest';
 
     public function __construct(
         private readonly OrderStates $states,
@@ -40,6 +47,7 @@ final class OrderExits
         private readonly RefundRequests $refunds,
         private readonly CheckoutSessions $sessions,
         private readonly ClientAccess $access,
+        private readonly ShipStationOrders $shipStation,
     ) {}
 
     /**
@@ -64,6 +72,74 @@ final class OrderExits
 
             return $this->leave($locked, OrderState::Cancelled, $actor, $reason);
         });
+    }
+
+    /**
+     * Cancels what has not shipped of a partly shipped order: staff with `Cancel:Order`, or the person
+     * who placed it. Only product lines count. Each line's open units (not shipped, not cancelled yet)
+     * are released from the allowance, refunded if the card paid for them, and written as `cancelled`.
+     * The order then moves to shipped. Freight, decoration and adjustment lines are not refunded here
+     * (staff can refund them from the order page). ShipStation is told afterwards, best effort.
+     *
+     * @param  Staff|Membership  $by  the signed-in person; re-read here
+     * @return bool false if the rest was already cancelled
+     */
+    public function cancelRest(int $orderId, Staff|Membership $by, string $reason): bool
+    {
+        $reason = trim($reason);
+
+        if (mb_strlen($reason) < 3 || mb_strlen($reason) > 500) {
+            throw new OrderRefused('Say why the rest of the order is cancelled (up to 500 characters).');
+        }
+
+        $done = DB::transaction(function () use ($orderId, $by, $reason): bool {
+            $actor = $by instanceof Staff
+                ? OrderActor::staff(StaffActor::assert($by, self::CANCEL_PERMISSION))
+                : OrderActor::client($this->lockBuyer($orderId, $by));
+            $locked = $this->states->lock($orderId);
+
+            if ($locked->state === OrderState::Shipped && OrderLine::query()->where('order_id', $orderId)->where('cancelled', '>', 0)->exists()) {
+                return false;
+            }
+
+            if ($locked->state !== OrderState::PartiallyShipped) {
+                throw new OrderRefused('Only an order that is partly shipped can have the rest cancelled.');
+            }
+
+            $lines = array_values(array_filter($this->lines->ofOrder($orderId), fn (PlacedLine $line): bool => $line->type === 'product' && $line->openUnits() > 0));
+            $accountIds = AllowanceEntry::query()->whereIn('order_line_id', array_map(fn (PlacedLine $line): int => $line->id, $lines))
+                ->where('type', AllowanceEntry::RESERVE)->distinct()->pluck('allowance_account_id')->map(fn (mixed $id): int => (int) $id)->all();
+
+            if ($accountIds !== []) {
+                $this->allowances->lockAccounts($accountIds);
+            }
+
+            foreach ($lines as $line) {
+                if ($line->allowanceGroupId !== null) {
+                    $this->allowances->release($line->id, 'Rest of the order cancelled');
+                }
+
+                if ($locked->card_paid_at !== null && $line->payer === Payer::Employee) {
+                    $this->refunds->request($locked, $line, self::CANCEL_REST_CAUSE, $line->unshippedCents());
+                }
+
+                OrderLine::query()->findOrFail($line->id)->forceFill(['cancelled' => $line->cancelled + $line->openUnits()])->save();
+            }
+
+            $this->states->apply($locked, OrderState::Shipped, $actor, 'Rest of the order cancelled: '.$reason);
+
+            DB::afterCommit(function () use ($orderId): void {
+                try {
+                    $this->shipStation->cancelRemaining($orderId);
+                } catch (Throwable $failed) {
+                    report($failed);
+                }
+            });
+
+            return true;
+        });
+
+        return $done;
     }
 
     /**

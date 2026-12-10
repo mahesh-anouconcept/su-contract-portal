@@ -32,7 +32,7 @@ enum OrderState: string
             self::AwaitingApproval => [self::Approved, self::Rejected, self::ApprovalExpired, self::Cancelled],
             self::Approved => [self::SentToShipstation, self::AwaitingApproval, self::Cancelled],
             self::SentToShipstation => [self::PartiallyShipped, self::Shipped, self::Approved],
-            self::PartiallyShipped => [self::Shipped, self::Cancelled],
+            self::PartiallyShipped => [self::Shipped], // the rest is cancelled through OrderExits::cancelRest, which ends in Shipped
             self::Shipped => [self::Delivered],
             self::Delivered, self::Rejected, self::ApprovalExpired, self::PaymentExpired, self::Cancelled => [],
         };

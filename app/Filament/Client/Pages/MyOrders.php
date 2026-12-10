@@ -10,6 +10,7 @@ use App\Models\OrderDetail;
 use App\Orders\OrderSummary;
 use App\Orders\OrderViews;
 use App\Orders\Reorder;
+use App\Shipping\OrderShipping;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
@@ -27,7 +28,7 @@ use Override;
 /**
  * "My orders": the orders the signed-in person placed or that are for them, and nobody else's.
  * Every action runs on a record fetched through OrderViews::mine(), so a crafted request for
- * another order is refused. Cancel and tracking links come with task 16 (not built yet).
+ * another order is refused. Tracking and cancelled units come from task 16A; cancelling an order is on the orders desk.
  */
 class MyOrders extends Page implements HasTable
 {
@@ -74,8 +75,23 @@ class MyOrders extends Page implements HasTable
                 OrderScreens::viewAction(),
                 Action::make('open')->label('Open')->icon('heroicon-m-arrow-top-right-on-square')->color('gray')
                     ->url(fn (OrderDetail $record): string => OrderConfirmationPage::getUrl(['orderId' => $record->order_id])),
+                $this->trackingAction(),
                 $this->reorderAction(),
             ]);
+    }
+
+    /** Shipments with their tracking numbers and links, and any cancelled units, of one of my orders. */
+    private function trackingAction(): Action
+    {
+        return Action::make('tracking')
+            ->label('Tracking')
+            ->icon('heroicon-m-truck')
+            ->color('gray')
+            ->visible(fn (OrderDetail $record): bool => in_array($record->state, [OrderState::PartiallyShipped, OrderState::Shipped, OrderState::Delivered], true))
+            ->modalHeading(fn (OrderDetail $record): string => "Order #{$record->order_id}: shipping")
+            ->modalContent(fn (OrderDetail $record) => view('filament.orders.shipping', ['shipping' => app(OrderShipping::class)->for($record->order_id)]))
+            ->modalSubmitAction(false)
+            ->modalCancelActionLabel('Close');
     }
 
     private function reorderAction(): Action
