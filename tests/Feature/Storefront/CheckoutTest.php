@@ -407,7 +407,7 @@ describe('GST', function () {
         TaxZone::query()->update(['default' => false]);
         $before = checkoutData();
 
-        expect(fn () => ($this->place)())->toThrow(CartRefused::class, 'GST rate')->and(checkoutData())->toBe($before);
+        expect(fn () => ($this->place)())->toThrow(CartRefused::class, 'unavailable items')->and(checkoutData())->toBe($before);
     });
 
     it('refuses an item whose tax class has no rate', function () {
@@ -415,7 +415,7 @@ describe('GST', function () {
         TaxRateAmount::query()->delete();
         $before = checkoutData();
 
-        expect(fn () => ($this->place)())->toThrow(CartRefused::class, 'GST rate')->and(checkoutData())->toBe($before);
+        expect(fn () => ($this->place)())->toThrow(CartRefused::class, 'unavailable items')->and(checkoutData())->toBe($before);
     });
 
     it('allows a tax class the config lists as GST-free, with a 0% breakdown', function () {

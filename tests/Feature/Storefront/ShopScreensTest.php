@@ -28,6 +28,8 @@ use Livewire\Livewire;
 use Lunar\FieldTypes\Text;
 use Lunar\FieldTypes\TranslatedText;
 use Lunar\Models\Collection;
+use Lunar\Models\TaxRateAmount;
+use Spatie\LaravelBlink\BlinkFacade;
 
 beforeEach(function () {
     $this->w = shopWorld();
@@ -161,6 +163,20 @@ describe('the cart page', function () {
         Livewire::test(CartPage::class)->assertSee('has no price for your contract')->assertSeeHtml('disabled');
         $stale = collect(app(ContractCart::class)->view()->unavailableLines)->sole();
         Livewire::test(CartPage::class)->call('remove', $stale->id)->assertDontSee('has no price');
+    });
+
+    it('sets aside a line with no GST rate, keeps the page and badge working, and lets the member remove it', function () {
+        stockCart($this->person, $this->w['tops'], 1);
+        stockCart($this->person, $this->w['cap'], 1);
+        TaxRateAmount::query()->delete();
+        BlinkFacade::flush();
+        ($this->openAs)($this->person);
+
+        expect(CartPage::getNavigationBadge())->toBeNull();
+        Livewire::test(CartPage::class)->assertSee('no GST rate set up');
+        $stale = collect(app(ContractCart::class)->view()->unavailableLines);
+        expect($stale)->toHaveCount(2);
+        Livewire::test(CartPage::class)->call('remove', $stale->first()->id)->assertOk();
     });
 
     it('shows the contract’s refusal when the person can’t pay for the extras', function () {
