@@ -21,7 +21,7 @@ use Illuminate\Support\Collection;
  *
  * Units to bill per order line:
  * - employer product lines: shipped minus returned;
- * - card-paid product lines: employer_units, the part covered from the allowance;
+ * - card-paid product lines: the part covered from the allowance (employer_units), but never more than shipped minus returned;
  * - employer freight, decoration and adjustment lines: in full (the whole quantity);
  * - everything else (card-paid freight and so on): nothing. Card-paid amounts never go to the employer.
  *
@@ -75,7 +75,7 @@ final class Billables
         if ($line->line_type === 'product') {
             return match ($line->payer) {
                 Payer::Employer->value => max(0, $line->shipped - $line->returned),
-                default => max(0, min($line->employer_units, $line->quantity)),
+                default => max(0, min($line->employer_units, $line->shipped - $line->returned)),
             };
         }
 

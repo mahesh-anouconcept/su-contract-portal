@@ -9,6 +9,7 @@ use App\Models\InvoiceLine;
 use App\Orders\BillableFrom;
 use App\Support\ContractContext;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -232,9 +233,11 @@ final class InvoiceGenerator
         $ids = [];
         ksort($notes);
 
+        // Every original is locked, in ascending id, before the first note takes a number (lock order: contract, invoices, counter).
+        $originals = Invoice::query()->whereIn('id', array_keys($notes))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+
         foreach ($notes as $invoiceId => $pieces) {
-            $original = Invoice::query()->whereKey($invoiceId)->lockForUpdate()->firstOrFail();
-            $ids[] = $this->issueCreditNote($original, $pieces, Invoice::CREDIT_RETURN, $today)->id;
+            $ids[] = $this->issueCreditNote($originals->get($invoiceId) ?? throw (new ModelNotFoundException)->setModel(Invoice::class, [$invoiceId]), $pieces, Invoice::CREDIT_RETURN, $today)->id;
         }
 
         return $ids;
@@ -268,8 +271,8 @@ final class InvoiceGenerator
             $sentUnits[$orderLine->id] ??= $this->billables->ledger([$orderLine->id])[$orderLine->id]['sent'];
             $before = $sentUnits[$orderLine->id];
             $after = $before - $piece['units'];
-            $share = -Apportion::gstBetween($orderLine->tax_total, $orderLine->quantity, $before, $after);
             $sentUnits[$orderLine->id] = $after;
+            $share = $this->gstToCredit($piece['original'], $piece['units'], $orderLine, $before, $after);
 
             $line = new InvoiceLine;
             $line->forceFill([
@@ -285,13 +288,36 @@ final class InvoiceGenerator
         }
 
         $note->forceFill([
-            'status' => Invoice::ISSUED, 'number' => $this->numbers->next(InvoiceNumbers::CREDIT_NOTE),
+            'status' => Invoice::ISSUED,
             'issued_on' => $today->toDateString(), 'total_cents' => $total, 'gst_cents' => $gst,
             'seller' => $original->seller, 'sent_at' => now(),
         ]);
-        $stored = $this->pdf->store($note, $this->pdf->render($note, (string) $original->number));
+        $taken = $this->numbers->takeWithPdf(InvoiceNumbers::CREDIT_NOTE, function (string $number) use ($note, $original): string {
+            $note->forceFill(['number' => $number]);
+
+            return $this->pdf->render($note, (string) $original->number);
+        });
+        $note->forceFill(['number' => $taken['number']]);
+        $stored = $this->pdf->store($note, $taken['bytes']);
         $note->forceFill(['pdf_path' => $stored['path'], 'pdf_sha256' => $stored['sha256']])->save();
 
         return $note;
+    }
+
+    /**
+     * The GST a credit takes back. A credit that takes back all the units still standing on an invoice
+     * line takes back what is left of that line's own GST (its GST less earlier credits), so a full void
+     * leaves no GST net. A part return uses the cumulative split.
+     */
+    private function gstToCredit(InvoiceLine $original, int $units, OrderLine $orderLine, int $before, int $after): int
+    {
+        $earlier = InvoiceLine::query()->where('credits_line_id', $original->id)
+            ->whereHas('invoice', fn ($credit) => $credit->where('status', Invoice::ISSUED));
+
+        if ($units === $original->units - (int) (clone $earlier)->sum('units')) {
+            return $original->gst_cents - (int) $earlier->sum('gst_cents');
+        }
+
+        return -Apportion::gstBetween($orderLine->tax_total, $orderLine->quantity, $before, $after);
     }
 }

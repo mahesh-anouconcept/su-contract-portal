@@ -219,13 +219,14 @@ return new class extends Migration
             create trigger invoice_lines_locked before insert or update or delete on invoice_lines
                 for each row execute function invoice_lines_locked();
 
-            -- Payments and write-offs are add-only. A payment cannot take an invoice past its total,
+            -- Payments and write-offs are add-only. A payment cannot take an invoice past its total less its issued adjustment notes,
             -- and a reversal must match its payment.
             create or replace function invoice_money_append_only() returns trigger language plpgsql as $$
             declare
                 invoice_total bigint;
                 invoice_status text;
                 paid bigint;
+                credited bigint;
                 original invoice_payments%rowtype;
             begin
                 if tg_op <> 'INSERT' then
@@ -239,7 +240,9 @@ return new class extends Migration
                     if new.kind = 'payment' then
                         select coalesce(sum(case when kind = 'payment' then amount_cents else -amount_cents end), 0) into paid
                             from invoice_payments where invoice_id = new.invoice_id;
-                        if paid + new.amount_cents > invoice_total then
+                        select coalesce(sum(total_cents), 0) into credited
+                            from invoices where credits_invoice_id = new.invoice_id and kind = 'credit_note' and status = 'issued';
+                        if paid + new.amount_cents > invoice_total - credited then
                             raise exception 'a payment cannot be more than the balance';
                         end if;
                     else

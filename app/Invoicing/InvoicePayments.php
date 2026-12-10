@@ -20,10 +20,17 @@ final class InvoicePayments
 {
     public const PERMISSION = 'RecordPayment:Invoice';
 
-    /** What is still owed: the total less payments, plus reversals. */
+    /** What is still owed: the total less issued adjustment notes against it, less payments, plus reversals. */
     public static function balance(Invoice $invoice): int
     {
-        return $invoice->total_cents - self::paid($invoice);
+        return $invoice->total_cents - self::credited($invoice) - self::paid($invoice);
+    }
+
+    /** The total of the issued adjustment notes against this invoice. */
+    public static function credited(Invoice $invoice): int
+    {
+        return (int) Invoice::query()->where('kind', Invoice::KIND_CREDIT_NOTE)->where('status', Invoice::ISSUED)
+            ->where('credits_invoice_id', $invoice->id)->sum('total_cents');
     }
 
     /** Net money received: payments less reversals. */

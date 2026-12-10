@@ -99,7 +99,7 @@ describe('what is billed', function () {
 
         expect(runBilling()['billed_units'])->toBe(0)->and(invoicesNow())->toHaveCount(0);
 
-        setLine($card, ['employer_units' => 1]);
+        setLine($card, ['shipped' => 1, 'employer_units' => 1]);
         $result = runBilling('2027-03-20 04:00:00');
 
         expect($result['billed_units'])->toBe(1)->and(invoicesNow()->sole()->lines->sole()->order_line_id)->toBe($card);
@@ -178,7 +178,7 @@ describe('billing once only', function () {
         runBilling('2027-03-15 04:00:00');
         asStaffSend(invoicesNow()->sole());
 
-        setLine($card, ['employer_units' => 1]);
+        setLine($card, ['shipped' => 1, 'employer_units' => 1]);
         $result = runBilling('2027-03-16 04:00:00');
 
         expect($result['billed_units'])->toBe(1)->and(invoicesNow())->toHaveCount(2)
@@ -189,7 +189,7 @@ describe('billing once only', function () {
         $w = invoiceWorld(14);
         setLine(lineIdOf($w['orderId']), ['shipped' => 1]);
         runBilling('2027-03-15 04:00:00');
-        setLine(lineIdOf($w['orderId'], 'employee'), ['employer_units' => 1]);
+        setLine(lineIdOf($w['orderId'], 'employee'), ['shipped' => 1, 'employer_units' => 1]);
 
         runBilling('2027-03-15 16:00:00');
 
@@ -199,7 +199,7 @@ describe('billing once only', function () {
     it('rolls the whole run back if it crashes, so a retry bills everything exactly once', function () {
         $w = invoiceWorld(14);
         setLine(lineIdOf($w['orderId']), ['shipped' => 1]);
-        setLine(lineIdOf($w['orderId'], 'employee'), ['employer_units' => 1]);
+        setLine(lineIdOf($w['orderId'], 'employee'), ['shipped' => 1, 'employer_units' => 1]);
         runBilling('2027-03-15 04:00:00');
         asStaffSend(invoicesNow()->sole());
         setLine(lineIdOf($w['orderId']), ['returned' => 1]); // needs a credit note, which needs a number

@@ -9,8 +9,9 @@ use LogicException;
 
 /**
  * The lock order for everything that writes invoices (so two writers never wait on each other in a
- * circle): (1) the contract's billing row, here; (2) the invoice rows, in ascending id; (3) a number
- * counter (InvoiceNumbers). Payments lock only the invoice.
+ * circle): (1) the contract's billing row, here; (2) the invoice rows, all of them before any counter, in
+ * ascending id; (3) a number counter (InvoiceNumbers), as late as possible: PDFs are drawn before it is
+ * locked. Payments lock only the invoice.
  */
 final class InvoiceLocks
 {

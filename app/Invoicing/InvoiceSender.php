@@ -17,9 +17,10 @@ use Lunar\Admin\Models\Staff;
 /**
  * Staff review a draft and send it, or discard it (Task 15). Sending is the moment that matters:
  * in one transaction, under the contract's billing lock and the invoice's own lock, it recalculates
- * the GST, takes the next number from the gap-free series, stores a copy of our business details
+ * the GST, draws the PDF and takes the next number from the gap-free series (the PDF is drawn before
+ * the counter is locked), stores a copy of our business details
  * and the PDF, and locks the invoice. The email to the contract's billing contact is queued after
- * the commit, with the PDF attached.
+ * the commit, with the PDF attached. The email time is set when the mail is really sent (MarkInvoiceEmailed).
  *
  * `Send:Invoice` covers both actions. The staff member is re-read and checked inside the contract
  * (StaffActor), so a person who may not see the contract is refused.
@@ -64,14 +65,17 @@ final class InvoiceSender
             $today = CarbonImmutable::now(BillableFrom::TIMEZONE)->startOfDay();
             $invoice->forceFill([
                 'status' => Invoice::SENT,
-                'number' => $this->numbers->next(InvoiceNumbers::INVOICE),
                 'issued_on' => $today->toDateString(),
                 'due_on' => $today->addDays($invoice->payment_terms_days)->toDateString(),
                 'seller' => $details->snapshot(),
                 'sent_at' => now(),
-                'emailed_at' => now(),
             ]);
-            $stored = $this->pdf->store($invoice, $this->pdf->render($invoice));
+            $taken = $this->numbers->takeWithPdf(InvoiceNumbers::INVOICE, function (string $number) use ($invoice): string {
+                $invoice->forceFill(['number' => $number]);
+
+                return $this->pdf->render($invoice);
+            });
+            $stored = $this->pdf->store($invoice, $taken['bytes']);
             $invoice->forceFill(['pdf_path' => $stored['path'], 'pdf_sha256' => $stored['sha256']])->save();
 
             AuditRow::write($invoice, 'invoice_sent', $staff, ['status' => Invoice::DRAFT], [
@@ -86,6 +90,8 @@ final class InvoiceSender
                 EmailLink::to('invoices', self::LINK_DAYS),
                 false,
                 $invoice->pdf_path,
+                $invoice->pdf_sha256,
+                $invoice->id,
             ));
 
             return $invoice;

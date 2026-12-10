@@ -8,7 +8,7 @@ The employer is billed for what it pays on delivered orders, on the contract's b
 - **When an order is billed.** Its delivery day (the day the portal recorded the move to delivered, in Sydney time) plus the cycle from the contract version the order was placed under is today or earlier. An order whose version sets no cycle is never billed and appears in the "no billing cycle" list on the Invoices page.
 - **What is billed, in units.**
   - Employer product lines: shipped minus returned.
-  - Card-paid product lines: the units the allowance covered (`employer_units`).
+  - Card-paid product lines: the units the allowance covered (`employer_units`), but never more than shipped minus returned.
   - Employer freight, decoration and adjustment lines: the whole quantity, once the order is delivered.
   - Card-paid freight and the rest: nothing.
   - The run does not use `BillableFrom::date()`, which is empty when the employer owes nothing at delivery, so a cover recorded later is still billed.
@@ -40,12 +40,18 @@ The employer is billed for what it pays on delivered orders, on the contract's b
 | Download PDF (staff) | Serves the stored PDF after checking its hash | Send a copy by hand | `Export:Invoice`, for contracts the person may see | Read only | `InvoiceScreensTest`, `InvoicePdfTest` |
 | Business details (Settings menu) | Sets our legal name, ABN (checksum checked), address, email, phone and how to pay | Printed on every tax invoice | Super admin, or `Update:BusinessDetails` | Change it again. Invoices already sent keep their own copy | `InvoiceActionsTest`, `InvoiceScreensTest` |
 | Invoices (client page, `invoices.view`) | Lists the company's sent invoices, adjustment notes and void invoices with PDF downloads. Never drafts | The employer's finance team can find its invoices | A client role holding `invoices.view`, where the contract's ceiling allows it | Read only | `InvoiceScreensTest` (allowed; no permission, ceiling without it and guest refused; no other contract's invoice; draft never served; changed file refused) |
-| Invoice email | Sends `InvoiceSent` to the billing contact set in the contract's invoice schedule, with the PDF attached and a signed link to the invoices page. It is a required email: it can't be switched off | The invoice reaches the employer | The system, at Send | Void and resend | `InvoiceActionsTest` |
+| Invoice email | Sends `InvoiceSent` to the billing contact set in the contract's invoice schedule, with the PDF attached and a signed link to the invoices page. It is a required email: it ignores the contract's email switch and can't be switched off. This is a deliberate deviation from the plan's "respects the switch", because an employer must always receive its invoice. The email time (`emailed_at`) is set only after the mail has really been sent, and the job checks the stored PDF's SHA-256 first and fails loudly if it does not match | The invoice reaches the employer | The system, at Send | Void and resend | `InvoiceActionsTest` |
 
 ## Rules
 
 - **Contract scope:** every model carries `contract_id` and the global scope, with composite same-contract keys in the database (a line, payment, write-off or credit can't point at another contract). Staff screens read inside one contract chosen with `?contract=` and found through `StaffContracts` on every request, so a hidden contract or an invoice of another contract is a 404. `app/Invoicing` lifts no scope (architecture test).
-- **Lock order:** the contract's billing row, then the invoice rows in id order, then a number counter. Payments lock only the invoice.
+- **Lock order:** the contract's billing row, then every invoice row involved in ascending id, then a number counter. The PDF is drawn before the counter is locked, so the global counter lock is not held while dompdf works. Payments lock only the invoice.
+- **Balance:** the invoice total, less the issued adjustment notes against it, less net payments. The payment cap uses the same figure in PHP and in the database trigger.
+- **GST of a void:** a credit that takes back every unit still standing on a line takes back that line's own GST (less earlier credits), so a full void leaves no GST net. A part return uses the cumulative split.
 - **Audit:** every model change is audited. Send, discard and void also write an explicit audit row naming the staff member. The audit table stays append-only.
 - **PDF:** drawn by dompdf (`barryvdh/laravel-dompdf` with `dompdf/dompdf` 3.1.6 or later, approved in `docs/plans/package-review.md`) from a fixed template. Remote files, PHP and JavaScript are off, the chroot is the template folder, and every value is escaped. Files are stored privately under `invoices/<contract id>/`. Before go-live the owner must confirm cPanel has `ext-dom` and `mbstring`.
-- **Not built (nice-to-have):** the read-only list of card-paid items for staff, and an email for adjustment notes. Xero is version 2.
+- **Not built (nice-to-have):**
+  - The read-only list of card-paid items for staff is deferred.
+  - The adjustment-note email is not built yet. Notes show on the client Invoices page.
+  - Decoration lines for cancelled units: see `docs/plans/review-follow-ups.md`.
+  - Xero is version 2.

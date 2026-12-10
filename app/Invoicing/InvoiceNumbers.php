@@ -3,6 +3,7 @@
 namespace App\Invoicing;
 
 use App\Models\InvoiceCounter;
+use Closure;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 
@@ -31,6 +32,28 @@ final class InvoiceNumbers
         $counter = InvoiceCounter::query()->where('series', $series)->lockForUpdate()->firstOrFail();
         $counter->forceFill(['last_number' => $counter->last_number + 1])->save();
 
-        return self::PREFIX[$series].str_pad((string) $counter->last_number, 6, '0', STR_PAD_LEFT);
+        return $this->format($series, $counter->last_number);
+    }
+
+    /**
+     * Draws a document's PDF and takes its number, without holding the counter lock while the PDF is drawn.
+     * It reads the number the counter will probably give (no lock), draws the PDF with it, then takes the
+     * number under the lock. If another sender took that number first, it draws again under the lock (rare).
+     *
+     * @param  Closure(string): string  $render  draws the PDF for a number
+     * @return array{number: string, bytes: string}
+     */
+    public function takeWithPdf(string $series, Closure $render): array
+    {
+        $expected = $this->format($series, (int) InvoiceCounter::query()->where('series', $series)->value('last_number') + 1);
+        $bytes = $render($expected);
+        $number = $this->next($series);
+
+        return ['number' => $number, 'bytes' => $number === $expected ? $bytes : $render($number)];
+    }
+
+    private function format(string $series, int $number): string
+    {
+        return self::PREFIX[$series].str_pad((string) $number, 6, '0', STR_PAD_LEFT);
     }
 }
