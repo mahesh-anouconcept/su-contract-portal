@@ -91,6 +91,30 @@ Paths per task are listed in each task's pull request plan.
 - **13B:** Sonnet is building it in worktree `su-orders`, branch `claude/orders-build`, stacked on 13A.
 - **Removed worktrees:** 13 finished worktrees, all pushed. Kept: su-shop, su-builder, su-brand, su-orders, su-ops (pending composer require), su-contract-portal-codex.
 
+**Session of 10 December 2026, evening: the merge chain is running (lead: Opus).**
+- **Merged into main:** #26, #13, #6, #8, #11, #17, #22 and #24.
+- **Merge method:** squash merge. Each child is synced with main without a force push, using a merge commit that keeps the child's tree plus main's own changes. Sibling PRs built on the same parent (for example #23 after #24) need a real merge that keeps both sides; a Sonnet agent does it.
+- **Owner decisions this session:**
+  - Merge everything that passes the checks, without asking.
+  - Integration keys (Stripe, ShipStation) are set by the super admin in the panel: task 21, branch `claude/integration-settings`.
+  - Never block on missing keys or on a manual Stripe check.
+- **Fable decisions for the owner:**
+  - The billing address follows the buyer.
+  - 13B recipients are memberships with `is_recipient`.
+  - Spend excludes orders awaiting approval or payment, and is net of refunds.
+  - Packages approved: stripe/stripe-php, spatie/laravel-backup, spatie/laravel-health.
+- **New PRs:** #38 (13B, on 13A); task 21 integration settings (on 13A).
+- **Review follow-ups:** all non-blocking findings are in `docs/plans/review-follow-ups.md`. Items marked "before X" must land before X ships.
+- **Next merges, in order:** #23 (merge with main in progress), #25, #27, #34, #37, #33, #36, #35, #29, #31, #32, #28, then #38 and task 21.
+- **Owner open items:**
+  - Choose a dead-man's-switch service.
+  - Confirm the G-NAF product and licence.
+  - Does Southern Uniforms invoice employers at approval or at dispatch?
+  - Equal-peer staff rule (Fable to decide).
+  - R2 package install.
+  - cPanel details.
+  - ShipStation access.
+
 **Read first, in order:**
 1. `AGENTS.md`.
 2. This file.
