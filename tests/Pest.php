@@ -3,6 +3,9 @@
 use App\Auth\ClientPermissions as P;
 use App\Auth\StaffRoles;
 use App\Auth\StepUp;
+use App\Lunar\Models\ContractProduct;
+use App\Lunar\Models\ContractProductVariant;
+use App\Lunar\Models\Price;
 use App\Models\Account;
 use App\Models\ClientRole;
 use App\Models\Contract;
@@ -19,6 +22,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Lunar\Admin\Models\Staff;
+use Lunar\Models\ProductVariant;
 use PragmaRX\Google2FAQRCode\Google2FA;
 use Tests\TestCase;
 
@@ -266,4 +270,33 @@ function assertHeaderActionRefused(string $page, string $name, array $data = [])
 
     $component->set('mountedActions.0.data', $data)->call('callMountedAction');
     expect(session('filament.notifications'))->toBeNull();
+}
+
+/** A contract price for a variant, saved through the audited model in the current contract. */
+function cataloguePrice(int $variant, int $group, int $currency, int $cents): Price
+{
+    $price = new Price(['price' => $cents]);
+    $price->forceFill([
+        'priceable_type' => ProductVariant::morphName(),
+        'priceable_id' => $variant,
+        'customer_group_id' => $group,
+        'currency_id' => $currency,
+    ])->save();
+
+    return $price;
+}
+
+function catalogueSelection(ProductVariant $variant): ContractProductVariant
+{
+    $product = ContractProduct::query()->where('product_id', $variant->product_id)->first();
+    if ($product === null) {
+        $product = new ContractProduct;
+        $product->product_id = $variant->product_id;
+        $product->save();
+    }
+
+    $selection = new ContractProductVariant;
+    $selection->forceFill(['product_id' => $product->product_id, 'product_variant_id' => $variant->id])->save();
+
+    return $selection;
 }

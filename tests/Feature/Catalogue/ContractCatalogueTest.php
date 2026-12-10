@@ -24,34 +24,6 @@ use Lunar\Models\Product;
 use Lunar\Models\ProductVariant;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
-function cataloguePrice(int $variant, int $group, int $currency, int $cents): Price
-{
-    $price = new Price(['price' => $cents]);
-    $price->forceFill([
-        'priceable_type' => ProductVariant::morphName(),
-        'priceable_id' => $variant,
-        'customer_group_id' => $group,
-        'currency_id' => $currency,
-    ])->save();
-
-    return $price;
-}
-
-function catalogueSelection(ProductVariant $variant): ContractProductVariant
-{
-    $product = ContractProduct::query()->where('product_id', $variant->product_id)->first();
-    if ($product === null) {
-        $product = new ContractProduct;
-        $product->product_id = $variant->product_id;
-        $product->save();
-    }
-
-    $selection = new ContractProductVariant;
-    $selection->forceFill(['product_id' => $product->product_id, 'product_variant_id' => $variant->id])->save();
-
-    return $selection;
-}
-
 beforeEach(function () {
     Language::factory()->create(['code' => 'en', 'default' => true]);
     $this->catalogue = app(Catalogue::class);

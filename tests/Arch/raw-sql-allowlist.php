@@ -69,4 +69,12 @@ return [
         ["DB::statement('create unique index contract_user_one_main_admin on contract_user (contract_id) where is_main_admin and deactivated_at is null');", 'Static DDL: one active main admin per contract.'],
         ["DB::statement('create unique index user_invitations_one_active on user_invitations (membership_id) where used_at is null and revoked_at is null');", 'Static DDL: at most one active invitation per membership.'],
     ],
+    'database/migrations/2026_12_09_235103_scope_lunar_carts_and_lines.php' => [
+        ["DB::statement('create unique index lunar_carts_one_open_per_member on lunar_carts (membership_id) where completed_at is null and deleted_at is null');", 'Static PostgreSQL partial unique index: one open cart per contract member. The schema builder has no partial indexes.'],
+        ["DB::statement('alter table lunar_carts add constraint lunar_carts_member_only_check check (user_id is null and customer_id is null and merged_id is null and coupon_code is null)');", 'Static PostgreSQL CHECK: carts are owned by a membership only, with no Lunar user, customer, merge or coupon.'],
+        ["DB::statement(\"alter table lunar_cart_lines add constraint lunar_cart_lines_variant_check check (purchasable_type = 'product_variant' and quantity >= 1)\");", 'Static PostgreSQL CHECK: cart lines hold at least one product variant.'],
+        ["DB::statement('alter table lunar_cart_lines drop constraint lunar_cart_lines_variant_check');", 'Drops the cart line CHECK on rollback.'],
+        ["DB::statement('alter table lunar_carts drop constraint lunar_carts_member_only_check');", 'Drops the member-only cart CHECK on rollback.'],
+        ["DB::statement('drop index lunar_carts_one_open_per_member');", 'Drops the one-open-cart index on rollback.'],
+    ],
 ];
