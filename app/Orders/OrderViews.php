@@ -26,7 +26,7 @@ final class OrderViews
         $query = OrderDetail::query();
 
         if ($me === null || ! $me->isActive()) {
-            return $query->whereRaw('1 = 0');
+            return $query->whereIn('id', []);
         }
 
         return $query->where(fn (Builder $mine) => $mine
@@ -41,7 +41,7 @@ final class OrderViews
         $ids = $this->visibleIds($me, ClientPermissions::VIEW_ORDERS);
 
         if ($ids === []) {
-            return $query->whereRaw('1 = 0');
+            return $query->whereIn('id', []);
         }
 
         return $query->where(fn (Builder $team) => $team
@@ -59,7 +59,7 @@ final class OrderViews
     {
         $ids = $this->visibleIds($me, ClientPermissions::VIEW_REPORTS);
 
-        return $ids === [] ? OrderDetail::query()->whereRaw('1 = 0') : OrderDetail::query()->whereIn('wearer_membership_id', $ids);
+        return $ids === [] ? OrderDetail::query()->whereIn('id', []) : OrderDetail::query()->whereIn('wearer_membership_id', $ids);
     }
 
     /**
