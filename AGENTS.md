@@ -161,6 +161,19 @@ Work must never depend on one agent being available. All state lives in the repo
   - The Codex sandbox always keeps `.git` read-only and cannot use the GitHub login. So Codex leaves its changes uncommitted, and Claude commits them (crediting Codex), pushes and opens the pull request.
   - Each agent's worktree has its own dev and test databases. Codex runs tests with `-c phpunit.codex.xml` (`su_portal_codex_test`), which is local and never committed.
 
+## How to add a feature
+
+Each feature registers itself. Do not add a line to a central list. The loader throws on a wrong or duplicate entry.
+
+1. **Manifest:** `app/Features/<feature>.php` declares the feature's staff and client pages and resources (with their route names), permission area, action-only permissions and port bindings. The file format is in `App\Support\FeatureManifests`.
+2. **Access check:** every declared page defines its own `canAccess()`. An arch test enforces this. It also fails for a page that no manifest declares.
+3. **Refusals:** a refusal exception implements `App\Exceptions\Refusal`.
+4. **Raw SQL review:** add `tests/Arch/raw-sql-allowlist/<feature>.php`.
+5. **Test helpers:** add `tests/Helpers/<Area>.php`.
+6. **Docs:** add `docs/features/<task>.md`.
+
+These stay central, because the lead owns them: the dashboard and pre-MFA routes in `StaffPanelAccess`, Lunar's permission map, `routes/*`, `TASKS.md` and the providers.
+
 ## Deployment (cPanel)
 
 - **Document root:** the domain points at `public/`. Code, `.env` and `storage/` stay outside the web root.

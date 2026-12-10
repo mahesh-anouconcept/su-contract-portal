@@ -111,7 +111,7 @@ Paths per task are listed in each task's pull request plan.
 - **Owner open items:**
   - Choose a dead-man's-switch service.
   - Confirm the G-NAF product and licence.
-  - Does Southern Uniforms invoice employers at approval or at dispatch?
+  - ~~Invoice at approval or dispatch?~~ Answered 11/12/2026: each order is billed to the employer 14 or 30 days (set per contract) after its delivery date. Employee-paid lines are excluded (see review-follow-ups.md).
   - Equal-peer staff rule (Fable to decide).
   - R2 package install.
   - cPanel details.
@@ -201,6 +201,12 @@ Paths per task are listed in each task's pull request plan.
 - **Fable approved, waiting for sync, CI and merge:** #34 (sync in progress), #35, #36, #37, #38, #40, #28, #29, #31 and #32.
 - **Next merge order:** #34, #37, #38, #40, #35, #36, #28, #29, #31, #32. Then #30 (superseded by #34, close it) and #39 (this PR).
 
+### Progress, 11/12/2026, early morning: Task S1 ready
+
+- **S1 (PR #41, `claude/feature-manifests`)** is built. Opus interim review: APPROVE, with the Lows fixed. Fable final review: APPROVE.
+- **CI:** the private repository ran out of Actions minutes. The owner made the repository public on 11/12/2026, and CI now runs free. CI also runs once per change now (pull requests, and main after merge).
+- **`composer audit`:** one false positive is ignored by ID with its reason (laravel/mcp, dev only). See docs/plans/package-review.md.
+
 ### Progress, 11/12/2026: merge chain complete
 
 - **Every build PR is merged to main:** Tasks 4B, 6B, 7, 7B, 8, 12A to 12D, 13A, 13B, 14, 17, 18, 19, 20 and 21.
@@ -216,3 +222,7 @@ Paths per task are listed in each task's pull request plan.
   1. Follow-up task: split the shared lists (StaffPermissions ACTION_ONLY, StaffPanelAccess WITH_MFA, the panel `pages()` lists, the filament-shield exclusions, AppServiceProvider bindings, raw-sql-allowlist, the Pest helpers) so each feature registers itself in its own file.
   2. Follow-up fixes from `docs/plans/review-follow-ups.md`: email triggers, the recycle bin gap, duplicate list entries.
   3. Build 11A (back office), 11B (reports), 15 (invoices), 16 (ShipStation) and A1, one task at a time, branched from main.
+  4. **Last, after every build task (owner request, 11/12/2026):** a demo for the boss.
+     - Update the local database with `migrate`, never `migrate:fresh`.
+     - Add a `DemoSeeder`. It is idempotent and refuses to run in production. It builds three contracts, one of each type (employer pays with approval, allowance, employee pays), through the app's own services. It adds only a few users: one super admin, plus one contract admin and two employees per contract.
+     - Do a browser check of sign-in, shop, checkout and approval.

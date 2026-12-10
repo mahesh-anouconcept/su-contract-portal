@@ -10,23 +10,6 @@ use App\Filament\Auth\AuditedAppAuthentication;
 use App\Filament\Auth\Login;
 use App\Filament\Auth\RequestPasswordReset;
 use App\Filament\Auth\ResetPassword;
-use App\Filament\Staff\Pages\AccountAddresses;
-use App\Filament\Staff\Pages\AllowanceRequestsPage;
-use App\Filament\Staff\Pages\AllowanceSetup;
-use App\Filament\Staff\Pages\ContractBrandPage;
-use App\Filament\Staff\Pages\ContractBuilder;
-use App\Filament\Staff\Pages\ContractCatalogue;
-use App\Filament\Staff\Pages\ContractEmailsPage;
-use App\Filament\Staff\Pages\ContractList;
-use App\Filament\Staff\Pages\ContractVersionHistory;
-use App\Filament\Staff\Pages\IntegrationsPage;
-use App\Filament\Staff\Pages\OrderApprovalsPage;
-use App\Filament\Staff\Pages\PeopleAddresses;
-use App\Filament\Staff\Pages\PeopleAllowances;
-use App\Filament\Staff\Pages\RecycleBinPage;
-use App\Filament\Staff\Resources\Products\ProductResource;
-use App\Filament\Staff\Resources\Roles\RoleResource;
-use App\Filament\Staff\Resources\Staff\StaffResource;
 use App\Http\Middleware\UsePanelGuard;
 use App\Lunar\Console\MakePanelUser;
 use App\Lunar\Http\StaffPanelAccess;
@@ -41,6 +24,7 @@ use App\Policies\ProductPolicy;
 use App\Policies\ProductVariantPolicy;
 use App\Policies\RolePolicy;
 use App\Policies\StaffPolicy;
+use App\Support\FeatureManifests;
 use BezhanSalleh\FilamentShield\Commands\GenerateCommand;
 use BezhanSalleh\FilamentShield\Commands\InstallCommand;
 use BezhanSalleh\FilamentShield\Commands\PublishCommand;
@@ -130,8 +114,9 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
             ->multiFactorAuthentication(AuditedAppAuthentication::make()->recoverable(), isRequired: true)
             // A resource or page whose model has no policy is denied, never allowed by default.
             ->strictAuthorization()
-            ->resources([StaffResource::class, RoleResource::class, ProductResource::class])
-            ->pages([ContractList::class, ContractBuilder::class, ContractVersionHistory::class, AccountAddresses::class, PeopleAddresses::class, AllowanceSetup::class, PeopleAllowances::class, AllowanceRequestsPage::class, ContractBrandPage::class, OrderApprovalsPage::class, IntegrationsPage::class, ContractEmailsPage::class, ContractCatalogue::class, RecycleBinPage::class])
+            // Each feature declares its own pages and resources in app/Features.
+            ->resources(array_keys($this->app->make(FeatureManifests::class)->staffResources()))
+            ->pages(array_keys($this->app->make(FeatureManifests::class)->staffPages()))
             ->plugin(FilamentShieldPlugin::make()
                 ->navigationGroup('Staff')
                 ->navigationLabel('Roles')

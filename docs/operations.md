@@ -37,6 +37,8 @@ The full run does these steps in order:
 8. `queue:restart`.
 9. `artisan up`.
 
+After any change to `app/Features/*.php`, run `config:cache` again, because the Shield exclusions are fixed when the config is cached. The release script already does this.
+
 If a step fails, the site stays in maintenance mode. Fix the cause. Run step 2 again.
 
 Production `.env` must hold `APP_ENV=production`, `APP_DEBUG=false`, `BOOST_ENABLED=false`. The domain points at `public/`. `.env` and `storage/` stay outside the web root.

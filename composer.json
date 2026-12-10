@@ -95,6 +95,11 @@
         },
         "platform": {
             "php": "8.3.0"
+        },
+        "audit": {
+            "ignore": {
+                "PKSA-88pq-9bwm-q4nh": "False positive (GHSA-m25c-38v7-94p8): fixed in laravel/mcp 1.1.0; we run 1.3.0 (dev only, via laravel/boost). Packagist feed range lost its upper bound. Checked 11/12/2026; remove when the feed is fixed."
+            }
         }
     },
     "minimum-stability": "stable",

@@ -1,8 +1,9 @@
 name: Release checks
 
+# Runs once per change: on pull requests, and on main after a merge. Branch pushes without a PR do not run.
 on:
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
 
 permissions:
@@ -15,7 +16,7 @@ concurrency:
 jobs:
   checks:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
 
     services:
       postgres:

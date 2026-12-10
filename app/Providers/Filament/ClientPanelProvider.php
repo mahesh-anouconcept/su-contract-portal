@@ -14,29 +14,14 @@ use App\Filament\Auth\Login;
 use App\Filament\Auth\RequestPasswordReset;
 use App\Filament\Auth\ResetPassword;
 use App\Filament\Client\Pages\AcceptTerms;
-use App\Filament\Client\Pages\BulkOrder;
-use App\Filament\Client\Pages\CartPage;
-use App\Filament\Client\Pages\CheckoutPage;
-use App\Filament\Client\Pages\EmailSettingsPage;
-use App\Filament\Client\Pages\MyAllowance;
 use App\Filament\Client\Pages\MyDetails;
-use App\Filament\Client\Pages\MyOrders;
-use App\Filament\Client\Pages\OrderApprovalsInbox;
-use App\Filament\Client\Pages\OrderConfirmationPage;
 use App\Filament\Client\Pages\PrivacyNotice;
-use App\Filament\Client\Pages\ProductPage;
-use App\Filament\Client\Pages\RecycleBinPage;
-use App\Filament\Client\Pages\Shop;
-use App\Filament\Client\Pages\SpendSummary;
-use App\Filament\Client\Pages\TeamAllowances;
-use App\Filament\Client\Pages\TeamOrders;
-use App\Filament\Client\Resources\People\PeopleResource;
-use App\Filament\Client\Resources\Roles\ClientRoleResource;
 use App\Http\Controllers\ShopMediaController;
 use App\Http\Middleware\ClientPanelAccess;
 use App\Http\Middleware\RequireTermsAccepted;
 use App\Http\Middleware\UsePanelGuard;
 use App\Support\ContractContext;
+use App\Support\FeatureManifests;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -96,6 +81,8 @@ class ClientPanelProvider extends PanelProvider
 
     public function panel(Panel $panel): Panel
     {
+        $features = $this->app->make(FeatureManifests::class);
+
         return $panel
             ->id(PanelAccess::CLIENT_PANEL)
             ->path('') // the site root: /login, /password-reset/...
@@ -107,7 +94,8 @@ class ClientPanelProvider extends PanelProvider
             ->favicon(fn (): string => asset('images/brand/icon.png'))
             ->colors(['primary' => '#242256'])
             ->login(Login::class)
-            ->pages([Shop::class, ProductPage::class, CartPage::class, CheckoutPage::class, OrderConfirmationPage::class, AcceptTerms::class, PrivacyNotice::class, MyAllowance::class, MyOrders::class, BulkOrder::class, TeamOrders::class, TeamAllowances::class, SpendSummary::class, OrderApprovalsInbox::class, MyDetails::class, EmailSettingsPage::class, RecycleBinPage::class])
+            // Each feature declares its own pages and resources in app/Features.
+            ->pages(array_keys($features->clientPages()))
             ->authenticatedRoutes(function (): void {
                 Route::get('/shop/media/{productId}/{mediaId}/{size?}', ShopMediaController::class)
                     ->whereNumber(['productId', 'mediaId'])->whereIn('size', ['small', 'medium', 'original'])->name('shop-media');
@@ -136,7 +124,7 @@ class ClientPanelProvider extends PanelProvider
                     : '';
             })
             ->renderHook(PanelsRenderHook::FOOTER, fn (): string => view('filament.client.brand-footer', ['brand' => $this->brand()])->render())
-            ->resources([PeopleResource::class, ClientRoleResource::class])
+            ->resources(array_keys($features->clientResources()))
             ->databaseNotifications()
             ->passwordReset(RequestPasswordReset::class, ResetPassword::class)
             ->multiFactorAuthentication(AuditedAppAuthentication::make()->recoverable(), isRequired: true)

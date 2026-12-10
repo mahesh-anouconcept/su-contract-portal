@@ -31,6 +31,9 @@
         <env name="DB_CONNECTION" value="pgsql" force="true"/>
         <env name="DB_HOST" value="127.0.0.1" force="true"/>
         <env name="DB_PORT" value="5432" force="true"/>
+        <env name="STRIPE_KEY" value="" force="true"/>
+        <env name="STRIPE_SECRET" value="" force="true"/>
+        <env name="STRIPE_WEBHOOK_SECRET" value="" force="true"/>
         <env name="DB_DATABASE" value="su_portal_test" force="true"/>
         <env name="DB_URL" value="" force="true"/>
         <env name="DB_APP_ROLE" value="su_app_test" force="true"/>

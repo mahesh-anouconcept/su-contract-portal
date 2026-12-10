@@ -2,17 +2,9 @@
 
 namespace App\Filament;
 
-use App\Allowances\AllowanceRefused;
-use App\Auth\ClientAccessRefused;
-use App\Auth\StaffRoleRefused;
 use App\Auth\StaffRoles;
 use App\Auth\StepUp;
-use App\ContractEngine\ContractRulesRefused;
-use App\Exceptions\ContractMismatch;
-use App\Exceptions\StaleRecord;
-use App\Lunar\Cart\CartRefused;
-use App\Orders\OrderRefused;
-use App\Restore\RestoreRefused;
+use App\Exceptions\Refusal;
 use Closure;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -74,7 +66,7 @@ final class Outcome
             $change();
         } catch (ValidationException $invalid) {
             return (string) collect($invalid->errors())->flatten()->first();
-        } catch (StaffRoleRefused|ClientAccessRefused|ContractRulesRefused|AllowanceRefused|OrderRefused|CartRefused|RestoreRefused|AuthorizationException|ContractMismatch|StaleRecord $refused) {
+        } catch (Refusal|AuthorizationException $refused) {
             return $refused->getMessage();
         }
 

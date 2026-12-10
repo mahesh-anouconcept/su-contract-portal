@@ -2,22 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Filament\Staff\Pages\AccountAddresses;
-use App\Filament\Staff\Pages\AllowanceRequestsPage;
-use App\Filament\Staff\Pages\AllowanceSetup;
-use App\Filament\Staff\Pages\ContractBrandPage;
-use App\Filament\Staff\Pages\ContractBuilder;
-use App\Filament\Staff\Pages\ContractCatalogue;
-use App\Filament\Staff\Pages\ContractList;
-use App\Filament\Staff\Pages\ContractVersionHistory;
-use App\Filament\Staff\Pages\IntegrationsPage;
-use App\Filament\Staff\Pages\OrderApprovalsPage;
-use App\Filament\Staff\Pages\PeopleAddresses;
-use App\Filament\Staff\Pages\PeopleAllowances;
-use App\Filament\Staff\Pages\RecycleBinPage;
-use App\Filament\Staff\Resources\Products\ProductResource;
-use App\Filament\Staff\Resources\Roles\RoleResource;
-use App\Filament\Staff\Resources\Staff\StaffResource;
+use App\Support\FeatureManifests;
 use Filament\Pages\Dashboard;
 use Filament\Widgets\AccountWidget;
 use Filament\Widgets\FilamentInfoWidget;
@@ -35,6 +20,12 @@ use Lunar\Admin\Models\Staff;
  * - Generated policies are committed; shield:generate, shield:setup, shield:seeder and
  *   shield:super-admin are refused outside tests (LunarPanelServiceProvider).
  */
+/*
+ * Read before the framework's facades exist, so FeatureManifests is plain PHP. `config:cache` computes
+ * this once at release time; with the cache off it is read on every request.
+ */
+$features = FeatureManifests::fromDirectory(app_path('Features'));
+
 return [
 
     'shield_resource' => [
@@ -88,12 +79,8 @@ return [
 
     'resources' => [
         'subject' => 'model',
-        'manage' => [
-            // "Update" covers changing roles and deactivating; there is no hard delete of staff.
-            StaffResource::class => ['viewAny', 'create', 'update'],
-            ProductResource::class => ['viewAny', 'create', 'update', 'delete'],
-            RoleResource::class => ['viewAny', 'create', 'update', 'delete'],
-        ],
+        // Each feature declares the resources Shield manages in its manifest (app/Features, key `staff`).
+        'manage' => $features->shieldManagedResources(),
         // Lunar's resources stay closed until a later task audits their writes and opens them.
         'exclude' => LunarPanelManager::getResources(),
     ],
@@ -105,22 +92,9 @@ return [
             Dashboard::class,
             LunarDashboard::class,
             Taxes::class, // Lunar's tax settings cluster, closed with Lunar's resources
-            // Task 12C pages check their own named permissions (App\Auth\StaffPermissions, Contracts).
-            ContractVersionHistory::class,
-            ContractList::class,
-            ContractBuilder::class,
-            AccountAddresses::class,
-            PeopleAddresses::class,
-            ContractBrandPage::class,
-            // Allowance pages check their own action permissions (Update:Contract, Adjust:Allowance).
-            AllowanceSetup::class,
-            PeopleAllowances::class,
-            AllowanceRequestsPage::class,
-            OrderApprovalsPage::class,
-            PeopleAddresses::class,
-            IntegrationsPage::class, // Task 21: checks the super admin role itself
-            ContractCatalogue::class, // checked by its own registry permissions (App\Auth\StaffPermissions::ACTION_ONLY)
-            RecycleBinPage::class, // gated by `restore.any`, which is never a stored permission
+            // Each staff page declares `shield_exclude` in its manifest (app/Features). Pages that check
+            // their own permission or role are excluded; a page left out of the list gets Shield's `view` permission.
+            ...$features->shieldExcludedPages(),
         ],
     ],
 

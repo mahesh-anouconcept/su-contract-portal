@@ -95,7 +95,7 @@ it('has no Restore or ForceDelete permission anywhere, and no restore or force-d
 });
 
 it('keeps the permission registry equal to the permissions Shield generates, so none lacks a plain label', function () {
-    expect(array_values(array_diff(StaffPermissions::names(), StaffPermissions::ACTION_ONLY)))->toEqualCanonicalizing(FilamentShield::getEntitiesPermissions());
+    expect(array_values(array_diff(StaffPermissions::names(), StaffPermissions::actionOnly())))->toEqualCanonicalizing(FilamentShield::getEntitiesPermissions());
 });
 
 it('grants nothing through Gate::before or Gate::after that a stored permission does not name', function () {
