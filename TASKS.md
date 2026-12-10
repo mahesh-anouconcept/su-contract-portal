@@ -111,7 +111,7 @@ Paths per task are listed in each task's pull request plan.
 - **Owner open items:**
   - Choose a dead-man's-switch service.
   - Confirm the G-NAF product and licence.
-  - Does Southern Uniforms invoice employers at approval or at dispatch?
+  - ~~Invoice at approval or dispatch?~~ Answered 11/12/2026: a per-contract cycle of 14 or 30 days that bills dispatched orders (see review-follow-ups.md).
   - Equal-peer staff rule (Fable to decide).
   - R2 package install.
   - cPanel details.

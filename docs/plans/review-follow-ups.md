@@ -100,7 +100,10 @@ Each item is a later fix task. It is not a merge condition, unless it is marked 
   - ExpireOrders: report each failing order and continue.
 
 ## 13B owner question
-- Does Southern Uniforms invoice employers at approval or at dispatch? (Approval is assumed.)
+- ~~Does Southern Uniforms invoice employers at approval or at dispatch?~~ **Answered by the owner, 11/12/2026: neither, per order. Each contract has a billing cycle of 14 or 30 days. At the end of each cycle, the orders dispatched during that cycle go on one invoice to the employer.** The super admin sees every order in every status, including in transit.
+  - Task 8 (builder): add a per-contract billing-cycle setting (14 or 30 days). It is audited and versioned with the contract.
+  - Task 15 (invoices): a scheduled cycle invoice for each contract covering the dispatched orders; no invoice at approval.
+  - Task 11A (orders desk): every status filter, including the shipping statuses from Task 16.
 
 ## #33 (7 branding): nits
 - The global Livewire upload rule, at 1 MB for images, will refuse later uploads.
