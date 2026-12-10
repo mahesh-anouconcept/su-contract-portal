@@ -99,6 +99,7 @@ return [
     'database/migrations/2026_12_10_150000_create_payer_approvals.php' => [
         ['DB::unprepared(<<<SQL', 'Static DDL in up(): CHECK constraints and the add-only trigger on order_state_changes. The only interpolation is the migration\'s own constant list of order states.'],
         ['DB::unprepared("revoke update, delete, truncate on order_state_changes from {$quoted};");', 'Revokes writes on the order state log from the app role. Role name comes from config, quoted by the query grammar.'],
+        ["DB::unprepared('drop trigger if exists order_details_state_moves on order_details; drop function if exists order_details_check_state();');", 'Static DDL in down(): drops the state-move trigger. No user input.'],
         ["DB::unprepared('drop function if exists order_state_changes_append_only();');", 'Static DDL in down(): drops the trigger function. No user input.'],
     ],
     'database/migrations/2026_12_10_113200_create_order_details_table.php' => [
@@ -111,5 +112,9 @@ return [
     'database/migrations/2026_12_10_140000_create_person_addresses_table.php' => [
         ["DB::statement(\"alter table person_addresses add constraint person_addresses_valid check (state in ('ACT','NSW','NT','QLD','SA','TAS','VIC','WA') and postcode ~ '^[0-9]{4}\$' and country = 'AU')\");", 'Static PostgreSQL CHECK: a valid Australian state, four-digit postcode and country.'],
         ["DB::statement('create unique index person_addresses_one_default on person_addresses (membership_id) where is_default');", 'Static PostgreSQL partial unique index: one default address per person. The schema builder has no partial indexes.'],
+    ],
+    'database/migrations/2026_12_10_100000_guard_stripe_events.php' => [
+        ["DB::unprepared(<<<'SQL'", 'Static DDL in up(): trigger allowing only received to outcome on stripe_events. No user input.'],
+        ["DB::unprepared(<<<'SQL'", 'Static DDL in down(): removes the trigger and function. No user input.'],
     ],
 ];

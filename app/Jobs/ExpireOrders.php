@@ -48,11 +48,14 @@ class ExpireOrders implements ContractScopedJob, ShouldQueue
 
     public function handle(OrderExits $exits, OrderPayments $payments, CheckoutSessions $sessions): void
     {
-        $approvals = OrderApproval::query()->where('decision', OrderApproval::PENDING)->where('expires_at', '<=', now())
-            ->orderBy('id')->limit(self::BATCH)->pluck('order_id')->unique();
+        $changed = 0;
 
-        foreach ($approvals as $orderId) {
-            $exits->expireApproval((int) $orderId);
+        $overdue = OrderDetail::query()->where('state', OrderState::AwaitingApproval)
+            ->whereHas('approvals', fn ($steps) => $steps->where('decision', OrderApproval::PENDING)->where('expires_at', '<=', now()))
+            ->orderBy('id')->limit(self::BATCH)->pluck('order_id');
+
+        foreach ($overdue as $orderId) {
+            $changed += $exits->expireApproval((int) $orderId) ? 1 : 0;
         }
 
         $stale = OrderDetail::query()->where('state', OrderState::AwaitingPayment)
@@ -60,16 +63,12 @@ class ExpireOrders implements ContractScopedJob, ShouldQueue
             ->orderBy('id')->limit(self::BATCH)->pluck('order_id');
 
         foreach ($stale as $orderId) {
-            $status = $sessions->statusOf((int) $orderId);
-
-            if ($status === 'paid') {
-                $payments->received((int) $orderId);
-            } else {
-                $exits->expirePayment((int) $orderId);
-            }
+            $paid = $sessions->statusOf((int) $orderId) === 'paid';
+            $changed += ($paid ? $payments->received((int) $orderId) : $exits->expirePayment((int) $orderId)) ? 1 : 0;
         }
 
-        if ($approvals->count() >= self::BATCH || $stale->count() >= self::BATCH) {
+        // Every order handled leaves its state, so the next run sees new ones; stop if nothing changed.
+        if ($changed > 0 && ($overdue->count() >= self::BATCH || $stale->count() >= self::BATCH)) {
             self::dispatch($this->contractId);
         }
     }

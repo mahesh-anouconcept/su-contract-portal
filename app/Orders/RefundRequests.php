@@ -3,8 +3,10 @@
 namespace App\Orders;
 
 use App\Enums\Payer;
+use App\Enums\RefundStatus;
 use App\Models\OrderDetail;
 use App\Models\RefundRequest;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Writes the card refunds an order change causes (task 14 sends them to Stripe, using the row id
@@ -17,8 +19,14 @@ use App\Models\RefundRequest;
  */
 final class RefundRequests
 {
+    public function __construct(private readonly PlacedLines $lines) {}
+
     public function request(OrderDetail $locked, PlacedLine $line, string $cause, int $cents): RefundRequest
     {
+        // Trust the saved line, never the caller's copy: it must be a line of this order.
+        $line = collect($this->lines->ofOrder($locked->order_id))->first(fn (PlacedLine $saved): bool => $saved->id === $line->id)
+            ?? throw new OrderRefused('That item isn’t part of this order.');
+
         if ($line->payer !== Payer::Employee) {
             throw new OrderRefused('Only a line the person paid by card can be refunded.');
         }
@@ -37,7 +45,10 @@ final class RefundRequests
             throw new OrderRefused('This refund has already been requested.');
         }
 
-        if ($existing->sum('amount_cents') + $cents > $line->lineTotalCents) {
+        // Pending, sent and done count. A failed one counts only once staff recorded how it was repaid instead.
+        $counted = $existing->filter(fn (RefundRequest $refund): bool => $refund->status !== RefundStatus::Failed || $refund->alternative_refund_recorded_at !== null);
+
+        if ($counted->sum('amount_cents') + $cents > $line->lineTotalCents) {
             throw new OrderRefused('That would refund more than was paid for this item.');
         }
 
@@ -47,9 +58,32 @@ final class RefundRequests
             'order_line_id' => $line->id,
             'cause' => $cause,
             'amount_cents' => $cents,
-            'status' => 'pending',
         ])->save();
 
         return $refund;
+    }
+
+    /**
+     * Staff record how a failed refund was repaid instead (a bank transfer reference). It counts
+     * against the line's cap from now on. The caller (11A) checks the staff permission first.
+     */
+    public function recordAlternativeRefund(int $refundRequestId, string $reference): RefundRequest
+    {
+        return DB::transaction(function () use ($refundRequestId, $reference): RefundRequest {
+            $request = RefundRequest::query()->whereKey($refundRequestId)->lockForUpdate()->firstOrFail();
+
+            if ($request->status !== RefundStatus::Failed || $request->alternative_refund_recorded_at !== null) {
+                throw new OrderRefused('Only a failed refund without a recorded alternative can take one.');
+            }
+
+            $reference = trim($reference);
+            if ($reference === '' || mb_strlen($reference) > 120) {
+                throw new OrderRefused('Write the bank transfer reference, up to 120 characters.');
+            }
+
+            $request->forceFill(['alternative_refund_reference' => $reference, 'alternative_refund_recorded_at' => now()])->save();
+
+            return $request;
+        });
     }
 }

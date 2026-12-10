@@ -2,11 +2,13 @@
 
 namespace App\Orders;
 
+use App\Allowances\AllowanceRules;
 use App\Allowances\Allowances;
 use App\Auth\ClientAccess;
 use App\Auth\ClientPermissions;
 use App\Enums\OrderState;
 use App\Enums\Payer;
+use App\Lunar\Models\ContractProduct;
 use App\Models\Membership;
 use App\Models\OrderDetail;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -24,6 +26,7 @@ final class OrderSubmission
 {
     public function __construct(
         private readonly ClientAccess $access,
+        private readonly AllowanceRules $rules,
         private readonly OrderStates $states,
         private readonly PlacedLines $lines,
         private readonly Allowances $allowances,
@@ -41,9 +44,9 @@ final class OrderSubmission
             }
 
             $placed = $this->lines->ofOrder($orderId);
-            $this->assertLines($placed, $wearer);
-            $totals = PayerSplit::totals($placed);
             $pays = OrderRules::whoPays($locked->version);
+            $this->assertLines($placed, $wearer, $pays['employer_pays_all']);
+            $totals = PayerSplit::totals($placed);
 
             if ($totals['card_cents'] > 0 && ! $pays['card_extras']) {
                 throw new OrderRefused('This contract doesn’t allow paying by card.');
@@ -96,18 +99,28 @@ final class OrderSubmission
     }
 
     /** @param  list<PlacedLine>  $placed */
-    private function assertLines(array $placed, Membership $wearer): void
+    private function assertLines(array $placed, Membership $wearer, bool $employerPaysAll): void
     {
         if ($placed === []) {
             throw new OrderRefused('There is nothing in this order.');
         }
 
+        $products = array_values(array_unique(array_map(fn (PlacedLine $line): int => $line->productId, $placed)));
+
+        if (ContractProduct::query()->whereIn('product_id', $products)->count() !== count($products)) {
+            throw new OrderRefused('An item in this order isn’t part of your contract.');
+        }
+
         foreach ($placed as $line) {
+            // A line paid by the employer must come out of the allowance, unless the contract says the employer pays everything.
+            $employerOk = $line->payer !== Payer::Employer || $line->allowanceGroupId !== null || $employerPaysAll;
+            $groupOk = $line->allowanceGroupId === null || $line->allowanceGroupId === $this->rules->groupOfProduct($line->productId);
             $consistent = $line->membershipId === $wearer->getKey()
                 && $line->quantity >= 1 && $line->unitCents >= 0
                 && $line->lineTotalCents === $line->unitCents * $line->quantity
                 && $line->gstCents >= 0 && $line->gstCents <= $line->lineTotalCents
-                && ($line->allowanceGroupId === null || $line->payer === Payer::Employer);
+                && ($line->allowanceGroupId === null || $line->payer === Payer::Employer)
+                && $employerOk && $groupOk;
 
             if (! $consistent) {
                 throw new OrderRefused('An order line doesn’t add up, so the order can’t be submitted.');

@@ -1,15 +1,18 @@
 <?php
 
+use App\Allowances\AllowanceRefused;
 use App\Allowances\Allowances;
+use App\Auth\ClientPermissions;
 use App\Enums\Payer;
 use App\Models\AllowanceEntry;
-use App\Orders\OrderActor;
 use App\Orders\OrderRefused;
 use App\Orders\OrderSubmission;
 use App\Orders\PayerSplit;
 use App\Orders\PricedItem;
+use App\Support\ContractContext;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\StubOrderLines;
 
 /*
  * Who pays each line (plan, "Who pays each line"): decided on the server from server prices.
@@ -108,7 +111,7 @@ describe('the split', function () {
     it('refuses an empty order, a product the contract doesn’t sell and impossible quantities or prices', function () {
         $other = clientWorld()['contract'];
         $elsewhere = contractProduct();
-        app(\App\Support\ContractContext::class)->set($this->w['contract']);
+        app(ContractContext::class)->set($this->w['contract']);
 
         expect(fn () => ($this->split)([]))->toThrow(OrderRefused::class)
             ->and(fn () => ($this->split)([item($elsewhere, 1)]))->toThrow(OrderRefused::class, 'isn’t part of your contract')
@@ -164,6 +167,33 @@ describe('submitting an order', function () {
             ->and(orderData())->toBe($before);
     });
 
+    it('refuses forged employer lines: no allowance group without employer-pays-all, a wrong group, a product the contract doesn’t sell', function () {
+        $other = clientWorld()['contract'];
+        $elsewhere = contractProduct();
+        app(ContractContext::class)->set($this->w['contract']);
+        $groupless = contractProduct();
+        $forgeries = [
+            'employer line with no group' => plannedLine($groupless, 1),
+            'employer line for a grouped product, no group named' => plannedLine($this->w['product'], 1),
+            'a group that isn’t the product’s' => plannedLine($groupless, 1, Payer::Employer, $this->w['tops']->id),
+            'a product another contract sells' => plannedLine($elsewhere, 1, Payer::Employee),
+        ];
+
+        foreach ($forgeries as $name => $line) {
+            $id = placeOrder($this->person, $this->person, [$line]);
+            $before = orderData();
+
+            expect(fn () => app(OrderSubmission::class)->submit($id, $this->person))->toThrow(OrderRefused::class, '', $name)
+                ->and(orderData())->toBe($before);
+        }
+
+        // With employer-pays-all, a group-less employer line is the contract's own rule.
+        publishVersion(orderParts(['card_extras' => false, 'employer_pays_all' => true]));
+        $id = placeOrder($this->person, $this->person, [plannedLine($groupless, 1)]);
+        app(OrderSubmission::class)->submit($id, $this->person);
+        expect(orderOf($id)->employer_total_cents)->toBe(1100);
+    });
+
     it('refuses card lines on a contract that doesn’t allow them, even if the lines were saved', function () {
         publishVersion(orderParts(['card_extras' => false]));
         $id = placeOrder($this->person, $this->person, [plannedLine($this->w['product'], 1, Payer::Employee)]);
@@ -174,11 +204,11 @@ describe('submitting an order', function () {
     it('changes nothing when the allowance runs out between planning and submitting', function () {
         $plan = ($this->split)([item($this->w['product'], 2)]);
         $id = placeOrder($this->person, $this->person, $plan);
-        app(Allowances::class)->reserve($this->person, $this->w['tops']->id, 2, \Tests\Support\StubOrderLines::line($this->w['contract']->id, $this->person->id, $this->w['product'], 2));
+        app(Allowances::class)->reserve($this->person, $this->w['tops']->id, 2, StubOrderLines::line($this->w['contract']->id, $this->person->id, $this->w['product'], 2));
         actAs($this->person);
         $before = orderData();
 
-        expect(fn () => app(OrderSubmission::class)->submit($id, $this->person))->toThrow(\App\Allowances\AllowanceRefused::class)
+        expect(fn () => app(OrderSubmission::class)->submit($id, $this->person))->toThrow(AllowanceRefused::class)
             ->and(orderData())->toBe($before)
             ->and(stateOf($id))->toBe('draft');
     });
@@ -196,7 +226,7 @@ describe('submitting an order', function () {
 
     it('stores the buyer and the wearer separately when someone orders for another person', function () {
         $buyer = approverIn($this->w['east'], 50);
-        $buyer->role->forceFill(['permissions' => [...$buyer->role->permissions, \App\Auth\ClientPermissions::ORDER_FOR_OTHERS]])->save();
+        $buyer->role->forceFill(['permissions' => [...$buyer->role->permissions, ClientPermissions::ORDER_FOR_OTHERS]])->save();
         app(Allowances::class)->start($this->person);
         $id = submitOrder($buyer, $this->person, ($this->split)([item($this->w['product'], 1)]));
         $order = orderOf($id);

@@ -56,6 +56,7 @@ use Lunar\Models\TaxRate;
 use Lunar\Models\TaxRateAmount;
 use Lunar\Models\TaxZone;
 use PragmaRX\Google2FAQRCode\Google2FA;
+use Tests\Support\FakeStripe;
 use Tests\Support\StubOrderLines;
 use Tests\TestCase;
 
@@ -737,4 +738,57 @@ function checkoutData(): string
         DB::table('lunar_cart_lines')->orderBy('id')->get(),
         DB::table('audits')->count(),
     ]);
+}
+
+/** Sets an order's state directly for test set-up, stepping round the database's state-move trigger. */
+function forceState(int $orderId, string $state): void
+{
+    DB::statement('alter table order_details disable trigger order_details_state_moves');
+    DB::table('order_details')->where('order_id', $orderId)->update(['state' => $state]);
+    DB::statement('alter table order_details enable trigger order_details_state_moves');
+}
+
+/** Task 14: Stripe's transport is replaced for the test, so no call ever reaches Stripe. */
+function fakeStripe(): FakeStripe
+{
+    return FakeStripe::install();
+}
+
+/**
+ * A Stripe event body with a valid signature for the test webhook secret.
+ *
+ * @param  array<string, mixed>  $object
+ * @return array{0: string, 1: array<string, string>} the raw body and its headers
+ */
+function signedStripeEvent(string $type, array $object, string $eventId = 'evt_test_1', ?string $secret = null, ?int $timestamp = null): array
+{
+    $payload = json_encode([
+        'id' => $eventId, 'object' => 'event', 'api_version' => '2025-01-01', 'created' => time(),
+        'type' => $type, 'data' => ['object' => $object], 'livemode' => false,
+    ], JSON_THROW_ON_ERROR);
+    $t = $timestamp ?? time();
+    $signature = hash_hmac('sha256', "{$t}.{$payload}", $secret ?? 'whsec_fake');
+
+    return [$payload, ['Stripe-Signature' => "t={$t},v1={$signature}", 'Content-Type' => 'application/json']];
+}
+
+/** Task 14: a contract (with its client people, as clientWorld() builds them) that has a published version, so orders can be pinned in it. */
+function contractWithVersion(): Contract
+{
+    $world = clientWorld();
+    publishVersion(orderParts());
+
+    return $world['contract'];
+}
+
+/** Task 14: a Lunar order pinned in the contract (refund requests need a real order of their contract). Returns its id. */
+function pinOrderIn(Contract $contract): int
+{
+    return inContract($contract, function () use ($contract): int {
+        actAs(Membership::query()->where('contract_id', $contract->id)->orderBy('id')->firstOrFail()); // the main admin, who can order
+        $order = lunarOrder();
+        app(ContractVersions::class)->pinOrder($order->id, []);
+
+        return $order->id;
+    });
 }
