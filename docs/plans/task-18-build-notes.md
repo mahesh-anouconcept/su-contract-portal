@@ -30,6 +30,16 @@ Branch `claude/catalogue-build`, stacked on `claude/cart-pricing`. Plan: `docs/p
 - Draft products can be priced before publishing (the staff price lookup ignores product status; the client reader still requires published).
 - Allowance reservations (12A) do not exist yet, so stock does not read them.
 
+## Final-review fixes
+
+- **Side-table rows:** product creation no longer writes `lunar_urls` or `lunar_channelables` (unaudited). `LunarCoreServiceProvider` sets `lunar.urls.generator` to null at boot, removes the `HasChannels` created listener for the audited product (like `HasCustomerGroups`), and removes `ProductObserver@deleting`, whose bulk association delete would run on every archive. Creation also works with no default language.
+- **Reference data:** `App\Lunar\ReferenceData`, run by a migration, adds what is missing (default language `en`, AUD as default currency, one product type, default tax class, Australia, an Australian tax zone with 10% GST). Idempotent; each record written has its own audit row (actor: the system). `TestCase::setUp` clears these tables so existing tests build their own; the provisioning test runs it explicitly.
+- `setPrice` throws a `ValidationException` ("The AUD currency is missing...") instead of a 404.
+- Contract catalogue: archived contracts are not offered and not loaded; the picker is a search (50 results) instead of a 200-row list.
+- Image upload also needs a jpg, jpeg, png or webp file name extension.
+- Variant add and edit show a writer's refusal as a notification.
+- `ContractCatalogueWrites::setVariants` is not called by any screen but is kept: the writer tests use it for the stale-set and cross-contract checks. Remove it with those tests if the owner wants.
+
 ## Required in 15
 
 GST pricing mode is **not built here**, per the owner decision of 10 December: the "Prices are entered including GST / excluding GST" setting, its step-up conversion with preview, and showing both incl. and excl. GST figures on the price screens belong on the Business details screen (task 15). `config/lunar/pricing.php` is unchanged (`stored_inclusive_of_tax` false). The contract catalogue shows prices "AUD, as stored" until then.

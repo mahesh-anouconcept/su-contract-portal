@@ -150,12 +150,14 @@ final class ContractCatalogueWrites
             $price = $this->catalogue->priceRow($variant);
 
             if ($price === null) {
+                $currencyId = Currency::query()->where('code', 'AUD')->where('decimal_places', 2)->value('id')
+                    ?? throw ValidationException::withMessages(['price' => 'The AUD currency is missing. Add it in the catalogue settings before setting prices.']);
                 $price = new Price;
                 $price->forceFill([
                     'priceable_type' => ProductVariant::morphName(),
                     'priceable_id' => $variant->getKey(),
                     'customer_group_id' => CustomerGroup::query()->sole()->getKey(),
-                    'currency_id' => Currency::query()->where('code', 'AUD')->where('decimal_places', 2)->firstOrFail()->getKey(),
+                    'currency_id' => $currencyId,
                 ]);
             }
 

@@ -97,6 +97,8 @@ Each client person has one cart in their contract. Phase B provides the internal
 | Remove line | Removes a line from the person's own cart, then prices the rest again. This is also how a person clears an unavailable line. | Same as above, on their own cart only | Add the item again | `ContractCartTest` |
 | Checkout readiness (internal, for the checkout tasks) | `assertCheckoutReady()` returns the priced cart, and refuses while the cart is empty or still holds an unavailable line | Same as above | Remove the unavailable lines | `ContractCartTest` |
 
+**Reference data:** a migration adds the default language, AUD, a product type, a default tax class and 10% GST in an Australian tax zone when they are missing, each with an audit row. It never changes records that exist. Setting a price without AUD shows "The AUD currency is missing". Contract catalogue lists live and draft contracts only (archived ones are not offered), found by search. Variant forms show a refusal (for example a duplicate SKU) as a message. Tested in `CatalogueReferenceDataTest`.
+
 **Rules:**
 
 - **Every change is all or nothing.** If anything is refused, including the repricing, no change is saved.
@@ -124,7 +126,7 @@ Staff manage products, variants, images, stock and each contract's products and 
 | Product > Variants > Add / Edit | SKU and options (size, colour). Option values are a link, audited before and after. New variants take Lunar's default tax class. | `Create:ProductVariant`, `Update:ProductVariant` | Edit it back | `StaffCatalogueWritesTest` (variants) |
 | Product > Variants > Archive | Soft delete of one variant; contracts stop selling it at once. | `Delete:ProductVariant` | Restore is task 19 | same |
 | Product > Variants > Set stock | Sets the count with a required reason. Writes a stock movement (who, from, to, why) and the new count together; both audited. The count can't be negative. | `Update:ProductStock` | Set it again; the movements show history | `StaffCatalogueWritesTest` (stock) |
-| Product > Images > Upload | PNG, JPEG or WebP up to 5 MB (scripts, SVG and other types refused), kept on the private disk. | `Create:ProductImage` | Delete it | `StaffCatalogueWritesTest` (images) |
+| Product > Images > Upload | PNG, JPEG or WebP up to 5 MB, with a matching file name extension (scripts, SVG and other types refused), kept on the private disk. | `Create:ProductImage` | Delete it | `StaffCatalogueWritesTest` (images) |
 | Product > Images > Move up / down | Changes the display order; one audited save per image that moves. | `Update:ProductImage` | Move it back | same |
 | Product > Images > Delete | Deletes the image row and file; audited. | `Delete:ProductImage` | Upload it again | same |
 | Contract catalogue > Save products | Chooses which products a contract sells. Removing a product also removes its variants and prices from that contract, each an audited delete. | `Update:ContractProduct` | Tick the product again (prices must be set again) | `StaffCatalogueWritesTest` (contract), `StaffCatalogueScreensTest` |

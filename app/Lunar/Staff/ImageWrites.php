@@ -25,7 +25,7 @@ final class ImageWrites
     public function upload(Product $product, UploadedFile $file): Media
     {
         $this->actor('Create:ProductImage');
-        $this->validated(['image' => $file], ['image' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:'.self::MAX_KILOBYTES]]);
+        $this->validated(['image' => $file], ['image' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'extensions:jpg,jpeg,png,webp', 'max:'.self::MAX_KILOBYTES]]);
 
         return DB::transaction(function () use ($product, $file): Media {
             $product = Product::query()->whereKey($product->getKey())->lockForUpdate()->firstOrFail();

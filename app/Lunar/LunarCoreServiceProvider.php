@@ -17,6 +17,7 @@ use Illuminate\Auth\Events\Logout;
 use Illuminate\Events\Dispatcher;
 use Illuminate\Support\Facades\Schema;
 use LogicException;
+use Lunar\Base\Traits\HasChannels;
 use Lunar\Base\Traits\HasCustomerGroups;
 use Lunar\Console\InstallLunar;
 use Lunar\Facades\ModelManifest;
@@ -40,6 +41,7 @@ use Lunar\Models\ProductVariant;
 use Lunar\Observers\CurrencyObserver;
 use Lunar\Observers\MediaObserver;
 use Lunar\Observers\PriceObserver;
+use Lunar\Observers\ProductObserver;
 use ReflectionClass;
 use ReflectionFunction;
 use Spatie\MediaLibrary\MediaCollections\Models\Media as SpatieMedia;
@@ -57,6 +59,9 @@ final class LunarCoreServiceProvider extends LunarServiceProvider
     public function boot(): void
     {
         config(['scout.driver' => 'null']);
+
+        // Lunar's URL generator inserts unaudited lunar_urls rows (and fails with no default language). The portal has no storefront URLs.
+        config(['lunar.urls.generator' => null]);
 
         ModelManifest::replace(CustomerGroupContract::class, CustomerGroup::class);
         ModelManifest::replace(PriceContract::class, Price::class);
@@ -93,6 +98,15 @@ final class LunarCoreServiceProvider extends LunarServiceProvider
         foreach ([Product::class, AuditedProduct::class, Collection::class, Discount::class] as $model) {
             $this->removeListener('eloquent.created: '.$model, fn (mixed $listener): bool => $listener instanceof Closure
                 && (new ReflectionFunction($listener))->getFileName() === $trait->getFileName());
+        }
+
+        // New products are not attached to channels (unaudited pivot rows); the portal sells through contracts, not channels.
+        // Lunar's product observer also bulk-deletes associations when a product is archived. Neither is used here.
+        $channels = new ReflectionClass(HasChannels::class);
+        foreach ([Product::class, AuditedProduct::class] as $model) {
+            $this->removeListener('eloquent.created: '.$model, fn (mixed $listener): bool => $listener instanceof Closure
+                && (new ReflectionFunction($listener))->getFileName() === $channels->getFileName());
+            $this->removeListener('eloquent.deleting: '.$model, fn (mixed $listener): bool => $listener === ProductObserver::class.'@deleting');
         }
 
         // Lunar's currency-sync observer can queue writes after the contract context has ended.

@@ -51,7 +51,7 @@ class VariantsRelationManager extends RelationManager
             ])
             ->headerActions([
                 CreateAction::make()->label('Add variant')->authorize('create')
-                    ->using(fn (array $data): Model => app(VariantWrites::class)->create($this->product(), $data)),
+                    ->using(fn (array $data): Model => Outcome::saving(fn () => app(VariantWrites::class)->create($this->product(), $data), 'Variant not added')),
             ])
             ->recordActions([
                 EditAction::make()->label('Edit')
@@ -59,7 +59,7 @@ class VariantsRelationManager extends RelationManager
                         'sku' => $record->sku,
                         'option_value_ids' => $record->values->pluck('id')->all(),
                     ])
-                    ->using(fn (ProductVariant $record, array $data): Model => app(VariantWrites::class)->update($record, $data)),
+                    ->using(fn (ProductVariant $record, array $data): Model => Outcome::saving(fn () => app(VariantWrites::class)->update($record, $data), 'Variant not changed')),
                 $this->stockAction(),
                 Action::make('archive')->label('Archive')->icon('heroicon-m-archive-box')->color('danger')
                     ->authorize('delete')->requiresConfirmation()
