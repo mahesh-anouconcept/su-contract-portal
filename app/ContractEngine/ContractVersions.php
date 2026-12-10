@@ -97,6 +97,9 @@ final class ContractVersions
      * against that version. Called by checkout (13A) inside its order transaction, for the
      * signed-in person placing the order.
      *
+     * @internal 13A must scope the existing-order check below by contract (Lunar orders have no
+     *           contract_id yet) and add the composite foreign key from order_details to the order.
+     *
      * @param  array<mixed>  $checkoutFields  field key => value, as sent by the browser
      */
     public function pinOrder(int $orderId, array $checkoutFields): OrderDetail

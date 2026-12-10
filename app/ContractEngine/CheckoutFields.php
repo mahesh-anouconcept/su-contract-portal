@@ -48,7 +48,7 @@ final class CheckoutFields
                 $field['required'] ? 'required' : 'nullable',
                 ...match (CheckoutFieldType::from($field['type'])) {
                     CheckoutFieldType::Text => ['string', 'max:'.self::MAX_LENGTH],
-                    CheckoutFieldType::Number => ['numeric', 'max_digits:15'],
+                    CheckoutFieldType::Number => ['numeric', 'decimal:0,2', 'regex:/^-?\d{1,12}(\.\d{1,2})?$/'],
                     CheckoutFieldType::Date => ['date_format:Y-m-d'],
                     CheckoutFieldType::Choice => ['string', Rule::in($field['choices'])],
                     CheckoutFieldType::YesNo => ['boolean'],
@@ -71,7 +71,10 @@ final class CheckoutFields
     public static function validate(ContractVersion $version, array $input): array
     {
         $fields = self::forOrderer($version);
-        $known = array_intersect_key($input, array_flip(array_column($fields, 'key')));
+        $known = array_map(
+            fn (mixed $value): mixed => is_string($value) ? (ContractSnapshot::plain($value) ?: null) : $value,
+            array_intersect_key($input, array_flip(array_column($fields, 'key'))),
+        );
         $names = [];
 
         foreach ($fields as $field) {

@@ -108,6 +108,11 @@ describe('a published version never changes', function () {
         expect(DB::table('contract_versions')->where('id', $version->id)->value('number'))->toBe(1);
     })->with(['update', 'delete', 'truncate']);
 
+    it('refuses TRUNCATE on order details at the database', function () {
+        expect(fn () => DB::transaction(fn () => DB::table('order_details')->truncate()))
+            ->toThrow(QueryException::class, 'never deleted');
+    });
+
     it('gives the app database role no UPDATE, DELETE or TRUNCATE on versions', function () {
         $role = config('audit.app_role');
 

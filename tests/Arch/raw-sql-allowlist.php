@@ -88,7 +88,7 @@ return [
         ["DB::unprepared(<<<'SQL'", 'Static DDL in down(): removes the triggers and function. No user input.'],
     ],
     'database/migrations/2026_12_10_113200_create_order_details_table.php' => [
-        ["DB::unprepared(<<<'SQL'", 'Static DDL in up(): trigger that keeps an order on its pinned version and refuses deletes. No user input.'],
-        ["DB::unprepared(<<<'SQL'", 'Static DDL in down(): removes that trigger and function. No user input.'],
+        ["DB::unprepared(<<<'SQL'", 'Static DDL in up(): triggers that keep an order on its pinned version and refuse deletes and TRUNCATE. No user input.'],
+        ["DB::unprepared(<<<'SQL'", 'Static DDL in down(): removes those triggers and functions. No user input.'],
     ],
 ];

@@ -48,6 +48,26 @@ describe('validation built from the stored definition', function () {
         'yes or no' => ['yes_no', [], true, 'maybe'],
     ]);
 
+    it('accepts decimals and negatives in a number field and refuses the rest', function () {
+        $version = fieldsVersion([orderField('n', 'number', true)]);
+
+        foreach (['7.5', '-3', '12'] as $good) {
+            expect(fieldErrors($version, ['n' => $good]))->toBe([]);
+        }
+
+        foreach (['1e5', 'abc', '1.234', str_repeat('9', 13)] as $bad) {
+            expect(fieldErrors($version, ['n' => $bad]))->toHaveKey('fields.n');
+        }
+    });
+
+    it('refuses control characters or spaces alone in a required field', function () {
+        $version = fieldsVersion([orderField('t', 'text', true)]);
+
+        foreach (["\x01", "\x01\x02", '   ', " \t\x01 "] as $empty) {
+            expect(fieldErrors($version, ['t' => $empty]))->toHaveKey('fields.t');
+        }
+    });
+
     it('names the field by its label in the message', function () {
         $version = fieldsVersion([orderField('cost_centre', 'text', true)]);
 

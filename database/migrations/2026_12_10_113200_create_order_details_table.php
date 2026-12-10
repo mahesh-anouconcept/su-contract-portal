@@ -42,12 +42,21 @@ return new class extends Migration
             $$;
             create trigger order_details_keep_version before update or delete on order_details
                 for each row execute function order_details_pinned();
+            create or replace function order_details_no_truncate() returns trigger language plpgsql as $$
+            begin
+                raise exception 'order details are never deleted';
+            end
+            $$;
+            create trigger order_details_no_truncate before truncate on order_details
+                for each statement execute function order_details_no_truncate();
             SQL);
     }
 
     public function down(): void
     {
         DB::unprepared(<<<'SQL'
+            drop trigger if exists order_details_no_truncate on order_details;
+            drop function if exists order_details_no_truncate();
             drop trigger if exists order_details_keep_version on order_details;
             drop function if exists order_details_pinned();
             SQL);
