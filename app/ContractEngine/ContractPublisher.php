@@ -16,7 +16,7 @@ use Lunar\Admin\Models\Staff;
 /**
  * "Check and publish": what is missing before a contract can go live, and the publish itself.
  *
- * Publishing freezes the parts as the contract's next version (ContractVersions::publish). The
+ * Publishing re-runs every block's own checks, then freezes the parts as the contract's next version (ContractVersions::publish). The
  * first publish also moves the contract from Draft to Live, in the same transaction: the contract
  * row is locked and the change is audited. The client permission ceiling travels inside the
  * version and applies when the version starts (ClientAccess reads it from ContractVersions::live).
@@ -79,6 +79,7 @@ final class ContractPublisher
             }
 
             $parts = ContractPart::query()->get()->mapWithKeys(fn (ContractPart $part): array => [$part->part->value => $part->blocks])->all();
+            $this->recheck($parts);
             $version = $this->versions->publish($parts, $this->windows($parts), $effectiveOn, $allowanceMode, $by);
 
             if ($contract->status === ContractStatus::Draft) {
@@ -89,6 +90,24 @@ final class ContractPublisher
 
             return $version;
         });
+    }
+
+    /**
+     * Runs every block's own checks again on the stored data, so a version can never freeze a
+     * block that went stale after it was saved (for example a decoration price for a product
+     * that has since left the contract).
+     *
+     * @param  array<string, Blocks>  $parts
+     *
+     * @throws ContractRulesRefused
+     */
+    private function recheck(array $parts): void
+    {
+        foreach ($parts as $name => $blocks) {
+            foreach ($blocks as $block) {
+                $this->registry->find(ContractPartName::from($name), $block['type'])->check($block['data']);
+            }
+        }
     }
 
     /**
