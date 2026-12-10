@@ -509,9 +509,11 @@ function giveAddress(Account $account, array $overrides = [], bool $subAgent = f
 /** The stub order lines for allowances (12A) and the same lines as 12B reads them (13A builds the real ones). */
 function useStubOrders(): void
 {
-    Schema::dropIfExists('stub_order_lines');
-    Schema::dropIfExists('stub_orders');
-    useStubOrderLines();
+    if (! Schema::hasTable('stub_orders')) {
+        useStubOrderLines();
+    }
+
+    app()->bind(OrderLines::class, StubOrderLines::class);
     app()->bind(PlacedLines::class, StubPlacedLines::class);
 }
 
