@@ -55,6 +55,42 @@ Paths per task are listed in each task's pull request plan.
   Not done yet: a browser test of the Stripe.js card form, which needs `STRIPE_KEY`.
 - **No agents are running.** Every agent from this session has finished.
 
+**Session of 10 December 2026 (later), progress:**
+- **Fable final reviews:**
+  - #13: APPROVE at 70d453a.
+  - #26: APPROVE at 452fe0e, after one fix round.
+  - #6: APPROVE at f70f2d7, with follow-ups listed below.
+  - CI is green on #13 and #26.
+- **Merge blocked:** the Claude Code permission check refused both `gh pr merge` and posting the approval comments. The owner must allow this in the session, or merge by hand. Order: #26, then #13, then #6.
+- **#6 follow-ups** (one fix task after merge):
+  - Should-fix:
+    - The `Catalogue::products()` name search misses plain `Text` names.
+    - The reserved-permission guard hooks only Spatie's base class; use `PermissionRegistrar::getPermissionClass()`.
+    - Set `lunar.urls.generator` to null, so no unaudited `lunar_urls` rows are written.
+  - Nits:
+    - Guard `CatalogueBuilder::touch()`.
+    - `Schema::hasColumn` runs on every Contract save.
+    - The group name never syncs after the first copy.
+    - Rolling back and re-migrating fails (add to the docs).
+    - `validateCatalogueWrite` runs twice.
+- **Opus interim reviews:**
+  - #36 (7B): APPROVE. Sonnet is adding the MFA-step membership tests and the `SignInBrand` memo.
+  - #37 (13A): CHANGES.
+    - Card form never mounts (Livewire morph scripts).
+    - False "Nothing was charged" message.
+    - Cancel does not cancel the Stripe intent.
+    - Plus nits.
+    - The billing address now follows the buyer (decided by Fable for the owner).
+    - Sonnet is fixing all of these. A manual Stripe test-mode browser check is still needed (`STRIPE_KEY`).
+  - #35 (8): CHANGES.
+    - The ceiling must apply from the version's start date: `ClientAccess` reads the live version.
+    - The docs must say engines price from the published snapshot.
+    - Stale-form overwrite guard.
+    - Plus nits.
+    - Sonnet is fixing all of these.
+- **13B:** Sonnet is building it in worktree `su-orders`, branch `claude/orders-build`, stacked on 13A.
+- **Removed worktrees:** 13 finished worktrees, all pushed. Kept: su-shop, su-builder, su-brand, su-orders, su-ops (pending composer require), su-contract-portal-codex.
+
 **Read first, in order:**
 1. `AGENTS.md`.
 2. This file.
