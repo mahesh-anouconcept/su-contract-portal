@@ -9,6 +9,7 @@ use App\Models\StripeEvent;
 use App\Payments\Ports\PayableOrders;
 use App\Settings\Integrations;
 use App\Settings\ManageIntegrations;
+use App\Shipping\ShipStationSettings;
 use Filament\Notifications\Notification;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Encryption\Encrypter;
@@ -423,5 +424,40 @@ describe('after the app key changes', function () {
 
         expect(IntegrationSetting::count())->toBe(0)
             ->and(DB::table('audits')->where('auditable_type', (new IntegrationSetting)->getMorphClass())->where('event', 'deleted')->count())->toBe(1);
+    });
+});
+
+describe('ShipStation (Task 16A)', function () {
+    it('saves the store id and keeps the API secrets write-only', function () {
+        app(ManageIntegrations::class)->save('shipstation', ['api_key' => 'test-key-1234', 'api_secret' => 'test-secret-1234', 'store_id' => '4242'], integrationCode($this->admin), $this->admin);
+
+        expect(app(Integrations::class)->get('shipstation.store_id'))->toBe('4242')
+            ->and(app(ShipStationSettings::class)->isReady())->toBeTrue();
+        Livewire::test(IntegrationsPage::class)->assertSee('Store id: 4242')->assertDontSee('test-secret-1234');
+    });
+
+    it('refuses a store id that is not a number', function () {
+        expect(fn () => app(ManageIntegrations::class)->save('shipstation', ['store_id' => '12ab'], integrationCode($this->admin), $this->admin))->toThrow(ValidationException::class);
+    });
+
+    it('makes a webhook token with a fresh code, stores it as a secret, shows the address once and replaces the old token', function () {
+        $page = Livewire::test(IntegrationsPage::class);
+        $page->callAction('shipstationToken', data: ['code' => '000000'])->assertNotified('Not changed');
+        expect(app(Integrations::class)->has('shipstation.webhook_token'))->toBeFalse();
+
+        $first = app(ManageIntegrations::class)->regenerateShipStationToken(integrationCode($this->admin), $this->admin);
+        $second = app(ManageIntegrations::class)->regenerateShipStationToken(integrationCode($this->admin, true), $this->admin);
+
+        expect($first)->not->toBe($second)->and(strlen($second))->toBe(48)
+            ->and(app(Integrations::class)->get('shipstation.webhook_token'))->toBe($second)
+            ->and(IntegrationSetting::query()->where('key', 'shipstation.webhook_token')->sole()->getRawOriginal('secret'))->not->toContain($second)
+            ->and(json_encode(DB::table('audits')->where('auditable_type', IntegrationSetting::class)->get()))->not->toContain($second);
+    });
+
+    it('refuses the token action to a person who is not a super admin, and to no code', function () {
+        expect(fn () => app(ManageIntegrations::class)->regenerateShipStationToken(null, $this->admin))->toThrow(ValidationException::class);
+
+        $other = signedIn(staffWith(StaffPermissions::names()));
+        expect(fn () => app(ManageIntegrations::class)->regenerateShipStationToken('123456', $other))->toThrow(AuthorizationException::class);
     });
 });

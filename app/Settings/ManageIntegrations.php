@@ -11,6 +11,7 @@ use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use LogicException;
 use Lunar\Admin\Models\Staff;
@@ -28,7 +29,7 @@ final class ManageIntegrations
     /** @var array<string, list<string>> group => its setting keys */
     public const GROUPS = [
         'stripe' => ['stripe.mode', 'stripe.publishable_key', 'stripe.secret_key', 'stripe.webhook_secret'],
-        'shipstation' => ['shipstation.api_key', 'shipstation.api_secret'],
+        'shipstation' => ['shipstation.api_key', 'shipstation.api_secret', 'shipstation.store_id', 'shipstation.webhook_token'],
     ];
 
     private const FORMATS = [
@@ -37,6 +38,8 @@ final class ManageIntegrations
         'stripe.webhook_secret' => '/^whsec_[A-Za-z0-9]{8,200}$/',
         'shipstation.api_key' => '/^[A-Za-z0-9_\-]{8,100}$/',
         'shipstation.api_secret' => '/^[A-Za-z0-9_\-]{8,100}$/',
+        'shipstation.store_id' => '/^[0-9]{1,12}$/',
+        'shipstation.webhook_token' => '/^[A-Za-z0-9]{40,64}$/',
     ];
 
     public function __construct(private readonly StepUp $stepUp, private readonly Integrations $integrations) {}
@@ -82,6 +85,23 @@ final class ManageIntegrations
         });
 
         $this->applied();
+    }
+
+    /**
+     * Makes a new random ShipStation webhook token (the old address stops working at once), saves it
+     * as a secret and returns it. It is shown once: the super admin puts it in the webhook address
+     * registered in ShipStation. Needs a fresh one-time code.
+     */
+    public function regenerateShipStationToken(#[SensitiveParameter] ?string $code, Staff $by): string
+    {
+        $this->actor($by);
+        $this->assertFreshCode(self::stepUpAction('save', 'shipstation'), $code);
+        $token = Str::random(48);
+
+        DB::transaction(fn () => $this->put('shipstation.webhook_token', $token));
+        $this->applied();
+
+        return $token;
     }
 
     /** Asks Stripe for the account balance (read only) with the key in use. Returns the account's mode as Stripe reports it. */
@@ -185,6 +205,8 @@ final class ManageIntegrations
             'stripe.publishable_key' => 'A publishable key starts with pk_test_ or pk_live_.',
             'stripe.secret_key' => 'A secret key starts with sk_test_, sk_live_, rk_test_ or rk_live_.',
             'stripe.webhook_secret' => 'A webhook signing secret starts with whsec_.',
+            'shipstation.store_id' => 'A store id is a number, for example 123456.',
+            'shipstation.webhook_token' => 'A webhook token is made by the system.',
             default => 'Use only letters, numbers, dashes and underscores (8 to 100 characters).',
         };
     }

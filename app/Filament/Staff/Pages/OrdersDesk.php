@@ -91,7 +91,8 @@ class OrdersDesk extends Page implements HasTable
                 TextColumn::make('wearer.user.name')->label('Person'),
                 TextColumn::make('state')->label('Status')->badge()->color('gray')
                     ->formatStateUsing(fn (OrderState $state): string => $state->label()),
-                TextColumn::make('employer_total_cents')->label('Employer pays')->formatStateUsing(fn (int $state): string => OrderSummary::dollars($state)),
+                TextColumn::make('employer_total_cents')->label('Employer pays')->state(fn (OrderDetail $record): string => OrderSummary::dollars(BillableFrom::of($record)->employerCents))
+                    ->tooltip('Employer-paid items, less any units cancelled after part of the order shipped'),
                 TextColumn::make('card_total_cents')->label('Card pays')->formatStateUsing(fn (int $state): string => OrderSummary::dollars($state)),
                 TextColumn::make('delivered_at')->label('Delivered')->state(fn (OrderDetail $record): string => BillableFrom::of($record)->deliveredLabel())
                     ->placeholder('—')->tooltip('The time the portal recorded delivery, not the carrier’s'),

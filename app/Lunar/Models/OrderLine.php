@@ -28,6 +28,7 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property int $total
  * @property int $tax_total
  * @property int $shipped
+ * @property int $cancelled units cancelled after part of the order shipped (shipped + cancelled never go above the quantity)
  * @property int $returned
  * @property int $employer_units
  */
@@ -49,6 +50,7 @@ final class OrderLine extends LunarOrderLine implements AuditableContract, Contr
         'tax_total' => 'integer',
         'total' => 'integer',
         'shipped' => 'integer',
+        'cancelled' => 'integer',
         'returned' => 'integer',
         'employer_units' => 'integer',
     ];

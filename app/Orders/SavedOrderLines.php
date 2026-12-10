@@ -68,7 +68,7 @@ final class SavedOrderLines implements OrderLines, PlacedLines
     {
         return new PlacedLine(
             $line->id, $line->membership_id, (int) $line->product_id, (string) $line->description, $line->quantity, $line->shipped,
-            Payer::from($line->payer), $line->allowance_group_id, $line->unit_price, $line->total, $line->tax_total, $line->line_type,
+            Payer::from($line->payer), $line->allowance_group_id, $line->unit_price, $line->total, $line->tax_total, $line->line_type, $line->cancelled,
         );
     }
 
