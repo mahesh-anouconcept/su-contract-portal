@@ -13,6 +13,7 @@ use App\Models\PersonAddress;
 use App\Orders\OrderSummary;
 use App\Payments\PaymentAlreadyMade;
 use App\Payments\PaymentIntentService;
+use App\Settings\Integrations;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Panel;
@@ -105,10 +106,10 @@ class OrderConfirmationPage extends Page
             'fields' => $detail->fieldsShownOn(FieldShowsOn::OrderForm),
             'isBuyer' => $detail->buyer_membership_id === self::me()?->getKey(),
             'canPay' => $detail->state === OrderState::AwaitingPayment && $detail->buyer_membership_id === self::me()?->getKey()
-                && is_string(config('services.stripe.key')) && config('services.stripe.key') !== '',
+                && app(Integrations::class)->has('stripe.publishable_key'),
             'clientSecret' => $detail->state === OrderState::AwaitingPayment ? $this->clientSecret : null,
             'paymentReceived' => $this->paymentReceived,
-            'publishableKey' => (string) config('services.stripe.key'),
+            'publishableKey' => (string) app(Integrations::class)->get('stripe.publishable_key'),
             'returnUrl' => self::getUrl(['orderId' => $detail->order_id]),
             'shopUrl' => Shop::getUrl(),
         ])]);

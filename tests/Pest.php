@@ -124,6 +124,15 @@ function totp(HasAppAuthentication $principal, int $steps = 0): string
     return $google2fa->oathTotp((string) $principal->getAppAuthenticationSecret(), $google2fa->getTimestamp() + $steps);
 }
 
+/**
+ * A fake credential, built at run time so the source holds no literal that looks like a key
+ * (secret scanners flag those). The same prefix and tag always give the same value.
+ */
+function fakeKey(string $prefix, string $tag = 'x'): string
+{
+    return $prefix.'_'.substr(hash('sha256', $prefix.'|'.$tag), 0, 24);
+}
+
 function usePanel(string $id): void
 {
     Filament::setCurrentPanel(Filament::getPanel($id));
@@ -756,11 +765,11 @@ function fakeStripe(): FakeStripe
  * @param  array<string, mixed>  $object
  * @return array{0: string, 1: array<string, string>} the raw body and its headers
  */
-function signedStripeEvent(string $type, array $object, string $eventId = 'evt_test_1', ?string $secret = null, ?int $timestamp = null): array
+function signedStripeEvent(string $type, array $object, string $eventId = 'evt_test_1', ?string $secret = null, ?int $timestamp = null, bool $livemode = false): array
 {
     $payload = json_encode([
         'id' => $eventId, 'object' => 'event', 'api_version' => '2025-01-01', 'created' => time(),
-        'type' => $type, 'data' => ['object' => $object], 'livemode' => false,
+        'type' => $type, 'data' => ['object' => $object], 'livemode' => $livemode,
     ], JSON_THROW_ON_ERROR);
     $t = $timestamp ?? time();
     $signature = hash_hmac('sha256', "{$t}.{$payload}", $secret ?? 'whsec_fake');

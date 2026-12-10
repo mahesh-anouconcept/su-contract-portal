@@ -47,6 +47,8 @@ final class StaffPanelAccess
         // Task 12B: checks Approve:Order itself (canAccess).
         'pages.order-approvals',
         'pages.people-addresses',
+        // Task 21: checks the super admin role itself (canAccess).
+        'pages.integrations',
         ...self::BEFORE_MFA,
     ];
 
