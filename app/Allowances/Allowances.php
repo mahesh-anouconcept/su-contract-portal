@@ -103,6 +103,10 @@ final class Allowances
             $facts = [];
 
             foreach ($requests as $request) {
+                if (isset($facts[$request['line']])) {
+                    throw new AllowanceRefused('Each order line can be reserved once per order.');
+                }
+
                 $facts[$request['line']] = $this->lockedLine($request['line']);
             }
 
@@ -125,6 +129,12 @@ final class Allowances
                     throw new AllowanceRefused('Only the employer-funded units of a line can be reserved.');
                 }
 
+                // An allowance line is funded whole (12B splits payers into separate lines), so
+                // the per-line counts used by release and return always match the reserves.
+                if ($quantity !== $line->quantity) {
+                    throw new AllowanceRefused('Reserve every unit of the line: a line is funded by the allowance in full or not at all.');
+                }
+
                 if ($this->rules->groupOfProduct($line->productId) !== $request['group']) {
                     throw new AllowanceRefused('This item doesn’t count against that allowance.');
                 }
@@ -140,7 +150,10 @@ final class Allowances
                 $line = $request['line'];
 
                 if ($existing[$line]->isNotEmpty()) {
-                    if ($existing[$line]->count() !== $request['quantity'] || $existing[$line]->contains(fn (AllowanceEntry $entry): bool => $entry->allowance_account_id !== $accounts[$line]->getKey())) {
+                    // A retry of the same reservation returns it; anything else, including a line
+                    // whose units were since released or returned, is refused.
+                    if ($existing[$line]->count() !== $request['quantity'] || $this->reversedIds($line) !== []
+                        || $existing[$line]->contains(fn (AllowanceEntry $entry): bool => $entry->allowance_account_id !== $accounts[$line]->getKey())) {
                         throw new AllowanceRefused('This order line is already reserved.');
                     }
 
@@ -206,8 +219,11 @@ final class Allowances
             $open = $reserves->reject(fn (AllowanceEntry $entry): bool => in_array($entry->getKey(), $reversed, true))
                 ->when($reserveEntryIds !== null, fn (Collection $open) => $open->whereIn('id', $reserveEntryIds))
                 ->sortByDesc('id')->values();
-            $released = AllowanceEntry::query()->where('order_line_id', $line->id)->where('type', AllowanceEntry::RELEASE)->count();
-            $releasable = max(0, $line->quantity - $line->shipped - $released);
+            // Units still out with the person (shipped, not returned) are among the open reserves
+            // and can never be released.
+            $returned = AllowanceEntry::query()->where('order_line_id', $line->id)->where('type', AllowanceEntry::RETURN)->count();
+            $openCount = $reserves->count() - count($reversed);
+            $releasable = max(0, $openCount - max(0, $line->shipped - $returned));
 
             if ($reserveEntryIds !== null && $open->count() > $releasable) {
                 throw new AllowanceRefused("Only {$releasable} of these units can still be released; the rest have shipped.");
@@ -332,11 +348,19 @@ final class Allowances
             }
 
             if ($request !== null) {
+                // Locked (after the order row, before the accounts), so one approval funds at
+                // most the units it approved, however often it is used.
                 $approved = AllowanceAdjustmentRequest::query()->whereKey($request->getKey())->where('status', AllowanceAdjustmentRequest::APPROVED)
-                    ->where('membership_id', $line->membershipId)->where('order_line_id', $line->id)->exists();
+                    ->where('membership_id', $line->membershipId)->where('order_line_id', $line->id)->lockForUpdate()->first();
 
-                if (! $approved) {
+                if ($approved === null) {
                     throw new AllowanceRefused('That request isn’t an approved request to cover this item.');
+                }
+
+                $usedUnderRequest = AllowanceEntry::query()->where('type', AllowanceEntry::COVER)->where('adjustment_request_id', $approved->getKey())->count();
+
+                if ($usedUnderRequest + $units > $approved->quantity) {
+                    throw new AllowanceRefused("The client approved {$approved->quantity} unit(s) with that request, and {$usedUnderRequest} already covered. Record a new approval to cover more.");
                 }
             } elseif (mb_strlen($approval) < 3 || mb_strlen($approval) > 500) {
                 throw new AllowanceRefused('Record who at the client approved covering this item.');

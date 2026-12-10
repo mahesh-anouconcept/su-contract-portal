@@ -130,7 +130,7 @@ describe('reserve', function () {
         $first = $this->allowances->reserve($this->person, $this->tops->id, 2, $line);
 
         expect($this->allowances->reserve($this->person, $this->tops->id, 2, $line)->modelKeys())->toBe($first->modelKeys())
-            ->and(fn () => $this->allowances->reserve($this->person, $this->tops->id, 1, $line))->toThrow(AllowanceRefused::class, 'already reserved')
+            ->and(fn () => $this->allowances->reserve($this->person, $this->tops->id, 1, $line))->toThrow(AllowanceRefused::class, 'every unit of the line')
             ->and(figures($this->person, $this->tops))->toBe([1, 2, 0]);
     });
 
@@ -162,6 +162,7 @@ describe('reserve', function () {
         ]))->toThrow(AllowanceRefused::class, 'Not enough Pants')
             ->and(allowanceData())->toBe($before);
 
+        DB::table('stub_order_lines')->where('id', $pantsLine)->update(['quantity' => 1]); // the person pays for the second pair (12B splits it)
         $this->allowances->reserveLines([
             ['line' => $topsLine, 'group' => $this->tops->id, 'quantity' => 2],
             ['line' => $pantsLine, 'group' => $pants->id, 'quantity' => 1],
@@ -175,6 +176,31 @@ describe('reserve', function () {
             ['line' => ($this->line)(1), 'group' => $this->tops->id, 'quantity' => 1],
             ['line' => ($this->line)(1), 'group' => $this->tops->id, 'quantity' => 1],
         ]))->toThrow(AllowanceRefused::class, 'one order at a time');
+    });
+    it('refuses the same line twice in one call', function () {
+        $line = ($this->line)(1);
+        $before = allowanceData();
+
+        expect(fn () => $this->allowances->reserveLines([
+            ['line' => $line, 'group' => $this->tops->id, 'quantity' => 1],
+            ['line' => $line, 'group' => $this->tops->id, 'quantity' => 1],
+        ]))->toThrow(AllowanceRefused::class, 'once')
+            ->and(allowanceData())->toBe($before);
+    });
+
+    it('refuses reserving only part of a line', function () {
+        expect(fn () => $this->allowances->reserve($this->person, $this->tops->id, 2, ($this->line)(3)))
+            ->toThrow(AllowanceRefused::class, 'every unit of the line');
+    });
+
+    it('refuses reserving a released line again instead of reporting the old entries', function () {
+        $line = ($this->line)(1);
+        $this->allowances->reserve($this->person, $this->tops->id, 1, $line);
+        $this->allowances->release($line, 'Cancelled');
+        $before = allowanceData();
+
+        expect(fn () => $this->allowances->reserve($this->person, $this->tops->id, 1, $line))->toThrow(AllowanceRefused::class, 'already reserved')
+            ->and(allowanceData())->toBe($before);
     });
 });
 
@@ -207,6 +233,16 @@ describe('release', function () {
             ->and($this->allowances->release($line, 'Cancel the rest'))->toHaveCount(1)
             ->and($this->allowances->release($line, 'Again'))->toHaveCount(0)
             ->and(figures($this->person, $this->tops))->toBe([2, 0, 1]);
+    });
+
+    it('never releases a shipped unit, counting from the open reserves', function () {
+        $line = ($this->line)(3);
+        $this->allowances->reserve($this->person, $this->tops->id, 3, $line);
+        $this->allowances->release($line, 'One cancelled', [AllowanceEntry::query()->where('type', 'reserve')->max('id')]);
+        DB::table('stub_order_lines')->where('id', $line)->update(['shipped' => 2]);
+
+        expect($this->allowances->release($line, 'Cancel the rest'))->toHaveCount(0)
+            ->and(figures($this->person, $this->tops))->toBe([1, 0, 2]);
     });
 
     it('refuses units of another line', function () {

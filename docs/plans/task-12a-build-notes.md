@@ -15,3 +15,13 @@ Deviations from, and choices left open by, the approved plan (`docs/plans/task-1
 11. **New staff permissions** `Update:Contract` and `Adjust:Allowance` are action-only (`StaffPermissions::ACTION_ONLY`) until their resources exist. The SU "assigned contracts" scope doesn't exist yet, so staff with the permission reach every contract.
 12. **New folder `app/Allowances`** holds the services, like `app/Lunar/Cart`.
 13. **Contract version (12C)** is a nullable column, left empty until 12C.
+14. **A line is reserved whole.** `reserveLines` refuses part of a line and the same line twice in one call (12B splits payers into separate lines), so the per-line release and return counts always match the reserves. A line with any released or returned unit can't be reserved again.
+15. **One approved request covers at most the units it approved.** `cover()` locks the request row and counts the covers already posted under it.
+
+## Required in 13A and 16
+
+- **13A:** a foreign key on `allowance_entries.order_line_id` to the real order lines table.
+- **13A:** a composite same-contract foreign key on `allowance_adjustment_requests.order_line_id`, and a check when the request is made that the line belongs to that person and was paid by card.
+- **13A:** database checks that `unit_no <= quantity` of its line, and that the released and returned counts per line never exceed the line's units.
+- **13A and 16, partial covers:** a partly covered line stays "paid by person"; `returnUnit` is told which unit came back (covered or paid), so a return never refunds both the money and the allowance (scenario 7).
+- **13A (with 14 and 15):** `coverUnits` writes the refund request (task 14) and the invoice line (task 15), with a database trigger that checks the total.
