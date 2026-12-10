@@ -165,7 +165,7 @@ Each item is a later fix task. It is not a merge condition, unless it is marked 
 - Operations: the drop migration does not backfill. Contracts without an `access_ceiling` block deny everyone until they are republished.
 
 ## #38 (13B)
-- Fable decisions are implemented (f4d2864, 977 tests). The Opus interim review is running.
+- Fable decisions are implemented. Merged (PR #38) 10/12/2026.
 
 ## Merge-chain lessons
 - **Shared registration lists:** split them per feature (permissions, MFA routes, staff pages, shield exclusions), so parallel tasks stop conflicting.
