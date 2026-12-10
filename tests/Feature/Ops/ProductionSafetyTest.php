@@ -61,3 +61,22 @@ it('is run by the release script before the site comes back up', function () {
 
     expect(strpos($script, 'ops:check-production'))->toBeLessThan(strpos($script, 'artisan up'));
 });
+
+it('fails in production when mail would go to the log or array driver', function (string $mailer) {
+    $this->app->detectEnvironment(fn () => 'production');
+    config(['app.debug' => false, 'boost.enabled' => false, 'backup.backup.password' => 'secret', 'mail.default' => $mailer]);
+
+    $this->artisan('ops:check-production')->expectsOutputToContain('MAIL_MAILER')->assertFailed();
+})->with(['log', 'array']);
+
+it('does not refuse a real mail driver for the mail check', function () {
+    $this->app->detectEnvironment(fn () => 'production');
+    config(['app.debug' => false, 'boost.enabled' => false, 'backup.backup.password' => 'secret', 'mail.default' => 'smtp']);
+
+    $this->artisan('ops:check-production')->doesntExpectOutputToContain('MAIL_MAILER')->assertFailed();
+});
+
+it('keeps old backups by age only, so nothing younger than the 30-day R2 lock is deleted', function () {
+    expect(config('backup.cleanup.default_strategy.delete_oldest_backups_when_using_more_megabytes_than'))->toBeNull()
+        ->and(config('backup.cleanup.default_strategy.keep_daily_backups_for_days'))->toBeGreaterThanOrEqual(30);
+});

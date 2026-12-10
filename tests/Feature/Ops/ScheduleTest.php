@@ -2,6 +2,8 @@
 
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Str;
+use Spatie\Health\Models\HealthCheckResultHistoryItem;
 
 /** @return array<string, Event> keyed by the entry's name */
 function scheduledEvents(): array
@@ -54,4 +56,35 @@ it('beats the cron heartbeat every minute and checks health every five', functio
 it('prunes failed jobs weekly', function () {
     expect(scheduledEvents()['prune-failed-jobs']->expression)->toMatch('/^\d+ \d+ \* \* 0$/')
         ->and(scheduledEvents()['prune-failed-jobs']->command)->toContain('queue:prune-failed');
+});
+
+it('runs backup and clean before the 02:00 daylight-saving gap', function () {
+    expect(scheduledEvents()['backup-run']->expression)->toBe('0 1 * * *')
+        ->and(scheduledEvents()['backup-clean']->expression)->toBe('30 1 * * *')
+        ->and(scheduledEvents()['backup-monitor']->expression)->toBe('0 3 * * *');
+});
+
+it('prunes the Spatie health result history with model:prune', function () {
+    expect(scheduledEvents()['model-prune']->command)->toContain('--model=')
+        ->toContain('HealthCheckResultHistoryItem');
+});
+
+it('deletes old health result rows when model:prune runs', function () {
+    $make = fn (string $created) => HealthCheckResultHistoryItem::query()->create([
+        'check_name' => 'x', 'check_label' => 'x', 'status' => 'ok', 'batch' => (string) Str::uuid(),
+        'ended_at' => now(), 'meta' => [], 'created_at' => $created, 'updated_at' => $created,
+    ]);
+    $old = $make(now()->subDays(60)->toDateTimeString());
+    $new = $make(now()->toDateTimeString());
+
+    $this->artisan('model:prune', ['--model' => [HealthCheckResultHistoryItem::class]])->assertSuccessful();
+
+    expect(HealthCheckResultHistoryItem::query()->whereKey($old->id)->exists())->toBeFalse()
+        ->and(HealthCheckResultHistoryItem::query()->whereKey($new->id)->exists())->toBeTrue();
+});
+
+it('reads the cron dead-man\'s-switch URL from config', function () {
+    expect(config('health.schedule.heartbeat_url'))->toBe(env('SCHEDULE_HEARTBEAT_URL') ?: null);
+    $this->assertStringContainsString('SCHEDULE_HEARTBEAT_URL', file_get_contents(base_path('config/health.php')));
+    $this->assertStringContainsString('SCHEDULE_HEARTBEAT_URL=', file_get_contents(base_path('.env.example')));
 });

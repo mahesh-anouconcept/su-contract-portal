@@ -298,7 +298,7 @@ return [
             'disks' => array_values(array_filter(explode(',', (string) env('BACKUP_DISKS', 'local')))),
             'health_checks' => [
                 MaximumAgeInDays::class => 1,
-                MaximumStorageInMegabytes::class => 5000,
+                MaximumStorageInMegabytes::class => 10000,
             ],
         ],
 
@@ -362,8 +362,13 @@ return [
              * After cleaning up the backups remove the oldest backup until
              * this amount of megabytes has been reached.
              * Set null for unlimited size.
+             *
+             * Null on purpose: a size cap would delete the oldest archives even when they are younger than
+             * the 30-day R2 bucket lock (and the delete would fail or break retention). Age rules above
+             * decide what is deleted; nothing younger than 30 days is ever removed. Size is watched by
+             * the MaximumStorageInMegabytes monitor below instead.
              */
-            'delete_oldest_backups_when_using_more_megabytes_than' => 5000,
+            'delete_oldest_backups_when_using_more_megabytes_than' => null,
         ],
 
         /*

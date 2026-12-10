@@ -7,7 +7,7 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
 /**
- * Release gate. Fails when debug mode is on, Boost is enabled, backups are unencrypted or dev packages are installed.
+ * Release gate. Fails when debug mode is on, Boost is enabled, backups are unencrypted, mail goes to the log or dev packages are installed.
  * The release script runs it before `php artisan up`. Reads config (not env), so it still works
  * after config:cache.
  */
@@ -36,6 +36,10 @@ final class CheckProductionSafety extends Command
 
         if (blank(config('backup.backup.password'))) {
             $problems[] = 'BACKUP_ARCHIVE_PASSWORD is empty. Backups would be unencrypted.';
+        }
+
+        if (app()->isProduction() && in_array(config('mail.default'), ['log', 'array'], true)) {
+            $problems[] = 'MAIL_MAILER is log or array. Alert emails would go nowhere. Set a real mail driver.';
         }
 
         foreach (self::DEV_ONLY_CLASSES as $class) {

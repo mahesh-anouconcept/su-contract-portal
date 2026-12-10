@@ -1,7 +1,10 @@
 <?php
 
 use App\Support\Ops\BackupNotifiable;
+use App\Support\Ops\SuperAdminRecipients;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Notification;
+use Lunar\Admin\Models\Staff;
 use Spatie\Backup\Events\BackupHasFailed;
 use Spatie\Backup\Notifications\Notifications\BackupHasFailedNotification;
 use Spatie\Backup\Tasks\Backup\FileSelection;
@@ -76,4 +79,15 @@ it('sends the alert email when a backup fails', function () {
     event(new BackupHasFailed(new Exception('disk full')));
 
     Notification::assertSentTo(app(BackupNotifiable::class), BackupHasFailedNotification::class);
+});
+
+it('still finds the OPS_ALERT_EMAIL fallback when the database is down', function () {
+    config(['ops.alert_fallback_email' => 'ops@example.com']);
+    Staff::addGlobalScope('db-down', function () {
+        throw new QueryException('pgsql', 'select 1', [], new Exception('connection refused'));
+    });
+
+    expect(SuperAdminRecipients::emails())->toBe(['ops@example.com']);
+
+    Staff::clearBootedModels();
 });

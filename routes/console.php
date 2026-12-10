@@ -3,6 +3,7 @@
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
+use Spatie\Health\Models\HealthCheckResultHistoryItem;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
@@ -26,12 +27,12 @@ Schedule::command('health:schedule-check-heartbeat')->name('health-heartbeat')->
 // Run all health checks. Failures email the super admins at once (not queued).
 Schedule::command('health:check')->name('health-check')->everyFiveMinutes()->withoutOverlapping(10);
 
-// Nightly backup (files plus, if configured, the database), then trim old local copies, then verify.
-Schedule::command('backup:run')->name('backup-run')->dailyAt('02:00')->timezone('Australia/Sydney')->withoutOverlapping(120);
-Schedule::command('backup:clean')->name('backup-clean')->dailyAt('02:45')->timezone('Australia/Sydney')->withoutOverlapping(60);
+// Nightly backup (01:00 and 01:30 Sydney, clear of the 02:00-03:00 daylight-saving change; files plus, if configured, the database), then trim old local copies, then verify.
+Schedule::command('backup:run')->name('backup-run')->dailyAt('01:00')->timezone('Australia/Sydney')->withoutOverlapping(120);
+Schedule::command('backup:clean')->name('backup-clean')->dailyAt('01:30')->timezone('Australia/Sydney')->withoutOverlapping(60);
 Schedule::command('backup:monitor')->name('backup-monitor')->dailyAt('03:00')->timezone('Australia/Sydney')->withoutOverlapping(60);
 
-// Prune: old health results (Prunable model) and failed-job rows older than 30 days (weekly).
-// The audit table is never pruned (append-only).
-Schedule::command('model:prune')->name('model-prune')->dailyAt('03:30')->timezone('Australia/Sydney')->withoutOverlapping(60);
+// Prune: old health results (Spatie's model is outside app/Models, so it is named explicitly)
+// and failed-job rows older than 30 days (weekly). The audit table is never pruned (append-only).
+Schedule::command('model:prune', ['--model' => [HealthCheckResultHistoryItem::class]])->name('model-prune')->dailyAt('03:30')->timezone('Australia/Sydney')->withoutOverlapping(60);
 Schedule::command('queue:prune-failed --hours=720')->name('prune-failed-jobs')->weeklyOn(0, '03:35')->timezone('Australia/Sydney')->withoutOverlapping(60);

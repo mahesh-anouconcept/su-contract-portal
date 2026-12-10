@@ -29,7 +29,10 @@ if [ "${1:-}" = "backup" ]; then
     echo "== Pre-release backup =="
     "$PHP" artisan ops:check-backup-plan   # stops unless a database dump is set up or NEON_BRANCH_CONFIRMED=1
     "$PHP" artisan backup:run --disable-notifications
-    echo "Backup done. Now put the new code in place, then run: BACKUP_CONFIRMED=1 bash scripts/release.sh"
+    # Maintenance mode on now, with the OLD code, so the site is already down while the code is replaced.
+    # No "|| true": if this fails, stop and fix it before the code changes.
+    "$PHP" artisan down --retry=60
+    echo "Backup done. The site is in maintenance mode. Now put the new code in place, then run: BACKUP_CONFIRMED=1 bash scripts/release.sh"
     exit 0
 fi
 
@@ -47,7 +50,7 @@ if [ "${BACKUP_CONFIRMED:-0}" != "1" ]; then
     exit 1
 fi
 
-# 2. Maintenance mode on. "|| true" keeps the script repeatable when the site is already down.
+# 2. Maintenance mode on again (a repeat of the "backup" run, with the new code). "|| true" keeps the script repeatable.
 echo "-- 2. Maintenance mode on"
 "$PHP" artisan down --retry=60 || true
 
