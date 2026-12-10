@@ -88,7 +88,7 @@ class ContractCatalogue extends Page implements HasSchemas, HasTable
         return $schema->statePath('data')->components([
             Select::make('contractId')->label('Contract')->required()->searchable()->live()
                 ->getSearchResultsUsing(fn (string $search): array => Contract::query()->where('status', '!=', ContractStatus::Archived->value)
-                    ->where('name', 'ilike', '%'.addcslashes($search, '%_\\').'%')->orderBy('name')->limit(50)->pluck('name', 'id')->all())
+                    ->whereLike('name', '%'.addcslashes($search, '%_\\').'%')->orderBy('name')->limit(50)->pluck('name', 'id')->all())
                 ->getOptionLabelUsing(fn (mixed $value): ?string => Contract::query()->where('status', '!=', ContractStatus::Archived->value)->whereKey($value)->value('name'))
                 ->afterStateUpdated(function (?string $state, $set): void {
                     $this->contractId = $state === null ? null : (int) $state;

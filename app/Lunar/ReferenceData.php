@@ -47,21 +47,27 @@ final class ReferenceData
 
     private function provisionGst(): void
     {
-        if (TaxZone::query()->where('default', true)->exists()) {
-            return;
+        $class = TaxClass::query()->where('default', true)->first()
+            ?? $this->create(new TaxClass, ['name' => 'Default', 'default' => true]);
+
+        $zone = TaxZone::query()->where('default', true)->first();
+
+        if ($zone === null) {
+            $country = Country::query()->where('iso3', 'AUS')->first()
+                ?? $this->create(new Country, [
+                    'name' => 'Australia', 'iso3' => 'AUS', 'iso2' => 'AU', 'phonecode' => '61', 'capital' => 'Canberra',
+                    'currency' => 'AUD', 'native' => 'Australia', 'emoji' => '🇦🇺', 'emoji_u' => 'U+1F1E6 U+1F1FA',
+                ]);
+            $zone = $this->create(new TaxZone, ['name' => 'Australia', 'zone_type' => 'country', 'price_display' => 'tax_exclusive', 'active' => true, 'default' => true]);
+            $this->create(new TaxZoneCountry, ['tax_zone_id' => $zone->getKey(), 'country_id' => $country->getKey()]);
         }
 
-        $class = TaxClass::query()->where('default', true)->first()
-            ?? $this->create(new TaxClass, ['name' => 'Default', 'default' => ! TaxClass::query()->where('default', true)->exists()]);
-        $country = Country::query()->where('iso3', 'AUS')->first()
-            ?? $this->create(new Country, [
-                'name' => 'Australia', 'iso3' => 'AUS', 'iso2' => 'AU', 'phonecode' => '61', 'capital' => 'Canberra',
-                'currency' => 'AUD', 'native' => 'Australia', 'emoji' => '🇦🇺', 'emoji_u' => 'U+1F1E6 U+1F1FA',
-            ]);
-        $zone = $this->create(new TaxZone, ['name' => 'Australia', 'zone_type' => 'country', 'price_display' => 'tax_exclusive', 'active' => true, 'default' => true]);
-        $this->create(new TaxZoneCountry, ['tax_zone_id' => $zone->getKey(), 'country_id' => $country->getKey()]);
-        $rate = $this->create(new TaxRate, ['tax_zone_id' => $zone->getKey(), 'name' => 'GST', 'priority' => 1]);
-        $this->create(new TaxRateAmount, ['tax_rate_id' => $rate->getKey(), 'tax_class_id' => $class->getKey(), 'percentage' => 10]);
+        $rate = TaxRate::query()->where('tax_zone_id', $zone->getKey())->orderBy('id')->first()
+            ?? $this->create(new TaxRate, ['tax_zone_id' => $zone->getKey(), 'name' => 'GST', 'priority' => 1]);
+
+        if (! TaxRateAmount::query()->where('tax_rate_id', $rate->getKey())->where('tax_class_id', $class->getKey())->exists()) {
+            $this->create(new TaxRateAmount, ['tax_rate_id' => $rate->getKey(), 'tax_class_id' => $class->getKey(), 'percentage' => 10]);
+        }
     }
 
     /**

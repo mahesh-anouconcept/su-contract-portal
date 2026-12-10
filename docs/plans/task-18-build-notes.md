@@ -34,6 +34,8 @@ Branch `claude/catalogue-build`, stacked on `claude/cart-pricing`. Plan: `docs/p
 
 - **Side-table rows:** product creation no longer writes `lunar_urls` or `lunar_channelables` (unaudited). `LunarCoreServiceProvider` sets `lunar.urls.generator` to null at boot, removes the `HasChannels` created listener for the audited product (like `HasCustomerGroups`), and removes `ProductObserver@deleting`, whose bulk association delete would run on every archive. Creation also works with no default language.
 - **Reference data:** `App\Lunar\ReferenceData`, run by a migration, adds what is missing (default language `en`, AUD as default currency, one product type, default tax class, Australia, an Australian tax zone with 10% GST). Idempotent; each record written has its own audit row (actor: the system). `TestCase::setUp` clears these tables so existing tests build their own; the provisioning test runs it explicitly.
+- The default zone's `price_display: tax_exclusive` matches `config/lunar/pricing.php` (`stored_inclusive_of_tax` false). The GST mode stays a task 15 super-admin setting; changing it there is the reversal.
+- Reference data fills gaps separately: an existing default tax zone does not stop a missing default tax class or rate being added.
 - `setPrice` throws a `ValidationException` ("The AUD currency is missing...") instead of a 404.
 - Contract catalogue: archived contracts are not offered and not loaded; the picker is a search (50 results) instead of a 200-row list.
 - Image upload also needs a jpg, jpeg, png or webp file name extension.

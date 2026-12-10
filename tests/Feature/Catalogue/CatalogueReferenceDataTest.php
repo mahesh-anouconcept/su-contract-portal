@@ -21,6 +21,8 @@ use Livewire\Livewire;
 use Lunar\Models\Currency;
 use Lunar\Models\Language;
 use Lunar\Models\ProductType;
+use Lunar\Models\TaxClass;
+use Lunar\Models\TaxRate;
 use Lunar\Models\TaxRateAmount;
 use Lunar\Models\TaxZone;
 
@@ -42,6 +44,17 @@ it('provisions the reference data once, audited, and never changes what exists',
 
     app(ReferenceData::class)->provision();
     expect(DB::table('audits')->count() - $audits)->toBe($written)->and(Currency::query()->count())->toBe(1);
+});
+
+it('adds a missing tax class and rate even when a default tax zone already exists', function () {
+    $zone = TaxZone::query()->create(['name' => 'Custom', 'zone_type' => 'country', 'price_display' => 'tax_exclusive', 'active' => true, 'default' => true]);
+
+    app(ReferenceData::class)->provision();
+
+    expect(TaxZone::query()->sole()->is($zone))->toBeTrue()
+        ->and(TaxClass::query()->where('default', true)->count())->toBe(1)
+        ->and(TaxRate::query()->where('tax_zone_id', $zone->id)->count())->toBe(1)
+        ->and((float) TaxRateAmount::query()->sole()->percentage)->toBe(10.0);
 });
 
 it('creates a product with no urls, no channel rows and no default language', function () {
