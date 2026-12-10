@@ -272,9 +272,33 @@ describe('refund requests', function () {
         $again = ($this->ask)('edit:2', 1100);
         expect($again->amount_cents)->toBe(1100);
 
-        // ...and counts again once staff repaid it another way
+        // ...but staff can then no longer record a bank transfer for the first one: the line would pass what the card paid
+        expect(fn () => app(RefundRequests::class)->recordAlternativeRefund($failed->id, 'BANK-1'))->toThrow(OrderRefused::class, 'more than was paid')
+            ->and(RefundRequest::query()->whereKey($failed->id)->value('alternative_refund_recorded_at'))->toBeNull();
+    });
+
+    it('counts a failed refund against the line again once staff record the bank transfer', function () {
+        $failed = ($this->ask)('edit:1', 1100);
+        DB::transaction(fn () => $failed->forceFill(['status' => RefundStatus::Failed])->save());
+
         app(RefundRequests::class)->recordAlternativeRefund($failed->id, 'BANK-1');
-        expect(fn () => ($this->ask)('edit:3', 1))->toThrow(OrderRefused::class, 'more than was paid');
+
+        expect(fn () => ($this->ask)('edit:2', 1))->toThrow(OrderRefused::class, 'more than was paid');
+    });
+
+    it('locks the order before the refund request when recording a bank transfer (the sender locks in the same order)', function () {
+        $failed = ($this->ask)('edit:1', 1100);
+        DB::transaction(fn () => $failed->forceFill(['status' => RefundStatus::Failed])->save());
+        $locks = [];
+        DB::listen(function ($q) use (&$locks) {
+            if (str_contains($q->sql, 'for update')) {
+                $locks[] = str_contains($q->sql, 'order_details') ? 'order' : (str_contains($q->sql, 'refund_requests') ? 'refund' : 'other');
+            }
+        });
+
+        app(RefundRequests::class)->recordAlternativeRefund($failed->id, 'BANK-1');
+
+        expect(array_slice($locks, 0, 2))->toBe(['order', 'refund']);
     });
 
     it('refuses a retry of the same cause, but a different cause is a new refund', function () {
