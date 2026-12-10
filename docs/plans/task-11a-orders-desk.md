@@ -114,7 +114,7 @@ The staff-contract check must also be applied in:
 ## Checklist
 
 - [x] Plan reviewed (Fable: CHANGES, folded in above)
-- [ ] Steps 1 to 11
+- [x] Steps 1 to 11 (built on `claude/orders-desk`; step 10, search, is built with the desk (step 5) and the directory (step 9); step 11 is the docs)
 - [ ] Interim review (Opus; money commits included)
 - [ ] Final review (Fable), CI green, merge
 
