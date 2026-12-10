@@ -38,3 +38,24 @@ foreach ($banned as $what => [$pattern, $allowed]) {
         expect($found)->toBe([]);
     });
 }
+
+/*
+ * Task 11A: staff screens never read contracts themselves. They ask App\Auth\StaffContracts, which
+ * returns only the contracts the signed-in staff member may see (the contract picker, the
+ * `?contract=` link, the record id and the per-request check all go through it).
+ */
+it('keeps raw contract lookups out of the staff screens', function () {
+    $allowed = [
+        // Opens only through WorksInOneContract (StaffContracts, checked on every request); the lookups
+        // are by the id that trait already checked. Switch to StaffContracts when this page is next edited.
+        'app/Filament/Staff/Pages/ContractBrandPage.php',
+    ];
+
+    $found = array_keys(array_filter(
+        projectPhpFiles(['app/Filament/Staff']),
+        fn (string $code, string $path) => preg_match('/(?<![\w\\\\])Contract::(query|find|findOrFail|where|all|on|with|whereKey)\s*\(/', $code) === 1 && ! in_array($path, $allowed, true),
+        ARRAY_FILTER_USE_BOTH,
+    ));
+
+    expect($found)->toBe([]);
+});

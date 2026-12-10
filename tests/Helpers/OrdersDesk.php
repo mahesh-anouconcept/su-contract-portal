@@ -10,6 +10,7 @@ use App\Orders\OrderPayments;
 use App\Orders\OrderStates;
 use App\Support\ContractContext;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Lunar\Admin\Models\Staff;
 
 /**
@@ -104,4 +105,18 @@ function deliverOrder(int $orderId, Contract $contract, string $deliveredAt = '2
         $states->move($orderId, OrderState::Delivered, $system);
         test()->travelBack();
     });
+}
+
+/**
+ * Makes order $orderId a part-shipped order whose card line holds 3 units at $11.00 ($33.00), of which
+ * $shipped have shipped. Returns the card line's id.
+ */
+function shipCardLine(int $orderId, int $shipped = 2): int
+{
+    forceState($orderId, 'partially_shipped');
+    DB::table('lunar_order_lines')->where('order_id', $orderId)->where('payer', 'employee')->update([
+        'quantity' => 3, 'shipped' => $shipped, 'unit_price' => 1100, 'total' => 3300, 'sub_total' => 3000, 'tax_total' => 300,
+    ]);
+
+    return (int) DB::table('lunar_order_lines')->where('order_id', $orderId)->where('payer', 'employee')->value('id');
 }

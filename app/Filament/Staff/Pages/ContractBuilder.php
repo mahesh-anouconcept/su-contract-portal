@@ -3,6 +3,7 @@
 namespace App\Filament\Staff\Pages;
 
 use App\Auth\PanelAccess;
+use App\Auth\StaffContracts;
 use App\ContractEngine\Blocks\Block;
 use App\ContractEngine\Blocks\BlockRegistry;
 use App\ContractEngine\Blocks\CustomFieldsBlock;
@@ -107,7 +108,7 @@ class ContractBuilder extends Page
 
     public function mount(string $contract): void
     {
-        $found = ctype_digit($contract) ? Contract::query()->find((int) $contract) : null;
+        $found = ctype_digit($contract) ? StaffContracts::find((int) $contract) : null;
         abort_if($found === null, 404);
 
         $this->contractId = $found->id;
@@ -379,7 +380,8 @@ class ContractBuilder extends Page
 
     private function enterContract(): void
     {
-        app(ContractContext::class)->set(Contract::query()->findOrFail($this->contractId));
+        // Checked on every request: a contract the person may no longer see is a 404.
+        app(ContractContext::class)->set(StaffContracts::query()->findOrFail($this->contractId));
     }
 
     /**

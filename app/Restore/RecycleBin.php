@@ -4,6 +4,7 @@ namespace App\Restore;
 
 use App\Auth\ClientMembership;
 use App\Auth\RestoreGrants;
+use App\Auth\StaffContracts;
 use App\Auth\StaffRoles;
 use App\Auth\StepUp;
 use App\Auth\SuperAdminFloor;
@@ -103,9 +104,9 @@ final class RecycleBin
         $class = self::resolveType($type, self::TYPES);
 
         DB::transaction(function () use ($class, $id, $by): void {
-            $this->staffActor($by);
+            $actor = $this->staffActor($by);
 
-            $this->inRecordsContract($class, $id, function () use ($class, $id): void {
+            $this->inRecordsContract($class, $id, $actor, function () use ($class, $id): void {
                 $this->performRestore($this->lockTrashed($class, $id), StaffRoles::GUARD, null);
             });
         });
@@ -161,9 +162,9 @@ final class RecycleBin
 
         // A read: no row lock and no staff-access lock, so showing the preview never blocks a write.
         return DB::transaction(function () use ($class, $id, $asOf, $by): array {
-            $this->staffActor($by, lock: false);
+            $actor = $this->staffActor($by, lock: false);
 
-            return $this->inRecordsContract($class, $id, fn (): array => $this->rebuild->changes($this->lockAny($class, $id, lock: false), $asOf));
+            return $this->inRecordsContract($class, $id, $actor, fn (): array => $this->rebuild->changes($this->lockAny($class, $id, lock: false), $asOf));
         });
     }
 
@@ -178,9 +179,9 @@ final class RecycleBin
         $class = self::resolveType($type, self::TYPES);
 
         return DB::transaction(function () use ($class, $id, $asOf, $by): array {
-            $this->staffActor($by);
+            $actor = $this->staffActor($by);
 
-            return $this->inRecordsContract($class, $id, function () use ($class, $id, $asOf): array {
+            return $this->inRecordsContract($class, $id, $actor, function () use ($class, $id, $asOf): array {
                 $record = $this->lockAny($class, $id);
                 $changes = $this->rebuild->changes($record, $asOf);
 
@@ -206,7 +207,8 @@ final class RecycleBin
     public function archiveContract(Contract $contract, Staff $by): void
     {
         DB::transaction(function () use ($contract, $by): void {
-            $this->staffActor($by);
+            $actor = $this->staffActor($by);
+            $this->assertMaySee($actor, $contract->getKey());
             $locked = Contract::query()->whereKey($contract->getKey())->lockForUpdate()->firstOrFail();
 
             if ($locked->status === ContractStatus::Archived) {
@@ -226,7 +228,8 @@ final class RecycleBin
     public function restoreArchivedContract(Contract $contract, Staff $by): void
     {
         DB::transaction(function () use ($contract, $by): void {
-            $this->staffActor($by);
+            $actor = $this->staffActor($by);
+            $this->assertMaySee($actor, $contract->getKey());
             $locked = Contract::query()->whereKey($contract->getKey())->lockForUpdate()->firstOrFail();
 
             if ($locked->status !== ContractStatus::Archived) {
@@ -244,6 +247,14 @@ final class RecycleBin
     }
 
     // ---- shared guards ---------------------------------------------------------------------
+
+    /** Task 11A: a staff member may only act on a contract they may see. */
+    private function assertMaySee(Staff $actor, int $contractId): void
+    {
+        if (! StaffContracts::allows($actor, $contractId)) {
+            throw new RestoreRefused('That contract can’t be found.');
+        }
+    }
 
     /**
      * The signed-in staff member, re-read under the staff-access lock: must still pass `restore.any`.
@@ -296,13 +307,14 @@ final class RecycleBin
      * @param  \Closure(): T  $work
      * @return T
      */
-    private function inRecordsContract(string $class, int $id, \Closure $work): mixed
+    private function inRecordsContract(string $class, int $id, Staff $actor, \Closure $work): mixed
     {
         $model = new $class;
         $contractId = DB::table($model->getTable())->where($model->getKeyName(), $id)->value('contract_id');
         $contract = $contractId === null ? null : Contract::query()->find($contractId);
 
-        if ($contract === null) {
+        // A contract the staff member may not see is "not in the bin": the same answer as a missing record.
+        if ($contract === null || ! StaffContracts::allows($actor, $contract->getKey())) {
             throw new RestoreRefused('That record isn’t in the recycle bin.');
         }
 

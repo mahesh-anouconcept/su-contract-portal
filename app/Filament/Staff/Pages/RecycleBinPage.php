@@ -4,6 +4,7 @@ namespace App\Filament\Staff\Pages;
 
 use App\Auth\PanelAccess;
 use App\Auth\RestoreGrants;
+use App\Auth\StaffContracts;
 use App\Auth\StaffRoles;
 use App\Enums\ContractStatus;
 use App\Filament\Concerns\ListsRecycleBin;
@@ -58,7 +59,7 @@ class RecycleBinPage extends Page implements HasTable
 
     public function table(Table $table): Table
     {
-        $contracts = fn (): array => Contract::query()->orderBy('name')->pluck('name', 'id')->all();
+        $contracts = fn (): array => StaffContracts::query()->orderBy('name')->pluck('name', 'id')->all();
 
         return $this->binTable($table, [
             SelectFilter::make('contract')->label('Contract')->options($contracts)
@@ -86,7 +87,7 @@ class RecycleBinPage extends Page implements HasTable
 
     protected function bindContract(): bool
     {
-        $contract = Contract::query()->find($this->tableFilters['contract']['value'] ?? null);
+        $contract = StaffContracts::find($this->tableFilters['contract']['value'] ?? null);
 
         if ($contract === null) {
             return false;
@@ -182,12 +183,12 @@ class RecycleBinPage extends Page implements HasTable
             ->modalDescription('Lets the contract’s main admin restore deleted records in their own contract, each with a fresh code of their own. Super admins only.')
             ->schema([
                 Select::make('contract_id')->label('Contract')->required()->searchable()
-                    ->options(fn (): array => Contract::query()->orderBy('name')->pluck('name', 'id')->all()),
+                    ->options(fn (): array => StaffContracts::query()->orderBy('name')->pluck('name', 'id')->all()),
                 Toggle::make('allowed')->label('Allow restore')->default(true),
                 Outcome::codeField(fn (): bool => true),
             ])
             ->action(function (array $data): void {
-                $contract = Contract::query()->find($data['contract_id'] ?? null);
+                $contract = StaffContracts::find($data['contract_id'] ?? null);
                 $admin = $contract === null ? null : app(ContractContext::class)->run($contract, fn () => Membership::query()
                     ->where('is_main_admin', true)->whereNull('deactivated_at')->first());
 
@@ -214,7 +215,7 @@ class RecycleBinPage extends Page implements HasTable
             ->modalDescription('The contract and its data are hidden and its people can no longer sign in. Nothing is removed, and you can restore it.')
             ->schema([
                 Select::make('contract_id')->label('Contract')->required()->searchable()
-                    ->options(fn (): array => Contract::query()->where('status', '!=', ContractStatus::Archived->value)->orderBy('name')->pluck('name', 'id')->all()),
+                    ->options(fn (): array => StaffContracts::query()->where('status', '!=', ContractStatus::Archived->value)->orderBy('name')->pluck('name', 'id')->all()),
                 Outcome::codeField(fn (): bool => true),
             ])
             ->action(fn (array $data) => $this->changeContract($data, RecycleBin::DELETE_CONTRACT, 'Contract archived', fn (RecycleBin $bin, Contract $contract) => $bin->archiveContract($contract, $this->staff())));
@@ -231,7 +232,7 @@ class RecycleBinPage extends Page implements HasTable
             ->modalDescription('The contract comes back in the status it had before it was archived.')
             ->schema([
                 Select::make('contract_id')->label('Archived contract')->required()->searchable()
-                    ->options(fn (): array => Contract::query()->where('status', ContractStatus::Archived->value)->orderBy('name')->pluck('name', 'id')->all()),
+                    ->options(fn (): array => StaffContracts::query()->where('status', ContractStatus::Archived->value)->orderBy('name')->pluck('name', 'id')->all()),
                 Outcome::codeField(fn (): bool => true),
             ])
             ->action(fn (array $data) => $this->changeContract($data, RecycleBin::RESTORE_ARCHIVE, 'Contract restored', fn (RecycleBin $bin, Contract $contract) => $bin->restoreArchivedContract($contract, $this->staff())));
@@ -243,7 +244,7 @@ class RecycleBinPage extends Page implements HasTable
      */
     private function changeContract(array $data, string $action, string $success, \Closure $change): void
     {
-        $contract = Contract::query()->find($data['contract_id'] ?? null);
+        $contract = StaffContracts::find($data['contract_id'] ?? null);
 
         if ($contract === null || ! Outcome::confirmCode($action, RecycleBin::target($contract), $data['code'] ?? null)) {
             return;

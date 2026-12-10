@@ -7,7 +7,6 @@ use App\Auth\StaffContractGrants;
 use App\Auth\StaffContracts;
 use App\Auth\StaffRoles;
 use App\Filament\Outcome;
-use App\Models\Contract;
 use App\Models\StaffContractAccess;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -80,7 +79,7 @@ class StaffContractAccessPage extends Page implements HasTable
             return 'All contracts';
         }
 
-        $names = Contract::query()->whereKey(StaffContracts::ids($staff) ?? [])->orderBy('name')->pluck('name')->all();
+        $names = StaffContracts::query()->whereKey(StaffContracts::ids($staff) ?? [])->orderBy('name')->pluck('name')->all();
 
         return $names === [] ? 'No contracts' : implode(', ', $names);
     }
@@ -99,7 +98,7 @@ class StaffContractAccessPage extends Page implements HasTable
             ->schema([
                 Toggle::make('all')->label('All contracts')->live(),
                 Select::make('contracts')->label('Contracts')->multiple()->searchable()
-                    ->options(fn (): array => Contract::query()->orderBy('name')->pluck('name', 'id')->all())
+                    ->options(fn (): array => StaffContracts::query()->orderBy('name')->pluck('name', 'id')->all())
                     ->hidden(fn ($get): bool => (bool) $get('all')),
             ])
             ->action(function (Staff $record, array $data): void {

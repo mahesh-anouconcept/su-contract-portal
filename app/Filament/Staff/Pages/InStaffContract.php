@@ -2,6 +2,7 @@
 
 namespace App\Filament\Staff\Pages;
 
+use App\Auth\StaffContracts;
 use App\Enums\ContractStatus;
 use App\Models\Contract;
 use App\Support\ContractContext;
@@ -13,7 +14,9 @@ use Livewire\Attributes\Locked;
  * For staff pages that work inside one client contract, chosen with `?contract=` (task 8's
  * contract page will link here). The id is read once, when the page opens, and locked, so a
  * crafted Livewire request can't switch contracts mid-page. Every request, Livewire updates
- * included, sets the contract context before any record loads. Archived contracts are refused.
+ * included, sets the contract context before any record loads, and checks again that the signed-in
+ * staff member may still see the contract (StaffContracts): access taken away mid-session ends the
+ * page with a 404. Archived contracts are refused.
  */
 trait InStaffContract
 {
@@ -46,22 +49,26 @@ trait InStaffContract
             ->modalWidth('md')
             ->schema([
                 Select::make('contract')->label('Contract')->required()->searchable()
-                    ->options(fn (): array => Contract::query()->where('status', '!=', ContractStatus::Archived)->orderBy('name')->pluck('name', 'id')->all()),
+                    ->options(fn (): array => StaffContracts::query()->where('status', '!=', ContractStatus::Archived)->orderBy('name')->pluck('name', 'id')->all()),
             ])
             ->action(fn (array $data) => $this->redirect(static::getUrl(['contract' => (int) $data['contract']])));
     }
 
     private function enterContract(): void
     {
-        $contract = $this->contractId === null ? null : $this->openContract($this->contractId);
-
-        if ($contract !== null) {
-            app(ContractContext::class)->set($contract);
+        if ($this->contractId === null) {
+            return;
         }
+
+        // Checked on every request: a revoked or archived contract ends the page, it is never read.
+        $contract = $this->openContract($this->contractId);
+        abort_if($contract === null, 404);
+
+        app(ContractContext::class)->set($contract);
     }
 
     private function openContract(int $id): ?Contract
     {
-        return Contract::query()->whereKey($id)->where('status', '!=', ContractStatus::Archived)->first();
+        return StaffContracts::query()->whereKey($id)->where('status', '!=', ContractStatus::Archived)->first();
     }
 }

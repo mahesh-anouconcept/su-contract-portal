@@ -5,6 +5,7 @@ namespace App\Auth;
 use App\Models\Contract;
 use App\Models\StaffContractAccess;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Lunar\Admin\Models\Staff;
 
@@ -75,6 +76,24 @@ final class StaffContracts
         $ids = self::ids($staff);
 
         return $ids === null ? $staff !== null : in_array($contractId, $ids, true);
+    }
+
+    /**
+     * Staff to tell about something in a contract (for example an order waiting for Southern Uniforms
+     * approval): active, with MFA, holding the permission, and allowed to see that contract. Anyone
+     * else never hears about it. (The approval email sender, when it is built, asks here.)
+     *
+     * @return Collection<int, Staff>
+     */
+    public static function recipientsFor(int $contractId, string $permission): Collection
+    {
+        $roles = app(StaffRoles::class);
+
+        return Staff::query()->whereNotNull('activated_at')->whereNull('deactivated_at')->orderBy('id')->get()
+            ->filter(fn (Staff $staff): bool => PanelAccess::isActiveStaffWithMfa($staff)
+                && $roles->permissionsOf($staff)->contains($permission)
+                && self::allows($staff, $contractId))
+            ->values();
     }
 
     /** The contract, or null when it doesn't exist or the signed-in person may not see it. */

@@ -3,6 +3,7 @@
 namespace App\Filament\Staff\Pages;
 
 use App\Auth\PanelAccess;
+use App\Auth\StaffContracts;
 use App\Models\Contract;
 use App\Support\ContractContext;
 use Filament\Actions\Action;
@@ -13,7 +14,8 @@ use Livewire\Attributes\Locked;
  * A staff page that works inside one contract, chosen by `?contract=` (the first contract by
  * name otherwise). The contract id is locked, and the contract context is set on the first
  * request and again on every Livewire request, before any record loads, so every query on the
- * page is limited to that contract.
+ * page is limited to that contract. Only contracts the signed-in staff member may see are found
+ * (StaffContracts), also on every request.
  */
 trait WorksInOneContract
 {
@@ -23,7 +25,7 @@ trait WorksInOneContract
     public function mountWorksInOneContract(): void
     {
         $asked = request()->query('contract');
-        $contract = is_numeric($asked) ? Contract::query()->find((int) $asked) : Contract::query()->orderBy('name')->first();
+        $contract = is_numeric($asked) ? StaffContracts::find($asked) : StaffContracts::query()->orderBy('name')->first();
 
         abort_if($contract === null && $asked !== null, 404);
 
@@ -43,7 +45,7 @@ trait WorksInOneContract
 
     public function contractName(): string
     {
-        return (string) Contract::query()->whereKey($this->contractId)->value('name');
+        return (string) StaffContracts::query()->whereKey($this->contractId)->value('name');
     }
 
     protected function chooseContractAction(): Action
@@ -55,7 +57,7 @@ trait WorksInOneContract
             ->schema([
                 Select::make('contract')
                     ->label('Contract')
-                    ->options(fn (): array => Contract::query()->orderBy('name')->pluck('name', 'id')->all())
+                    ->options(fn (): array => StaffContracts::query()->orderBy('name')->pluck('name', 'id')->all())
                     ->default($this->contractId)
                     ->searchable()
                     ->required(),
@@ -66,7 +68,8 @@ trait WorksInOneContract
     private function enterContract(): void
     {
         if ($this->contractId !== null) {
-            app(ContractContext::class)->set(Contract::query()->findOrFail($this->contractId));
+            // Checked on every request: a contract the person may no longer see is a 404.
+            app(ContractContext::class)->set(StaffContracts::query()->findOrFail($this->contractId));
         }
     }
 }

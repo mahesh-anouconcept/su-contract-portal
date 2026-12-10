@@ -22,6 +22,8 @@ final class StaffContractGrants
 {
     public const PERMISSION = 'Update:StaffContractAccess';
 
+    public const CREATE_PERMISSION = 'Create:Contract';
+
     /**
      * @param  list<int>  $contractIds  ignored (and cleared) when $limited is false
      */
@@ -71,6 +73,39 @@ final class StaffContractGrants
             StaffAudit::record($target, 'contract_access_changed', $by,
                 ['contracts_limited' => $wasLimited, 'contracts' => $before],
                 ['contracts_limited' => $limited, 'contracts' => $wanted]);
+        });
+    }
+
+    /**
+     * A limited staff member who has just created a contract (holding `Create:Contract`) may see it,
+     * so the page they are sent to opens. Only the person signed in, only a contract created in this
+     * request, only for themselves; audited like any other change. Others are never given access here.
+     */
+    public function grantToCreator(Contract $contract, Staff $by): void
+    {
+        if (! $contract->wasRecentlyCreated) {
+            throw new StaffRoleRefused('Only a contract created just now can be given to its creator.');
+        }
+
+        DB::transaction(function () use ($contract, $by): void {
+            SuperAdminFloor::lock();
+            $fresh = $by->is(Auth::guard(StaffRoles::GUARD)->user()) ? Staff::query()->find($by->getKey()) : null;
+
+            if ($fresh === null || ! PanelAccess::isActiveStaffWithMfa($fresh) || ! app(StaffRoles::class)->permissionsOf($fresh)->contains(self::CREATE_PERMISSION)) {
+                throw new AuthorizationException('You don’t have permission to do that.');
+            }
+
+            if (StaffContracts::seesAll($fresh) || StaffContractAccess::query()->where('staff_id', $fresh->getKey())->where('contract_id', $contract->getKey())->exists()) {
+                return;
+            }
+
+            $before = StaffContracts::ids($fresh) ?? [];
+            $access = new StaffContractAccess;
+            $access->forceFill(['staff_id' => $fresh->getKey(), 'contract_id' => $contract->getKey(), 'granted_by' => $fresh->getKey()])->save();
+
+            StaffAudit::record($fresh, 'contract_access_changed', $fresh,
+                ['contracts_limited' => true, 'contracts' => $before],
+                ['contracts_limited' => true, 'contracts' => [...$before, $contract->getKey()]]);
         });
     }
 
