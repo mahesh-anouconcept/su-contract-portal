@@ -23,6 +23,7 @@ use Filament\Facades\Filament;
 use Filament\Forms\Components\Builder;
 use Filament\Forms\Components\Builder\Block as BuilderBlock;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Radio;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -52,6 +53,9 @@ use Override;
  */
 class ContractBuilder extends Page
 {
+    /** The hidden field that carries a saved block's stable key through the form. */
+    private const KEY_FIELD = 'block_key';
+
     #[Locked]
     public int $contractId = 0;
 
@@ -162,16 +166,15 @@ class ContractBuilder extends Page
         }
 
         $parts = app(ContractParts::class);
-        $known = array_column($parts->all()[$part]->blocks ?? [], 'key');
         $blocks = [];
 
-        foreach ((array) ($state[$part] ?? []) as $itemKey => $item) {
+        foreach ((array) ($state[$part] ?? []) as $item) {
             $item = (array) $item;
-            $blocks[] = [
-                'type' => $item['type'] ?? null,
-                'key' => in_array((string) $itemKey, $known, true) ? (string) $itemKey : null,
-                'data' => self::relist((array) ($item['data'] ?? [])),
-            ];
+            $data = (array) ($item['data'] ?? []);
+            $key = $data[self::KEY_FIELD] ?? null;
+            unset($data[self::KEY_FIELD]);
+
+            $blocks[] = ['type' => $item['type'] ?? null, 'key' => $key, 'data' => self::relist($data)];
         }
 
         if (Outcome::run(fn () => $parts->save($name, $blocks, $by), "{$name->label()} saved")) {
@@ -241,7 +244,7 @@ class ContractBuilder extends Page
             ->label($block instanceof CustomFieldsBlock
                 ? fn (?array $state): string => $block->label().self::fieldLabels($state)
                 : $block->label())
-            ->schema($block->schema())
+            ->schema([Hidden::make(self::KEY_FIELD), ...$block->schema()])
             ->maxItems($block->singleton() ? 1 : null);
     }
 
@@ -339,11 +342,12 @@ class ContractBuilder extends Page
     }
 
     /**
-     * The builder's form state: each part's blocks keyed by their stable key, so a saved block
-     * keeps its key when it is moved.
+     * The builder's form state: each part's blocks in order. A saved block carries its stable key
+     * in a hidden field, so it keeps the key when it is moved. The server refuses any key the part
+     * doesn't hold.
      *
      * @param  array<string, \App\Models\ContractPart>  $parts
-     * @return array<string, array<string, array{type: string, data: array<string, mixed>}>>
+     * @return array<string, list<array{type: string, data: array<string, mixed>}>>
      */
     private function stateFrom(array $parts, ?ContractPartName $only = null): array
     {
@@ -354,11 +358,10 @@ class ContractBuilder extends Page
                 continue;
             }
 
-            $state[$name->value] = [];
-
-            foreach ($parts[$name->value]->blocks ?? [] as $block) {
-                $state[$name->value][$block['key']] = ['type' => $block['type'], 'data' => $block['data']];
-            }
+            $state[$name->value] = array_map(
+                fn (array $block): array => ['type' => $block['type'], 'data' => [...$block['data'], self::KEY_FIELD => $block['key']]],
+                $parts[$name->value]->blocks ?? [],
+            );
         }
 
         return $state;

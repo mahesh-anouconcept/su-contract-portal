@@ -7,7 +7,7 @@
             <h3 class="font-semibold">What happens</h3>
             <ul class="mt-2 list-disc space-y-1 ps-5">
                 @if ($isDraft)
-                    <li>The contract goes <strong>Live</strong>, and the portal opens for it.</li>
+                    <li>The contract goes Live, and the portal opens for it.</li>
                 @endif
                 <li>A new version is published. Orders already placed keep the version they were placed under.</li>
                 <li>
