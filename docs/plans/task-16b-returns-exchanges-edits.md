@@ -149,3 +149,69 @@ An edit that adds card value is refused, with the message "cancel and reorder".
 - [ ] 16B-1 build, review, merge
 - [ ] 16B-2 build, review, merge
 - [ ] 16B-3 build, review, merge
+
+## Changes from the Fable plan review (11/12/2026)
+
+### Owner decisions, made by Fable for the owner
+
+The owner may override any of these.
+
+1. **Who can request a return:** the buyer, plus client admins with `orders.request-returns`.
+2. **Faulty item outside the return window:**
+   - Only staff can request it, a reason is required, and there is no cap.
+   - The client screen says "Contact Southern Uniforms".
+   - `return_days = 0` blocks change-of-mind returns only.
+3. **Exchange price difference:** refused. The client returns the item and reorders.
+4. **When a replacement ships:** after the return is received. "Ship now" for a faulty item needs `Approve:OrderReturn`.
+5. **Overpayment on an invoice already paid:** the adjustment note is the record, and it is settled offline.
+6. **Return freight** (lead default, kept simple, YAGNI): the portal records no return-freight charge. The returns slip says how to send items back. Who pays is agreed outside the portal.
+
+### 16B-1 returns: required changes
+
+1. **Card units formula.** Clamp it to `max(0, min(n, shipped − returned_before − employer_units))`.
+2. **Branch on who pays.**
+   - Employer lines: no refund. The units only count as returned, and billing credits them.
+   - Card lines: card units are refunded; covered units use `returnUnit`.
+   - Funded lines use `returnUnit`.
+   - Never call `RefundRequests::request` with 0 or on an employer line.
+3. **Refund cap.**
+   - The cap counts only `staff:%`, `return:%` and `cover:%` refunds.
+   - It does not count `cancel_rest`, `exit:` or `edit:` refunds, which are for units that never shipped.
+   - The cap base is the shipped value.
+4. **Decoration.** Decoration is credited or refunded only on **faulty** returns. Billables follows the same rule. Freight is never refunded.
+5. **SpendReport** subtracts returned employer units, so reports match invoices. Add a test.
+6. **Locks.**
+   - Client actor: lock the membership before the order.
+   - Lock the original order before its replacement.
+7. **RMA number, slip and emails.**
+   - Each return gets an RMA number and a printable returns slip, a plain HTML print page with no PDF.
+   - Emails go out when a return is requested, approved or rejected, received, and refunded.
+8. **Leavers.** Open returns block `PersonalData::blockers()`. A leaver's return is staff-only. If 11C has not merged yet, record this as a follow-up for 11C.
+9. **No new order states.** The trigger on order state moves stays as it is.
+
+### 16B-2 exchanges: required changes
+
+- **Returning a replacement unit.** It is settled on the original line: `exchanged −= n`, `returned += n`.
+- **A replacement that never ships** (cancel, cancelRest or Leavers) turns into a return on the original line. The buyer cannot cancel a replacement.
+- **Reports and allowances.**
+  - Replacement orders are left out of SpendReport order counts and `topItems`.
+  - Replacement lines have no allowance group.
+  - Billables returns 0 for them.
+- **Emails:** "replacement shipped".
+
+### 16B-3 edits: required changes
+
+- **Allowance changes.** Add a named Allowances method for changing quantity. `reserveLines` refuses partial quantities.
+- **Refund cap base.** Redefine it so edit refunds do not block a later cancel. This applies in PHP and in the `refund_requests_check_cap` trigger.
+- **Re-pushing to ShipStation.**
+  - Store the pushed revision on the dispatch, and retry until it matches.
+  - Stamp the revision in the payload.
+  - A shipment that comes back with a mismatched revision is skipped with an alert.
+  - Add a staff action to resolve a skipped shipment.
+- **Approval restart.** Add a named OrderApprovals method for an order still `awaiting_approval`. Recompute the employer, card and tax totals.
+
+### Order of work
+
+1. 16B-1 is built first.
+2. 16B-3 can start once 16B-1's shared refund cap has merged.
+3. 16B-2 is built last.
