@@ -92,6 +92,13 @@ function leaverData(): string
     ]);
 }
 
+
+/** The refunds sent so far are done (Stripe confirmed them). */
+function settleRefunds(): void
+{
+    DB::table('refund_requests')->update(['status' => 'done', 'stripe_refund_id' => DB::raw("'re_' || id")]);
+}
+
 /** Audit rows of one event, newest last. */
 function leaverAudits(string $event): array
 {

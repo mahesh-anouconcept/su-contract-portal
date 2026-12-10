@@ -78,7 +78,8 @@ final class PersonalData
             $blockers[] = 'This person still has an open order.';
         }
 
-        if (RefundRequest::query()->whereIn('order_id', $theirs()->select('order_id'))->where('status', '!=', RefundStatus::Done->value)->exists()) {
+        if (RefundRequest::query()->whereIn('order_id', $theirs()->select('order_id'))->where('status', '!=', RefundStatus::Done->value)
+            ->whereNull('alternative_refund_recorded_at')->exists()) {
             $blockers[] = 'A refund for this person’s orders is not finished.';
         }
 
