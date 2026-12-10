@@ -83,7 +83,7 @@ final class StalePaymentSweep
             }
 
             if (! in_array($intent->status, ['succeeded', 'canceled'], true)) {
-                $this->stripe->paymentIntents->cancel($intent->id, null, ['idempotency_key' => "sweep-cancel-{$intent->id}"]);
+                $this->stripe->paymentIntents->cancel($intent->id, null, ['idempotency_key' => IdempotencyKey::for("sweep-cancel-{$intent->id}")]);
                 // The real status is read again: the person may have paid while we were cancelling.
                 $intent = $this->stripe->paymentIntents->retrieve($intent->id);
             }

@@ -95,6 +95,26 @@ it('carries on with the other orders when Stripe fails for one, and alerts', fun
         ->and($this->alerts->kinds)->toBe(['sweep_stripe_error']);
 });
 
+it('alerts a payment amount mismatch once, not every minute', function () {
+    $this->orders->add(10, $this->contract->id, 5000, intent: 'pi_1', since: $this->old);
+    $this->stripe->intent('pi_1', 4000, 'succeeded', ($this->metadata)(10));
+
+    app(StalePaymentSweep::class)->run();
+    app(StalePaymentSweep::class)->run();
+    app(StalePaymentSweep::class)->run();
+
+    expect($this->alerts->kinds)->toBe(['payment_amount_mismatch'])->and($this->orders->position(10))->toBe(OrderPaymentPosition::AwaitingPayment);
+});
+
+it('uses idempotency keys that start with the app environment', function () {
+    $this->orders->add(10, $this->contract->id, 5000, intent: 'pi_1', since: $this->old);
+    $this->stripe->intent('pi_1', 5000, 'requires_payment_method');
+
+    app(StalePaymentSweep::class)->run();
+
+    expect($this->stripe->callsTo('POST', '/v1/payment_intents/pi_1/cancel')[0]['key'])->toBe('testing-sweep-cancel-pi_1');
+});
+
 it('sweeps orders of every contract inside their own contract', function () {
     $other = Contract::factory()->create();
     $this->orders->add(10, $this->contract->id, 5000, intent: 'pi_1', since: $this->old);

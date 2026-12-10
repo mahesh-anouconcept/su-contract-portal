@@ -45,6 +45,20 @@ Built from `task-14-stripe-refunds.md` with revisions 1 and 2. This is the **fou
 
 - **`stripe_events` is not an audited model.** It is a write-once ledger written inside the processing transaction, and the model refuses update and delete. The effects (order, refund request) carry the audits.
 - **A refund request may move straight from `pending` to `done` or `failed`** when Stripe's event shows a refund that carries our request id. The plan's `sent` to `done` or `failed` would lose a refund made just before a crash.
+- **`done` to `failed` is allowed** when Stripe reports a refund failed after it succeeded. It alerts (`refund_failed`) and stays open for an alternative refund. A `failed` request that meets a `succeeded` Stripe refund changes nothing and alerts `refund_conflict`.
+- **The 20-hour give-up asks Stripe first.** The refund is searched by our request id before the age check; only when Stripe holds none does the request fail. If Stripe cannot be reached, the request stays pending. A 429 is a retry, never a failure.
+- **Idempotency keys start with the app environment** (`IdempotencyKey`).
+- **A payment amount mismatch alerts once** per intent and amount (cache key, 7 days), not every sweep.
+- **`stripe_events`:** a database trigger allows only received to outcome, once, and no delete or truncate. The model writes the outcome through Eloquent.
 - **Concurrency:** one test database transaction cannot show two PHP processes. The tests prove the row lock (`for update`), the re-read under it, the sequential repeat, the crash after the call, and Stripe's idempotency honoured by the fake. They do not run two real processes at once.
 - **An amount or currency mismatch** is refused and alerted, not refunded automatically. A person decides.
 - **An intent whose id is not the order's stored intent** (an orphan after a crash between create and save) is ignored with an alert.
+
+## Merge with 12B (planned)
+
+The lead runs this merge once 12B's fixes land. Task 14 does not change its tables for it yet.
+
+- **12B owns** the `refund_requests` table, the `RefundRequests::request()` creator and the caps. It gains these columns from 14: `payment_intent_id`, `stripe_refund_id` (unique), `attempts`, `failure_reason`, `alternative_refund_reference` and `alternative_refund_recorded_at`, `unique(contract_id, id)`, and the `sent_has_refund` and `alternative_when_failed` checks.
+- **The cap** is measured against card cents. Failed requests count only once an alternative refund is recorded.
+- **14 keeps** `RefundSender`, `RefundReconciler`, `RefundStatus` and `stripe_events`. It drops its own `refund_requests` migration block and its own `request()`.
+- **One `RefundRequest` model:** 14's casts, enum and factory, plus 12B's `AuditsOwnContract` trait and `$fillable = []`.

@@ -122,7 +122,7 @@ describe('sending', function () {
         $calls = $this->stripe->callsTo('POST', '/v1/refunds');
         $sent = ($this->reload)($r);
         expect($calls)->toHaveCount(1)
-            ->and($calls[0]['key'])->toBe("refund-request-{$r->id}")
+            ->and($calls[0]['key'])->toBe("testing-refund-request-{$r->id}")
             ->and($calls[0]['params']['metadata']['refund_request_id'])->toBe((string) $r->id)
             ->and($calls[0]['params']['amount'])->toBe(1000)
             ->and($sent->status)->toBe(RefundStatus::Done)
@@ -223,6 +223,44 @@ describe('sending', function () {
 
         expect(($this->reload)($r)->status)->toBe(RefundStatus::Failed)->and($this->alerts->kinds)->toBe(['refund_failed'])
             ->and(($this->reload)($r)->failure_reason)->not->toBeNull();
+    });
+
+    it('retries, and never fails the request, when Stripe answers 429 too many requests', function () {
+        $r = ($this->ask)(101, 'a', 1000);
+        $this->stripe->rateLimitTimes['POST /v1/refunds'] = 1;
+
+        ($this->send)();
+        $after = ($this->reload)($r);
+        ($this->send)();
+
+        expect($after->status)->toBe(RefundStatus::Pending)->and($this->alerts->kinds)->toBe([])
+            ->and(($this->reload)($r)->status)->toBe(RefundStatus::Done);
+    });
+
+    it('asks Stripe before giving up: a refund made just before a crash is recorded, not failed, even after 20 hours', function () {
+        $r = ($this->ask)(101, 'a', 1000);
+        $this->stripe->afterRefundCreated = function () {
+            $this->stripe->afterRefundCreated = null;
+            throw new RuntimeException('crash');
+        };
+        expect(fn () => ($this->send)())->toThrow(RuntimeException::class);
+        $this->travel(21)->hours();
+
+        ($this->send)();
+
+        expect(($this->reload)($r)->status)->toBe(RefundStatus::Done)->and($this->stripe->refunds)->toHaveCount(1)->and($this->alerts->kinds)->toBe([]);
+    });
+
+    it('does not fail an old request while Stripe cannot be asked (an outage after a crash)', function () {
+        $r = ($this->ask)(101, 'a', 1000);
+        $this->travel(21)->hours();
+        $this->stripe->failTimes['GET /v1/refunds'] = 1;
+
+        ($this->send)();
+        expect(($this->reload)($r)->status)->toBe(RefundStatus::Pending)->and($this->alerts->kinds)->toBe([]);
+
+        ($this->send)(); // Stripe is back and holds no refund: now it gives up
+        expect(($this->reload)($r)->status)->toBe(RefundStatus::Failed);
     });
 
     it('gives up after 20 hours without success: failed, for staff to repay another way', function () {

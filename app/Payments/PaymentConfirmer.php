@@ -6,6 +6,7 @@ use App\Enums\OrderPaymentPosition;
 use App\Payments\Ports\PayableOrders;
 use App\Payments\Ports\PaymentAlerts;
 use App\Support\ContractContext;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -47,13 +48,16 @@ final class PaymentConfirmer
 
             if ($currency !== PaymentIntentService::CURRENCY || $amountReceived !== $order->cardTotalCents) {
                 // Money was taken that does not match what the server charged: refuse to confirm, and a person decides.
-                $this->alerts->raise('payment_amount_mismatch', [
-                    'order_id' => $orderId,
-                    'contract_id' => $order->contractId,
-                    'payment_intent' => $intentId,
-                    'received_cents' => $amountReceived,
-                    'expected_cents' => $order->cardTotalCents,
-                ]);
+                // The sweep meets the same intent every minute: one alert per intent and amount, not one per run.
+                if (Cache::add("payment-alert:amount-mismatch:{$intentId}:{$amountReceived}:{$currency}", true, now()->addDays(7))) {
+                    $this->alerts->raise('payment_amount_mismatch', [
+                        'order_id' => $orderId,
+                        'contract_id' => $order->contractId,
+                        'payment_intent' => $intentId,
+                        'received_cents' => $amountReceived,
+                        'expected_cents' => $order->cardTotalCents,
+                    ]);
+                }
 
                 return 'refused:amount_mismatch';
             }

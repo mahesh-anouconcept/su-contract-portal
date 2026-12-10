@@ -45,7 +45,7 @@ final class StripeEventProcessor
 
             $outcome = $this->outcome($event);
 
-            StripeEvent::query()->where('stripe_event_id', $event->id)->update(['outcome' => $outcome, 'updated_at' => now()]);
+            StripeEvent::query()->where('stripe_event_id', $event->id)->firstOrFail()->update(['outcome' => $outcome]);
 
             return true;
         });

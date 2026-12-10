@@ -57,7 +57,7 @@ final class PaymentIntentService
             'currency' => self::CURRENCY,
             'payment_method_types' => ['card'],
             'metadata' => ['order_id' => (string) $order->id, 'contract_id' => (string) $order->contractId],
-        ], ['idempotency_key' => "order-{$order->contractId}-{$order->id}-intent-{$order->cardTotalCents}"]);
+        ], ['idempotency_key' => IdempotencyKey::for("order-{$order->contractId}-{$order->id}-intent-{$order->cardTotalCents}")]);
 
         $this->orders->recordPaymentIntent($order, $intent->id);
 

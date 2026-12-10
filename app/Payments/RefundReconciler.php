@@ -44,10 +44,6 @@ final class RefundReconciler
                 return 'refused:refund_mismatch';
             }
 
-            if (! in_array($request->status, [RefundStatus::Pending, RefundStatus::Sent], true)) {
-                return 'ignored:already_settled';
-            }
-
             $stripeStatus = (string) ($refund['status'] ?? '');
             $target = match ($stripeStatus) {
                 'succeeded' => RefundStatus::Done,
@@ -57,6 +53,23 @@ final class RefundReconciler
 
             if ($target === null) {
                 return 'ignored:refund_not_settled';
+            }
+
+            // Allowed: pending or sent to done or failed, and done to failed (Stripe can fail a refund
+            // after it reported success). Failed never returns to done: money and records disagree, a person decides.
+            if ($request->status === RefundStatus::Failed && $target === RefundStatus::Done) {
+                $this->alerts->raise('refund_conflict', [
+                    'refund_request_id' => $request->id,
+                    'contract_id' => $request->contract_id,
+                    'order_id' => $request->order_id,
+                    'stripe_refund_id' => $refundId,
+                ]);
+
+                return 'refused:refund_conflict';
+            }
+
+            if ($request->status === $target) {
+                return 'ignored:already_settled';
             }
 
             $request->forceFill([

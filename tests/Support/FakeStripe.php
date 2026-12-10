@@ -36,6 +36,9 @@ class FakeStripe implements ClientInterface
     /** @var array<string, int> "POST /v1/refunds" => how many times to answer with a Stripe 400 (a refusal that retrying cannot fix) */
     public array $rejectTimes = [];
 
+    /** @var array<string, int> "POST /v1/refunds" => how many times to answer 429 */
+    public array $rateLimitTimes = [];
+
     public string $nextRefundStatus = 'succeeded';
 
     public static function install(): self
@@ -88,6 +91,12 @@ class FakeStripe implements ClientInterface
             $this->failTimes["{$method} {$path}"]--;
 
             return $this->error(500, 'api_error', 'Stripe is down.');
+        }
+
+        if (($this->rateLimitTimes["{$method} {$path}"] ?? 0) > 0) {
+            $this->rateLimitTimes["{$method} {$path}"]--;
+
+            return $this->error(429, 'invalid_request_error', 'Too many requests.');
         }
 
         if (($this->rejectTimes["{$method} {$path}"] ?? 0) > 0) {

@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Stripe\Exception\ApiErrorException;
 use Stripe\Exception\InvalidRequestException;
+use Stripe\Exception\RateLimitException;
 use Stripe\Refund;
 use Stripe\StripeClient;
 
@@ -67,16 +68,24 @@ final class RefundSender
                 return false;
             }
 
-            if ($request->created_at->lt(now()->subHours(self::GIVE_UP_AFTER_HOURS))) {
-                $this->fail($request, 'Not sent within '.self::GIVE_UP_AFTER_HOURS.' hours.');
-
-                return true;
-            }
-
             $attempt = ['attempts' => $request->attempts + 1];
 
             try {
-                $refund = $this->findExisting($request) ?? $this->create($request);
+                // Stripe is asked first, always: after a crash it may already hold this refund, even past 20 hours.
+                $refund = $this->findExisting($request);
+
+                if ($refund === null) {
+                    if ($request->created_at->lt(now()->subHours(self::GIVE_UP_AFTER_HOURS))) {
+                        $this->fail($request, 'Not sent within '.self::GIVE_UP_AFTER_HOURS.' hours.');
+
+                        return true;
+                    }
+
+                    $refund = $this->create($request);
+                }
+            } catch (RateLimitException $e) {
+                // Too many requests: never permanent. Same as any outage.
+                return $this->retryLater($request, $attempt, $e);
             } catch (InvalidRequestException $e) {
                 // Stripe refused the request itself (for example the charge is fully refunded): a retry cannot help.
                 $request->forceFill($attempt)->save();
@@ -84,11 +93,7 @@ final class RefundSender
 
                 return true;
             } catch (ApiErrorException $e) {
-                // Network or Stripe trouble: the request stays pending and the next minute tries again.
-                $request->forceFill($attempt + ['failure_reason' => $this->short($e->getMessage())])->save();
-                Log::warning('Refund send failed, will retry.', ['refund_request_id' => $request->id]);
-
-                return false;
+                return $this->retryLater($request, $attempt, $e);
             }
 
             if ((int) $refund->amount !== $request->amount_cents) {
@@ -118,6 +123,19 @@ final class RefundSender
         });
     }
 
+    /**
+     * Network or Stripe trouble: the request stays pending and the next minute tries again.
+     *
+     * @param  array<string, int>  $attempt
+     */
+    private function retryLater(RefundRequest $request, array $attempt, ApiErrorException $e): bool
+    {
+        $request->forceFill($attempt + ['failure_reason' => $this->short($e->getMessage())])->save();
+        Log::warning('Refund send failed, will retry.', ['refund_request_id' => $request->id]);
+
+        return false;
+    }
+
     private function findExisting(RefundRequest $request): ?Refund
     {
         foreach ($this->stripe->refunds->all(['payment_intent' => $request->payment_intent_id, 'limit' => 100])->autoPagingIterator() as $refund) {
@@ -135,7 +153,7 @@ final class RefundSender
             'payment_intent' => $request->payment_intent_id,
             'amount' => $request->amount_cents,
             'metadata' => [self::METADATA_KEY => (string) $request->id, 'contract_id' => (string) $request->contract_id],
-        ], ['idempotency_key' => "refund-request-{$request->id}"]);
+        ], ['idempotency_key' => IdempotencyKey::for("refund-request-{$request->id}")]);
     }
 
     private function fail(RefundRequest $request, string $reason): void

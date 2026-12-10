@@ -8,6 +8,8 @@ use App\Models\StripeEvent;
 use App\Payments\Data\PayableOrder;
 use App\Payments\Ports\PayableOrders;
 use App\Payments\Ports\PaymentAlerts;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\RecordingAlerts;
 use Tests\Support\StubPayableOrders;
@@ -221,11 +223,32 @@ describe('refund events', function () {
         expect(($this->status)())->toBe(RefundStatus::Failed)->and($this->alerts->kinds)->toBe(['refund_failed']);
     });
 
-    it('never changes a refund that is already settled (a late failure after done)', function () {
+    it('moves a refund that fails after it succeeded from done to failed, and alerts', function () {
         postStripeWebhook(signedStripeEvent('refund.updated', ($this->refundObject)(), 'evt_a'))->assertOk();
         postStripeWebhook(signedStripeEvent('refund.failed', ($this->refundObject)('failed'), 'evt_b'))->assertOk();
 
-        expect(($this->status)())->toBe(RefundStatus::Done);
+        expect(($this->status)())->toBe(RefundStatus::Failed)->and($this->alerts->kinds)->toBe(['refund_failed']);
+    });
+
+    it('leaves a done refund alone when Stripe repeats that it succeeded', function () {
+        postStripeWebhook(signedStripeEvent('refund.updated', ($this->refundObject)(), 'evt_a'))->assertOk();
+        postStripeWebhook(signedStripeEvent('refund.updated', ($this->refundObject)(), 'evt_b'))->assertOk();
+
+        expect(($this->status)())->toBe(RefundStatus::Done)->and($this->alerts->kinds)->toBe([]);
+    });
+
+    it('alerts a conflict, and changes nothing, when a failed request meets a succeeded Stripe refund', function () {
+        postStripeWebhook(signedStripeEvent('refund.failed', ($this->refundObject)('failed'), 'evt_a'))->assertOk();
+        postStripeWebhook(signedStripeEvent('refund.updated', ($this->refundObject)('succeeded'), 'evt_b'))->assertOk();
+
+        expect(($this->status)())->toBe(RefundStatus::Failed)->and($this->alerts->kinds)->toBe(['refund_failed', 'refund_conflict']);
+    });
+
+    it('does not alert again when a failed request meets another failed event', function () {
+        postStripeWebhook(signedStripeEvent('refund.failed', ($this->refundObject)('failed'), 'evt_a'))->assertOk();
+        postStripeWebhook(signedStripeEvent('refund.failed', ($this->refundObject)('failed'), 'evt_b'))->assertOk();
+
+        expect($this->alerts->kinds)->toBe(['refund_failed']);
     });
 
     it('ignores a refund event whose amount or intent does not match the request, and alerts', function () {
@@ -272,6 +295,33 @@ it('ignores event types it does not handle', function () {
 
     expect(StripeEvent::first()->outcome)->toBe('ignored:type');
 });
+
+it('lets the model write an event outcome once, from received only', function () {
+    DB::table('stripe_events')->insert(['stripe_event_id' => 'evt_r', 'type' => 't', 'outcome' => 'received', 'created_at' => now(), 'updated_at' => now()]);
+
+    StripeEvent::where('stripe_event_id', 'evt_r')->first()->update(['outcome' => 'processed:paid']);
+
+    expect(StripeEvent::where('stripe_event_id', 'evt_r')->value('outcome'))->toBe('processed:paid')
+        ->and(fn () => StripeEvent::where('stripe_event_id', 'evt_r')->first()->update(['outcome' => 'again']))->toThrow(LogicException::class);
+});
+
+it('refuses, in the database, to change a settled event row', function () {
+    DB::table('stripe_events')->insert(['stripe_event_id' => 'evt_s', 'type' => 't', 'outcome' => 'processed:paid', 'created_at' => now(), 'updated_at' => now()]);
+
+    DB::table('stripe_events')->where('stripe_event_id', 'evt_s')->update(['outcome' => 'x']);
+})->throws(QueryException::class);
+
+it('refuses, in the database, to change anything but the outcome of a received row', function () {
+    DB::table('stripe_events')->insert(['stripe_event_id' => 'evt_t', 'type' => 't', 'outcome' => 'received', 'created_at' => now(), 'updated_at' => now()]);
+
+    DB::table('stripe_events')->where('stripe_event_id', 'evt_t')->update(['type' => 'other', 'outcome' => 'x']);
+})->throws(QueryException::class);
+
+it('refuses, in the database, to delete an event row', function () {
+    DB::table('stripe_events')->insert(['stripe_event_id' => 'evt_d', 'type' => 't', 'outcome' => 'received', 'created_at' => now(), 'updated_at' => now()]);
+
+    DB::table('stripe_events')->where('stripe_event_id', 'evt_d')->delete();
+})->throws(QueryException::class);
 
 it('never changes or deletes an event ledger row', function () {
     postStripeWebhook(signedStripeEvent('customer.created', ['id' => 'cus_1', 'object' => 'customer']))->assertOk();

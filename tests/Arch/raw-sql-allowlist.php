@@ -83,4 +83,8 @@ return [
         ["DB::statement(\"alter table refund_requests add constraint refund_requests_sent_has_refund check (status not in ('sent', 'done') or stripe_refund_id is not null)\");", 'Static PostgreSQL CHECK: a sent or done refund always has its Stripe refund id.'],
         ["DB::statement(\"alter table refund_requests add constraint refund_requests_alternative_when_failed check (alternative_refund_recorded_at is null or status = 'failed')\");", 'Static PostgreSQL CHECK: an alternative (bank transfer) refund is recorded only on a failed request.'],
     ],
+    'database/migrations/2026_12_10_100000_guard_stripe_events.php' => [
+        ["DB::unprepared(<<<'SQL'", 'Static DDL in up(): trigger allowing only received to outcome on stripe_events. No user input.'],
+        ["DB::unprepared(<<<'SQL'", 'Static DDL in down(): removes the trigger and function. No user input.'],
+    ],
 ];

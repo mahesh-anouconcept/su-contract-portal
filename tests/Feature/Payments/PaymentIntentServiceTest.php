@@ -23,7 +23,7 @@ it('creates the intent for the server’s card total in AUD cents, with the orde
         ->and($call['params']['amount'])->toBe(4750)
         ->and($call['params']['currency'])->toBe('aud')
         ->and($call['params']['metadata'])->toBe(['order_id' => '10', 'contract_id' => (string) $this->contract->id])
-        ->and($call['key'])->not->toBeNull()
+        ->and($call['key'])->toStartWith('testing-order-')
         ->and($this->orders->orders[10]['intent'])->toBe($details->id);
 });
 
