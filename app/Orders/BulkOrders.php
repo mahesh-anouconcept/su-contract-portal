@@ -167,7 +167,9 @@ final class BulkOrders
      */
     private function failed(string $name, string $reason): array
     {
-        foreach ($this->cart->view()?->lines ?? [] as $line) {
+        $cart = $this->cart->view();
+
+        foreach ($cart === null ? [] : $cart->lines as $line) {
             $this->cart->remove($line->getKey());
         }
 

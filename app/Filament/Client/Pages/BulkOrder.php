@@ -9,6 +9,7 @@ use App\ContractEngine\CheckoutFields;
 use App\ContractEngine\ContractVersions;
 use App\Enums\CheckoutFieldType;
 use App\Filament\Outcome;
+use App\Lunar\Cart\CartRefused;
 use App\Lunar\Storefront;
 use App\Models\Account;
 use App\Models\Membership;
@@ -80,7 +81,7 @@ class BulkOrder extends Page implements HasSchemas
     public function mount(): void
     {
         $this->batchKey = (string) Str::uuid();
-        $this->form->fill(['rows' => [['wearer_id' => null, 'items' => [['variant_id' => null, 'quantity' => 1]]]]]);
+        $this->getSchema('form')->fill(['rows' => [['wearer_id' => null, 'items' => [['variant_id' => null, 'quantity' => 1]]]]]);
     }
 
     public function form(Schema $schema): Schema
@@ -138,7 +139,7 @@ class BulkOrder extends Page implements HasSchemas
 
     public function place(): void
     {
-        $data = $this->form->getState();
+        $data = $this->getSchema('form')->getState();
         $rows = array_values(array_map(fn (array $row): array => [
             'wearer_id' => (int) $row['wearer_id'],
             'items' => array_values(array_map(fn (array $item): array => ['variant_id' => (int) $item['variant_id'], 'quantity' => (int) $item['quantity']], $row['items'] ?? [])),
@@ -150,7 +151,7 @@ class BulkOrder extends Page implements HasSchemas
             Notification::make()->danger()->title('Nothing was ordered')->body($refused instanceof ValidationException ? $refused->validator->errors()->first() : $refused->getMessage())->persistent()->send();
 
             return;
-        } catch (\App\Lunar\Cart\CartRefused $refused) {
+        } catch (CartRefused $refused) {
             Notification::make()->danger()->title('Nothing was ordered')->body($refused->getMessage())->persistent()->send();
 
             return;
@@ -202,7 +203,7 @@ class BulkOrder extends Page implements HasSchemas
         for ($page = 1; $page <= 20; $page++) {
             $cards = $shop->page('', null, $page);
 
-            foreach ($cards as $card) {
+            foreach ($cards->items() as $card) {
                 $product = $shop->product($card['id']);
 
                 foreach ($product['variants'] as $variant) {

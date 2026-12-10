@@ -51,7 +51,7 @@ class SpendSummary extends Page implements HasSchemas
 
     public function mount(): void
     {
-        $this->form->fill(['from' => now('Australia/Sydney')->subMonths(11)->startOfMonth()->toDateString(), 'until' => now('Australia/Sydney')->toDateString()]);
+        $this->getSchema('form')->fill(['from' => now('Australia/Sydney')->subMonths(11)->startOfMonth()->toDateString(), 'until' => now('Australia/Sydney')->toDateString()]);
     }
 
     public function form(Schema $schema): Schema

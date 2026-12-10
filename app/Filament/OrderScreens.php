@@ -9,13 +9,13 @@ use App\Orders\OrderRefused;
 use App\Orders\OrderSummary;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
-use Filament\Notifications\Notification;
-use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Filament\Forms\Components\Textarea;
+use Filament\Notifications\Notification;
 use Filament\Support\Enums\Width;
 use Filament\Tables\Columns\TextColumn;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Lunar\Admin\Models\Staff;
 
 /**
@@ -90,6 +90,10 @@ final class OrderScreens
                 $left = [];
 
                 foreach ($records as $record) {
+                    if (! $record instanceof OrderDetail) {
+                        continue;
+                    }
+
                     try {
                         app(OrderApprovals::class)->approve($record->order_id, $actor() ?? throw new AuthorizationException);
                         $done++;
