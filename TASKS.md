@@ -111,7 +111,7 @@ Paths per task are listed in each task's pull request plan.
 - **Owner open items:**
   - Choose a dead-man's-switch service.
   - Confirm the G-NAF product and licence.
-  - ~~Invoice at approval or dispatch?~~ Answered 11/12/2026: a per-contract cycle of 14 or 30 days that bills dispatched orders (see review-follow-ups.md).
+  - ~~Invoice at approval or dispatch?~~ Answered 11/12/2026: each order is billed to the employer 14 or 30 days (set per contract) after its delivery date. Employee-paid lines are excluded (see review-follow-ups.md).
   - Equal-peer staff rule (Fable to decide).
   - R2 package install.
   - cPanel details.
@@ -201,11 +201,11 @@ Paths per task are listed in each task's pull request plan.
 - **Fable approved, waiting for sync, CI and merge:** #34 (sync in progress), #35, #36, #37, #38, #40, #28, #29, #31 and #32.
 - **Next merge order:** #34, #37, #38, #40, #35, #36, #28, #29, #31, #32. Then #30 (superseded by #34, close it) and #39 (this PR).
 
-### Progress, 11/12/2026, early morning: Task S1 waits on CI billing
+### Progress, 11/12/2026, early morning: Task S1 ready
 
-- **S1 (PR #41, `claude/feature-manifests`)** is built. Opus interim review: APPROVE, Lows fixed. Fable final review: APPROVE on 9166686. Local checks pass: 1451 tests, Pint, Larastan, gitleaks, config and route cache.
-- **Blocker, owner only:** GitHub Actions does not start any job: "recent account payments have failed or your spending limit needs to be increased". Fix billing under GitHub Settings, Billing and plans. Then re-run PR #41's checks and merge once they are green.
-- **`composer audit` false positives:** it reports GHSA-5wcm-3v2w-8362 and GHSA-78fx-h6xr-vch4 against laravel/framework 13.46.0. GitHub's own advisory data lists the fixes as 13.27.0 and 12.1.1, so 13.46.0 is not affected. The Packagist feed's version ranges are wrong (`>=12.45.0|<13.27.0` matches every version). Run the audit again before merge. If the feed is still wrong, add a Composer `audit.ignore` entry for each ID, with this reason and a removal note.
+- **S1 (PR #41, `claude/feature-manifests`)** is built. Opus interim review: APPROVE, with the Lows fixed. Fable final review: APPROVE.
+- **CI:** the private repository ran out of Actions minutes. The owner made the repository public on 11/12/2026, and CI now runs free. CI also runs once per change now (pull requests, and main after merge).
+- **`composer audit`:** one false positive is ignored by ID with its reason (laravel/mcp, dev only). See docs/plans/package-review.md.
 
 ### Progress, 11/12/2026: merge chain complete
 
