@@ -6,10 +6,12 @@ use App\ContractEngine\TimeWindows;
 use App\Enums\AllowanceMode;
 use App\Enums\ContractStatus;
 use App\Exceptions\ContractMismatch;
+use App\Exceptions\MissingContractContext;
 use App\Models\Audit;
 use App\Models\Contract;
 use App\Models\ContractVersion;
 use App\Models\OrderDetail;
+use App\Support\ContractContext;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
@@ -81,9 +83,9 @@ describe('publishing', function () {
     })->throws(AuthorizationException::class);
 
     it('needs a contract context', function () {
-        app(App\Support\ContractContext::class)->clear();
+        app(ContractContext::class)->clear();
         publishVersion();
-    })->throws(App\Exceptions\MissingContractContext::class);
+    })->throws(MissingContractContext::class);
 });
 
 describe('a published version never changes', function () {

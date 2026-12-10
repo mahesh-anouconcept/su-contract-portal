@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Filament\Staff\Pages\AccountAddresses;
+use App\Filament\Staff\Pages\ContractVersionHistory;
 use App\Filament\Staff\Resources\Roles\RoleResource;
 use App\Filament\Staff\Resources\Staff\StaffResource;
 use Filament\Pages\Dashboard;
@@ -90,6 +92,9 @@ return [
             Dashboard::class,
             LunarDashboard::class,
             Taxes::class, // Lunar's tax settings cluster, closed with Lunar's resources
+            // Task 12C pages check their own named permissions (App\Auth\StaffPermissions, Contracts).
+            ContractVersionHistory::class,
+            AccountAddresses::class,
         ],
     ],
 

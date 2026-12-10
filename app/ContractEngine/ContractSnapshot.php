@@ -72,7 +72,12 @@ final class ContractSnapshot
                 throw new ContractRulesRefused('A part can hold at most '.self::MAX_BLOCKS_PER_PART.' blocks.');
             }
 
-            $tidy[$part] = array_map(fn (mixed $block): array => self::block($part, $block, $keys), $blocks);
+            $tidy[$part] = [];
+
+            foreach ($blocks as $block) {
+                $tidy[$part][] = self::block($part, $block, $keys);
+            }
+
             self::assertFieldLimit($tidy[$part]);
         }
 
@@ -144,7 +149,7 @@ final class ContractSnapshot
 
         $data = match ($type) {
             self::DELIVERY_BLOCK => $part === 'delivery' ? self::delivery($data) : throw new ContractRulesRefused('The delivery rule belongs in the Delivery part.'),
-            self::CUSTOM_FIELDS_BLOCK => ['fields' => array_map(fn (mixed $field): array => self::field($field, $keys), self::list($data['fields'] ?? []))],
+            self::CUSTOM_FIELDS_BLOCK => ['fields' => self::fields($data['fields'] ?? [], $keys)],
             default => $data,
         };
 
@@ -165,6 +170,21 @@ final class ContractSnapshot
         }
 
         return ['destinations' => array_map(fn (DeliveryDestination $destination): string => $destination->value, $destinations)];
+    }
+
+    /**
+     * @param  array<string, true>  $keys
+     * @return list<Field>
+     */
+    private static function fields(mixed $given, array &$keys): array
+    {
+        $fields = [];
+
+        foreach (self::list($given) as $field) {
+            $fields[] = self::field($field, $keys);
+        }
+
+        return $fields;
     }
 
     /**

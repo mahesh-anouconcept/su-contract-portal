@@ -3,12 +3,15 @@
 use App\Auth\ClientPermissions as P;
 use App\Auth\StaffRoles;
 use App\Auth\StepUp;
+use App\ContractEngine\ContractVersions;
+use App\Enums\AllowanceMode;
 use App\Lunar\Models\ContractProduct;
 use App\Lunar\Models\ContractProductVariant;
 use App\Lunar\Models\Price;
 use App\Models\Account;
 use App\Models\ClientRole;
 use App\Models\Contract;
+use App\Models\ContractVersion;
 use App\Models\Membership;
 use App\Models\Role;
 use App\Models\User;
@@ -22,6 +25,8 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Lunar\Admin\Models\Staff;
+use Lunar\Models\Currency;
+use Lunar\Models\Order;
 use Lunar\Models\ProductVariant;
 use PragmaRX\Google2FAQRCode\Google2FA;
 use Tests\TestCase;
@@ -332,22 +337,22 @@ function orderField(string $key, string $type = 'text', bool $required = false, 
  * @param  array<string, mixed>|null  $parts
  * @param  array<string, int>  $windows
  */
-function publishVersion(?array $parts = null, array $windows = [], ?string $on = null, App\Enums\AllowanceMode $mode = App\Enums\AllowanceMode::NextReset, ?Staff $by = null): App\Models\ContractVersion
+function publishVersion(?array $parts = null, array $windows = [], ?string $on = null, AllowanceMode $mode = AllowanceMode::NextReset, ?Staff $by = null): ContractVersion
 {
     $by ??= superAdmin();
 
-    return asStaff($by, fn () => app(App\ContractEngine\ContractVersions::class)->publish(
+    return asStaff($by, fn () => app(ContractVersions::class)->publish(
         $parts ?? contractParts(), $windows, $on ?? now('Australia/Sydney')->toDateString(), $mode, $by,
     ));
 }
 
 /** A Lunar order to attach order details to (13A gives orders their contract). */
-function lunarOrder(): Lunar\Models\Order
+function lunarOrder(): Order
 {
-    $currency = Lunar\Models\Currency::query()->where('code', 'AUD')->first()
-        ?? Lunar\Models\Currency::factory()->create(['code' => 'AUD', 'decimal_places' => 2]);
+    $currency = Currency::query()->where('code', 'AUD')->first()
+        ?? Currency::factory()->create(['code' => 'AUD', 'decimal_places' => 2]);
 
-    return Lunar\Models\Order::factory()->create(['currency_code' => $currency->code, 'compare_currency_code' => $currency->code]);
+    return Order::factory()->create(['currency_code' => $currency->code, 'compare_currency_code' => $currency->code]);
 }
 
 /**

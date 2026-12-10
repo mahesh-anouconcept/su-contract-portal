@@ -189,7 +189,7 @@ class ContractVersionHistory extends Page implements HasTable
     private function formFromLatest(): array
     {
         $latest = ContractVersion::query()->orderByDesc('number')->first();
-        $snapshot = $latest?->snapshot ?? ['parts' => [], 'windows' => []];
+        $snapshot = $latest === null ? ['parts' => [], 'windows' => []] : $latest->snapshot;
         $destinations = array_map(fn (DeliveryDestination $destination): string => $destination->value, ContractSnapshot::deliveryDestinations($snapshot));
         $windows = $snapshot['windows'] + array_map(fn (array $window): int => $window[0], ContractSnapshot::WINDOWS);
 

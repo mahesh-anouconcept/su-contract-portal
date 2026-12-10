@@ -13,10 +13,10 @@ use App\Support\ContractContext;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Lunar\Admin\Models\Staff;
 use Lunar\Models\Order;
-use Illuminate\Database\UniqueConstraintViolationException;
 
 /**
  * Contract versions in the current contract: publishing (freezing the contract's parts), the live
