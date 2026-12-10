@@ -5,10 +5,10 @@ namespace App\Orders;
 use App\Auth\StaffContracts;
 use App\Models\Membership;
 use App\Models\OrderDetail;
+use App\Models\OrderStateChange;
 use App\Models\Scopes\ContractScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
-use Illuminate\Support\Facades\DB;
 use Lunar\Admin\Models\Staff;
 
 /**
@@ -34,7 +34,8 @@ final class StaffOrderReader
      */
     public function orders(?Staff $staff = null): Builder
     {
-        $delivered = DB::table('order_state_changes')
+        $delivered = OrderStateChange::query()
+            ->withoutGlobalScope(ContractScope::class)
             ->select('created_at')
             ->whereColumn('order_state_changes.order_id', 'order_details.order_id')
             ->where('to_state', 'delivered')
