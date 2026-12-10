@@ -61,4 +61,12 @@ return [
     'tests/Feature/Catalogue/CatalogueMigrationsTest.php' => [
         ["DB::statement('create schema catalogue_upgrade');", 'Creates a synthetic schema in the isolated test database inside a transaction that rolls back.'],
     ],
+    'database/migrations/2026_12_09_210637_create_client_access.php' => [
+        ["DB::statement('create unique index client_roles_name_per_contract on client_roles (contract_id, lower(name))');", 'Static DDL: role names unique per contract, case-insensitive.'],
+        ["DB::statement('alter table client_roles add constraint client_roles_level_range check (level between 1 and 99)');", 'Static DDL: role levels stay between 1 and 99.'],
+        ["DB::statement('alter table contract_user add constraint contract_user_role_or_main_admin check (is_main_admin or client_role_id is not null)');", 'Static DDL: every membership has a role unless it is the main admin.'],
+        ["DB::statement('alter table contract_user add constraint contract_user_restore_main_admin_only check (not can_restore or is_main_admin)');", 'Static DDL: only the main admin can hold the client restore permission.'],
+        ["DB::statement('create unique index contract_user_one_main_admin on contract_user (contract_id) where is_main_admin and deactivated_at is null');", 'Static DDL: one active main admin per contract.'],
+        ["DB::statement('create unique index user_invitations_one_active on user_invitations (membership_id) where used_at is null and revoked_at is null');", 'Static DDL: at most one active invitation per membership.'],
+    ],
 ];

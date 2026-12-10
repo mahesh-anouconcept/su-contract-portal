@@ -1,0 +1,51 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use App\Auth\ClientMembership;
+use App\Auth\PanelAccess;
+use App\Models\User;
+use App\Support\ContractContext;
+use Closure;
+use Filament\Facades\Filament;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * Runs on every signed-in client panel request, Livewire updates included, before any record
+ * loads: ends sessions signed in under an older session version, refuses people without an
+ * active membership in an open contract, and sets the contract context from the membership.
+ */
+final class ClientPanelAccess
+{
+    /** Session key holding the person's session version at sign-in, set on the Login event. */
+    public const SESSION_VERSION = 'client_session_version';
+
+    public function handle(Request $request, Closure $next): Response
+    {
+        $user = Auth::guard('web')->user();
+
+        if ($user instanceof User && (int) $request->session()->get(self::SESSION_VERSION, 0) !== (int) $user->getAttribute('session_version')) {
+            Auth::guard('web')->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            abort_if($request->hasHeader('X-Livewire'), 403);
+
+            return redirect()->guest((string) Filament::getPanel(PanelAccess::CLIENT_PANEL)->getLoginUrl());
+        }
+
+        $contract = ClientMembership::openContractOf($user);
+        abort_if($contract === null, 403);
+
+        $context = app(ContractContext::class);
+        $context->set($contract);
+
+        try {
+            return $next($request);
+        } finally {
+            $context->clear();
+        }
+    }
+}

@@ -7,26 +7,42 @@ use App\Filament\Auth\AuditedAppAuthentication;
 use App\Filament\Auth\Login;
 use App\Filament\Auth\RequestPasswordReset;
 use App\Filament\Auth\ResetPassword;
+use App\Filament\Client\Resources\People\PeopleResource;
+use App\Filament\Client\Resources\Roles\ClientRoleResource;
+use App\Http\Middleware\ClientPanelAccess;
 use App\Http\Middleware\UsePanelGuard;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
+use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
+use Illuminate\Auth\Events\Login as SignedIn;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\Event;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 /**
- * The client portal: client admins and users on the `web` guard. A shell in task 3, closed to
- * everyone (User::canAccessPanel() is false) until task 4 adds roles and its pages.
+ * The client portal: client admins and users on the `web` guard. Open to people with an active
+ * membership in a live or ending contract (task 4B); ClientPanelAccess sets the contract context.
  */
 class ClientPanelProvider extends PanelProvider
 {
+    public function boot(): void
+    {
+        // The session version at sign-in, so deactivation ends every session signed in before it.
+        Event::listen(SignedIn::class, static function (SignedIn $login): void {
+            if ($login->guard === 'web') {
+                session()->put(ClientPanelAccess::SESSION_VERSION, (int) $login->user->getAttribute('session_version'));
+            }
+        });
+    }
+
     public function panel(Panel $panel): Panel
     {
         return $panel
@@ -40,6 +56,8 @@ class ClientPanelProvider extends PanelProvider
             ->favicon(fn (): string => asset('images/brand/icon.png'))
             ->colors(['primary' => '#242256'])
             ->login(Login::class)
+            ->pages([Dashboard::class])
+            ->resources([PeopleResource::class, ClientRoleResource::class])
             ->passwordReset(RequestPasswordReset::class, ResetPassword::class)
             ->multiFactorAuthentication(AuditedAppAuthentication::make()->recoverable(), isRequired: true)
             ->middleware([UsePanelGuard::class], isPersistent: true)
@@ -56,6 +74,7 @@ class ClientPanelProvider extends PanelProvider
             ])
             ->authMiddleware([
                 Authenticate::class,
+                ClientPanelAccess::class,
             ], isPersistent: true);
     }
 }

@@ -4,7 +4,9 @@ namespace App\Filament\Auth;
 
 use App\Audit\StaffAudit;
 use App\Auth\SuperAdminFloor;
+use App\Http\Middleware\ClientPanelAccess;
 use App\Lunar\Http\StaffPanelAccess;
+use App\Models\User;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthentication;
 use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthenticationRecovery;
@@ -32,7 +34,11 @@ class AuditedAppAuthentication extends AppAuthentication
 
             if ($user instanceof Staff) {
                 StaffAudit::record($user, $secret === null ? 'app_authentication_disabled' : 'app_authentication_enabled', $user);
-                $this->endOtherSessions($user);
+                $this->endOtherSessions($user, 'staff', StaffPanelAccess::SESSION_VERSION);
+            }
+
+            if ($user instanceof User) {
+                $this->endOtherSessions($user, 'web', ClientPanelAccess::SESSION_VERSION);
             }
         });
     }
@@ -40,20 +46,22 @@ class AuditedAppAuthentication extends AppAuthentication
     /**
      * Enrolling or removing the app changes what a password alone can reach, so every other session
      * of this person ends (session version advanced, StaffPanelAccess); the session that made the
-     * change, if it is theirs, keeps going with the new version.
+     * change, if it is theirs, keeps going with the new version. Staff and client people alike
+     * (StaffPanelAccess, ClientPanelAccess).
      */
-    private function endOtherSessions(Staff $staff): void
+    private function endOtherSessions(Staff|User $person, string $guard, string $sessionKey): void
     {
-        // Read under the staff-access lock (held by saveSecret): the model may predate a deactivation
-        // that advanced the version while this request waited, and that sign-out must stand.
-        $stored = (int) Staff::query()->whereKey($staff->getKey())->lockForUpdate()->value('session_version');
+        // Read under a row lock (staff: after the staff-access lock held by saveSecret): the model may
+        // predate a deactivation that advanced the version while this request waited, and that
+        // sign-out must stand.
+        $stored = (int) $person->newQuery()->whereKey($person->getKey())->lockForUpdate()->value('session_version');
         $version = $stored + 1;
-        $staff->forceFill(['session_version' => $version])->save();
+        $person->forceFill(['session_version' => $version])->save();
 
         // This session keeps going only if it was still current; a session already ended stays ended.
-        if (Auth::guard('staff')->id() === $staff->getKey()
-            && (int) session()->get(StaffPanelAccess::SESSION_VERSION, 0) === $stored) {
-            session()->put(StaffPanelAccess::SESSION_VERSION, $version);
+        if (Auth::guard($guard)->id() === $person->getKey()
+            && (int) session()->get($sessionKey, 0) === $stored) {
+            session()->put($sessionKey, $version);
         }
     }
 

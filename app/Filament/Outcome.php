@@ -1,7 +1,8 @@
 <?php
 
-namespace App\Filament\Staff;
+namespace App\Filament;
 
+use App\Auth\ClientAccessRefused;
 use App\Auth\StaffRoleRefused;
 use App\Auth\StaffRoles;
 use App\Auth\StepUp;
@@ -21,7 +22,7 @@ final class Outcome
     {
         try {
             $change();
-        } catch (StaffRoleRefused|AuthorizationException $refused) {
+        } catch (StaffRoleRefused|ClientAccessRefused|AuthorizationException $refused) {
             Notification::make()->danger()->title('Not changed')->body($refused->getMessage())->persistent()->send();
 
             return false;

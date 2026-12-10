@@ -4,7 +4,7 @@ namespace App\Filament\Staff\Resources\Roles;
 
 use App\Auth\StaffPermissions;
 use App\Auth\StaffRoles;
-use App\Filament\Staff\Outcome;
+use App\Filament\Outcome;
 use App\Filament\Staff\Resources\Roles\Pages\CreateRole;
 use App\Filament\Staff\Resources\Roles\Pages\EditRole;
 use App\Filament\Staff\Resources\Roles\Pages\ListRoles;

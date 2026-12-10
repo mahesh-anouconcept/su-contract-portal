@@ -1,16 +1,23 @@
 <?php
 
+use App\Auth\ClientPermissions as P;
 use App\Auth\StaffRoles;
 use App\Auth\StepUp;
+use App\Models\Account;
+use App\Models\ClientRole;
 use App\Models\Contract;
+use App\Models\Membership;
 use App\Models\Role;
+use App\Models\User;
 use App\Support\ContractContext;
 use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthentication;
 use Filament\Facades\Filament;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Livewire\Livewire;
 use Lunar\Admin\Models\Staff;
 use PragmaRX\Google2FAQRCode\Google2FA;
 use Tests\TestCase;
@@ -180,4 +187,83 @@ function stepUp(Staff $by, string $action, int $target, int $steps = 0): void
 function rolesOf(Staff $staff): array
 {
     return Staff::query()->findOrFail($staff->id)->roles()->pluck('name')->sort()->values()->all();
+}
+
+/**
+ * Contract with a main account and two branches. Roles: Branch admin (50) and User (10).
+ * People: main admin, a branch admin and a user in each branch.
+ *
+ * @return array<string, mixed>
+ */
+function clientWorld(?array $ceiling = null): array
+{
+    $contract = Contract::factory()->create(['client_ceiling' => $ceiling ?? P::all()]);
+    app(ContractContext::class)->set($contract);
+
+    $main = Account::factory()->create(['name' => 'Head office']);
+    $east = Account::factory()->create(['name' => 'East', 'parent_id' => $main->id]);
+    $west = Account::factory()->create(['name' => 'West', 'parent_id' => $main->id]);
+    $branchAdmin = ClientRole::factory()->create(['name' => 'Branch admin', 'level' => 50, 'permissions' => [
+        P::ORDER_OWN, P::VIEW_PEOPLE, P::INVITE_PEOPLE, P::ASSIGN_ROLES, P::DEACTIVATE_PEOPLE, P::APPROVE_ORDERS,
+    ]]);
+    $user = ClientRole::factory()->create(['name' => 'User', 'level' => 10, 'permissions' => [P::ORDER_OWN]]);
+
+    return [
+        'contract' => $contract, 'main' => $main, 'east' => $east, 'west' => $west,
+        'branchAdminRole' => $branchAdmin, 'userRole' => $user,
+        'owner' => clientMember($main, null, mainAdmin: true),
+        'eastAdmin' => clientMember($east, $branchAdmin),
+        'eastUser' => clientMember($east, $user),
+        'westAdmin' => clientMember($west, $branchAdmin),
+        'westUser' => clientMember($west, $user),
+    ];
+}
+
+/** An activated client person with MFA, in the current contract. */
+function clientMember(Account $account, ?ClientRole $role, bool $mainAdmin = false): Membership
+{
+    $user = User::factory()->create();
+    $user->forceFill(['activated_at' => now(), 'app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+
+    $membership = new Membership;
+    $membership->forceFill([
+        'user_id' => $user->id, 'account_id' => $account->id,
+        'client_role_id' => $role?->id, 'is_main_admin' => $mainAdmin,
+    ])->save();
+
+    return $membership->fresh();
+}
+
+function actAs(Membership $membership): Membership
+{
+    test()->actingAs(User::query()->findOrFail($membership->user_id), 'web');
+
+    return $membership;
+}
+
+/**
+ * Submits a table action straight to the server, the way a crafted Livewire request would, even
+ * when the screen hides it from this person, and asserts the server refused to mount it (so its
+ * code never ran) and sent no success message.
+ */
+function assertTableActionRefused(string $page, string $name, Model $record, array $data = []): void
+{
+    $component = Livewire::test($page)
+        ->call('mountAction', $name, [], ['table' => true, 'recordKey' => (string) $record->getKey()]);
+
+    expect($component->instance()->mountedActions)->toBe([]);
+
+    $component->set('mountedActions.0.data', $data)->call('callMountedAction');
+    expect(session('filament.notifications'))->toBeNull();
+}
+
+/** The same for a page's header action. */
+function assertHeaderActionRefused(string $page, string $name, array $data = []): void
+{
+    $component = Livewire::test($page)->call('mountAction', $name);
+
+    expect($component->instance()->mountedActions)->toBe([]);
+
+    $component->set('mountedActions.0.data', $data)->call('callMountedAction');
+    expect(session('filament.notifications'))->toBeNull();
 }

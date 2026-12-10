@@ -25,6 +25,12 @@ final class StaffPermissions
                 'Update:Staff' => 'Change staff roles, deactivate and reactivate staff',
             ],
         ],
+        'Client people' => [
+            'description' => 'People in client contracts: who can sign in to each contract’s portal.',
+            'permissions' => [
+                'Create:Membership' => 'Invite a contract’s main client admin',
+            ],
+        ],
         'Roles' => [
             'description' => 'The roles staff can hold, and what each role allows.',
             'permissions' => [
@@ -35,6 +41,12 @@ final class StaffPermissions
             ],
         ],
     ];
+
+    /**
+     * Permissions used by actions that have no staff screen of their own yet, so Shield doesn't
+     * generate them. Create:Membership moves to the people directory screen (task 11A).
+     */
+    public const ACTION_ONLY = ['Create:Membership'];
 
     /** @return list<string> */
     public static function names(): array

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ClientInvitationController;
 use App\Http\Controllers\StaffInvitationController;
 use App\Http\Middleware\UsePanelGuard;
 use Illuminate\Support\Facades\Route;
@@ -13,6 +14,19 @@ Route::controller(StaffInvitationController::class)
     ->prefix('admin/invitation/{token}')
     ->middleware(['panel:lunar', UsePanelGuard::class, 'throttle:20,1'])
     ->name('staff-invitation.')
+    ->group(function (): void {
+        Route::get('/', 'show')->name('show');
+        Route::post('/', 'accept')->name('accept');
+        Route::post('/resend', 'resend')->name('resend');
+    });
+
+// Client invitation links (guests), in the client portal's brand. The signature covers the
+// contract and the token; the controller checks it and runs the request inside that contract.
+Route::controller(ClientInvitationController::class)
+    ->prefix('invitation/{contract}/{token}')
+    ->whereNumber('contract')
+    ->middleware(['panel:portal', UsePanelGuard::class, 'throttle:20,1'])
+    ->name('client-invitation.')
     ->group(function (): void {
         Route::get('/', 'show')->name('show');
         Route::post('/', 'accept')->name('accept');

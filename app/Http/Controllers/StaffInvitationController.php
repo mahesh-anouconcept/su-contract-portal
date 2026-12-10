@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Auth\StaffInvitations;
-use App\Http\Requests\Auth\AcceptStaffInvitationRequest;
+use App\Http\Requests\Auth\AcceptInvitationRequest;
 use App\Models\StaffInvitation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -46,7 +46,7 @@ class StaffInvitationController extends Controller
         }
 
         // Validated only once the link is known to be good, so a bad link never sees field errors.
-        $password = app(AcceptStaffInvitationRequest::class)->validated('password');
+        $password = app(AcceptInvitationRequest::class)->validated('password');
 
         if (! $this->invitations->accept($token, $password)) {
             return $this->invalid();

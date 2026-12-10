@@ -6,7 +6,7 @@
  */
 
 $banned = [
-    'withoutGlobalScope' => ['/withoutGlobalScopes?\s*\(/', ['app/Audit/AuditChain.php']],
+    'withoutGlobalScope' => ['/withoutGlobalScopes?\s*\(/', ['app/Audit/AuditChain.php', 'app/Auth/ClientMembership.php']],
     'writes that skip model events' => [
         '/(\w+Quietly|saveOrIgnore|withoutEvents|unsetEventDispatcher)\s*\(/',
         ['app/Models/Concerns/AuditedWrites.php'],
