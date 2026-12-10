@@ -25,6 +25,7 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property string|null $help_name
  * @property string|null $help_email
  * @property string|null $help_phone
+ * @property string|null $entry_key The random key in the branded sign-in address (task 7B)
  */
 class Contract extends Model implements AuditableContract
 {

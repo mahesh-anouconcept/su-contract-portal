@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Allowances\OrderLines;
 use App\Auth\ClientAccess;
+use App\Branding\SignInBrand;
 use App\Orders\CheckoutSessions;
 use App\Orders\PlacedLines;
 use App\Orders\SavedOrderLines;
@@ -31,6 +32,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(PlacedLines::class, SavedOrderLines::class);
         $this->app->bind(CheckoutSessions::class, CancelsPaymentIntent::class);
         $this->app->bind(PayableOrders::class, SavedPayableOrders::class);
+        $this->app->scoped(SignInBrand::class);
     }
 
     /**

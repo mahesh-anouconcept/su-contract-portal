@@ -2,7 +2,10 @@
 
 namespace App\Filament\Auth;
 
+use App\Auth\ClientMembership;
 use App\Auth\PanelAccess;
+use App\Branding\ClientTheme;
+use App\Branding\SignInBrand;
 use DanHarrin\LivewireRateLimiting\Exceptions\TooManyRequestsException;
 use Filament\Auth\Http\Responses\Contracts\LoginResponse;
 use Filament\Auth\Pages\Login as FilamentLogin;
@@ -69,9 +72,33 @@ class Login extends FilamentLogin
         ]);
     }
 
+    /** Shows the contract's brand when the visitor came through its signed address. */
+    public function mount(): void
+    {
+        parent::mount();
+
+        $contract = app(SignInBrand::class)->contract();
+
+        if ($contract !== null) {
+            app(ClientTheme::class)->apply($contract);
+        }
+    }
+
+    /**
+     * Asked at the password, at the one-time code and again at the final sign-in. A person who came
+     * through a contract's branded address signs in only if they are a member of that contract.
+     */
     protected function isUserAllowedToAccessPanel(Authenticatable $user): bool
     {
-        return PanelAccess::allows($user, Filament::getCurrentOrDefaultPanel());
+        $panel = Filament::getCurrentOrDefaultPanel();
+
+        if (! PanelAccess::allows($user, $panel)) {
+            return false;
+        }
+
+        $through = $panel->getId() === PanelAccess::CLIENT_PANEL ? app(SignInBrand::class)->contract() : null;
+
+        return $through === null || ClientMembership::openContractOf($user)?->is($through) === true;
     }
 
     private function accountThrottleKey(): string
