@@ -1,0 +1,44 @@
+{{-- One person for staff: where they are, their orders, and links to their addresses and allowances. Escaped output only. --}}
+<x-filament-panels::page>
+    <div class="space-y-6 text-sm text-gray-950 dark:text-white">
+        <dl class="grid grid-cols-2 gap-2 md:grid-cols-4">
+            <div><dt class="text-gray-500 dark:text-gray-400">Name</dt><dd class="font-medium">{{ $person->user->name }}</dd></div>
+            <div><dt class="text-gray-500 dark:text-gray-400">Email</dt><dd class="font-medium">{{ $person->is_recipient ? 'Does not sign in' : $person->user->email }}</dd></div>
+            <div><dt class="text-gray-500 dark:text-gray-400">Contract</dt><dd class="font-medium">{{ $person->contract->name }}</dd></div>
+            <div><dt class="text-gray-500 dark:text-gray-400">Branch</dt><dd class="font-medium">{{ $person->account->name }}</dd></div>
+            <div><dt class="text-gray-500 dark:text-gray-400">Role</dt><dd class="font-medium">{{ $person->role?->name ?? 'Main admin' }}</dd></div>
+            <div><dt class="text-gray-500 dark:text-gray-400">Status</dt><dd class="font-medium">{{ $person->isActive() ? 'Active' : 'Deactivated' }}</dd></div>
+        </dl>
+
+        @if ($addressesUrl !== null || $allowancesUrl !== null)
+            <div class="flex gap-4">
+                @if ($addressesUrl !== null)
+                    <a href="{{ $addressesUrl }}" class="font-medium text-primary-600 hover:underline">Addresses</a>
+                @endif
+                @if ($allowancesUrl !== null)
+                    <a href="{{ $allowancesUrl }}" class="font-medium text-primary-600 hover:underline">Allowance</a>
+                @endif
+            </div>
+        @endif
+
+        <div>
+            <h3 class="mb-1 font-semibold">Orders for this person</h3>
+            @if ($orders->isEmpty())
+                <p class="text-gray-500 dark:text-gray-400">No orders yet.</p>
+            @else
+                <ul class="space-y-1">
+                    @foreach ($orders as $order)
+                        <li>
+                            @if ($orderUrl($order->order_id) !== null)
+                                <a href="{{ $orderUrl($order->order_id) }}" class="font-medium text-primary-600 hover:underline">Order #{{ $order->order_id }}</a>
+                            @else
+                                Order #{{ $order->order_id }}
+                            @endif
+                            : {{ $order->state->label() }}, employer pays {{ $dollars($order->employer_total_cents) }}, card {{ $dollars($order->card_total_cents) }}
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+        </div>
+    </div>
+</x-filament-panels::page>
