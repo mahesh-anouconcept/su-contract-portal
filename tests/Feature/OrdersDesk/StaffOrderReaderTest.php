@@ -62,11 +62,11 @@ describe('which orders the reader returns', function () {
         $admin = superAdmin();
         DB::enableQueryLog();
         $rows = $this->reader->orders($admin)->get();
-        $rows->each(fn ($order) => [$order->contract->name, $order->buyer->user->name, $order->wearer->user->name, $order->version->snapshot]);
+        $rows->each(fn ($order) => [$order->contract->name, $order->buyer->user->name, $order->wearer->user->name, $order->version->snapshot, $order->lines->count()]);
         $queries = count(DB::getQueryLog());
         DB::disableQueryLog();
 
-        expect($rows)->toHaveCount(2)->and($queries)->toBeLessThanOrEqual(8);
+        expect($rows)->toHaveCount(2)->and($queries)->toBeLessThanOrEqual(9); // one more constant query: the employer lines with cancelled units, for the billable amount
     });
 
     it('fails closed for a relation the reader does not list, instead of reading another contract', function () {

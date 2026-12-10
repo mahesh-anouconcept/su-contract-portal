@@ -19,6 +19,7 @@ use App\Orders\RefundRequests;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Lunar\Admin\Models\Staff;
+use Lunar\Models\Currency;
 use Tests\Support\FakeSessions;
 
 /*
@@ -116,19 +117,50 @@ describe('cancelling', function () {
         }
     });
 
-    it('after part of the order shipped, releases and refunds only the unshipped units', function () {
+    it('after part of the order shipped, cancelling the rest releases and refunds only the unshipped units and ends in shipped', function () {
+        Currency::factory()->create(['code' => 'AUD', 'decimal_places' => 2, 'default' => true]); // saving an order line reads the order's currency
         $id = mixedOrder();
         forceState($id, 'partially_shipped');
         // One of the two funded tops shipped. The card line is 3 x $11.00 here: one shipped.
         DB::table('lunar_order_lines')->where('order_id', $id)->where('payer', 'employer')->update(['shipped' => 1]);
         DB::table('lunar_order_lines')->where('order_id', $id)->where('payer', 'employee')->update(['quantity' => 3, 'shipped' => 1, 'unit_price' => 1100, 'total' => 3300, 'sub_total' => 3000, 'tax_total' => 300]);
 
-        app(OrderExits::class)->cancel($id, ($this->staff)(), 'Rest not needed');
+        $staff = ($this->staff)();
+        app(OrderExits::class)->cancelRest($id, $staff, 'Rest not needed');
 
-        expect(stateOf($id))->toBe('cancelled')
+        expect(stateOf($id))->toBe('shipped')
             ->and(releases())->toBe(1)
             ->and(($this->tops)())->toBe([1, 0, 1])
-            ->and(RefundRequest::query()->sole()->amount_cents)->toBe(2200);
+            ->and(RefundRequest::query()->sole()->only(['cause', 'amount_cents']))->toBe(['cause' => 'cancel_rest', 'amount_cents' => 2200])
+            ->and(DB::table('lunar_order_lines')->where('order_id', $id)->where('payer', 'employer')->value('cancelled'))->toBe(1)
+            ->and(DB::table('lunar_order_lines')->where('order_id', $id)->where('payer', 'employee')->value('cancelled'))->toBe(2);
+
+        // A repeat changes nothing.
+        $before = orderData();
+        expect(app(OrderExits::class)->cancelRest($id, $staff, 'Again'))->toBeFalse()
+            ->and(orderData())->toBe($before);
+    });
+
+    it('can’t cancel a partly shipped order as a whole, and can’t cancel the rest of one that is not partly shipped', function () {
+        $staff = ($this->staff)();
+        $partly = mixedOrder();
+        forceState($partly, 'partially_shipped');
+        $other = mixedOrder(funded: 0);
+        $before = orderData();
+
+        expect(fn () => app(OrderExits::class)->cancel($partly, $staff, 'Too late'))->toThrow(OrderRefused::class)
+            ->and(fn () => app(OrderExits::class)->cancelRest($other, $staff, 'Not partly shipped'))->toThrow(OrderRefused::class)
+            ->and(orderData())->toBe($before);
+    });
+
+    it('needs Cancel:Order to cancel the rest', function () {
+        $id = mixedOrder();
+        forceState($id, 'partially_shipped');
+        $without = signedIn(staffWith(['Approve:Order']));
+        $before = orderData();
+
+        expect(fn () => app(OrderExits::class)->cancelRest($id, $without, 'No permission'))->toThrow(AuthorizationException::class)
+            ->and(orderData())->toBe($before);
     });
 
     it('rounds the unshipped value of a card line to whole cents, with nothing lost or invented', function () {

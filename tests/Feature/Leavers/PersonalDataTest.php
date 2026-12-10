@@ -52,6 +52,44 @@ function moneyData(): string
     ]);
 }
 
+/**
+ * An invoice in the contract with one line for this order, written as set-up (the database locks sent
+ * invoices, so it goes draft, then sent, then paid or void). A credit note must say which invoice it credits.
+ */
+function invoiceCovering(int $orderId, int $contractId, string $status, int $paid = 0, ?int $credits = null): int
+{
+    $invoice = DB::table('invoices')->insertGetId([
+        'contract_id' => $contractId, 'kind' => $credits === null ? 'invoice' : 'credit_note', 'status' => 'draft', 'billing_day' => '2026-12-14', 'buyer_name' => 'Employer',
+        'contract_version_id' => DB::table('order_details')->where('order_id', $orderId)->value('contract_version_id'),
+        'credits_invoice_id' => $credits, 'credit_reason' => $credits === null ? null : 'return',
+        'total_cents' => 1100, 'gst_cents' => 100, 'created_at' => now(), 'updated_at' => now(),
+    ]);
+    DB::table('invoice_lines')->insert([
+        'contract_id' => $contractId, 'invoice_id' => $invoice, 'order_id' => $orderId, 'order_line_id' => lineIdOf($orderId, 'employer'),
+        'line_type' => 'product', 'description' => 'Top', 'units' => 1, 'unit_price_cents' => 1100, 'total_cents' => 1100, 'gst_cents' => 100,
+        'created_at' => now(), 'updated_at' => now(),
+    ]);
+
+    if (in_array($status, ['sent', 'void'], true)) {
+        DB::table('invoices')->where('id', $invoice)->update(['status' => 'sent', 'number' => 'T-'.$invoice]);
+
+        if ($paid > 0) {
+            DB::table('invoice_payments')->insert([
+                'contract_id' => $contractId, 'invoice_id' => $invoice, 'kind' => 'payment', 'amount_cents' => $paid, 'paid_on' => '2026-12-14',
+                'recorded_by_label' => 'Test', 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+    }
+
+    if ($status === 'void') {
+        DB::table('invoices')->where('id', $invoice)->update(['status' => 'void']);
+    } elseif ($status === 'discarded') {
+        DB::table('invoices')->where('id', $invoice)->update(['status' => 'discarded']);
+    }
+
+    return $invoice;
+}
+
 beforeEach(function () {
     Notification::fake();
     $this->travelTo(CarbonImmutable::parse('2026-12-14 10:00', 'Australia/Sydney'));
@@ -259,6 +297,47 @@ describe('the daily command and job', function () {
         $event = collect(app(Schedule::class)->events())->first(fn ($e): bool => str_contains($e->command, 'leavers:purge'));
 
         expect($event)->not->toBeNull()->and($event->expression)->toBe('45 3 * * *')->and($event->timezone)->toBe('Australia/Sydney');
+    });
+});
+
+describe('unpaid invoices', function () {
+    it('blocks while a draft or an unpaid sent invoice includes their order, and clears once paid', function () {
+        $contract = $this->w['contract']->id;
+        $block = ['An unpaid invoice includes this person’s orders.'];
+        $staff = signedIn(leaverStaff(['Erase:Membership']));
+        $draft = invoiceCovering($this->order, $contract, 'draft');
+
+        expect(app(PersonalData::class)->blockers($this->person))->toBe($block);
+        eraseCode($staff, $this->person);
+        $before = leaverData();
+        expect(fn () => app(PersonalData::class)->removeNow($this->person, $staff))->toThrow(LeaverRefused::class, 'unpaid invoice')
+            ->and(leaverData())->toBe($before)
+            ->and(purgeAt('2028-12-14 10:00')['people'])->toBe(0)->and(($this->user)()->name)->toBe($this->name);
+
+        DB::table('invoices')->where('id', $draft)->update(['status' => 'discarded']);
+        $sent = invoiceCovering($this->order, $contract, 'sent');
+        expect(app(PersonalData::class)->blockers($this->person))->toBe($block);
+
+        DB::table('invoice_payments')->insert([
+            'contract_id' => $contract, 'invoice_id' => $sent, 'kind' => 'payment', 'amount_cents' => 1100, 'paid_on' => '2026-12-14',
+            'recorded_by_label' => 'Test', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        expect(app(PersonalData::class)->blockers($this->person))->toBe([]);
+
+        // The purge now goes ahead, and the paid invoice stays untouched.
+        expect(purgeAt('2028-12-15 10:00')['people'])->toBe(1)->and(DB::table('invoices')->where('id', $sent)->where('status', 'sent')->exists())->toBeTrue();
+    });
+
+    it('is not blocked by a paid, void, discarded or credit-note invoice, or by another person’s invoice', function () {
+        $contract = $this->w['contract']->id;
+        $paid = invoiceCovering($this->order, $contract, 'sent', paid: 1100);
+        invoiceCovering($this->order, $contract, 'void');
+        invoiceCovering($this->order, $contract, 'discarded');
+        invoiceCovering($this->order, $contract, 'draft', credits: $paid);
+        $other = leaverOrder($this->w, $this->w['westUser']);
+        invoiceCovering($other, $contract, 'draft');
+
+        expect(app(PersonalData::class)->blockers($this->person))->toBe([]);
     });
 });
 

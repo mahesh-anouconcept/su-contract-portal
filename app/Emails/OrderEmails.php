@@ -11,6 +11,7 @@ use App\Notifications\ApprovalRequest;
 use App\Notifications\ApprovalResult;
 use App\Notifications\CardReceipt;
 use App\Notifications\OrderConfirmation;
+use App\Notifications\OrderShipped;
 use App\Notifications\Refund;
 use App\Orders\PlacedLine;
 use App\Orders\PlacedLines;
@@ -97,6 +98,17 @@ final class OrderEmails
                 $order->card_paid_at,
                 self::link('orders'),
             ));
+        }
+    }
+
+    /** To the buyer, when every unit of the order has shipped (or been cancelled): the carrier and tracking number of the last shipment. */
+    public function shipped(OrderDetail $order, string $carrier, string $trackingNumber): void
+    {
+        $buyer = $this->userOf($order->buyer_membership_id);
+
+        if ($buyer !== null) {
+            $carrierName = $carrier === '' ? 'the carrier' : ucwords(str_replace('_', ' ', $carrier));
+            Notification::send($buyer, new OrderShipped($order->contract_id, self::reference($order), $carrierName, $trackingNumber === '' ? 'not given' : $trackingNumber, self::link('orders')));
         }
     }
 

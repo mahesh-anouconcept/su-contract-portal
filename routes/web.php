@@ -4,6 +4,7 @@ use App\Http\Controllers\BrandedSignInController;
 use App\Http\Controllers\BrandLogoController;
 use App\Http\Controllers\ClientInvitationController;
 use App\Http\Controllers\EmailLinkController;
+use App\Http\Controllers\ShipStationWebhookController;
 use App\Http\Controllers\StaffInvitationController;
 use App\Http\Controllers\StripeWebhookController;
 use App\Http\Middleware\ClientPanelAccess;
@@ -48,6 +49,12 @@ Route::get('email-link/{page}', EmailLinkController::class)
 // over the raw body. Register this URL with Stripe for payment_intent.succeeded,
 // payment_intent.payment_failed, payment_intent.canceled, charge.refunded, refund.updated and refund.failed.
 Route::post('stripe/webhook', StripeWebhookController::class)->name('stripe.webhook');
+
+// ShipStation's webhook: CSRF-exempt (see bootstrap/app.php). The throttle runs before the controller
+// checks the secret token in the address. The body is never read: the webhook only asks for a poll.
+Route::post('shipstation/webhook/{token}', ShipStationWebhookController::class)
+    ->middleware('throttle:30,1')
+    ->name('shipstation.webhook');
 
 // The signed-in person's own contract logo (task 7). ClientPanelAccess checks the session and
 // membership and sets the contract context; there is no contract in the address.

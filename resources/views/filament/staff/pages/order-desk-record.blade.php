@@ -20,6 +20,8 @@
 
         @include('filament.orders.summary', ['summary' => $summary])
 
+        @include('filament.orders.shipping', ['shipping' => $shipping])
+
         <div>
             <h3 class="mb-1 font-semibold">Refunds</h3>
             @if ($refunds->isEmpty())

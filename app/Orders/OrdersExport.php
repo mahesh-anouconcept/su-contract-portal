@@ -81,7 +81,7 @@ final class OrdersExport
                     (string) $order->order_id,
                     (string) $order->wearer?->user->name,
                     $order->state->label(),
-                    self::dollars($order->employer_total_cents),
+                    self::dollars($billable->employerCents),
                     self::dollars($order->card_total_cents),
                     $billable->deliveredLabel(),
                     $billable->label(),

@@ -14,6 +14,7 @@ final class EmailLink
         'approvals' => 'filament.portal.pages.approvals',
         'my-details' => 'filament.portal.pages.my-details',
         'staff-approvals' => 'filament.lunar.pages.order-approvals',
+        'invoices' => 'filament.portal.pages.invoices',
     ];
 
     /** A signed link that expires, to one of PAGES. */

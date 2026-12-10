@@ -28,6 +28,8 @@ final class Integrations
         'stripe.mode' => ['secret' => false, 'config' => null, 'label' => 'Mode'],
         'shipstation.api_key' => ['secret' => true, 'config' => 'services.shipstation.key', 'label' => 'API key'],
         'shipstation.api_secret' => ['secret' => true, 'config' => 'services.shipstation.secret', 'label' => 'API secret'],
+        'shipstation.store_id' => ['secret' => false, 'config' => null, 'label' => 'Store id'],
+        'shipstation.webhook_token' => ['secret' => true, 'config' => null, 'label' => 'Webhook token'],
     ];
 
     /** @var array<string, string>|null key => stored value (decrypted) */

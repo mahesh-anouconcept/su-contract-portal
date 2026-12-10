@@ -19,7 +19,7 @@ const ALLOWED = [
     'awaiting_approval>approved', 'awaiting_approval>rejected', 'awaiting_approval>approval_expired', 'awaiting_approval>cancelled',
     'approved>sent_to_shipstation', 'approved>awaiting_approval', 'approved>cancelled',
     'sent_to_shipstation>partially_shipped', 'sent_to_shipstation>shipped', 'sent_to_shipstation>approved',
-    'partially_shipped>shipped', 'partially_shipped>cancelled',
+    'partially_shipped>shipped',
     'shipped>delivered',
 ];
 

@@ -13,7 +13,7 @@ A person who leaves a client's organisation is marked as a **leaver**. They are 
 | Orders the leaver placed for others | Kept as they are | Someone else still needs those uniforms | Automatic | n/a | `LeaversTest` |
 | Approval re-routing | If a client approval step has nobody left to decide it, it goes to Southern Uniforms, its time starts again, and the staff who may approve are emailed. It scans every open client step in the contract, not only the leaver's orders. A plain Deactivate does the same | An order must never expire because its approver left | Automatic | n/a | `LeaversTest` |
 | Reactivate, resend invitation, recycle-bin restore | Refused for a leaver, with a plain reason | A leaver must not get back in by a side door | n/a | Undo leaving first (staff) | `LeaversTest` |
-| Remove personal data now (staff person page) | Deletes the person's addresses for good, sets their name to "[removed]", their email to `leaver-{id}@removed.invalid`, and clears their password and app code. Needs a fresh one-time code for this person. Refused while they have an open order or an unfinished refund (a failed refund repaid another way counts as finished), or while another live membership uses the same sign-in. There is no invoice record yet, so unpaid invoices are not checked: the invoicing task adds that check to `PersonalData::blockers()` | Deletion requests, and re-hiring with the same email | Staff with `Erase:Membership` and an authenticator app | Not reversible | `PersonalDataTest` |
+| Remove personal data now (staff person page) | Deletes the person's addresses for good, sets their name to "[removed]", their email to `leaver-{id}@removed.invalid`, and clears their password and app code. Needs a fresh one-time code for this person. Refused while they have an open order, an unfinished refund (a failed refund repaid another way counts as finished) or an unpaid invoice, or while another live membership uses the same sign-in. An invoice is per contract, so it counts for a person when it is a draft, or sent with money still owed, and one of its lines is for an order the person wore or bought. Paid, void, discarded and adjustment-note invoices never block | Deletion requests, and re-hiring with the same email | Staff with `Erase:Membership` and an authenticator app | Not reversible | `PersonalDataTest` |
 | Daily purge (`leavers:purge`, 03:45 Sydney) | One job per contract that is not archived. 90 days after the leaving date: the person's addresses are deleted for good. Two years after: the person is de-identified, unless something blocks it (as above). Dates are Sydney dates | Retention decided 11/12/2026 | Automatic | Not reversible. A second run changes nothing | `PersonalDataTest` (day 89 and 90, Sydney time, repeat, blocked, own contract only, job and schedule) |
 | "Left dd/mm/yyyy" and "Leavers only" filter | Shown in the client People list and the staff people directory | Find leavers | Same as those lists | n/a | `LeaverScreensTest` |
 
@@ -53,11 +53,11 @@ Where a leaver's personal data lives, and what the purge does about it.
 | ShipStation (Task 16, not built) | Shipping name, address, phone | **No** | Handle a deletion request in ShipStation |
 | Backups | Everything above as it was on the backup day | **No** | Removed data leaves backups as old backups rotate out (`backup:clean`) |
 | Sent emails | Copies in the recipients' mailboxes | **No** | Outside our control |
-| Sent invoice PDFs (Task 15, not built) | Names and addresses | **No** | Decide when invoices are built |
+| Sent invoice PDFs (Task 15) | Names and addresses | **No** | Invoices are kept as tax records. Check what the PDFs show of a wearer's name |
 | CSV exports | Names | Pruned hourly after the retention (Task F1) | n/a |
 | Queued emails and failed jobs | Encrypted; failed jobs pruned weekly after 30 days | Pruned | n/a |
 
-This table lists what is known from the code today. Verify it again when invoices (Task 15) and ShipStation (Task 16) are built.
+This table lists what is known from the code today. Verify it again now that invoices (Task 15) and ShipStation (Task 16A) are built.
 
 ## Not built, and why
 

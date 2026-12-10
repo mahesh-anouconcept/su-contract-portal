@@ -50,5 +50,12 @@ Schedule::command('orders:expire')->name('orders-expire')->hourly()->withoutOver
 Schedule::command('payments:send-refunds')->name('payments-send-refunds')->everyMinute()->withoutOverlapping(5);
 Schedule::command('payments:sweep')->name('payments-sweep')->everyMinute()->withoutOverlapping(5);
 
+// Task 15: employer invoices. 04:00 Sydney, clear of the 02:00-03:00 daylight-saving change. Queues one run per contract (see App\Invoicing\InvoiceGenerator).
+Schedule::command('invoices:bill')->name('invoices-bill')->dailyAt('04:00')->timezone('Australia/Sydney')->withoutOverlapping();
+// Task 16A: ShipStation. Orders go out every minute and shipments are read every 5 minutes (the webhook only asks for a poll
+// sooner). Delivered runs daily at 04:30 Sydney time: 02:00 does not exist on the daylight-saving change day, 04:30 always does.
+Schedule::command('shipstation:push')->name('shipstation-push')->everyMinute()->withoutOverlapping(5);
+Schedule::command('shipstation:sync')->name('shipstation-sync')->everyFiveMinutes()->withoutOverlapping(10);
+Schedule::command('orders:mark-delivered')->name('orders-mark-delivered')->dailyAt('04:30')->timezone('Australia/Sydney')->withoutOverlapping(60);
 // Task 11C: leavers' saved addresses go after 90 days, their names and emails after 2 years. 03:45 Sydney, clear of the daylight-saving gap.
 Schedule::command('leavers:purge')->name('leavers-purge')->dailyAt('03:45')->timezone('Australia/Sydney')->withoutOverlapping();

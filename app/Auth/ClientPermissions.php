@@ -35,6 +35,8 @@ final class ClientPermissions
 
     public const VIEW_ACTIVITY = 'activity.view';
 
+    public const VIEW_INVOICES = 'invoices.view';
+
     /** Plain-language labels, in registry order. */
     public const LABELS = [
         self::ORDER_OWN => 'Order uniforms for themselves',
@@ -50,6 +52,7 @@ final class ClientPermissions
         self::REQUEST_ALLOWANCES => 'Request allowance changes',
         self::VIEW_REPORTS => 'See reports',
         self::VIEW_ACTIVITY => 'See their team’s activity',
+        self::VIEW_INVOICES => 'See and download the contract’s invoices',
     ];
 
     /** @return list<string> */

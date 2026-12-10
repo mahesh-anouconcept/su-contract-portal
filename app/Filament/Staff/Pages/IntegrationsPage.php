@@ -62,10 +62,12 @@ class IntegrationsPage extends Page
                     Text::make('Webhook signing secret: '.$this->hint($integrations, 'stripe.webhook_secret')),
                 ]),
             Section::make('ShipStation')
-                ->description('Shipping. These are stored now. They are used when shipping is connected.')
+                ->description('Shipping. Use a ShipStation test store only: ShipStation has no sandbox. Orders wait until the key, secret and store id are saved.')
                 ->schema([
                     Text::make('API key: '.$this->hint($integrations, 'shipstation.api_key')),
                     Text::make('API secret: '.$this->hint($integrations, 'shipstation.api_secret')),
+                    Text::make('Store id: '.($integrations->get('shipstation.store_id') ?? 'not set')),
+                    Text::make('Webhook address: '.($integrations->has('shipstation.webhook_token') ? 'made, token ends …'.$integrations->endsWith('shipstation.webhook_token') : 'not made yet')),
                 ]),
         ]);
     }
@@ -77,6 +79,7 @@ class IntegrationsPage extends Page
             $this->stripeAction(),
             $this->testAction(),
             $this->shipStationAction(),
+            $this->shipStationTokenAction(),
             $this->clearAction('stripe', 'Clear Stripe'),
             $this->clearAction('shipstation', 'Clear ShipStation'),
         ];
@@ -110,12 +113,35 @@ class IntegrationsPage extends Page
             ->schema([
                 $this->secretField('api_key', 'Replace API key', 'shipstation.api_key'),
                 $this->secretField('api_secret', 'Replace API secret', 'shipstation.api_secret'),
+                TextInput::make('store_id')->label('Store id (a test store)')->helperText('The number of the ShipStation store orders go to.')->maxLength(12),
                 Outcome::codeField(fn (): bool => true),
             ])
+            ->fillForm(fn (): array => ['store_id' => app(Integrations::class)->get('shipstation.store_id')])
             ->action(fn (#[SensitiveParameter] array $data) => Outcome::run(
                 fn () => app(ManageIntegrations::class)->save('shipstation', $data, $data['code'] ?? null, self::actor()),
                 'ShipStation settings saved',
             ));
+    }
+
+    /** Makes a new random webhook token. The address with the token is shown once, here, and never stored in the clear. */
+    private function shipStationTokenAction(): Action
+    {
+        return Action::make('shipstationToken')->label('New ShipStation webhook address')->icon('heroicon-m-link')->color('gray')
+            ->modalWidth(Width::Large)
+            ->modalDescription('Makes a new secret address for ShipStation to call. The old address stops working at once. You see the new address once.')
+            ->schema([Outcome::codeField(fn (): bool => true)])
+            ->action(function (#[SensitiveParameter] array $data): void {
+                $token = null;
+
+                Outcome::run(function () use (&$token, $data): void {
+                    $token = app(ManageIntegrations::class)->regenerateShipStationToken($data['code'] ?? null, self::actor());
+                }, 'New webhook address made');
+
+                if ($token !== null) {
+                    Notification::make()->warning()->persistent()->title('Register this address in ShipStation now')
+                        ->body(route('shipstation.webhook', ['token' => $token]).' (shown once; keep it secret)')->send();
+                }
+            });
     }
 
     private function testAction(): Action

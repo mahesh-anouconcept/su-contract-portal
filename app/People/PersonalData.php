@@ -9,6 +9,8 @@ use App\Auth\StaffRoles;
 use App\Auth\StepUp;
 use App\Enums\OrderState;
 use App\Enums\RefundStatus;
+use App\Invoicing\InvoicePayments;
+use App\Models\Invoice;
 use App\Models\Membership;
 use App\Models\OrderDetail;
 use App\Models\PersonAddress;
@@ -61,8 +63,9 @@ final class PersonalData
 
     /**
      * Why this person's name and email must stay for now (plain language). Empty means they may go.
-     * There is no invoice record yet, so unpaid invoices are not checked: the invoicing task adds
-     * its check here.
+     * An invoice belongs to a contract, not a person. It counts for this person when it is a draft, or
+     * sent with money still owed, and it bills one of their orders (as wearer or buyer). Credit notes,
+     * void and discarded invoices, and paid invoices never block.
      *
      * @return list<string>
      */
@@ -81,6 +84,14 @@ final class PersonalData
         if (RefundRequest::query()->whereIn('order_id', $theirs()->select('order_id'))->where('status', '!=', RefundStatus::Done->value)
             ->whereNull('alternative_refund_recorded_at')->exists()) {
             $blockers[] = 'A refund for this person’s orders is not finished.';
+        }
+
+        $unpaid = Invoice::query()->where('kind', Invoice::KIND_INVOICE)->whereIn('status', [Invoice::DRAFT, Invoice::SENT])
+            ->whereHas('lines', fn ($lines) => $lines->whereIn('order_id', $theirs()->select('order_id')))->get()
+            ->contains(fn (Invoice $invoice): bool => $invoice->isDraft() || InvoicePayments::balance($invoice) > 0);
+
+        if ($unpaid) {
+            $blockers[] = 'An unpaid invoice includes this person’s orders.';
         }
 
         return $blockers;
