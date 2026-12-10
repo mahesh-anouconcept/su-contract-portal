@@ -39,13 +39,13 @@ describe('the table', function () {
     it('is refused by the database for an amount of zero', function () {
         ($this->ask)(101, 'a', 100);
 
-        DB::table('refund_requests')->where('order_line_id', 101)->update(['amount_cents' => 0]);
+        DB::table('refund_requests')->where('order_line_id', refundLine($this->orderId, 101))->update(['amount_cents' => 0]);
     })->throws(QueryException::class);
 
     it('is refused by the database for an unknown status', function () {
         ($this->ask)(101, 'a', 100);
 
-        DB::table('refund_requests')->where('order_line_id', 101)->update(['status' => 'bogus']);
+        DB::table('refund_requests')->where('order_line_id', refundLine($this->orderId, 101))->update(['status' => 'bogus']);
     })->throws(QueryException::class);
 
     it('is refused by the database for a duplicate (line, cause)', function () {
@@ -72,11 +72,14 @@ describe('the table', function () {
     })->throws(QueryException::class);
 
     it('records an alternative refund once, with a reference, on a failed request', function () {
-        app()->bind(PlacedLines::class, fn () => new class implements PlacedLines
+        $lineId = refundLine($this->orderId, 101);
+        app()->bind(PlacedLines::class, fn () => new class($lineId) implements PlacedLines
         {
+            public function __construct(private readonly int $lineId) {}
+
             public function ofOrder(int $orderId): array
             {
-                return [new PlacedLine(101, 1, 1, 'Polo', 1, 0, Payer::Employee, null, 3000, 3000, 273)];
+                return [new PlacedLine($this->lineId, 1, 1, 'Polo', 1, 0, Payer::Employee, null, 3000, 3000, 273)];
             }
         });
         $r = ($this->ask)(101, 'a', 100);
@@ -140,7 +143,7 @@ describe('sending', function () {
 
     it('writes the missing-intent reason once, not every minute', function () {
         $this->orders->orders[$this->orderId]['intent'] = null;
-        $r = inContract($this->contract, fn () => RefundRequest::factory()->create(['order_id' => $this->orderId, 'order_line_id' => 150, 'amount_cents' => 700, 'payment_intent_id' => null]));
+        $r = inContract($this->contract, fn () => RefundRequest::factory()->create(['order_id' => $this->orderId, 'order_line_id' => refundLine($this->orderId, 150), 'amount_cents' => 700, 'payment_intent_id' => null]));
 
         ($this->send)();
         ($this->send)();

@@ -18,7 +18,7 @@ Built from `task-13a-storefront-checkout.md` with revisions 1 and 2, on top of 6
 3. **Payment failures and retries on screen:** a declined card shows Stripe's message in the form. A "payment failed" notice after the redirect is not built.
 4. **Alerts:** `PaymentAlerts` still logs. 11A or the staff email must replace it.
 5. **`stripe_payment_intents` table:** the plan (revision 1) named one. It was not needed: the intent id lives on the order and Stripe is the record. Add the table only if 11A needs payment history per attempt.
-6. **Retire 12B's `CheckoutSessions`.** It and `NoCheckoutSessions` are still bound and used by `OrderExits`. The 70-minute stale-payment loop in `ExpireOrders` is being removed on `claude/payments-merge`. The lead retires both there. 14's one-minute sweep is the only sweep.
+6. **Retire 12B's `CheckoutSessions`.** The 70-minute stale-payment loop is already gone from `ExpireOrders` (merged from `claude/payments-merge`), so 14's one-minute sweep is the only sweep. The interface and `NoCheckoutSessions` are still bound and `OrderExits` still calls `expire()` on them after a cancel. Remove them together with that call, and cancel the payment intent through `PaymentIntentService` instead. This is left to the lead because `OrderExits` and its tests are 12B's.
 
 ## Required after task 8 (clean, linked accounts)
 

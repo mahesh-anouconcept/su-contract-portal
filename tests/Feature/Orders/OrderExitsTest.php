@@ -64,7 +64,7 @@ describe('cancelling', function () {
             ->and(stateOf($id))->toBe('cancelled')
             ->and(($this->tops)())->toBe([2, 0, 0])
             ->and(releases())->toBe(2)
-            ->and(RefundRequest::query()->get()->map->only(['order_line_id', 'cause', 'amount_cents'])->all())->toBe([['order_line_id' => 2, 'cause' => 'exit:cancelled', 'amount_cents' => 1100]])
+            ->and(RefundRequest::query()->get()->map->only(['order_line_id', 'cause', 'amount_cents'])->all())->toBe([['order_line_id' => DB::table('lunar_order_lines')->where('order_id', $id)->where('payer', 'employee')->value('id'), 'cause' => 'exit:cancelled', 'amount_cents' => 1100]])
             ->and(FakeSessions::$expired)->toBe([$id]);
 
         $before = orderData();
@@ -120,8 +120,8 @@ describe('cancelling', function () {
         $id = mixedOrder();
         forceState($id, 'partially_shipped');
         // One of the two funded tops shipped. The card line is 3 x $11.00 here: one shipped.
-        DB::table('stub_order_lines')->where('order_id', $id)->where('payer', 'employer')->update(['shipped' => 1]);
-        DB::table('stub_order_lines')->where('order_id', $id)->where('payer', 'employee')->update(['quantity' => 3, 'shipped' => 1, 'line_total_cents' => 3300, 'gst_cents' => 300]);
+        DB::table('lunar_order_lines')->where('order_id', $id)->where('payer', 'employer')->update(['shipped' => 1]);
+        DB::table('lunar_order_lines')->where('order_id', $id)->where('payer', 'employee')->update(['quantity' => 3, 'shipped' => 1, 'unit_price' => 1100, 'total' => 3300, 'sub_total' => 3000, 'tax_total' => 300]);
 
         app(OrderExits::class)->cancel($id, ($this->staff)(), 'Rest not needed');
 
@@ -143,7 +143,7 @@ describe('cancelling', function () {
 
     it('rolls everything back if a refund can’t be requested: state, releases and refunds all unchanged', function () {
         $id = mixedOrder();
-        DB::table('refund_requests')->insert(['contract_id' => $this->w['contract']->id, 'order_id' => $id, 'order_line_id' => 2, 'cause' => 'exit:cancelled', 'amount_cents' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('refund_requests')->insert(['contract_id' => $this->w['contract']->id, 'order_id' => $id, 'order_line_id' => DB::table('lunar_order_lines')->where('order_id', $id)->where('payer', 'employee')->value('id'), 'cause' => 'exit:cancelled', 'amount_cents' => 1, 'created_at' => now(), 'updated_at' => now()]);
         $staff = ($this->staff)();
         $before = orderData();
 
@@ -330,7 +330,7 @@ describe('refund requests', function () {
     });
 
     it('is also kept in step by the database: one refund per line and cause, and a positive amount', function () {
-        $row = ['contract_id' => $this->w['contract']->id, 'order_id' => $this->id, 'order_line_id' => 2, 'created_at' => now(), 'updated_at' => now()];
+        $row = ['contract_id' => $this->w['contract']->id, 'order_id' => $this->id, 'order_line_id' => DB::table('lunar_order_lines')->where('order_id', $this->id)->where('payer', 'employee')->value('id'), 'created_at' => now(), 'updated_at' => now()];
 
         expect(dbRefuses(fn () => DB::table('refund_requests')->insert([...$row, 'cause' => 'a', 'amount_cents' => 0])))->toBeTrue()
             ->and(dbRefuses(fn () => DB::table('refund_requests')->insert([...$row, 'cause' => 'a', 'amount_cents' => 5, 'status' => 'lost'])))->toBeTrue();
