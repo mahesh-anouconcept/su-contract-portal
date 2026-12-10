@@ -13,14 +13,10 @@ final class FakeSessions implements CheckoutSessions
 
     public static bool $fail = false;
 
-    /** @var array<int, string> order id => what Stripe says; anything else is "open" */
-    public static array $status = [];
-
     public static function use(): void
     {
         self::$expired = [];
         self::$fail = false;
-        self::$status = [];
         app()->bind(CheckoutSessions::class, self::class);
     }
 
@@ -31,10 +27,5 @@ final class FakeSessions implements CheckoutSessions
         }
 
         self::$expired[] = $orderId;
-    }
-
-    public function statusOf(int $orderId): string
-    {
-        return self::$status[$orderId] ?? 'open';
     }
 }

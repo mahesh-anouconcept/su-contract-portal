@@ -4,6 +4,7 @@ use App\Allowances\Allowances;
 use App\Auth\ClientPermissions as P;
 use App\ContractEngine\ContractRulesRefused;
 use App\Enums\Payer;
+use App\Enums\RefundStatus;
 use App\Models\Account;
 use App\Models\Audit;
 use App\Models\ClientRole;
@@ -414,6 +415,6 @@ it('rejects an order paid by card: releases the allowance and requests a full re
 
     expect(stateOf($id))->toBe('rejected')
         ->and(figures($this->w['eastUser'], $this->w['tops']))->toBe([2, 0, 0])
-        ->and(RefundRequest::query()->get()->map->only(['cause', 'amount_cents', 'status'])->all())->toBe([['cause' => 'exit:rejected', 'amount_cents' => 1100, 'status' => 'pending']])
+        ->and(RefundRequest::query()->get()->map->only(['cause', 'amount_cents', 'status'])->all())->toBe([['cause' => 'exit:rejected', 'amount_cents' => 1100, 'status' => RefundStatus::Pending]])
         ->and(OrderApproval::query()->where('order_id', $id)->sole()->decision)->toBe('rejected');
 });
