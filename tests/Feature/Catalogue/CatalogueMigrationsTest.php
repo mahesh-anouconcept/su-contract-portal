@@ -1,43 +1,42 @@
 <?php
 
+use App\Auth\StaffPermissions;
+use App\Auth\StaffRoles;
 use App\Lunar\Models\CustomerGroup;
 use App\Models\Audit;
 use App\Models\Contract;
+use App\Models\Permission;
+use App\Models\Role;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Lunar\Models\Language;
 use Lunar\Models\ProductVariant;
-use Spatie\Permission\Models\Permission;
-use Spatie\Permission\Models\Role;
 
-it('installs the Lunar staff schema and only the expected roles and permissions', function () {
+it('installs the Lunar staff schema, and migrations seed no roles or permissions (Lunar\'s base roles are retired)', function () {
     expect(Schema::getColumnListing('lunar_staff'))->toEqualCanonicalizing([
         'id', 'admin', 'first_name', 'last_name', 'email', 'email_verified_at', 'password', 'remember_token',
         'created_at', 'updated_at', 'deleted_at', 'app_authentication_secret', 'app_authentication_recovery_codes',
-        'activated_at',
-    ])->and(Role::query()->where('guard_name', 'staff')->pluck('name')->all())->toEqualCanonicalizing(['admin', 'staff'])
-        ->and(Permission::query()->where('guard_name', 'staff')->pluck('name')->all())->toEqualCanonicalizing([
-            'settings', 'settings:core', 'settings:manage-staff', 'settings:manage-attributes',
-            'catalog:manage-products', 'catalog:manage-collections', 'sales:manage-orders', 'sales:manage-customers',
-            'sales:manage-discounts',
-        ])->and(DB::table('lunar_staff')->count())->toBe(0)
+        'activated_at', 'deactivated_at', 'session_version',
+    ])->and(Role::query()->count())->toBe(0)
+        ->and(Permission::query()->count())->toBe(0)
+        ->and(DB::table('lunar_staff')->count())->toBe(0)
         ->and(DB::table('model_has_roles')->count())->toBe(0)
         ->and(DB::table('model_has_permissions')->count())->toBe(0);
 });
 
-it('preserves existing web grants and catalogue values when migrations are repeated', function () {
-    $role = Role::create(['name' => 'client-manager', 'guard_name' => 'web']);
-    $permission = Permission::create(['name' => 'catalogue:manage-products', 'guard_name' => 'web']);
-    $role->givePermissionTo($permission);
+it('preserves seeded staff roles and catalogue values when migrations are repeated', function () {
+    app(StaffRoles::class)->seedRoles();
+    $grants = fn () => DB::table('role_has_permissions')->orderBy('role_id')->orderBy('permission_id')->get()->toJson();
+    $before = $grants();
     Language::factory()->create(['code' => 'en', 'default' => true]);
     $variant = ProductVariant::factory()->create(['weight_unit' => null]);
 
     expect(Artisan::call('migrate', ['--force' => true]))->toBe(0)
-        ->and($role->permissions()->sole()->name)->toBe('catalogue:manage-products')
+        ->and($grants())->toBe($before)
         ->and($variant->fresh()->weight_unit)->toBeNull()
-        ->and(Role::query()->where('guard_name', 'staff')->count())->toBe(2)
-        ->and(Permission::query()->where('guard_name', 'staff')->count())->toBe(9)
+        ->and(Role::query()->pluck('name')->all())->toEqualCanonicalizing([Role::SUPER_ADMIN, ...array_keys(StaffRoles::TEMPLATES)])
+        ->and(Permission::query()->pluck('name')->all())->toEqualCanonicalizing(StaffPermissions::names())
         ->and(DB::table('lunar_staff')->count())->toBe(0);
 });
 
@@ -63,12 +62,13 @@ it('upgrades an existing Task 5 database and preserves pre-existing web grants',
             // The optional web authorization schema can predate Lunar. Its vendor migration must keep it.
             $permissions = require base_path('vendor/lunarphp/lunar/database/migrations/2023_05_31_100000_create_permission_tables.php');
             $permissions->up();
-            $role = Role::create(['name' => 'existing-role', 'guard_name' => 'web']);
-            $permission = Permission::create(['name' => 'existing-permission', 'guard_name' => 'web']);
-            $role->givePermissionTo($permission);
+            // Existing rows, written as data: the app's models refuse web-guard grants since Task 4A.
+            $roleId = DB::table('roles')->insertGetId(['name' => 'existing-role', 'guard_name' => 'web']);
+            $permissionId = DB::table('permissions')->insertGetId(['name' => 'existing-permission', 'guard_name' => 'web']);
+            DB::table('role_has_permissions')->insert(['role_id' => $roleId, 'permission_id' => $permissionId]);
 
             expect(Artisan::call('migrate', ['--force' => true]))->toBe(0)
-                ->and($role->permissions()->sole()->id)->toBe($permission->id)
+                ->and(DB::table('role_has_permissions')->where('role_id', $roleId)->value('permission_id'))->toBe($permissionId)
                 ->and($contract->fresh()->name)->toBe('Existing contract')
                 ->and(inContract($contract, fn () => CustomerGroup::query()->sole()->name))->toBe('Existing contract')
                 ->and(Schema::hasColumns('lunar_prices', ['contract_id', 'customer_group_id']))->toBeTrue()

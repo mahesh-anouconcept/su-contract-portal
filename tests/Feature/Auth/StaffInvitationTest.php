@@ -24,15 +24,15 @@ const INVITE_PASSWORD = 'a long and fresh passphrase';
 beforeEach(function () {
     Notification::fake();
     fakeBreachCheck();
-    $this->admin = staffMember();
-    $this->invitee = staffMember(['admin' => true, 'activated_at' => null], mfa: false);
+    $this->admin = staffMember(roles: ['super_admin']);
+    $this->invitee = staffMember(['activated_at' => null], mfa: false);
     $this->invitations = app(StaffInvitations::class);
 });
 
 /** Invites the staff member and returns the link from the email. */
 function inviteLink(Staff $invitee, Staff $by): string
 {
-    app(StaffInvitations::class)->invite($invitee, $by);
+    asStaff($by, fn () => app(StaffInvitations::class)->invite($invitee, $by));
 
     $url = null;
     Notification::assertSentTo($invitee, StaffInvited::class, function (StaffInvited $mail) use (&$url) {
@@ -72,18 +72,22 @@ it('issues a 72-hour link, storing only the token hash, and audits it without th
         ->and($audit->new_values)->not->toContain($token);
 });
 
-it('lets only an activated admin with MFA invite', function (Closure $makeCaller) {
-    expect(fn () => $this->invitations->invite($this->invitee, $makeCaller()))->toThrow(AuthorizationException::class);
+it('lets only active staff with MFA and the invite permission invite', function (Closure $makeCaller) {
+    $caller = $makeCaller();
+    expect(fn () => asStaff($caller, fn () => $this->invitations->invite($this->invitee, $caller)))->toThrow(AuthorizationException::class);
     expect(StaffInvitation::query()->count())->toBe(0);
     Notification::assertNothingSent();
 })->with([
-    'non-admin' => [fn () => staffMember(['admin' => false])],
-    'admin without MFA' => [fn () => staffMember(mfa: false)],
-    'pending admin' => [fn () => staffMember(['activated_at' => null])],
+    'no role' => [fn () => staffMember(roles: [])],
+    'a role without the invite permission' => [fn () => staffMember()],
+    'super admin without MFA' => [fn () => staffMember(mfa: false, roles: ['super_admin'])],
+    'pending super admin' => [fn () => staffMember(['activated_at' => null], roles: ['super_admin'])],
+    'deactivated super admin' => [fn () => staffMember(['deactivated_at' => now()], roles: ['super_admin'])],
 ]);
 
 it('refuses to invite staff who are already active', function () {
-    expect(fn () => $this->invitations->invite(staffMember(), $this->admin))->toThrow(LogicException::class);
+    $active = staffMember();
+    expect(fn () => asStaff($this->admin, fn () => $this->invitations->invite($active, $this->admin)))->toThrow(LogicException::class);
 });
 
 it('keeps one active invitation per invitee: a new one revokes the old, and the database refuses a second', function () {
@@ -144,7 +148,7 @@ it('shows the same "not valid" page for a used, revoked, tampered or unknown lin
 
     $other = staffMember(['activated_at' => null], mfa: false);
     $revoked = inviteLink($other, $this->admin);
-    $this->invitations->revoke($other, $this->admin);
+    asStaff($this->admin, fn () => $this->invitations->revoke($other, $this->admin));
 
     $third = staffMember(['activated_at' => null], mfa: false);
     $valid = inviteLink($third, $this->admin);
@@ -248,10 +252,11 @@ it('refuses resend from a link that has not expired', function () {
 it('lets an admin revoke a pending invitation, audited', function () {
     $url = inviteLink($this->invitee, $this->admin);
 
-    expect(fn () => $this->invitations->revoke($this->invitee, staffMember(['admin' => false])))
+    $noRole = staffMember(roles: []);
+    expect(fn () => asStaff($noRole, fn () => $this->invitations->revoke($this->invitee, $noRole)))
         ->toThrow(AuthorizationException::class);
 
-    $this->invitations->revoke($this->invitee, $this->admin);
+    asStaff($this->admin, fn () => $this->invitations->revoke($this->invitee, $this->admin));
 
     $this->get(invitationPath($url))->assertNotFound();
     $audit = DB::table('audits')->where('auditable_type', (new StaffInvitation)->getMorphClass())->where('event', 'updated')->sole();
@@ -314,7 +319,7 @@ it('keeps the old link working when the invitation email cannot be sent', functi
     $old = inviteLink($this->invitee, $this->admin);
     breakMail();
 
-    expect(fn () => $this->invitations->invite($this->invitee, $this->admin))->toThrow(RuntimeException::class, 'mail server down');
+    expect(fn () => asStaff($this->admin, fn () => $this->invitations->invite($this->invitee, $this->admin)))->toThrow(RuntimeException::class, 'mail server down');
 
     expect(StaffInvitation::query()->count())->toBe(1);
     $this->get(invitationPath($old))->assertOk();

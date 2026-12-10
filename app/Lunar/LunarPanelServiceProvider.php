@@ -3,37 +3,89 @@
 namespace App\Lunar;
 
 use App\Auth\PanelAccess;
+use App\Auth\RestoreGrants;
+use App\Auth\StaffRoles;
+use App\Auth\SuperAdminFloor;
 use App\Filament\Auth\AuditedAppAuthentication;
 use App\Filament\Auth\Login;
 use App\Filament\Auth\RequestPasswordReset;
 use App\Filament\Auth\ResetPassword;
+use App\Filament\Staff\Resources\Roles\RoleResource;
+use App\Filament\Staff\Resources\Staff\StaffResource;
 use App\Http\Middleware\UsePanelGuard;
 use App\Lunar\Console\MakePanelUser;
 use App\Lunar\Http\StaffPanelAccess;
+use App\Models\Permission;
+use App\Models\Role;
+use App\Policies\ClosedLunarResourcePolicy;
+use App\Policies\RolePolicy;
+use App\Policies\StaffPolicy;
+use BezhanSalleh\FilamentShield\Commands\GenerateCommand;
+use BezhanSalleh\FilamentShield\Commands\InstallCommand;
+use BezhanSalleh\FilamentShield\Commands\PublishCommand;
+use BezhanSalleh\FilamentShield\Commands\SetupCommand;
+use BezhanSalleh\FilamentShield\Commands\SuperAdminCommand;
+use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
 use Filament\Commands\MakeUserCommand;
 use Filament\Panel;
+use Illuminate\Auth\Events\Login as SignedIn;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
-use Illuminate\Database\Events\MigrationsEnded;
-use Illuminate\Database\Events\NoPendingMigrations;
 use Illuminate\Foundation\Http\Kernel;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Schema;
 use LogicException;
 use Lunar\Admin\Filament\Pages\Dashboard;
 use Lunar\Admin\LunarPanelProvider;
 use Lunar\Admin\Models\Staff;
-use Lunar\Admin\Support\Facades\LunarAccessControl;
 use Lunar\Admin\Support\Facades\LunarPanel;
-use Spatie\Permission\Models\Permission;
-use Spatie\Permission\Models\Role;
+use Spatie\Permission\Events\PermissionAttached;
+use Spatie\Permission\Events\PermissionDetached;
+use Spatie\Permission\Events\RoleAttached;
+use Spatie\Permission\Events\RoleDetached;
+use Spatie\Permission\Models\Permission as SpatiePermission;
+use Spatie\Permission\Models\Role as SpatieRole;
 
 final class LunarPanelServiceProvider extends LunarPanelProvider
 {
+    /**
+     * Lunar's own permission names (its resources' canAccess() checks), mapped to Shield's scheme.
+     * Each is allowed only when the person holds every listed Shield permission. None of those
+     * exist until a later task audits and opens the resource, so every Lunar resource stays hidden.
+     */
+    public const LUNAR_PERMISSION_MAP = [
+        'settings' => ['ViewAny:Activity', 'ViewAny:ProductOption', 'ViewAny:Tag'],
+        'settings:core' => ['ViewAny:Channel', 'ViewAny:Currency', 'ViewAny:CustomerGroup', 'ViewAny:Language', 'ViewAny:TaxClass', 'ViewAny:TaxRate', 'ViewAny:TaxZone'],
+        'settings:manage-staff' => ['ViewAny:Staff', 'Update:Staff'],
+        'settings:manage-attributes' => ['ViewAny:AttributeGroup'],
+        'catalog:manage-products' => ['ViewAny:Product', 'ViewAny:Brand', 'ViewAny:ProductType', 'ViewAny:ProductVariant'],
+        'catalog:manage-collections' => ['ViewAny:Collection', 'ViewAny:CollectionGroup'],
+        'sales:manage-orders' => ['ViewAny:Order'],
+        'sales:manage-customers' => ['ViewAny:Customer'],
+        'sales:manage-discounts' => ['ViewAny:Discount'],
+    ];
+
+    /** Abilities that a stored permission must never grant (Spatie's Gate::before would honour one). */
+    public const RESERVED_ABILITIES = [
+        'access-lunar-staff-panel',
+        'write-lunar-catalogue',
+        'restore.any',
+        'settings',
+        'settings:core',
+        'settings:manage-staff',
+        'settings:manage-attributes',
+        'catalog:manage-products',
+        'catalog:manage-collections',
+        'sales:manage-orders',
+        'sales:manage-customers',
+        'sales:manage-discounts',
+    ];
+
     public function register(): void
     {
         parent::register();
+
+        // Lunar's panel without its own staff screens: staff and roles are ours, audited.
+        $this->app->scoped('lunar-panel', fn (): PanelManager => new PanelManager);
 
         $this->app->bind(MakeUserCommand::class, MakePanelUser::class);
 
@@ -47,7 +99,7 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
             ->brandLogoHeight('3rem')
             ->favicon(fn (): string => asset('images/brand/icon.png'))
             ->colors(['primary' => '#242256'])
-            // Global search reads every resource the stored permissions allow, from the dashboard. Off until task 4.
+            // Global search reads every resource the stored permissions allow, from any page.
             ->globalSearch(false)
             ->login(Login::class)
             ->passwordReset(RequestPasswordReset::class, ResetPassword::class)
@@ -55,8 +107,19 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
             ->registration(null)
             ->profile(null)
             ->multiFactorAuthentication(AuditedAppAuthentication::make()->recoverable(), isRequired: true)
+            // A resource or page whose model has no policy is denied, never allowed by default.
+            ->strictAuthorization()
+            ->resources([StaffResource::class, RoleResource::class])
+            ->plugin(FilamentShieldPlugin::make()
+                ->navigationGroup('Staff')
+                ->navigationLabel('Roles')
+                ->navigationIcon('heroicon-o-shield-check')
+                ->navigationSort(2)
+                ->modelLabel('role')
+                ->pluralModelLabel('roles')
+                ->globallySearchable(false))
             ->middleware([UsePanelGuard::class], isPersistent: true)
-            ->authMiddleware(['can:access-lunar-staff-panel', StaffPanelAccess::class], isPersistent: true))
+            ->authMiddleware([StaffPanelAccess::class, 'can:access-lunar-staff-panel'], isPersistent: true))
             ->register();
     }
 
@@ -70,6 +133,24 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
 
         // Lunar logs every changed Staff attribute to its activity log; credentials must never be logged.
         Staff::addActivitylogExcept(['password', 'remember_token', 'app_authentication_secret', 'app_authentication_recovery_codes']);
+
+        Gate::policy(Staff::class, StaffPolicy::class);
+        Gate::policy(Role::class, RolePolicy::class);
+
+        foreach (PanelManager::getResources() as $resource) {
+            Gate::policy($resource::getModel(), ClosedLunarResourcePolicy::class);
+        }
+
+        $this->guardRoleWrites();
+        $this->guardSuperAdminFloor();
+
+        // The session remembers the person's session version; deactivation advances it (StaffPanelAccess).
+        Event::listen(SignedIn::class, static function (SignedIn $login): void {
+            if ($login->guard === StaffRoles::GUARD) {
+                session()->put(StaffPanelAccess::SESSION_VERSION, (int) $login->user->getAttribute('session_version'));
+            }
+        });
+        self::prohibitShieldCommands($this->app->runningUnitTests(), $this->app->isProduction());
     }
 
     /** @param array<class-string> $commands */
@@ -78,42 +159,65 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
         // The vendor provider only registers lunar:create-admin.
     }
 
-    /** Abilities that a stored permission must never grant (Spatie's Gate::before would honour one). */
-    public const RESERVED_ABILITIES = ['access-lunar-staff-panel', 'write-lunar-catalogue'];
+    /**
+     * Shield commands that would create a gate-bypassing super admin, reset roles outside our
+     * audited action or regenerate the committed policies. shield:super-admin and shield:setup are
+     * refused outside tests, the generators in production. (shield:seeder has no off switch, so
+     * App\Console\Commands\RefuseShieldSeeder replaces it everywhere.)
+     */
+    public static function prohibitShieldCommands(bool $runningTests, bool $production): void
+    {
+        SuperAdminCommand::prohibit(! $runningTests);
+        SetupCommand::prohibit(! $runningTests);
+        GenerateCommand::prohibit($production);
+        InstallCommand::prohibit($production);
+        PublishCommand::prohibit($production);
+    }
 
     protected function registerPermissionManifest(): void
     {
-        Gate::define('access-lunar-staff-panel', static fn (mixed $user): bool => PanelAccess::isActiveStaffAdmin($user));
+        // Replaces Lunar's Gate::after, which let the `admin` column or any stored Lunar name through.
+        Gate::define('access-lunar-staff-panel', static fn (mixed $user): bool => PanelAccess::isActiveStaff($user));
+        Gate::define('restore.any', static fn (mixed $user): bool => RestoreGrants::allows($user));
 
-        // Spatie's Gate::before grants any ability named by a stored permission, which would
-        // override the definition above. Refuse to store a permission with a reserved name.
-        Permission::saving(static function (Permission $permission): void {
-            if (in_array($permission->name, self::RESERVED_ABILITIES, true)) {
-                throw new LogicException("The permission name {$permission->name} is reserved.");
-            }
-        });
+        foreach (self::LUNAR_PERMISSION_MAP as $lunarName => $required) {
+            Gate::define($lunarName, static fn (mixed $user): bool => PanelAccess::isActiveStaffWithMfa($user)
+                && collect($required)->every(fn (string $permission): bool => $user->can($permission)));
+        }
     }
 
     protected function registerStateListeners(): void
     {
-        Event::listen([MigrationsEnded::class, NoPendingMigrations::class], $this->seedStaffPermissions(...));
+        // Lunar seeds its own `admin` and `staff` roles and permissions on every migrate. Staff roles
+        // are seeded by `php artisan staff:seed-roles`, through the audited StaffRoles action.
     }
 
-    public function seedStaffPermissions(): void
+    /** Role and permission pivots change only inside StaffRoles, which audits them. */
+    private function guardRoleWrites(): void
     {
-        if (! Schema::hasTable(config('permission.table_names.roles'))
-            || ! Schema::hasTable(config('permission.table_names.permissions'))) {
-            return;
+        // Spatie's base classes are not audited: only our subclasses may write roles and permissions.
+        foreach ([SpatieRole::class => Role::class, SpatiePermission::class => Permission::class] as $base => $ours) {
+            foreach (['saving', 'deleting'] as $event) {
+                Event::listen("eloquent.{$event}: {$base}", static function (object $model) use ($ours): void {
+                    if (! $model instanceof $ours) {
+                        throw new LogicException('Write '.$model::class.' records through '.$ours.' so they are audited.');
+                    }
+                });
+            }
         }
 
-        DB::transaction(function (): void {
-            foreach (LunarAccessControl::getBaseRoles() as $name) {
-                Role::query()->firstOrCreate(['name' => $name, 'guard_name' => 'staff']);
-            }
-
-            foreach (LunarAccessControl::getBasePermissions() as $name) {
-                Permission::query()->firstOrCreate(['name' => $name, 'guard_name' => 'staff']);
+        Event::listen([RoleAttached::class, RoleDetached::class, PermissionAttached::class, PermissionDetached::class], static function (): void {
+            if (! StaffRoles::isWriting()) {
+                throw new LogicException('Roles and permissions change only through App\Auth\StaffRoles, which audits them.');
             }
         });
+    }
+
+    /** Every write that can make a super admin stop counting checks the two-super-admin floor first. */
+    private function guardSuperAdminFloor(): void
+    {
+        // A readable refusal first; the database trigger enforces the floor under its lock.
+        Staff::updating(static fn (Staff $staff) => SuperAdminFloor::precheck($staff, deleting: false));
+        Staff::deleting(static fn (Staff $staff) => SuperAdminFloor::precheck($staff, deleting: true));
     }
 }

@@ -73,13 +73,14 @@ it('refuses a wrong app code', function () {
     $this->assertGuest('staff');
 });
 
-it('refuses non-admin, pending and deleted staff with the same failure as a wrong password', function (Closure $makeStaff) {
+it('refuses staff without a role, pending, deactivated and deleted staff with the same failure as a wrong password', function (Closure $makeStaff) {
     $staff = $makeStaff();
 
     staffLogin($staff->email)->assertHasFormErrors(['email']);
     $this->assertGuest('staff');
 })->with([
-    'non-admin' => [fn () => staffMember(['admin' => false])],
+    'no role' => [fn () => staffMember(roles: [])],
+    'deactivated' => [fn () => staffMember(['deactivated_at' => now()])],
     'pending' => [fn () => staffMember(['activated_at' => null])],
     'deleted' => [fn () => tap(staffMember())->delete()],
 ]);
@@ -187,7 +188,7 @@ it('audits staff app MFA enrolment and removal without the secret, and rolls bac
     $provider->saveSecret($staff, 'JBSWY3DPEHPK3PXP');
     $provider->saveSecret($staff, null);
 
-    $audits = DB::table('audits')->where('auditable_type', 'staff')->orderBy('id')->get();
+    $audits = DB::table('audits')->where('auditable_type', 'staff')->where('event', 'like', 'app_authentication_%')->orderBy('id')->get();
     expect($audits->pluck('event')->all())->toBe(['app_authentication_enabled', 'app_authentication_disabled'])
         ->and($audits->map(fn (object $audit) => $audit->old_values.$audit->new_values)->implode('|'))->not->toContain('JBSWY3DPEHPK3PXP');
 

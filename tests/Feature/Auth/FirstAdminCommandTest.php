@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Role;
 use App\Models\StaffInvitation;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -29,16 +30,19 @@ it('creates the pending first admin and prints a working invitation link, audite
     expect($code)->toBe(0)
         ->and($url)->not->toBeNull()
         ->and($staff->email)->toBe('first@example.com')
-        ->and($staff->admin)->toBeTrue()
+        ->and($staff->hasRole(Role::SUPER_ADMIN))->toBeTrue()
         ->and($staff->activated_at)->toBeNull();
     Notification::assertNothingSent();
 
+    // The role seed is audited too; the staff record, its super_admin role and the link follow it.
     $audits = DB::table('audits')->orderBy('id')->get();
-    expect($audits->pluck('event')->all())->toBe(['created', 'created'])
-        ->and($audits->pluck('auditable_type')->all())->toBe(['staff', (new StaffInvitation)->getMorphClass()])
+    $staffAudits = $audits->whereIn('auditable_type', ['staff', (new StaffInvitation)->getMorphClass()])->values();
+    expect($staffAudits->pluck('event')->all())->toBe(['created', 'roles_changed', 'created'])
+        ->and($staffAudits->pluck('auditable_type')->all())->toBe(['staff', 'staff', (new StaffInvitation)->getMorphClass()])
+        ->and(json_decode($staffAudits[1]->new_values, true))->toBe(['roles' => [Role::SUPER_ADMIN]])
         ->and($audits->pluck('user_id')->filter()->all())->toBe([])
         ->and($audits->pluck('url')->unique()->all())->toBe(['console'])
-        ->and($audits[0]->new_values)->not->toContain('password');
+        ->and($staffAudits[0]->new_values)->not->toContain('password');
 
     $this->get(linkPath($url))->assertOk();
 });
@@ -82,8 +86,8 @@ it('refuses to reissue in any other state', function (Closure $state, string $em
     'the admin is active' => [fn () => staffMember(['email' => 'first@example.com']), 'first@example.com'],
     'another staff record exists' => [function () {
         inviteFirstAdmin(['email' => 'first@example.com', 'first' => 'Fiona', 'last' => 'First']);
-        staffMember(['admin' => false, 'activated_at' => null]);
+        staffMember(roles: [], attributes: ['activated_at' => null]);
     }, 'first@example.com'],
     'a different email' => [fn () => inviteFirstAdmin(['email' => 'first@example.com', 'first' => 'Fiona', 'last' => 'First']), 'other@example.com'],
-    'the pending record is not an admin' => [fn () => staffMember(['email' => 'first@example.com', 'admin' => false, 'activated_at' => null]), 'first@example.com'],
+    'the pending record is not a super admin' => [fn () => staffMember(['email' => 'first@example.com', 'activated_at' => null]), 'first@example.com'],
 ]);

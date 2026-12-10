@@ -5,9 +5,11 @@ namespace App\Auth;
 use App\Audit\EntryPointUserResolver;
 use App\Audit\StaffAudit;
 use App\Auth\Notifications\StaffInvited;
+use App\Models\Role;
 use App\Models\StaffInvitation;
 use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
@@ -30,21 +32,43 @@ final class StaffInvitations
 {
     public const RESENDS_PER_HOUR = 3;
 
-    /** An admin invites a pending staff member: any earlier link is revoked, the new one is emailed. */
+    /** Staff with the invite permission invite a pending staff member: any earlier link is revoked, the new one is emailed. */
     public function invite(Staff $invitee, Staff $by): void
     {
-        $this->authorize($by);
-
         // The email is sent inside the transaction: if it fails, the old link is not revoked.
-        DB::transaction(fn () => $invitee->notifyNow(new StaffInvited((string) $this->issue($invitee, $by))));
+        DB::transaction(function () use ($invitee, $by): void {
+            SuperAdminFloor::lock(); // first, like every staff-access change; the actor is checked under it
+            $this->authorize($by);
+            $invitee->notifyNow(new StaffInvited((string) $this->issue($invitee, $by)));
+        });
+    }
+
+    /**
+     * Creates a pending staff member, gives them the chosen roles (under StaffRoles' grant rules)
+     * and emails their invitation. If any part fails, nothing is created and no email is sent.
+     *
+     * @param  list<int>  $roleIds
+     */
+    public function inviteNew(string $email, string $firstName, string $lastName, array $roleIds, Staff $by): Staff
+    {
+        return DB::transaction(function () use ($email, $firstName, $lastName, $roleIds, $by): Staff {
+            // The staff-access lock comes first, before the actor is checked and before the first
+            // audit row: the order every role change uses.
+            SuperAdminFloor::lock();
+            $this->authorize($by);
+            $staff = app(StaffRoles::class)->createWithRoles(fn (): Staff => $this->createPending($email, $firstName, $lastName, $by), $roleIds, $by);
+            $staff->notifyNow(new StaffInvited((string) $this->issue($staff, $by)));
+
+            return $staff;
+        });
     }
 
     /** An admin revokes the invitee's active link. */
     public function revoke(Staff $invitee, Staff $by): void
     {
-        $this->authorize($by);
-
-        DB::transaction(function () use ($invitee): void {
+        DB::transaction(function () use ($invitee, $by): void {
+            SuperAdminFloor::lock();
+            $this->authorize($by);
             $this->lockInvitee($invitee->getKey());
             $this->revokeActive($invitee->getKey());
         });
@@ -77,6 +101,8 @@ final class StaffInvitations
         }
 
         return DB::transaction(function () use ($found, $password): bool {
+            // Activating changes who may count as a super admin: the staff-access lock comes before the row lock.
+            SuperAdminFloor::lock();
             $invitee = $this->lockInvitee($found->staff_id);
             $invitation = StaffInvitation::query()->whereKey($found->getKey())->lockForUpdate()->first();
 
@@ -144,19 +170,12 @@ final class StaffInvitations
                 throw new FirstAdminRefused('Staff records already exist. Invite new staff from the staff panel.');
             }
 
-            $staff = new Staff;
-            $staff->forceFill([
-                'first_name' => $firstName,
-                'last_name' => $lastName,
-                'email' => $email,
-                'admin' => true,
-                'password' => Str::random(64), // unusable until the invitation sets one
-                'activated_at' => null,
-            ])->save();
-
-            StaffAudit::record($staff, 'created', null, [], [
-                'email' => $email, 'first_name' => $firstName, 'last_name' => $lastName, 'admin' => true,
-            ]);
+            // The super_admin role is given at issue, not acceptance: one audited step, and the
+            // pending admin still can't sign in until they accept and set up their app.
+            $roles = app(StaffRoles::class);
+            $roles->seedRoles();
+            $staff = $this->createPending($email, $firstName, $lastName, null);
+            $roles->assignFromConsole($staff, [Role::SUPER_ADMIN]);
 
             return (string) $this->issue($staff, null);
         });
@@ -169,7 +188,7 @@ final class StaffInvitations
             $everyone = Staff::withTrashed()->lockForUpdate()->get();
             $staff = $everyone->first();
 
-            if ($everyone->count() !== 1 || $staff === null || $staff->trashed() || $staff->admin !== true
+            if ($everyone->count() !== 1 || $staff === null || $staff->trashed() || ! $staff->hasRole(Role::SUPER_ADMIN, StaffRoles::GUARD)
                 || $staff->getAttribute('activated_at') !== null || Str::lower($staff->email) !== Str::lower($email)) {
                 throw new FirstAdminRefused('Reissue only works while the only staff record is the pending first admin with this email.');
             }
@@ -209,6 +228,24 @@ final class StaffInvitations
         });
     }
 
+    private function createPending(string $email, string $firstName, string $lastName, ?Staff $by): Staff
+    {
+        $staff = new Staff;
+        $staff->forceFill([
+            'first_name' => $firstName,
+            'last_name' => $lastName,
+            'email' => $email,
+            'password' => Str::random(64), // unusable until the invitation sets one
+            'activated_at' => null,
+        ])->save();
+
+        StaffAudit::record($staff, 'created', $by, [], [
+            'email' => $email, 'first_name' => $firstName, 'last_name' => $lastName,
+        ]);
+
+        return $staff;
+    }
+
     private function revokeActive(int $staffId): void
     {
         foreach (StaffInvitation::query()->active()->where('staff_id', $staffId)->lockForUpdate()->get() as $invitation) {
@@ -224,8 +261,11 @@ final class StaffInvitations
 
     private function authorize(Staff $by): void
     {
-        if (! PanelAccess::isActiveStaffAdminWithMfa($by)) {
-            throw new AuthorizationException('Only an activated staff admin with MFA may manage staff invitations.');
+        // The signed-in person, re-read, with the permission read from the database (not the cache).
+        $fresh = $by->is(Auth::guard('staff')->user()) ? Staff::query()->find($by->getKey()) : null;
+
+        if ($fresh === null || ! PanelAccess::isActiveStaffWithMfa($fresh) || ! app(StaffRoles::class)->permissionsOf($fresh)->contains('Create:Staff')) {
+            throw new AuthorizationException('Only active staff with MFA and the "Invite staff" permission may manage staff invitations.');
         }
     }
 

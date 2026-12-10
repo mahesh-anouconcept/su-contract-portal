@@ -38,6 +38,26 @@ return [
     'database/migrations/2026_12_09_120100_create_staff_invitations_table.php' => [
         ["DB::statement('create unique index staff_invitations_one_active on staff_invitations (staff_id) where used_at is null and revoked_at is null');", 'Static PostgreSQL partial unique index: at most one active (unused, unrevoked) invitation per invitee. The schema builder has no partial indexes.'],
     ],
+    'app/Auth/SuperAdminFloor.php' => [
+        ["DB::select('select pg_advisory_xact_lock(?)', [self::LOCK_KEY]);", 'Static PostgreSQL advisory lock with a bound constant key: every path that lowers the super admin count runs one at a time until its transaction ends. Eloquent has no advisory locks.'],
+    ],
+    'app/Auth/StaffRoles.php' => [
+        ["DB::select(\"select set_config('app.staff_roles_write', 'on', true)\");", 'Static statement: switches on the transaction-local flag that the pivot-table triggers require, only around the audited role write.'],
+        ["DB::select(\"select set_config('app.staff_roles_write', 'off', true)\");", 'Static statement: switches the transaction-local flag off again after the audited role write.'],
+    ],
+    'database/migrations/2026_12_09_130000_add_staff_roles.php' => [
+        ["DB::statement('create unique index staff_restore_grants_one_active on staff_restore_grants (staff_id) where revoked_at is null');", 'Static PostgreSQL partial unique index: at most one active restore grant per person. The schema builder has no partial indexes.'],
+        ["DB::unprepared(<<<'SQL'", 'Static DDL in up(): trigger function and triggers that refuse pivot writes outside StaffRoles. No user input.'],
+        ["DB::unprepared(<<<'SQL'", 'Static DDL in down(): removes those triggers and the function. No user input.'],
+    ],
+    'app/Auth/RestoreGrants.php' => [
+        ["DB::select(\"select set_config('app.restore_grants_write', 'on', true)\");", 'Static statement: switches on the transaction-local flag the restore-grant triggers require, only around the guarded grant write.'],
+        ["DB::select(\"select set_config('app.restore_grants_write', 'off', true)\");", 'Static statement: switches that flag off again after the grant write.'],
+    ],
+    'database/migrations/2026_12_09_165253_harden_staff_roles.php' => [
+        ['DB::unprepared(<<<SQL', 'DDL in up(): floor, reserved-name and restore-grant triggers. Interpolates only code constants (SuperAdminFloor::LOCK_KEY and MINIMUM, integers) and LunarPanelServiceProvider::RESERVED_ABILITIES, each quoted with PDO::quote. No user input.'],
+        ["DB::unprepared(<<<'SQL'", 'Static DDL in down(): removes those triggers and functions. No user input.'],
+    ],
     'tests/Feature/Catalogue/CatalogueMigrationsTest.php' => [
         ["DB::statement('create schema catalogue_upgrade');", 'Creates a synthetic schema in the isolated test database inside a transaction that rolls back.'],
     ],

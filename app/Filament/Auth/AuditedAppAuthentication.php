@@ -3,10 +3,13 @@
 namespace App\Filament\Auth;
 
 use App\Audit\StaffAudit;
+use App\Auth\SuperAdminFloor;
+use App\Lunar\Http\StaffPanelAccess;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthentication;
 use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthenticationRecovery;
 use Filament\Facades\Filament;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Lunar\Admin\Models\Staff;
 use SensitiveParameter;
@@ -21,12 +24,37 @@ class AuditedAppAuthentication extends AppAuthentication
     public function saveSecret(HasAppAuthentication $user, #[SensitiveParameter] ?string $secret): void
     {
         DB::transaction(function () use ($user, $secret): void {
+            if ($user instanceof Staff) {
+                SuperAdminFloor::lock(); // enrolling or removing MFA changes who counts as an active super admin
+            }
+
             parent::saveSecret($user, $secret);
 
             if ($user instanceof Staff) {
                 StaffAudit::record($user, $secret === null ? 'app_authentication_disabled' : 'app_authentication_enabled', $user);
+                $this->endOtherSessions($user);
             }
         });
+    }
+
+    /**
+     * Enrolling or removing the app changes what a password alone can reach, so every other session
+     * of this person ends (session version advanced, StaffPanelAccess); the session that made the
+     * change, if it is theirs, keeps going with the new version.
+     */
+    private function endOtherSessions(Staff $staff): void
+    {
+        // Read under the staff-access lock (held by saveSecret): the model may predate a deactivation
+        // that advanced the version while this request waited, and that sign-out must stand.
+        $stored = (int) Staff::query()->whereKey($staff->getKey())->lockForUpdate()->value('session_version');
+        $version = $stored + 1;
+        $staff->forceFill(['session_version' => $version])->save();
+
+        // This session keeps going only if it was still current; a session already ended stays ended.
+        if (Auth::guard('staff')->id() === $staff->getKey()
+            && (int) session()->get(StaffPanelAccess::SESSION_VERSION, 0) === $stored) {
+            session()->put(StaffPanelAccess::SESSION_VERSION, $version);
+        }
     }
 
     /**

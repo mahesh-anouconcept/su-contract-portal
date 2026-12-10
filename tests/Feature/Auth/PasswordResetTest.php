@@ -33,7 +33,7 @@ it('shows the same response for known, unknown, pending and ineligible staff, an
     Notification::fake();
     $eligible = staffMember();
     $pending = staffMember(['activated_at' => null]);
-    $nonAdmin = staffMember(['admin' => false]);
+    $nonAdmin = staffMember(roles: []);
     $deleted = tap(staffMember())->delete();
 
     $responses = collect([$eligible->email, 'nobody@example.com', $pending->email, $nonAdmin->email, $deleted->email])
@@ -74,6 +74,7 @@ it('resets an eligible staff password with one secret-free audit row', function 
     $staff = staffMember();
     $token = Password::broker('staff')->createToken($staff);
     usePanel('lunar');
+    $auditsBefore = DB::table('audits')->count();
 
     Livewire::test(ResetPassword::class, ['email' => $staff->email, 'token' => $token])
         ->fillForm(['password' => NEW_PASSWORD, 'passwordConfirmation' => NEW_PASSWORD])
@@ -84,7 +85,7 @@ it('resets an eligible staff password with one secret-free audit row', function 
     $staff->refresh();
     $audit = DB::table('audits')->where('event', 'password_reset')->sole();
     expect(Hash::check(NEW_PASSWORD, $staff->password))->toBeTrue()
-        ->and(DB::table('audits')->count())->toBe(1)
+        ->and(DB::table('audits')->count())->toBe($auditsBefore + 1)
         ->and($audit->auditable_type)->toBe('staff')
         ->and((int) $audit->auditable_id)->toBe($staff->id)
         ->and($audit->old_values.$audit->new_values)->not->toContain($staff->password)
@@ -108,9 +109,9 @@ it('keeps the old password and token when the reset audit cannot be written', fu
         ->and(Password::broker('staff')->tokenExists($staff, $token))->toBeTrue();
 });
 
-it('refuses to reset a pending or non-admin staff password, even with a valid token', function (array $attributes) {
+it('refuses to reset a pending, roleless or deactivated staff password, even with a valid token', function (array $attributes, array $roles) {
     fakeBreachCheck();
-    $staff = staffMember($attributes);
+    $staff = staffMember($attributes, roles: $roles);
     $oldHash = $staff->password;
     $token = Password::broker('staff')->createToken($staff);
     usePanel('lunar');
@@ -123,8 +124,9 @@ it('refuses to reset a pending or non-admin staff password, even with a valid to
     expect($staff->fresh()->password)->toBe($oldHash)
         ->and(DB::table('audits')->where('event', 'password_reset')->count())->toBe(0);
 })->with([
-    'pending' => [['activated_at' => null]],
-    'non-admin' => [['admin' => false]],
+    'pending' => [['activated_at' => null], ['Order desk']],
+    'no role' => [[], []],
+    'deactivated' => [['deactivated_at' => now()], ['Order desk']],
 ]);
 
 it('refuses short and breached passwords', function (string $password, bool $breached) {

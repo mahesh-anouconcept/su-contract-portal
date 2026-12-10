@@ -2,6 +2,7 @@
 
 use App\Lunar\Http\StaffPanelAccess;
 use App\Lunar\LunarPanelServiceProvider;
+use App\Models\Permission;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -16,7 +17,6 @@ use Lunar\Admin\Filament\Pages\Dashboard;
 use Lunar\Admin\Filament\Resources\ProductResource\Pages\ListProducts;
 use Lunar\Admin\Models\Staff;
 use Lunar\Models\Customer;
-use Spatie\Permission\Models\Permission;
 
 /** Posts a Livewire update for a component first rendered on the given panel page. */
 function lunarLivewireUpdate(string $component, string $path): TestResponse
@@ -75,9 +75,8 @@ it('sends guests and client users to the staff sign-in, and refuses their Livewi
     lunarLivewireUpdate(ListProducts::class, '/admin/products')->assertUnauthorized();
 })->with(['guest', 'client']);
 
-it('refuses staff who are not activated admins, even with a stored catalogue permission', function (array $attributes) {
-    $staff = staffMember($attributes);
-    $staff->givePermissionTo('catalog:manage-products');
+it('refuses staff who are not active or hold no role, even a super admin', function (array $attributes, array $roles) {
+    $staff = staffMember($attributes, roles: $roles);
     $this->actingAs($staff, 'staff');
 
     $this->get('/admin')->assertForbidden();
@@ -85,8 +84,9 @@ it('refuses staff who are not activated admins, even with a stored catalogue per
     $this->get('/admin/multi-factor-authentication/set-up')->assertForbidden();
     lunarLivewireUpdate(ListProducts::class, '/admin/products')->assertForbidden();
 })->with([
-    'non-admin staff' => [['admin' => false]],
-    'pending admin' => [['activated_at' => null]],
+    'no role' => [[], []],
+    'pending super admin' => [['activated_at' => null], ['super_admin']],
+    'deactivated super admin' => [['deactivated_at' => now()], ['super_admin']],
 ]);
 
 it('sends an admin without MFA to set it up before anything else', function () {
@@ -99,24 +99,26 @@ it('sends an admin without MFA to set it up before anything else', function () {
     lunarLivewireUpdate(Dashboard::class, '/admin')->assertForbidden();
 });
 
-it('opens only the empty dashboard to an admin with MFA; every resource route stays locked, even with a stored permission', function () {
-    $staff = staffMember();
-    $staff->givePermissionTo('catalog:manage-products');
+it('keeps every Lunar resource route locked and hidden, even for a super admin holding every permission', function () {
+    $staff = staffMember(roles: ['super_admin']);
     $this->actingAs($staff, 'staff');
 
-    $this->get('/admin')->assertOk();
+    $html = $this->get('/admin')->assertOk()->getContent();
+    expect($html)->not->toContain('/admin/products')->not->toContain('/admin/orders');
     $this->get('/admin/products')->assertForbidden();
     $this->get('/admin/products/100/edit')->assertForbidden();
-    $this->get('/admin/staff')->assertForbidden();
+    $this->get('/admin/orders')->assertForbidden();
     $this->get('/admin/activities')->assertForbidden();
     lunarLivewireUpdate(ListProducts::class, '/admin/products')->assertForbidden();
 
     expect((new Dashboard)->getWidgets())->toBe([]);
 });
 
-it('denies the panel gate to anyone but an activated staff admin', function () {
-    expect(Gate::forUser(staffMember(['admin' => false]))->allows('access-lunar-staff-panel'))->toBeFalse()
+it('denies the panel gate to anyone but active staff holding a role', function () {
+    expect(Gate::forUser(staffMember(roles: []))->allows('access-lunar-staff-panel'))->toBeFalse()
         ->and(Gate::forUser(staffMember(['activated_at' => null]))->allows('access-lunar-staff-panel'))->toBeFalse()
+        ->and(Gate::forUser(staffMember(['deactivated_at' => now()]))->allows('access-lunar-staff-panel'))->toBeFalse()
+        ->and(Gate::forUser(tap(staffMember())->delete())->allows('access-lunar-staff-panel'))->toBeFalse()
         ->and(Gate::forUser(User::factory()->create())->allows('access-lunar-staff-panel'))->toBeFalse()
         ->and(Gate::forUser(staffMember())->allows('access-lunar-staff-panel'))->toBeTrue();
 });
@@ -133,8 +135,7 @@ it('refuses to store a permission that would open the locked panel through the g
 })->with(LunarPanelServiceProvider::RESERVED_ABILITIES);
 
 it('offers no global search or database notifications that could read records from an allowed page', function () {
-    $staff = staffMember();
-    $staff->givePermissionTo('sales:manage-customers');
+    $staff = staffMember(roles: ['super_admin']);
     Customer::factory()->create(['first_name' => 'Zebedee', 'last_name' => 'Zebedee']);
     $this->actingAs($staff, 'staff');
 
