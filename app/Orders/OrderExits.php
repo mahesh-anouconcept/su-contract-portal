@@ -12,6 +12,7 @@ use App\Models\AllowanceEntry;
 use App\Models\Membership;
 use App\Models\OrderApproval;
 use App\Models\OrderDetail;
+use App\Shipping\ShippingAlerts;
 use App\Shipping\ShipStationOrders;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -48,6 +49,7 @@ final class OrderExits
         private readonly CheckoutSessions $sessions,
         private readonly ClientAccess $access,
         private readonly ShipStationOrders $shipStation,
+        private readonly ShippingAlerts $alerts,
     ) {}
 
     /**
@@ -78,8 +80,11 @@ final class OrderExits
      * Cancels what has not shipped of a partly shipped order: staff with `Cancel:Order`, or the person
      * who placed it. Only product lines count. Each line's open units (not shipped, not cancelled yet)
      * are released from the allowance, refunded if the card paid for them, and written as `cancelled`.
-     * The order then moves to shipped. Freight, decoration and adjustment lines are not refunded here
-     * (staff can refund them from the order page). ShipStation is told afterwards, best effort.
+     * The order then moves to shipped. A refund is never more than what is left of the line (earlier
+     * refunds count), and a line with nothing left is skipped. Freight is earned and stays. A card-paid
+     * decoration line that links to its product line (same item, same person, same quantity) is refunded
+     * for the cancelled units; one that does not link is named in a staff alert, so a person refunds it.
+     * Adjustment lines are not refunded here. ShipStation is told afterwards, best effort.
      *
      * @param  Staff|Membership  $by  the signed-in person; re-read here
      * @return bool false if the rest was already cancelled
@@ -114,16 +119,44 @@ final class OrderExits
                 $this->allowances->lockAccounts($accountIds);
             }
 
+            $all = $this->lines->ofOrder($orderId);
+            $cancelledUnits = [];
+
             foreach ($lines as $line) {
                 if ($line->allowanceGroupId !== null) {
                     $this->allowances->release($line->id, 'Rest of the order cancelled');
                 }
 
                 if ($locked->card_paid_at !== null && $line->payer === Payer::Employee) {
-                    $this->refunds->request($locked, $line, self::CANCEL_REST_CAUSE, $line->unshippedCents());
+                    $this->refundUpToLeft($locked, $line, $line->unshippedCents());
                 }
 
+                $cancelledUnits[$line->id] = $line->openUnits();
                 OrderLine::query()->findOrFail($line->id)->forceFill(['cancelled' => $line->cancelled + $line->openUnits()])->save();
+            }
+
+            $unlinked = [];
+
+            foreach ($locked->card_paid_at === null ? [] : $all as $decoration) {
+                if ($decoration->type !== 'decoration' || $decoration->payer !== Payer::Employee || $decoration->lineTotalCents < 1) {
+                    continue;
+                }
+
+                $product = $this->linkedProductLine($decoration, $all);
+
+                if ($product === null) {
+                    $unlinked[] = $decoration;
+                } elseif (($cancelledUnits[$product->id] ?? 0) > 0) {
+                    $this->refundUpToLeft($locked, $decoration, PlacedLine::unshippedValue($decoration->lineTotalCents, $decoration->quantity, $decoration->quantity - $cancelledUnits[$product->id]));
+                }
+            }
+
+            if ($unlinked !== []) {
+                $names = implode(', ', array_map(fn (PlacedLine $line): string => "line {$line->id} ({$line->label})", $unlinked));
+                DB::afterCommit(fn () => $this->alerts->raise('Decoration needs a refund by hand', [
+                    "Order #{$orderId}: the rest was cancelled, but these card-paid decoration lines do not link to one product line: {$names}.",
+                    'Work out what the cancelled units cost and refund it from the order page.',
+                ]));
             }
 
             $this->states->apply($locked, OrderState::Shipped, $actor, 'Rest of the order cancelled: '.$reason);
@@ -227,6 +260,28 @@ final class OrderExits
         }
 
         return true;
+    }
+
+    /**
+     * The one product line a decoration line belongs to: the only product line of the same item, person and payer, with the same quantity. Null when it cannot be told for sure.
+     *
+     * @param  list<PlacedLine>  $all
+     */
+    private function linkedProductLine(PlacedLine $decoration, array $all): ?PlacedLine
+    {
+        $matches = array_values(array_filter($all, fn (PlacedLine $line): bool => $line->type === 'product' && $line->productId === $decoration->productId && $line->membershipId === $decoration->membershipId && $line->payer === $decoration->payer));
+
+        return count($matches) === 1 && $matches[0]->quantity === $decoration->quantity ? $matches[0] : null;
+    }
+
+    /** Refunds the smaller of what is wanted and what is left of the line; a line with nothing left is skipped. */
+    private function refundUpToLeft(OrderDetail $locked, PlacedLine $line, int $wanted): void
+    {
+        $cents = min($wanted, $this->refunds->remainingCents($line));
+
+        if ($cents > 0) {
+            $this->refunds->request($locked, $line, self::CANCEL_REST_CAUSE, $cents);
+        }
     }
 
     private function hasOverdueStep(OrderDetail $locked): bool

@@ -44,7 +44,7 @@ final class SpendReport
                     ->get(['order_id', 'amount_cents'])->groupBy('order_id')->map->sum('amount_cents');
 
                 $cancelled = OrderLine::query()->whereIn('order_id', $orders->pluck('order_id'))->where('payer', 'employer')->where('cancelled', '>', 0)->get()
-                    ->groupBy('order_id')->map(fn ($lines): int => (int) $lines->sum(fn (OrderLine $line): int => PlacedLine::unshippedValue($line->total, $line->quantity, $line->shipped)));
+                    ->groupBy('order_id')->map(fn ($lines): int => CancelledUnits::employerCents($lines));
 
                 foreach ($orders as $order) {
                     /** @var OrderDetail $order */

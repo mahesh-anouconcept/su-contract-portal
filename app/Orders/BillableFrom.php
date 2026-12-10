@@ -28,13 +28,16 @@ final class BillableFrom
         public readonly int $cardCents,
     ) {}
 
-    /** Reads the order as the staff reader loaded it (`delivered_at` selected, `version` loaded). */
+    /** Reads the order as the staff reader loaded it (`delivered_at` selected, `version` and `lines` loaded). `employerCents` is net of cancelled units. */
     public static function of(OrderDetail $order): self
     {
         $raw = $order->getAttribute('delivered_at');
         $delivered = is_string($raw) && $raw !== '' ? CarbonImmutable::parse($raw, config('app.timezone'))->setTimezone(self::TIMEZONE) : null;
 
-        return new self($delivered, self::cycleIn($order->version?->snapshot), $order->employer_total_cents, $order->card_total_cents);
+        // The staff reader loads the employer lines with cancelled units; elsewhere they are read here inside the order's own contract (the scope stays on and fails closed).
+        $lines = $order->relationLoaded('lines') ? $order->lines : $order->lines()->where('payer', 'employer')->where('cancelled', '>', 0)->get();
+
+        return new self($delivered, self::cycleIn($order->version?->snapshot), CancelledUnits::netEmployerCents($order->employer_total_cents, $lines), $order->card_total_cents);
     }
 
     /**

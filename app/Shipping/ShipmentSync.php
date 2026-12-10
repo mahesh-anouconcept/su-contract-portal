@@ -21,6 +21,10 @@ use Throwable;
  * - One poll at a time (a cache lock, with the schedule's own no-overlap).
  * - A 429 stops the run early; the bookmark stays, so the next run resumes.
  * - One bad shipment (reported, never thrown) cannot block the bookmark.
+ * - At most MAX_PAGES pages are read in a run. If a list is longer, the bookmark stays, the page reached is
+ *   saved, staff are alerted, and the next run goes on from there (created list, then voided list).
+ * - A shipment whose key starts with SU- but matches none of our dispatches raises one alert per ShipStation
+ *   order id (remembered for 30 days), so it is never lost silently and never repeated every poll.
  * - A shipment for an order that is not ours (no dispatch with that key, ShipStation order id and
  *   store) is ignored; the contract is found by ShipStationOrderLookup and nowhere else.
  */
@@ -47,6 +51,7 @@ final class ShipmentSync
         private readonly ShipStationSettings $settings,
         private readonly ShipStationOrderLookup $lookup,
         private readonly ShipmentRecorder $recorder,
+        private readonly ShippingAlerts $alerts,
     ) {}
 
     public function run(): string
@@ -78,10 +83,26 @@ final class ShipmentSync
         }
 
         $since = ($state->cursor_at ?? $started->subDays(self::FIRST_LOOKBACK_DAYS))->subDays(self::OVERLAP_DAYS);
+        $resumeList = $state->resume_list ?? 'created';
+        $resumePage = $state->resume_page ?? 1;
+        $began = $state->resume_started_at ?? $started;
 
         try {
-            $this->eachPage(fn (int $page): ShipmentPage => $this->api->createdShipments($storeId, $since, $page), fn (ShipStationShipment $s) => $this->apply($s, $storeId));
-            $this->eachPage(fn (int $page): ShipmentPage => $this->api->voidedShipments($storeId, $since, $page), fn (ShipStationShipment $s) => $this->apply($s, $storeId));
+            if ($resumeList === 'created') {
+                $reached = $this->eachPage(fn (int $page): ShipmentPage => $this->api->createdShipments($storeId, $since, $page), fn (ShipStationShipment $s) => $this->apply($s, $storeId), $resumePage);
+
+                if ($reached !== null) {
+                    return $this->capped($state, 'created', $reached, $began);
+                }
+
+                $resumePage = 1;
+            }
+
+            $reached = $this->eachPage(fn (int $page): ShipmentPage => $this->api->voidedShipments($storeId, $since, $page), fn (ShipStationShipment $s) => $this->apply($s, $storeId), $resumePage);
+
+            if ($reached !== null) {
+                return $this->capped($state, 'voided', $reached, $began);
+            }
         } catch (ShipStationRateLimited $limited) {
             $state->forceFill(['last_error' => "ShipStation asked us to slow down ({$limited->retryAfterSeconds} seconds). The next run goes on."])->save();
 
@@ -92,7 +113,19 @@ final class ShipmentSync
             return self::FAILED;
         }
 
-        $state->forceFill(['cursor_at' => $started, 'last_success_at' => CarbonImmutable::now(), 'last_error' => null])->save();
+        $state->forceFill(['cursor_at' => $began, 'last_success_at' => CarbonImmutable::now(), 'last_error' => null, 'resume_list' => null, 'resume_page' => null, 'resume_started_at' => null])->save();
+
+        return self::RAN;
+    }
+
+    /** The page cap was reached: keep the bookmark, remember where to go on, and tell staff. */
+    private function capped(ShipStationSyncState $state, string $list, int $nextPage, CarbonImmutable $began): string
+    {
+        $state->forceFill(['resume_list' => $list, 'resume_page' => $nextPage, 'resume_started_at' => $began, 'last_error' => 'ShipStation has more shipments than one run reads. The next run goes on.'])->save();
+        $this->alerts->raise('ShipStation has more shipments than one poll reads', [
+            "The {$list} list stopped at page ".($nextPage - 1).' of the run. The bookmark did not move, and the next run goes on from page '.$nextPage.'.',
+            'If this repeats, check ShipStation for a large import of shipments.',
+        ]);
 
         return self::RAN;
     }
@@ -100,10 +133,11 @@ final class ShipmentSync
     /**
      * @param  Closure(int): ShipmentPage  $fetch
      * @param  Closure(ShipStationShipment): void  $each
+     * @return int|null null when the list was read to its end; else the next page to read (the cap was reached)
      */
-    private function eachPage(Closure $fetch, Closure $each): void
+    private function eachPage(Closure $fetch, Closure $each, int $from = 1): ?int
     {
-        for ($page = 1; $page <= self::MAX_PAGES; $page++) {
+        for ($page = $from; $page < $from + self::MAX_PAGES; $page++) {
             $result = $fetch($page);
 
             foreach ($result->shipments as $shipment) {
@@ -111,17 +145,26 @@ final class ShipmentSync
             }
 
             if ($page >= $result->pages) {
-                return;
+                return null;
             }
         }
+
+        return $page;
     }
 
     private function apply(ShipStationShipment $shipment, string $storeId): void
     {
         try {
-            $this->lookup->within($shipment->orderKey, $shipment->orderId, $storeId, fn ($dispatch): string => $shipment->voided
+            $matched = $this->lookup->within($shipment->orderKey, $shipment->orderId, $storeId, fn ($dispatch): string => $shipment->voided
                 ? $this->recorder->voided($shipment, $dispatch)
                 : $this->recorder->record($shipment, $dispatch));
+
+            if ($matched === null && str_starts_with($shipment->orderKey, 'SU-') && Cache::add("shipstation:unmatched:{$shipment->orderId}", true, now()->addDays(30))) {
+                $this->alerts->raise('A ShipStation shipment matches no order', [
+                    "ShipStation order id {$shipment->orderId} (shipment {$shipment->shipmentId}) has a Southern Uniforms order key but matches no order sent from this portal. It was ignored.",
+                    'Check the order in ShipStation. This alert is not repeated for the same ShipStation order.',
+                ]);
+            }
         } catch (Throwable $failed) {
             // One bad shipment must not stop the others or the bookmark; it is tried again on the next poll.
             Log::error('A ShipStation shipment could not be applied.', ['shipment' => $shipment->shipmentId, 'exception' => $failed::class]);

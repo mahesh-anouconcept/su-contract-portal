@@ -44,6 +44,9 @@ class FakeShipStationApi implements ShipStationApi
 
     public bool $failList = false;
 
+    /** @var array<string, array<int, list<ShipStationShipment>>> kind => page => the shipments on that page (when set, the list is paged: it has as many pages as its highest key) */
+    public array $pagedShipments = [];
+
     private int $sequence = 9000;
 
     public function saveOrder(array $order): int
@@ -86,6 +89,10 @@ class FakeShipStationApi implements ShipStationApi
 
         if ($this->failList) {
             throw new ShipStationFailed('ShipStation could not be reached.');
+        }
+
+        if (isset($this->pagedShipments[$kind])) {
+            return new ShipmentPage($this->pagedShipments[$kind][$page] ?? [], max(array_keys($this->pagedShipments[$kind]) ?: [1]));
         }
 
         return new ShipmentPage($rows, 1);
