@@ -2,18 +2,28 @@
 
 use App\Auth\ClientPermissions as P;
 use App\ContractEngine\ContractRulesRefused;
+use App\ContractEngine\ContractVersions;
+use App\ContractEngine\DeliveryRules;
 use App\Enums\OrderState;
+use App\Exceptions\ContractMismatch;
 use App\Lunar\Cart\CartRefused;
 use App\Lunar\Cart\ContractCart;
 use App\Lunar\Models\Cart;
 use App\Lunar\Models\Order;
 use App\Lunar\Models\OrderAddress;
 use App\Lunar\Models\OrderLine;
+use App\Lunar\Models\Price;
 use App\Models\Audit;
+use App\Models\ClientRole;
 use App\Models\Membership;
+use App\Models\OrderDetail;
+use App\Models\OrderStateChange;
 use App\Models\PersonAddress;
+use App\Models\User;
 use App\Orders\Checkout;
 use App\Orders\OrderRefused;
+use App\Orders\OrderStates;
+use App\Orders\OrderSummary;
 use App\Orders\SavedOrderLines;
 use App\Support\ContractContext;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -155,7 +165,7 @@ describe('refusals change nothing', function () {
     it('blocks checkout while the cart holds a stale line, then lets it through once removed', function () {
         stockCart($this->person, $this->w['tops'], 1);
         stockCart($this->person, $this->w['cap'], 1);
-        App\Lunar\Models\Price::query()->where('priceable_id', $this->w['cap']->id)->firstOrFail()->delete();
+        Price::query()->where('priceable_id', $this->w['cap']->id)->firstOrFail()->delete();
         $before = checkoutData();
 
         expect(fn () => ($this->place)())->toThrow(CartRefused::class, 'unavailable')
@@ -196,7 +206,7 @@ describe('refusals change nothing', function () {
     it('rolls everything back, including the reserve and the order, if the last step of submit fails', function () {
         stockCart($this->person, $this->w['tops'], 3);
         $before = checkoutData();
-        App\Models\OrderStateChange::creating(fn () => throw new RuntimeException('The last step failed.'));
+        OrderStateChange::creating(fn () => throw new RuntimeException('The last step failed.'));
 
         expect(fn () => ($this->place)())->toThrow(RuntimeException::class, 'last step')
             ->and(checkoutData())->toBe($before)
@@ -252,7 +262,7 @@ describe('one order per checkout', function () {
 
 describe('who may order', function () {
     it('refuses a person with no ordering permission', function () {
-        $role = App\Models\ClientRole::factory()->create(['name' => 'Viewer', 'level' => 5, 'permissions' => [P::VIEW_PEOPLE]]);
+        $role = ClientRole::factory()->create(['name' => 'Viewer', 'level' => 5, 'permissions' => [P::VIEW_PEOPLE]]);
         $viewer = clientMember($this->w['east'], $role);
         stockCart($this->person, $this->w['tops'], 1);
         actAs($viewer);
@@ -297,7 +307,7 @@ describe('who may order', function () {
         expect(fn () => app(Checkout::class)->place($w['eastUser']->id, 'person:new', [], ($this->key)()))->toThrow(ContractRulesRefused::class)
             ->and(app(Checkout::class)->preview($w['eastUser'])->needsAddress())->toBeTrue();
 
-        $choice = app(App\ContractEngine\DeliveryRules::class)->saveAddress($w['eastUser'], [
+        $choice = app(DeliveryRules::class)->saveAddress($w['eastUser'], [
             'label' => 'Home', 'recipient' => 'Sam Wearer', 'line_one' => '12 Smith Street', 'line_two' => null, 'suburb' => 'Parramatta', 'state' => 'NSW', 'postcode' => '2150',
         ]);
         $order = app(Checkout::class)->place($w['eastUser']->id, $choice->key, [], ($this->key)());
@@ -309,7 +319,7 @@ describe('who may order', function () {
 
     it('refuses an unaccepted terms and privacy notice, on the server', function () {
         stockCart($this->person, $this->w['tops'], 1);
-        App\Models\User::query()->findOrFail($this->person->user_id)->forceFill(['terms_accepted_at' => null, 'terms_version' => null])->save();
+        User::query()->findOrFail($this->person->user_id)->forceFill(['terms_accepted_at' => null, 'terms_version' => null])->save();
         actAs($this->person);
         $before = checkoutData();
 
@@ -334,18 +344,18 @@ describe('another contract', function () {
             ->and(OrderLine::query()->find($this->theirLine->id))->toBeNull()
             ->and(Lunar\Models\OrderLine::query()->find($this->theirLine->id))->toBeNull()
             ->and(OrderAddress::query()->where('order_id', $this->theirOrder->order_id)->count())->toBe(0)
-            ->and(App\Models\OrderDetail::query()->find($this->theirOrder->id))->toBeNull()
+            ->and(OrderDetail::query()->find($this->theirOrder->id))->toBeNull()
             ->and(Cart::query()->find($this->theirCart->id))->toBeNull()
             ->and(app(SavedOrderLines::class)->ofOrder($this->theirOrder->order_id))->toBe([])
             ->and(app(SavedOrderLines::class)->lockForLine($this->theirLine->id))->toBeNull()
-            ->and(fn () => app(App\Orders\OrderSummary::class)->for($this->theirOrder->order_id))->toThrow(ModelNotFoundException::class)
-            ->and(fn () => app(App\Orders\OrderStates::class)->lock($this->theirOrder->order_id))->toThrow(ModelNotFoundException::class);
+            ->and(fn () => app(OrderSummary::class)->for($this->theirOrder->order_id))->toThrow(ModelNotFoundException::class)
+            ->and(fn () => app(OrderStates::class)->lock($this->theirOrder->order_id))->toThrow(ModelNotFoundException::class);
     });
 
     it('refuses writes and attachments across contracts, in code and in the database', function () {
         $order = DB::table('lunar_orders')->where('id', $this->theirOrder->order_id)->first();
 
-        expect(fn () => (new OrderLine)->forceFill(['order_id' => $order->id])->save())->toThrow(App\Exceptions\ContractMismatch::class)
+        expect(fn () => (new OrderLine)->forceFill(['order_id' => $order->id])->save())->toThrow(ContractMismatch::class)
             ->and(dbRefuses(fn () => StubOrderLines::line($this->w['contract']->id, $this->person->id, $this->w['topsProduct'], 1, [], $order->id)))->toBeTrue() // my line on their order
             ->and(dbRefuses(fn () => DB::table('lunar_order_addresses')->insert(['contract_id' => $this->w['contract']->id, 'order_id' => $order->id, 'type' => 'shipping', 'created_at' => now(), 'updated_at' => now()])))->toBeTrue()
             ->and(dbRefuses(fn () => DB::table('lunar_transactions')->insert(['contract_id' => $this->w['contract']->id, 'order_id' => $order->id, 'success' => true, 'driver' => 'x', 'amount' => 1, 'reference' => 'x', 'status' => 'x', 'card_type' => 'x', 'last_four' => 1, 'created_at' => now(), 'updated_at' => now()])))->toBeTrue()
@@ -356,7 +366,7 @@ describe('another contract', function () {
         stockCart($this->person, $this->w['tops'], 1);
         $before = checkoutData();
 
-        expect(fn () => app(App\ContractEngine\ContractVersions::class)->pinOrder($this->theirOrder->order_id, []))->toThrow(ContractRulesRefused::class)
+        expect(fn () => app(ContractVersions::class)->pinOrder($this->theirOrder->order_id, []))->toThrow(ContractRulesRefused::class)
             ->and(fn () => app(Checkout::class)->place($this->theirs['eastUser']->id, ($this->branch)(), [], ($this->key)()))->toThrow(ModelNotFoundException::class)
             ->and(fn () => app(Checkout::class)->place($this->person->id, 'branch:'.$this->theirs['east']->id, [], ($this->key)()))->toThrow(ContractRulesRefused::class)
             ->and(checkoutData())->toBe($before);

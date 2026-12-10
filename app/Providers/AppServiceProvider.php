@@ -3,12 +3,12 @@
 namespace App\Providers;
 
 use App\Allowances\OrderLines;
-use App\Orders\CardPayments;
 use App\Orders\CheckoutSessions;
-use App\Orders\NoCardPayments;
 use App\Orders\NoCheckoutSessions;
-use App\Orders\SavedOrderLines;
 use App\Orders\PlacedLines;
+use App\Orders\SavedOrderLines;
+use App\Payments\Ports\PayableOrders;
+use App\Payments\SavedPayableOrders;
 use App\Support\ContractContext;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
@@ -21,11 +21,11 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->scoped(ContractContext::class);
-        // Task 13A's saved order lines serve both ports (12A's ledger and 12B's orders). Task 14 binds CheckoutSessions.
+        // Task 13A's saved order lines serve both ports (12A's ledger and 12B's orders). Task 14's payment port is served by the saved orders too.
         $this->app->bind(OrderLines::class, SavedOrderLines::class);
         $this->app->bind(PlacedLines::class, SavedOrderLines::class);
         $this->app->bind(CheckoutSessions::class, NoCheckoutSessions::class);
-        $this->app->bind(CardPayments::class, NoCardPayments::class);
+        $this->app->bind(PayableOrders::class, SavedPayableOrders::class);
     }
 
     /**

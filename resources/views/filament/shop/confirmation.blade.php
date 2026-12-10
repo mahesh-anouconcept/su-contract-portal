@@ -9,14 +9,45 @@
     </section>
 
     @if ($waitingForPayment)
-        <div class="sf-banner sf-banner--pay" role="status" style="display:flex;justify-content:space-between;gap:1rem;align-items:center;flex-wrap:wrap">
+        <div class="sf-banner sf-banner--pay" role="status" wire:poll.5s style="display:flex;justify-content:space-between;gap:1rem;align-items:center;flex-wrap:wrap">
             <span><strong>You still need to pay {{ $summary['card_total'] }} by card.</strong> Your order is held until then.</span>
-            @if ($payUrl !== null)
-                <a class="sf-btn" href="{{ $payUrl }}">Pay now</a>
-            @else
+            @if ($canPay && $clientSecret === null)
+                <button type="button" class="sf-btn" wire:click="preparePayment">Pay now</button>
+            @elseif (! $isBuyer)
+                <span>Only the person who placed the order can pay.</span>
+            @elseif (! $canPay)
                 <span>Card payment isn’t open yet. We’ll tell you when it is.</span>
             @endif
         </div>
+        @if ($clientSecret !== null)
+            <section class="sf-card" aria-label="Pay by card">
+                <h2 class="sf-h2" style="margin-bottom:.5rem">Pay by card</h2>
+                <form id="sf-pay-form" style="display:grid;gap:1rem;max-width:32rem">
+                    <div id="sf-payment-element" wire:ignore></div>
+                    <p id="sf-pay-error" role="alert" style="color:#b42318;margin:0"></p>
+                    <button type="submit" class="sf-btn" id="sf-pay-button">Pay {{ $summary['card_total'] }}</button>
+                </form>
+            </section>
+            <script src="https://js.stripe.com/v3/"></script>
+            <script>
+                (function () {
+                    var stripe = Stripe(@js($publishableKey));
+                    var elements = stripe.elements({ clientSecret: @js($clientSecret) });
+                    elements.create('payment').mount('#sf-payment-element');
+                    document.getElementById('sf-pay-form').addEventListener('submit', function (event) {
+                        event.preventDefault();
+                        var button = document.getElementById('sf-pay-button');
+                        button.disabled = true;
+                        stripe.confirmPayment({ elements: elements, confirmParams: { return_url: @js($returnUrl) } }).then(function (result) {
+                            if (result.error) {
+                                document.getElementById('sf-pay-error').textContent = result.error.message;
+                                button.disabled = false;
+                            }
+                        });
+                    });
+                })();
+            </script>
+        @endif
     @endif
 
     <div class="sf-split">

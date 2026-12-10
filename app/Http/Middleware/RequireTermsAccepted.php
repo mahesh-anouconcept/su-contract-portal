@@ -4,7 +4,6 @@ namespace App\Http\Middleware;
 
 use App\Auth\TermsAcceptance;
 use App\Filament\Client\Pages\AcceptTerms;
-use App\Filament\Client\Pages\PrivacyNotice;
 use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;

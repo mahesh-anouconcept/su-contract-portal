@@ -60,10 +60,17 @@ final class Storefront
     {
         $ids = $this->catalogue->browse()->select('id')->toBase();
 
-        return Collection::query()->whereHas('products', fn ($products) => $products->whereIn('lunar_products.id', $ids))
-            ->orderBy('id')->get()
-            ->map(fn (Collection $collection): array => ['id' => $collection->getKey(), 'name' => (string) ($collection->translateAttribute('name') ?? 'Category')])
-            ->values()->all();
+        $categories = [];
+
+        foreach (Collection::query()->whereHas('products', fn ($products) => $products->whereIn('lunar_products.id', $ids))->orderBy('id')->get() as $collection) {
+            if (! $collection instanceof Collection) {
+                continue;
+            }
+
+            $categories[] = ['id' => (int) $collection->getKey(), 'name' => (string) ($collection->translateAttribute('name') ?? 'Category')];
+        }
+
+        return $categories;
     }
 
     /**
@@ -83,7 +90,7 @@ final class Storefront
         foreach ($products as $product) {
             $cents = array_filter(array_map(fn (ProductVariant $variant): ?int => $prices[$variant->getKey()] ?? null, $variants->get($product->getKey(), collect())->all()));
             $cards[] = [
-                'id' => $product->getKey(),
+                'id' => (int) $product->getKey(),
                 'name' => (string) ($product->translateAttribute('name') ?? 'Item'),
                 'from_cents' => $cents === [] ? null : min($cents),
                 'image' => $this->catalogue->mediaOf($product->getKey())[0]['id'] ?? null,

@@ -7,14 +7,17 @@ use App\Enums\OrderState;
 use App\Filament\Client\Pages\Concerns\ChecksShopAccess;
 use App\Lunar\Models\OrderAddress;
 use App\Models\OrderDetail;
-use App\Orders\CardPayments;
 use App\Orders\OrderSummary;
+use App\Payments\PaymentIntentService;
+use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Panel;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
+use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\Locked;
 use Override;
+use Throwable;
 
 /**
  * The order confirmation: order number, state, what was ordered and who pays, where it goes and
@@ -33,6 +36,10 @@ class OrderConfirmationPage extends Page
     #[Locked]
     public int $order = 0;
 
+    /** Stripe's one-time secret for this order's card form. Set only for the buyer, by preparePayment(). */
+    #[Locked]
+    public ?string $clientSecret = null;
+
     public static function getRoutePath(Panel $panel): string
     {
         return '/orders/{orderId}';
@@ -42,6 +49,27 @@ class OrderConfirmationPage extends Page
     {
         $this->order = $orderId;
         abort_if($this->detail() === null, 404);
+    }
+
+    /**
+     * Opens the card form: only the person who placed the order, only while it waits for payment.
+     * The amount is the order's card total on the server; nothing from the browser is used.
+     */
+    public function preparePayment(): void
+    {
+        $detail = $this->detail();
+        $me = self::me();
+
+        if ($detail === null || $me === null || $detail->state !== OrderState::AwaitingPayment || $detail->buyer_membership_id !== $me->getKey()) {
+            return;
+        }
+
+        try {
+            $this->clientSecret = app(PaymentIntentService::class)->forOrder($detail->order_id)->clientSecret;
+        } catch (Throwable $failure) {
+            Log::warning('Card form could not be opened.', ['order_id' => $detail->order_id, 'error' => $failure->getMessage()]);
+            Notification::make()->danger()->title('Card payment isn’t available right now')->body('Nothing was charged. Please try again in a moment.')->send();
+        }
     }
 
     #[Override]
@@ -56,7 +84,12 @@ class OrderConfirmationPage extends Page
             'address' => $address === null ? null : trim("{$address->first_name}, {$address->line_one}".($address->line_two ? ", {$address->line_two}" : '').", {$address->city} {$address->state} {$address->postcode}", ', '),
             'place' => $address?->company_name,
             'fields' => $detail->fieldsShownOn(FieldShowsOn::OrderForm),
-            'payUrl' => $detail->state === OrderState::AwaitingPayment ? app(CardPayments::class)->startUrl($detail->order_id) : null,
+            'isBuyer' => $detail->buyer_membership_id === self::me()?->getKey(),
+            'canPay' => $detail->state === OrderState::AwaitingPayment && $detail->buyer_membership_id === self::me()?->getKey()
+                && is_string(config('services.stripe.key')) && config('services.stripe.key') !== '',
+            'clientSecret' => $detail->state === OrderState::AwaitingPayment ? $this->clientSecret : null,
+            'publishableKey' => (string) config('services.stripe.key'),
+            'returnUrl' => self::getUrl(['orderId' => $detail->order_id]),
             'shopUrl' => Shop::getUrl(),
         ])]);
     }

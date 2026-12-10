@@ -117,4 +117,8 @@ return [
         ["DB::unprepared(<<<'SQL'", 'Static DDL in up(): trigger allowing only received to outcome on stripe_events. No user input.'],
         ["DB::unprepared(<<<'SQL'", 'Static DDL in down(): removes the trigger and function. No user input.'],
     ],
+    'database/migrations/2026_12_11_100000_wire_payments_to_orders.php' => [
+        ["DB::unprepared(<<<'SQL'", 'Static DDL in up(): trigger that keeps a line\'s refund requests at or below what was paid. No user input.'],
+        ["DB::unprepared('drop trigger if exists refund_requests_cap on refund_requests; drop function if exists refund_requests_check_cap();');", 'Static DDL in down(): removes the trigger and function. No user input.'],
+    ],
 ];

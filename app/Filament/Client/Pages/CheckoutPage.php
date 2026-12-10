@@ -134,7 +134,7 @@ class CheckoutPage extends Page
         }
 
         ['preview' => $preview, 'problem' => $problem] = $this->preview();
-        $choices = $preview?->choices ?? [];
+        $choices = $preview->choices ?? [];
 
         if ($choices !== [] && ! in_array($this->delivery, array_map(fn ($choice): string => $choice->key, $choices), true)) {
             $this->delivery = $choices[0]->needsAddress ? '' : $choices[0]->key;
@@ -148,7 +148,7 @@ class CheckoutPage extends Page
             'lines' => array_map(fn ($line): array => [
                 'name' => $line->label, 'quantity' => $line->quantity, 'covered' => $line->payer->value === 'employer',
                 'total' => OrderSummary::dollars($line->lineTotalCents()),
-            ], $preview?->lines ?? []),
+            ], $preview->lines ?? []),
             'totals' => $preview === null ? null : [
                 'employer' => OrderSummary::dollars($preview->totals['employer_cents']),
                 'card' => OrderSummary::dollars($preview->totals['card_cents']),

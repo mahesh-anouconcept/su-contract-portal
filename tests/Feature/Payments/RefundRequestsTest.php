@@ -26,7 +26,7 @@ beforeEach(function () {
     $this->orders->add($this->orderId, $this->contract->id, 5000, intent: 'pi_1');
     $this->stripe->intent('pi_1', 5000, 'succeeded');
     $this->ask = fn (int $line, string $cause, int $cents) => inContract($this->contract, fn () => RefundRequest::factory()->create([
-        'order_id' => $this->orderId, 'order_line_id' => $line, 'cause' => $cause, 'amount_cents' => $cents, 'payment_intent_id' => 'pi_1',
+        'order_id' => $this->orderId, 'order_line_id' => refundLine($this->orderId, $line), 'cause' => $cause, 'amount_cents' => $cents, 'payment_intent_id' => 'pi_1',
     ]));
     $this->send = fn () => app(RefundSender::class)->sendAll();
     $this->reload = fn (RefundRequest $r) => inContract($this->contract, fn () => RefundRequest::find($r->id));
@@ -91,7 +91,7 @@ describe('sending', function () {
     });
 
     it('reads the payment intent from the order when 12B wrote the request without one, and keeps it', function () {
-        $r = inContract($this->contract, fn () => RefundRequest::factory()->create(['order_id' => $this->orderId, 'order_line_id' => 150, 'amount_cents' => 700, 'payment_intent_id' => null]));
+        $r = inContract($this->contract, fn () => RefundRequest::factory()->create(['order_id' => $this->orderId, 'order_line_id' => refundLine($this->orderId, 150), 'amount_cents' => 700, 'payment_intent_id' => null]));
 
         ($this->send)();
 
@@ -101,7 +101,7 @@ describe('sending', function () {
 
     it('waits, without failing, while the order has no payment intent yet', function () {
         $this->orders->orders[$this->orderId]['intent'] = null;
-        $r = inContract($this->contract, fn () => RefundRequest::factory()->create(['order_id' => $this->orderId, 'order_line_id' => 150, 'amount_cents' => 700, 'payment_intent_id' => null]));
+        $r = inContract($this->contract, fn () => RefundRequest::factory()->create(['order_id' => $this->orderId, 'order_line_id' => refundLine($this->orderId, 150), 'amount_cents' => 700, 'payment_intent_id' => null]));
 
         ($this->send)();
 
@@ -267,7 +267,7 @@ describe('sending', function () {
         $this->orders->add($otherOrder, $other->id, 900, intent: 'pi_2');
         $this->stripe->intent('pi_2', 900, 'succeeded');
         ($this->ask)(101, 'a', 1000);
-        inContract($other, fn () => RefundRequest::factory()->create(['order_id' => $otherOrder, 'order_line_id' => 301, 'amount_cents' => 900, 'payment_intent_id' => 'pi_2']));
+        inContract($other, fn () => RefundRequest::factory()->create(['order_id' => $otherOrder, 'order_line_id' => refundLine($otherOrder, 301), 'amount_cents' => 900, 'payment_intent_id' => 'pi_2']));
 
         ($this->send)();
 
@@ -293,7 +293,7 @@ describe('two contracts', function () {
     beforeEach(function () {
         $this->other = contractWithVersion();
         $this->otherOrder = pinOrderIn($this->other);
-        $this->theirs = inContract($this->other, fn () => RefundRequest::factory()->create(['order_id' => $this->otherOrder, 'order_line_id' => 301, 'amount_cents' => 900, 'payment_intent_id' => 'pi_2']));
+        $this->theirs = inContract($this->other, fn () => RefundRequest::factory()->create(['order_id' => $this->otherOrder, 'order_line_id' => refundLine($this->otherOrder, 301), 'amount_cents' => 900, 'payment_intent_id' => 'pi_2']));
         $this->mine = ($this->ask)(101, 'a', 1000);
     });
 

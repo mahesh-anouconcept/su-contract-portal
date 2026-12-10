@@ -272,8 +272,16 @@ describe('refund requests', function () {
         $again = ($this->ask)('edit:2', 1100);
         expect($again->amount_cents)->toBe(1100);
 
-        // ...and counts again once staff repaid it another way
+        // ...and repaying the failed one another way would refund the line twice, so it is refused
+        expect(fn () => app(RefundRequests::class)->recordAlternativeRefund($failed->id, 'BANK-1'))->toThrow(OrderRefused::class, 'more than was paid');
+    });
+
+    it('counts a failed refund against the line again once staff record the bank transfer', function () {
+        $failed = ($this->ask)('edit:1', 1100);
+        DB::transaction(fn () => $failed->forceFill(['status' => RefundStatus::Failed])->save());
+
         app(RefundRequests::class)->recordAlternativeRefund($failed->id, 'BANK-1');
+
         expect(fn () => ($this->ask)('edit:3', 1))->toThrow(OrderRefused::class, 'more than was paid');
     });
 

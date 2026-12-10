@@ -28,6 +28,7 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property int $order_id
  * @property int $contract_version_id
  * @property string|null $checkout_key the idempotency key of the checkout that placed the order
+ * @property string|null $payment_intent_id Stripe's intent for the card total, set when the card form is opened
  * @property list<array{key: string, label: string, type: string, value: string, shows_on: list<string>}> $checkout_fields
  * @property OrderState $state
  * @property int|null $buyer_membership_id the person who placed the order

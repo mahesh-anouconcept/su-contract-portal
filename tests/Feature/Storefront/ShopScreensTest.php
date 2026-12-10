@@ -1,20 +1,30 @@
 <?php
 
 use App\Auth\ClientPermissions as P;
+use App\Auth\TermsAcceptance;
+use App\ContractEngine\ContractRulesRefused;
 use App\Filament\Client\Pages\AcceptTerms;
 use App\Filament\Client\Pages\CartPage;
 use App\Filament\Client\Pages\CheckoutPage;
 use App\Filament\Client\Pages\OrderConfirmationPage;
 use App\Filament\Client\Pages\ProductPage;
 use App\Filament\Client\Pages\Shop;
+use App\Lunar\Cart\ContractCart;
 use App\Lunar\Models\Order;
+use App\Lunar\Models\Price;
 use App\Models\ClientRole;
 use App\Models\Membership;
+use App\Models\OrderDetail;
 use App\Models\User;
+use App\Orders\Checkout;
 use App\Support\ContractContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Livewire\Livewire;
+use Lunar\FieldTypes\Text;
+use Lunar\FieldTypes\TranslatedText;
+use Lunar\Models\Collection;
 
 beforeEach(function () {
     $this->w = shopWorld();
@@ -60,7 +70,7 @@ describe('the shop home', function () {
     });
 
     it('filters by a category that holds this contract’s products', function () {
-        $collection = Lunar\Models\Collection::factory()->create(['attribute_data' => collect(['name' => new Lunar\FieldTypes\TranslatedText(collect(['en' => new Lunar\FieldTypes\Text('Workwear')]))])]);
+        $collection = Collection::factory()->create(['attribute_data' => collect(['name' => new TranslatedText(collect(['en' => new Text('Workwear')]))])]);
         $collection->products()->attach($this->w['topsProduct']);
         ($this->openAs)($this->person);
 
@@ -142,11 +152,11 @@ describe('the cart page', function () {
     it('shows a stale line with its reason and blocks checkout until it is removed', function () {
         stockCart($this->person, $this->w['tops'], 1);
         stockCart($this->person, $this->w['cap'], 1);
-        App\Lunar\Models\Price::query()->where('priceable_id', $this->w['cap']->id)->firstOrFail()->delete();
+        Price::query()->where('priceable_id', $this->w['cap']->id)->firstOrFail()->delete();
         ($this->openAs)($this->person);
 
         Livewire::test(CartPage::class)->assertSee('has no price for your contract')->assertSeeHtml('disabled');
-        $stale = collect(app(App\Lunar\Cart\ContractCart::class)->view()->unavailableLines)->sole();
+        $stale = collect(app(ContractCart::class)->view()->unavailableLines)->sole();
         Livewire::test(CartPage::class)->call('remove', $stale->id)->assertDontSee('has no price');
     });
 
@@ -181,12 +191,13 @@ describe('checkout and confirmation', function () {
         stockCart($this->person, $this->w['tops'], 3);
         ($this->openAs)($this->person);
 
+        config()->set('services.stripe.key', '');
         $page = Livewire::test(CheckoutPage::class)
             ->assertSee('Delivery')->assertSee('East')->assertSee('1 East Street')->assertSee('Covered by allowance')->assertSee('$11.00')
             ->assertSee('After you place the order, you pay $11.00 by card.');
         $page->call('placeOrder')->assertHasNoErrors()->assertRedirect();
 
-        $order = App\Models\OrderDetail::query()->sole();
+        $order = OrderDetail::query()->sole();
         Livewire::test(OrderConfirmationPage::class, ['orderId' => $order->order_id])
             ->assertSee('Thank you, your order is in')->assertSee('#'.$order->order_id)->assertSee('Waiting for payment')
             ->assertSee('You still need to pay $11.00 by card')->assertSee('Card payment isn’t open yet')->assertSee('1 East Street');
@@ -254,14 +265,14 @@ describe('checkout and confirmation', function () {
         $page->call('$refresh')->assertDontSee('has no delivery address yet');
         $page->call('placeOrder')->assertRedirect();
 
-        expect(App\Models\OrderDetail::query()->sole()->wearer_membership_id)->toBe($w['eastUser']->id);
+        expect(OrderDetail::query()->sole()->wearer_membership_id)->toBe($w['eastUser']->id);
     });
 
     it('opens an order for the person who placed it and the person it is for, and nobody else', function () {
         $this->w['branchAdminRole']->forceFill(['permissions' => [...$this->w['branchAdminRole']->permissions, P::ORDER_FOR_OTHERS]])->save();
         stockCart($this->w['eastAdmin'], $this->w['tops'], 1);
         actAs($this->w['eastAdmin']);
-        $order = app(App\Orders\Checkout::class)->place($this->person->id, 'branch:'.$this->w['east']->id, [], (string) Illuminate\Support\Str::uuid());
+        $order = app(Checkout::class)->place($this->person->id, 'branch:'.$this->w['east']->id, [], (string) Str::uuid());
         $theirs = shopWorld();
         app(ContractContext::class)->set($this->w['contract']);
 
@@ -322,7 +333,7 @@ describe('terms and privacy', function () {
         Livewire::test(AcceptTerms::class)->call('accept')->assertRedirect(Shop::getUrl());
 
         $user = User::query()->findOrFail($this->person->user_id);
-        expect($user->terms_version)->toBe(App\Auth\TermsAcceptance::VERSION)->and($user->terms_accepted_at)->not->toBeNull()
+        expect($user->terms_version)->toBe(TermsAcceptance::VERSION)->and($user->terms_accepted_at)->not->toBeNull()
             ->and(DB::table('audits')->where('auditable_type', $user->getMorphClass())->where('auditable_id', $user->id)->where('event', 'updated')->orderByDesc('id')->value('new_values'))->toContain('terms_version');
 
         ($this->openAs)($this->person, http: true);
@@ -358,7 +369,7 @@ describe('the help footer', function () {
 
         foreach ([['email' => 'not-an-email'], ['phone' => 'call me maybe'], ['note' => 'No way to reach us'], ['email' => 'a@b.example', 'note' => str_repeat('x', 301)]] as $data) {
             $bad = [...$parts, 'basic_info' => [['type' => 'help_contact', 'data' => $data]]];
-            expect(fn () => publishVersion($bad))->toThrow(App\ContractEngine\ContractRulesRefused::class);
+            expect(fn () => publishVersion($bad))->toThrow(ContractRulesRefused::class);
         }
     });
 

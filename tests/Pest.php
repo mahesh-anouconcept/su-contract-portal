@@ -5,8 +5,8 @@ use App\Allowances\Balance;
 use App\Allowances\OrderLines;
 use App\Auth\ClientPermissions as P;
 use App\Auth\StaffRoles;
-use App\Auth\TermsAcceptance;
 use App\Auth\StepUp;
+use App\Auth\TermsAcceptance;
 use App\ContractEngine\ContractVersions;
 use App\Enums\AllowanceMode;
 use App\Enums\Payer;
@@ -14,6 +14,7 @@ use App\Lunar\Cart\ContractCart;
 use App\Lunar\Models\ContractProduct;
 use App\Lunar\Models\ContractProductVariant;
 use App\Lunar\Models\CustomerGroup;
+use App\Lunar\Models\Order;
 use App\Lunar\Models\Price;
 use App\Models\Account;
 use App\Models\AllowanceAccount;
@@ -29,7 +30,6 @@ use App\Models\OrderDetail;
 use App\Models\Role;
 use App\Models\User;
 use App\Orders\OrderSubmission;
-use App\Orders\PlacedLines;
 use App\Orders\PlannedLine;
 use App\Support\ContractContext;
 use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthentication;
@@ -39,7 +39,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Lunar\Admin\Models\Staff;
@@ -48,7 +47,6 @@ use Lunar\FieldTypes\TranslatedText;
 use Lunar\Models\Channel;
 use Lunar\Models\Currency;
 use Lunar\Models\Language;
-use App\Lunar\Models\Order;
 use Lunar\Models\Product;
 use Lunar\Models\ProductVariant;
 use Lunar\Models\TaxClass;
@@ -62,6 +60,7 @@ use Tests\TestCase;
 
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
+    ->beforeEach(fn () => FakeStripe::install()) // no feature test can reach Stripe, even with real keys in .env
     ->in('Feature');
 
 /**
@@ -782,6 +781,22 @@ function contractWithVersion(): Contract
 }
 
 /** Task 14: a Lunar order pinned in the contract (refund requests need a real order of their contract). Returns its id. */
+/**
+ * A real order line (employee-paid, $10,000.00) for refund tests, one per order and key, in the
+ * current contract. Refund requests are tied to real lines by the database.
+ */
+function refundLine(int $orderId, int $key): int
+{
+    static $made = [];
+
+    return $made["{$orderId}:{$key}"] ??= (function () use ($orderId): int {
+        $contractId = app(ContractContext::class)->id();
+        $member = Membership::query()->where('contract_id', $contractId)->orderBy('id')->firstOrFail();
+
+        return StubOrderLines::line($contractId, $member->id, contractProduct(), 1, ['payer' => 'employee', 'unit_cents' => 1000000], $orderId);
+    })();
+}
+
 function pinOrderIn(Contract $contract): int
 {
     return inContract($contract, function () use ($contract): int {

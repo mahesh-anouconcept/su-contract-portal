@@ -82,7 +82,7 @@ final class OrderWriter
             'type' => 'physical',
             'description' => $planned->label,
             'option' => $variant?->getOption(),
-            'identifier' => (string) ($variant?->sku ?? $planned->type),
+            'identifier' => $variant === null ? $planned->type : (string) $variant->sku,
             'unit_price' => $planned->unitCents,
             'unit_quantity' => 1,
             'quantity' => $planned->quantity,

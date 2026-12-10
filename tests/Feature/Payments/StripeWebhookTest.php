@@ -187,7 +187,7 @@ describe('payment events', function () {
 describe('refund events', function () {
     beforeEach(function () {
         $this->request = inContract($this->contract, function () {
-            $r = RefundRequest::factory()->sent('re_1')->create(['order_id' => pinOrderIn($this->contract), 'order_line_id' => 101, 'amount_cents' => 3000, 'payment_intent_id' => 'pi_1']);
+            $r = RefundRequest::factory()->sent('re_1')->create(['order_id' => $orderId = pinOrderIn($this->contract), 'order_line_id' => refundLine($orderId, 101), 'amount_cents' => 3000, 'payment_intent_id' => 'pi_1']);
 
             return $r;
         });

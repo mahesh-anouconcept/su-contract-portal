@@ -17,6 +17,7 @@ use Filament\Pages\Page;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Lunar\Models\Product;
 use Lunar\Models\ProductVariant;
 use Override;
 
@@ -83,7 +84,11 @@ class CartPage extends Page
         $paid = [];
         $totals = null;
 
-        foreach ($cart?->lines ?? [] as $line) {
+        foreach ($cart->lines ?? [] as $line) {
+            if (! $line instanceof CartLine) {
+                continue;
+            }
+
             $variant = $line->purchasable;
             $lines[] = [
                 'id' => $line->id,
@@ -99,7 +104,7 @@ class CartPage extends Page
             'id' => $line->id,
             'name' => $line->purchasable instanceof ProductVariant ? self::label($line->purchasable) : 'An item',
             'reason' => (string) $line->unavailableReason,
-        ], $cart?->unavailableLines ?? []);
+        ], $cart->unavailableLines ?? []);
 
         if ($cart !== null && $lines !== [] && $stale === [] && $me !== null) {
             try {
@@ -135,7 +140,8 @@ class CartPage extends Page
 
     private static function label(ProductVariant $variant): string
     {
-        $name = (string) ($variant->product?->translateAttribute('name') ?? 'Item');
+        $product = $variant->product;
+        $name = $product instanceof Product ? (string) ($product->translateAttribute('name') ?? 'Item') : 'Item';
         $option = $variant->getOption();
 
         return $option === '' ? $name : "{$name} ({$option})";

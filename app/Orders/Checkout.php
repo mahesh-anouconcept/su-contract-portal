@@ -10,6 +10,7 @@ use App\ContractEngine\ContractVersions;
 use App\ContractEngine\DeliveryChoice;
 use App\ContractEngine\DeliveryRules;
 use App\Enums\ApprovalMode;
+use App\Enums\OrderState;
 use App\Lunar\Cart\CartRefused;
 use App\Lunar\Cart\ContractCart;
 use App\Lunar\Models\Cart;
@@ -19,11 +20,14 @@ use App\Models\Membership;
 use App\Models\OrderDetail;
 use App\Models\PersonAddress;
 use App\Models\User;
+use App\Payments\PaymentIntentService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Lunar\Models\Product;
 use Lunar\Models\ProductVariant;
+use Throwable;
 
 /**
  * The checkout: the signed-in person turns their cart into an order for themselves or for someone
@@ -52,6 +56,7 @@ final class Checkout
         private readonly OrderWriter $writer,
         private readonly OrderSubmission $submission,
         private readonly TermsAcceptance $terms,
+        private readonly PaymentIntentService $payments,
     ) {}
 
     /**
@@ -122,7 +127,28 @@ final class Checkout
             return $order->getKey();
         });
 
-        return OrderDetail::query()->where('order_id', $orderId)->firstOrFail();
+        $placed = OrderDetail::query()->where('order_id', $orderId)->firstOrFail();
+        $this->openPayment($placed);
+
+        return $placed->refresh();
+    }
+
+    /**
+     * Creates (or reuses) Stripe's payment intent for the card total once the order is saved.
+     * It runs after the order's transaction on purpose: a Stripe outage must not lose the order,
+     * and the confirmation page opens the intent again when the person pays.
+     */
+    private function openPayment(OrderDetail $placed): void
+    {
+        if ($placed->state !== OrderState::AwaitingPayment) {
+            return;
+        }
+
+        try {
+            $this->payments->forOrder($placed->order_id);
+        } catch (Throwable $failure) {
+            report($failure);
+        }
     }
 
     /** The signed-in buyer: active, with the terms accepted. Locked for the rest of the transaction when asked. */
@@ -173,13 +199,14 @@ final class Checkout
         $items = [];
 
         foreach ($cart->lines as $line) {
-            $variant = $line->purchasable;
+            $variant = $line instanceof CartLine ? $line->purchasable : null;
 
             if (! $line instanceof CartLine || ! $variant instanceof ProductVariant || $line->unitPriceInclTax === null || $line->unitPrice === null) {
                 throw new CartRefused('Remove the unavailable items from your cart to continue.');
             }
 
-            $name = (string) ($variant->product?->translateAttribute('name') ?? 'Item');
+            $product = $variant->product;
+            $name = $product instanceof Product ? (string) ($product->translateAttribute('name') ?? 'Item') : 'Item';
             $option = $variant->getOption();
             $incl = (int) $line->unitPriceInclTax->value;
             $items[] = new PricedItem(

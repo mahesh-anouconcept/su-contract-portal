@@ -9,6 +9,7 @@ use App\Lunar\Models\Order;
 use App\Lunar\Models\OrderAddress;
 use App\Lunar\Models\OrderLine;
 use App\Lunar\Models\Price;
+use App\Lunar\Models\Transaction;
 use App\Models\Contract;
 use App\Models\Scopes\ContractScope;
 use Closure;
@@ -32,6 +33,7 @@ use Lunar\Models\Contracts\Order as OrderContract;
 use Lunar\Models\Contracts\OrderAddress as OrderAddressContract;
 use Lunar\Models\Contracts\OrderLine as OrderLineContract;
 use Lunar\Models\Contracts\Price as PriceContract;
+use Lunar\Models\Contracts\Transaction as TransactionContract;
 use Lunar\Models\Currency;
 use Lunar\Models\CustomerGroup as LunarCustomerGroup;
 use Lunar\Models\Discount;
@@ -60,6 +62,7 @@ final class LunarCoreServiceProvider extends LunarServiceProvider
         ModelManifest::replace(OrderContract::class, Order::class);
         ModelManifest::replace(OrderLineContract::class, OrderLine::class);
         ModelManifest::replace(OrderAddressContract::class, OrderAddress::class);
+        ModelManifest::replace(TransactionContract::class, Transaction::class);
 
         parent::boot();
 
@@ -71,12 +74,12 @@ final class LunarCoreServiceProvider extends LunarServiceProvider
         LunarOrder::addGlobalScope(new ContractScope);
         LunarOrderLine::addGlobalScope(new ContractScope);
         LunarOrderAddress::addGlobalScope(new ContractScope);
-        // Transactions are written by task 14's payment code, which sets the contract; reads are scoped here.
         LunarTransaction::addGlobalScope(new ContractScope);
         $this->refuseBaseClassWrites([
             LunarPrice::class => Price::class, LunarCustomerGroup::class => CustomerGroup::class,
             LunarCart::class => Cart::class, LunarCartLine::class => CartLine::class,
             LunarOrder::class => Order::class, LunarOrderLine::class => OrderLine::class, LunarOrderAddress::class => OrderAddress::class,
+            LunarTransaction::class => Transaction::class,
         ]);
 
         // Carts belong to a contract member, never to a session: no guest cart is attached or merged at sign-in.

@@ -81,6 +81,22 @@ final class RefundRequests
                 throw new OrderRefused('Write the bank transfer reference, up to 120 characters.');
             }
 
+            // It counts against the line again: refuse in words, before the database's own cap does.
+            $others = (int) RefundRequest::query()->where('order_line_id', $request->order_line_id)->whereKeyNot($request->id)
+                ->where(fn ($counted) => $counted->where('status', '<>', RefundStatus::Failed)->orWhereNotNull('alternative_refund_recorded_at'))
+                ->sum('amount_cents');
+            $paid = 0;
+
+            foreach ($this->lines->ofOrder($request->order_id) as $line) {
+                if ($line->id === $request->order_line_id) {
+                    $paid = $line->lineTotalCents;
+                }
+            }
+
+            if ($others + $request->amount_cents > $paid) {
+                throw new OrderRefused('That would refund more than was paid for this item.');
+            }
+
             $request->forceFill(['alternative_refund_reference' => $reference, 'alternative_refund_recorded_at' => now()])->save();
 
             return $request;

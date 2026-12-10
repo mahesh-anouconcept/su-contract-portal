@@ -180,6 +180,13 @@ describe('submitting an order', function () {
         ];
 
         foreach ($forgeries as $name => $line) {
+            if ($name === 'a product another contract sells') {
+                // The database refuses the line itself: a line can only name a product its own contract sells.
+                expect(dbRefuses(fn () => placeOrder($this->person, $this->person, [$line])))->toBeTrue();
+
+                continue;
+            }
+
             $id = placeOrder($this->person, $this->person, [$line]);
             $before = orderData();
 
