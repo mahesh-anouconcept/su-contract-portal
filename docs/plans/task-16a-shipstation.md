@@ -87,7 +87,7 @@ How many days after shipping does an order count as delivered when there is no t
 ## Checklist
 
 - [ ] Plan review (Fable)
-- [ ] Build
+- [x] Build (11/12/2026; see docs/features/task-16-shipstation.md for deviations)
 - [ ] Interim review (Opus)
 - [ ] Final review (Fable), CI green, merge
 
