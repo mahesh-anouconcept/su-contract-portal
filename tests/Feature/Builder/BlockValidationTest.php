@@ -142,7 +142,10 @@ describe('money and numbers', function () {
             ->and(fn () => tidy(ContractPartName::Ordering, 'allowance', ['period_months' => 12, 'reset_basis' => 'fixed_date', 'retroactive_policy' => 'cover', 'cover_days' => 60]))->toThrow(ValidationException::class)
             ->and(fn () => tidy(ContractPartName::Ordering, 'approval', ['approver' => 'manager', 'expiry_days' => 0]))->toThrow(ValidationException::class)
             ->and(fn () => tidy(ContractPartName::Returns, 'returns', ['return_days' => 30, 'reasons' => []]))->toThrow(ValidationException::class)
-            ->and(fn () => tidy(ContractPartName::Invoices, 'invoice_schedule', ['frequency' => 'yearly', 'recipient_name' => 'A', 'recipient_email' => 'a@example.com', 'payment_terms_days' => 14]))->toThrow(ValidationException::class);
+            ->and(fn () => tidy(ContractPartName::Invoices, 'invoice_schedule', ['billing_cycle_days' => 21, 'recipient_name' => 'A', 'recipient_email' => 'a@example.com', 'payment_terms_days' => 14]))->toThrow(ValidationException::class)
+            ->and(fn () => tidy(ContractPartName::Invoices, 'invoice_schedule', ['recipient_name' => 'A', 'recipient_email' => 'a@example.com', 'payment_terms_days' => 14]))->toThrow(ValidationException::class)
+            ->and(fn () => tidy(ContractPartName::Invoices, 'invoice_schedule', ['frequency' => 'yearly', 'billing_cycle_days' => 14, 'recipient_name' => 'A', 'recipient_email' => 'a@example.com', 'payment_terms_days' => 14]))->toThrow(ValidationException::class)
+            ->and(tidy(ContractPartName::Invoices, 'invoice_schedule', ['billing_cycle_days' => '14', 'recipient_name' => 'A', 'recipient_email' => 'a@example.com', 'payment_terms_days' => 14])['billing_cycle_days'])->toBe(14);
     });
 });
 
