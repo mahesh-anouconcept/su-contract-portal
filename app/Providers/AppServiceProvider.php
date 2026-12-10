@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Allowances\NoOrderLines;
+use App\Allowances\OrderLines;
 use App\Auth\ClientAccess;
 use App\Support\ContractContext;
 use Illuminate\Support\ServiceProvider;
@@ -16,6 +18,8 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->scoped(ContractContext::class);
         $this->app->scoped(ClientAccess::class);
+        // Order lines arrive with task 13A, which binds its own implementation.
+        $this->app->bind(OrderLines::class, NoOrderLines::class);
     }
 
     /**
