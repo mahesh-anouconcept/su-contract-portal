@@ -65,7 +65,7 @@ One private B2B platform that runs every Southern Uniforms contract portal.
 7. **No new package** without:
    - checking it on its official Packagist and GitHub pages
    - confirming it is well known and maintained
-   - the owner's approval
+   - approval from a Fable review acting for the owner (owner decision, 10 December 2026), recorded in `docs/plans/package-review.md`. Paid packages still need the owner's written approval (see Budget).
 
    Never install a package name you have not verified. AI-invented package names are an attack route.
 8. **Secrets:**
@@ -77,6 +77,12 @@ One private B2B platform that runs every Southern Uniforms contract portal.
     - Separation of concerns, and composition over inheritance.
     - AHA / rule of three: no abstraction before the third duplicate.
     - SOLID, and no copy-paste.
+
+## Who decides (owner decision, 10 December 2026)
+
+- **The owner wants as little intervention as possible.** When an agent is unsure about a product, design or package question, it asks a Fable review first, not the owner.
+- **Fable also checks the whole business** (a B2B uniform ecommerce platform with a contract engine) against what is planned and built, so whole journeys aren't missed.
+- **The owner is asked only for** what a person must give: credentials, server access, real business details, paid services, legal matters, or a question Fable's answer leaves truly stuck.
 
 ## How we work together
 
