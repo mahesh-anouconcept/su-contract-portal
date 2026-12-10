@@ -99,10 +99,13 @@ class AllowanceEntry extends Model implements AuditableContract, ContractOwned
         return $this->belongsTo(AllowanceAccount::class, 'allowance_account_id');
     }
 
-    /** The expiry posted when this adjustment ended. */
+    /**
+     * The expiry posted when this adjustment ended.
+     *
+     * @return HasOne<AllowanceEntry, $this>
+     */
     public function expiry(): HasOne
     {
-        /** @var HasOne<AllowanceEntry, $this> */
         return $this->hasOne(self::class, 'reverses_entry_id')->where('type', self::EXPIRE);
     }
 

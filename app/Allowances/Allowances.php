@@ -567,7 +567,7 @@ final class Allowances
 
     private function lockedLine(int $lineId): OrderLineFacts
     {
-        return $this->lines->lockForLine($lineId) ?? throw (new ModelNotFoundException)->setModel('order line', [$lineId]);
+        return $this->lines->lockForLine($lineId) ?? throw new ModelNotFoundException("Order line [{$lineId}] not found in this contract.");
     }
 
     private function accountFor(int $membershipId, int $groupId): AllowanceAccount

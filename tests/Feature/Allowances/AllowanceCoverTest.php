@@ -6,6 +6,8 @@ use App\Allowances\Allowances;
 use App\Models\AllowanceEntry;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\StubOrderLines;
 
@@ -103,7 +105,7 @@ it('5: the database allows one cover per unit', function () {
     $cover = $this->allowances->cover($line, 1, 'Approved by Jo Bloggs', $this->staff)[0];
     $row = collect($cover->getAttributes())->except(['id'])->all();
 
-    expect(fn () => DB::transaction(fn () => DB::table('allowance_entries')->insert($row)))->toThrow(Illuminate\Database\UniqueConstraintViolationException::class);
+    expect(fn () => DB::transaction(fn () => DB::table('allowance_entries')->insert($row)))->toThrow(UniqueConstraintViolationException::class);
 });
 
 it('6: refuses while the extra allowance is only for a future period', function () {
@@ -176,6 +178,5 @@ it('cannot cover another contract’s line', function () {
     $theirLine = StubOrderLines::line($other['contract']->id, $other['eastUser']->id, $this->product, 1, ['employer_funded' => false, 'paid_by_card' => true]);
 
     inContract($this->w['contract'], fn () => expect(fn () => $this->allowances->cover($theirLine, 1, 'Approved by Jo Bloggs', $this->staff))
-        ->toThrow(Illuminate\Database\Eloquent\ModelNotFoundException::class));
+        ->toThrow(ModelNotFoundException::class));
 });
-

@@ -77,4 +77,9 @@ return [
         ["DB::statement('alter table lunar_carts drop constraint lunar_carts_member_only_check');", 'Drops the member-only cart CHECK on rollback.'],
         ["DB::statement('drop index lunar_carts_one_open_per_member');", 'Drops the one-open-cart index on rollback.'],
     ],
+    'database/migrations/2026_12_10_090000_create_allowances.php' => [
+        ["DB::unprepared(<<<'SQL'", 'Static DDL in up(): allowance CHECK constraints, partial unique indexes, the add-only and reversal triggers. No user input.'],
+        ['DB::unprepared("revoke update, delete, truncate on allowance_entries from {$quoted};");', 'Revokes writes on the ledger from the app role. Role name comes from config, quoted by the query grammar.'],
+        ["DB::unprepared(<<<'SQL'", 'Static DDL in down(): drops the trigger functions. No user input.'],
+    ],
 ];

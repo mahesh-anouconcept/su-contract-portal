@@ -3,11 +3,15 @@
 use App\Allowances\Allowances;
 use App\Allowances\Periods;
 use App\Auth\ClientAccess;
+use App\Exceptions\MissingContractContext;
 use App\Jobs\ResetAllowances;
 use App\Models\AllowanceEntry;
+use App\Models\AllowanceGroup;
+use App\Models\Membership;
 use App\Support\ContractContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -20,7 +24,7 @@ function sydney(string $time): void
 }
 
 /** [period_start, period_end] of the person's account. */
-function periodOf(App\Models\Membership $person, App\Models\AllowanceGroup $group): array
+function periodOf(Membership $person, AllowanceGroup $group): array
 {
     $account = allowanceAccount($person, $group);
 
@@ -112,7 +116,7 @@ describe('the anniversary reset', function () {
             'source' => 'reset', 'period_start' => '2027-03-15', 'effective_on' => '2027-03-15', 'created_at' => now()];
         DB::table('allowance_entries')->insert($row);
 
-        expect(fn () => DB::transaction(fn () => DB::table('allowance_entries')->insert($row)))->toThrow(Illuminate\Database\UniqueConstraintViolationException::class);
+        expect(fn () => DB::transaction(fn () => DB::table('allowance_entries')->insert($row)))->toThrow(UniqueConstraintViolationException::class);
     });
 
     it('never expires a negative balance', function () {
@@ -202,7 +206,7 @@ describe('moving branch', function () {
     it('keeps the allowance with the person, and the next reset uses their new site’s rule', function () {
         allowanceGroup('Hats', [], [['kind' => 'replacement', 'quantity' => 1], ['kind' => 'replacement', 'quantity' => 4, 'account_id' => $this->w['west']->id]]);
         $this->allowances->start($this->person);
-        $hats = App\Models\AllowanceGroup::query()->where('name', 'Hats')->sole();
+        $hats = AllowanceGroup::query()->where('name', 'Hats')->sole();
         $this->allowances->reserve($this->person, $this->tops->id, 1, StubOrderLines::line($this->w['contract']->id, $this->person->id, $this->product, 1));
 
         actAs($this->w['owner']);
@@ -230,7 +234,7 @@ describe('the reset job', function () {
         Queue::assertPushed(ResetAllowances::class, 2);
 
         // Without its contract context (the middleware sets it), the job is refused.
-        expect(fn () => (new ResetAllowances($this->w['contract']->id))->handle(app(Allowances::class)))->toThrow(App\Exceptions\MissingContractContext::class);
+        expect(fn () => (new ResetAllowances($this->w['contract']->id))->handle(app(Allowances::class)))->toThrow(MissingContractContext::class);
     });
 
     it('resets through the queue with the contract context set and cleared', function () {

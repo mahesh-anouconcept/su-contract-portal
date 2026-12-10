@@ -3,8 +3,11 @@
 use App\Allowances\AllowanceRefused;
 use App\Allowances\AllowanceRequests;
 use App\Allowances\Allowances;
+use App\Auth\ClientAccessRefused;
+use App\Models\AllowanceAccount;
 use App\Models\AllowanceAdjustmentRequest;
 use App\Models\AllowanceEntry;
+use App\Models\Audit;
 use App\Support\ContractContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -30,7 +33,7 @@ describe('adjust', function () {
 
         expect($entry->only(['type', 'quantity', 'reason', 'requested_by', 'actor_staff_id']))->toBe(['type' => 'adjust', 'quantity' => 2, 'reason' => 'Extra shifts', 'requested_by' => 'Site manager Sam', 'actor_staff_id' => $this->adjuster->id])
             ->and(figures($this->person, $this->tops))->toBe([5, 0, 0])
-            ->and(App\Models\Audit::query()->where('auditable_type', AllowanceEntry::class)->where('auditable_id', $entry->id)->sole()->user_id)->toBe($this->adjuster->id);
+            ->and(Audit::query()->where('auditable_type', AllowanceEntry::class)->where('auditable_id', $entry->id)->sole()->user_id)->toBe($this->adjuster->id);
     });
 
     it('refuses everyone else, and changes nothing', function () {
@@ -92,13 +95,13 @@ describe('adjustment requests', function () {
             expect(fn () => $this->requests->request($target, $this->tops->id, 1, 'More please', null, $this->admin))->toThrow(AuthorizationException::class);
         }
 
-        expect(fn () => $this->requests->request($this->admin, $this->tops->id, 1, 'More for me', null, $this->admin))->toThrow(App\Auth\ClientAccessRefused::class);
+        expect(fn () => $this->requests->request($this->admin, $this->tops->id, 1, 'More for me', null, $this->admin))->toThrow(ClientAccessRefused::class);
 
         actAs($this->w['eastAdmin']); // a branch admin without "Request allowance changes"
         expect(fn () => $this->requests->request($this->person, $this->tops->id, 1, 'More please', null, $this->w['eastAdmin']))->toThrow(AuthorizationException::class);
 
         actAs($this->person);
-        expect(fn () => $this->requests->request($this->person, $this->tops->id, 1, 'More please', null, $this->person))->toThrow(App\Auth\ClientAccessRefused::class)
+        expect(fn () => $this->requests->request($this->person, $this->tops->id, 1, 'More please', null, $this->person))->toThrow(ClientAccessRefused::class)
             ->and(allowanceData())->toBe($before);
     });
 
@@ -157,7 +160,7 @@ describe('two contracts', function () {
     });
 
     it('cannot read another contract’s accounts, entries or requests by id', function () {
-        expect(App\Models\AllowanceAccount::query()->where('membership_id', $this->b['eastUser']->id)->exists())->toBeFalse()
+        expect(AllowanceAccount::query()->where('membership_id', $this->b['eastUser']->id)->exists())->toBeFalse()
             ->and(AllowanceEntry::query()->whereIn('id', inContract($this->b['contract'], fn () => AllowanceEntry::query()->pluck('id')))->exists())->toBeFalse()
             ->and(AllowanceAdjustmentRequest::query()->find($this->theirRequest->id))->toBeNull()
             ->and(fn () => $this->allowances->lockAccounts([inContract($this->b['contract'], fn () => allowanceAccount($this->b['eastUser'], $this->theirGroup)->id)]))->toThrow(ModelNotFoundException::class);

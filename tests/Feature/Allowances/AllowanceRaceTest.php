@@ -148,4 +148,3 @@ it('lets two orders touching the same groups in opposite order both finish, with
         ->and($second->wait()->output())->toBe('ok')
         ->and($this->race->table('allowance_entries')->where('type', 'reserve')->count())->toBe(4);
 });
-

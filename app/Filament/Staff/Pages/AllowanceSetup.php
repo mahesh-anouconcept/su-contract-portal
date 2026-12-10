@@ -38,8 +38,8 @@ use UnitEnum;
 class AllowanceSetup extends Page implements HasTable
 {
     use InStaffContract;
-    use StaffAllowanceActor;
     use InteractsWithTable;
+    use StaffAllowanceActor;
 
     protected static ?string $slug = 'allowances/setup';
 

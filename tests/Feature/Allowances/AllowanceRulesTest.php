@@ -7,9 +7,13 @@ use App\Models\AllowanceGroup;
 use App\Models\AllowanceRule;
 use App\Models\AllowanceSettings;
 use App\Models\Audit;
+use App\Models\Membership;
+use App\Support\ContractContext;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Lunar\Models\Product;
 
 beforeEach(function () {
     $this->w = clientWorld();
@@ -19,7 +23,7 @@ beforeEach(function () {
 });
 
 /** A person in the east branch with these details. */
-function personWith(array $details): App\Models\Membership
+function personWith(array $details): Membership
 {
     $person = clientMember(test()->w['east'], test()->w['userRole']);
     $person->forceFill($details)->save();
@@ -90,7 +94,7 @@ describe('publishing rules', function () {
             ->toThrow(AllowanceRefused::class, 'the starter rule for everyone and the starter rule for everyone');
 
         allowanceGroup('Pants', [], [['kind' => 'starter', 'quantity' => 1]]);
-        expect(fn () => allowanceGroup('Pants 2', [], [['kind' => 'starter', 'quantity' => 1], ['kind' => 'starter', 'quantity' => 1]]))->toThrow(Illuminate\Database\UniqueConstraintViolationException::class);
+        expect(fn () => allowanceGroup('Pants 2', [], [['kind' => 'starter', 'quantity' => 1], ['kind' => 'starter', 'quantity' => 1]]))->toThrow(UniqueConstraintViolationException::class);
     });
 
     it('checks the whole contract before publishing (task 8)', function () {
@@ -114,7 +118,7 @@ describe('groups and settings', function () {
     it('links only this contract’s products, each to one group', function () {
         $product = contractProduct();
         $group = $this->rules->saveGroup(null, 'Pants', [$product], $this->staff);
-        $notSold = Lunar\Models\Product::factory()->create()->id;
+        $notSold = Product::factory()->create()->id;
 
         expect($group->products()->pluck('product_id')->all())->toBe([$product])
             ->and(fn () => $this->rules->saveGroup($this->tops, 'Tops', [$product], $this->staff))->toThrow(AllowanceRefused::class, 'one group only')
@@ -182,7 +186,7 @@ describe('two contracts', function () {
         $this->a = $this->w;
         $this->b = clientWorld();
         $this->theirGroup = allowanceGroup('Their tops', [$this->theirProduct = contractProduct()], []);
-        app(App\Support\ContractContext::class)->set($this->a['contract']);
+        app(ContractContext::class)->set($this->a['contract']);
     });
 
     it('cannot find or change another contract’s group by id', function () {
