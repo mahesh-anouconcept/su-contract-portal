@@ -224,7 +224,8 @@ final class StaffInvitations
                 'created_by' => $by?->getKey(),
             ]);
 
-            return URL::signedRoute('staff-invitation.show', ['token' => $token]);
+            // The link outlives the 72-hour token on purpose: an expired token's page offers a new link.
+            return URL::temporarySignedRoute('staff-invitation.show', now()->addDays(30), ['token' => $token]);
         });
     }
 

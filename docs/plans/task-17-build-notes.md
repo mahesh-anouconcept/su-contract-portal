@@ -27,3 +27,5 @@
 9. **Task 7:** store logo and colours per contract, then change `EmailBrand::for()` to read them.
 10. **Owner:** choose the mail service by 28 December, and give SPF and DKIM DNS access by 4 January.
 11. **Every trigger:** send with `$user->notify(new ...)` from inside the contract, and cover the "refused when switched off" path in its own tests.
+12. **Every trigger task:** add a render test with real data (real order, real signed link), not only the sample data used here.
+13. Email links must be `URL::temporarySignedRoute`. `EmailContent` refuses a link with no expiry or a past expiry.

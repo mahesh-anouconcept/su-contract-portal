@@ -87,7 +87,7 @@ it('names the emails that have no contract, and refuses every other email withou
         expect(fn () => SampleEmails::make($type, null))->toThrow(InvalidArgumentException::class);
     }
 
-    $make = fn () => new OrderConfirmation(null, 'X', [], 0, 'A', URL::signedRoute('client-invitation.show', ['contract' => 1, 'token' => 't']));
+    $make = fn () => new OrderConfirmation(null, 'X', [], 0, 'A', URL::temporarySignedRoute('client-invitation.show', now()->addHour(), ['contract' => 1, 'token' => 't']));
     expect($make)->toThrow(TypeError::class);
     expect(fn () => new CardReceiptWithoutContract)->toThrow(MissingContractContext::class);
     expect(fn () => new StaffInvited('x', false))->not->toThrow(ContractMismatch::class);
@@ -163,7 +163,7 @@ it('skips a switched-off email and still sends it for another contract', functio
     $other = Contract::factory()->create();
     $staff = staffWith(['View:ContractEmailsPage']);
     app(ContractEmails::class)->set($this->contract, EmailType::Shipped, false, $staff);
-    $shipped = fn (Contract $c) => new OrderShipped($c->id, 'R1', 'Carrier', 'T1', URL::signedRoute('client-invitation.show', ['contract' => $c->id, 'token' => 't']));
+    $shipped = fn (Contract $c) => new OrderShipped($c->id, 'R1', 'Carrier', 'T1', URL::temporarySignedRoute('client-invitation.show', now()->addHour(), ['contract' => $c->id, 'token' => 't']));
 
     User::factory()->create()->notifyNow($shipped($this->contract));
     expect(sentMessages())->toHaveCount(0);
@@ -253,7 +253,7 @@ it('keeps each contract’s switches apart (two clients, by ID)', function () {
 
 it('shows only the contract’s own brand and data in its emails', function () {
     $b = Contract::factory()->create(['name' => 'Beta Foods']);
-    $url = fn (Contract $c) => URL::signedRoute('client-invitation.show', ['contract' => $c->id, 'token' => 't']);
+    $url = fn (Contract $c) => URL::temporarySignedRoute('client-invitation.show', now()->addHour(), ['contract' => $c->id, 'token' => 't']);
     $order = fn (Contract $c, string $item) => new OrderConfirmation($c->id, 'R1', [['name' => $item, 'quantity' => 1, 'total_cents' => 1000]], 1000, 'Own address', $url($c));
 
     $a = renderedHtml($order($this->contract, 'Acme hi-vis vest'));
@@ -265,7 +265,7 @@ it('shows only the contract’s own brand and data in its emails', function () {
 
 it('fails a queued email whose contract is missing or archived, and sends nothing', function () {
     $user = User::factory()->create();
-    $link = URL::signedRoute('client-invitation.show', ['contract' => 1, 'token' => 't']);
+    $link = URL::temporarySignedRoute('client-invitation.show', now()->addHour(), ['contract' => 1, 'token' => 't']);
 
     expect(fn () => $user->notifyNow(new OrderConfirmation(999999, 'R', [], 0, 'A', $link)))->toThrow(MissingContractContext::class);
 
@@ -289,8 +289,13 @@ it('accepts only signed links of this site, and refuses expired or tampered ones
     expect(URL::hasValidSignature(Request::create($signed)))->toBeTrue()
         ->and(URL::hasValidSignature(Request::create(str_replace('/t?', '/u?', $signed))))->toBeFalse();
 
+    // The app's own guard: no expiry, or an expiry in the past, is refused.
+    $noExpiry = URL::signedRoute('client-invitation.show', ['contract' => 1, 'token' => 't']);
+    expect(fn () => new EmailContent('x', actionLabel: 'Go', actionUrl: $noExpiry))->toThrow(InvalidArgumentException::class);
+
     $this->travel(2)->hours();
-    expect(URL::hasValidSignature(Request::create($signed)))->toBeFalse();
+    expect(fn () => new EmailContent('x', actionLabel: 'Go', actionUrl: $signed))->toThrow(InvalidArgumentException::class)
+        ->and(URL::hasValidSignature(Request::create($signed)))->toBeFalse();
 });
 
 it('records each sent email in the audit log, with no body or link', function () {
@@ -318,7 +323,7 @@ it('audits a failed email and alerts at once', function () {
 });
 
 it('shows times in Australia/Sydney', function () {
-    $notification = new CardReceipt($this->contract->id, 'R1', 1000, Carbon\Carbon::parse('2026-12-10 00:00:00', 'UTC'), URL::signedRoute('client-invitation.show', ['contract' => 1, 'token' => 't']));
+    $notification = new CardReceipt($this->contract->id, 'R1', 1000, Carbon\Carbon::parse('2026-12-10 00:00:00', 'UTC'), URL::temporarySignedRoute('client-invitation.show', now()->addHour(), ['contract' => 1, 'token' => 't']));
 
     expect(renderedHtml($notification))->toContain('10 Dec 2026, 11:00am AEDT')->toContain('$10.00');
 });
@@ -355,4 +360,17 @@ it('shows the contract’s email list to the main admin only, read only', functi
         actAs($w[$who]);
         Livewire::test(EmailSettingsPage::class)->assertForbidden();
     }
+});
+
+it('writes plain-text links that keep their signature, and names with apostrophes', function () {
+    $contract = Contract::factory()->create(['name' => "O'Brien & Sons"]);
+    $notification = SampleEmails::make(EmailType::Shipped, $contract);
+    User::factory()->create()->notifyNow($notification);
+    $all = sentMessages();
+    $message = end($all)->getOriginalMessage();
+    $text = $message->getTextBody();
+
+    expect($text)->not->toContain('&amp;')->not->toContain('&#039;')->toContain("O'Brien & Sons");
+    preg_match('~https?://\S+~', $text, $link);
+    expect(URL::hasValidSignature(Request::create($link[0])))->toBeTrue();
 });

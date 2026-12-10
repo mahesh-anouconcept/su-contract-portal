@@ -1,19 +1,20 @@
-{{ $content->heading }}
+@php($t = fn (mixed $value): Illuminate\Support\HtmlString => new Illuminate\Support\HtmlString((string) $value))
+{{ $t($content->heading) }}
 
 @foreach ($content->lines as $line)
-{{ $line }}
+{{ $t($line) }}
 
 @endforeach
 @foreach ($content->rows as [$label, $value])
-{{ $label }}: {{ $value }}
+{{ $t($label) }}: {{ $t($value) }}
 @endforeach
 @if ($content->actionUrl !== null)
 
-{{ $content->actionLabel }}: {{ $content->actionUrl }}
+{{ $t($content->actionLabel) }}: {{ $t($content->actionUrl) }}
 @endif
 @if ($content->footnote !== null)
 
-{{ $content->footnote }}
+{{ $t($content->footnote) }}
 @endif
 
-{{ $brand->name }}@if ($brand->contractName !== null) - for {{ $brand->contractName }}@endif
+{{ $t($brand->name) }}@if ($brand->contractName !== null) - for {{ $t($brand->contractName) }}@endif

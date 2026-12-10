@@ -4,7 +4,7 @@ namespace App\Emails;
 
 use InvalidArgumentException;
 
-/** Links in emails are signed URLs of this site, and nothing else. */
+/** Links in emails are signed URLs of this site that expire, and nothing else. */
 final class EmailLink
 {
     public static function assertSigned(string $url): void
@@ -15,6 +15,12 @@ final class EmailLink
 
         if (($parts['host'] ?? null) !== $appHost || ! isset($query['signature'])) {
             throw new InvalidArgumentException('An email link must be a signed URL of this site.');
+        }
+
+        $expires = $query['expires'] ?? null;
+
+        if (! is_string($expires) || ! ctype_digit($expires) || (int) $expires <= now()->getTimestamp()) {
+            throw new InvalidArgumentException('An email link must expire, and must not be expired already.');
         }
     }
 }
