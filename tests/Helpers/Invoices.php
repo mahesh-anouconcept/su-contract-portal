@@ -101,3 +101,26 @@ function asStaffSend(Invoice $draft): Invoice
 
     return asStaff($staff, fn (): Invoice => app(App\Invoicing\InvoiceSender::class)->send($draft->id, $staff));
 }
+
+/** Ships the employer line of a world's order, bills it in that contract, and returns the draft. */
+function draftFor(array $w): Invoice
+{
+    return inContract($w['contract'], function () use ($w): Invoice {
+        setLine(lineIdOf($w['orderId']), ['shipped' => 1]);
+        runBilling();
+
+        return Invoice::query()->where('status', 'draft')->orderByDesc('id')->firstOrFail();
+    });
+}
+
+/** Staff holding exactly these invoice permissions. */
+function invoiceStaff(array $permissions): Lunar\Admin\Models\Staff
+{
+    return staffWith($permissions);
+}
+
+/** Runs $callback as staff in the contract, signed in on the staff guard. */
+function asStaffIn(Contract $contract, Lunar\Admin\Models\Staff $staff, Closure $callback): mixed
+{
+    return inContract($contract, fn () => asStaff($staff, $callback));
+}
