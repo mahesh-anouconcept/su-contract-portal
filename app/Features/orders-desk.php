@@ -1,11 +1,14 @@
 <?php
 
+use App\Filament\Staff\Pages\OrdersDesk;
 use App\Filament\Staff\Pages\StaffContractAccessPage;
 
 /** Task 11A: the orders desk, the people directory and which contracts each staff member sees. */
 return [
     'staff' => [
         'pages' => [
+            // Each page checks its own permission (canAccess) and asks again on every Livewire request.
+            OrdersDesk::class => ['routes' => ['pages.order-desk'], 'shield_exclude' => true],
             // Super admin only: canAccess() requires the role and Update:StaffContractAccess.
             StaffContractAccessPage::class => ['routes' => ['pages.staff-contract-access'], 'shield_exclude' => true],
         ],
