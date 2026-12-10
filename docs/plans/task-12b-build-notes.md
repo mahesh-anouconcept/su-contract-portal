@@ -16,7 +16,8 @@ Built on `claude/payer-build` (12A with its review fixes, plus 12C). The plan is
 10. **Races are tested by order, not by processes.** "Approval first, then expiry" and "expiry first, then approval" are both tested, which is what the row lock guarantees. The two-process race of 12A's `AllowanceRaceTest` was not repeated; the order row lock and the state check are the same pattern.
 11. **The late-payment refund** assumes nothing shipped (payment precedes shipping), so it refunds the whole card line.
 12. **Shared files touched** (each needed to register the work, like 12A): `routes/console.php` (hourly `orders:expire`), `AppServiceProvider` (two port bindings), `LunarPanelServiceProvider`, `ClientPanelProvider`, `StaffPanelAccess` and `config/filament-shield.php` (the two pages), `StaffPermissions`, `Outcome` (shows `OrderRefused`), and `tests/Arch/raw-sql-allowlist.php` (the migration's static DDL).
-13. **Funded-by entry.** The plan's `funded_by_entry_id` is not stored: a line has one reserve entry per unit, so it is read from `allowance_entries.order_line_id`. 13A may add a column if it wants one.
+13. **Closed steps and the database state check.** An order that ends closes its open approval steps (decision `closed`, nobody decided it). A database trigger on `order_details` allows only the 20 moves in `OrderState`; a test keeps them in step. A group-less employer line is refused at submit unless the contract's `employer_pays_all` is on.
+14. **Funded-by entry.** The plan's `funded_by_entry_id` is not stored: a line has one reserve entry per unit, so it is read from `allowance_entries.order_line_id`. 13A may add a column if it wants one.
 
 ## Required in 13A, 14 and 16
 
@@ -26,6 +27,7 @@ Built on `claude/payer-build` (12A with its review fixes, plus 12C). The plan is
   - Add `contract_id` to orders and lines, the composite foreign key from `order_details`, the foreign keys for `refund_requests.order_line_id` and `allowance_entries.order_line_id`, and database checks that line totals equal price times quantity.
   - Make `OrderLines::lockForLine()` lock the `order_details` row first.
   - Show the buyer, wearer and payer on order pages (`OrderSummary` is ready to reuse).
+- **13A, refunds:** `refund_requests.order_line_id` needs a foreign key to the order lines, and a composite foreign key tying the line to its order and contract. Until then `RefundRequests::request()` re-reads the line through `PlacedLines::ofOrder()` and refuses a line that isn't in the order.
 - **14:**
   - Implement `CheckoutSessions` (`expire`, `statusOf`).
   - On a verified, de-duplicated payment event call `OrderPayments::received()`; on an expiry event `OrderExits::expirePayment()`.

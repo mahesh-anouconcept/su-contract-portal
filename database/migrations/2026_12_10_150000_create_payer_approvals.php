@@ -96,13 +96,15 @@ return new class extends Migration
 
             alter table order_approvals add constraint order_approvals_kind_check check (kind in ('su', 'client_admin'));
             alter table order_approvals add constraint order_approvals_step_check check (step in (1, 2));
-            alter table order_approvals add constraint order_approvals_decision_check check (decision in ('pending', 'approved', 'rejected'));
+            alter table order_approvals add constraint order_approvals_decision_check check (decision in ('pending', 'approved', 'rejected', 'closed'));
             alter table order_approvals add constraint order_approvals_reason_check
                 check (decision <> 'rejected' or (reason is not null and length(trim(reason)) >= 3));
             -- Only the right kind of person decides a step: staff for an SU step, a client person for a client step.
             alter table order_approvals add constraint order_approvals_decider_check check (
                 (decision = 'pending' and decided_at is null and decided_by_staff_id is null and decided_by_membership_id is null)
-                or (decision <> 'pending' and decided_at is not null and (
+                -- closed: the order ended while the step was open; nobody decided it
+                or (decision = 'closed' and decided_at is not null and decided_by_staff_id is null and decided_by_membership_id is null)
+                or (decision in ('approved', 'rejected') and decided_at is not null and (
                     (kind = 'su' and decided_by_staff_id is not null and decided_by_membership_id is null)
                     or (kind = 'client_admin' and decided_by_membership_id is not null and decided_by_staff_id is null)))
             );
@@ -116,6 +118,18 @@ return new class extends Migration
                 (actor_type in ('staff', 'client') and actor_id is not null)
                 or (actor_type = 'system' and actor_id is null and actor_label is not null)
             );
+
+            -- The database holds the same transition map as App\Enums\OrderState (a test keeps them in step).
+            create or replace function order_details_check_state() returns trigger language plpgsql as $$
+            begin
+                if new.state <> old.state and not ((old.state || '>' || new.state) = any (array['draft>awaiting_payment', 'draft>awaiting_approval', 'draft>approved', 'awaiting_payment>awaiting_approval', 'awaiting_payment>approved', 'awaiting_payment>payment_expired', 'awaiting_payment>cancelled', 'awaiting_approval>approved', 'awaiting_approval>rejected', 'awaiting_approval>approval_expired', 'awaiting_approval>cancelled', 'approved>sent_to_shipstation', 'approved>awaiting_approval', 'approved>cancelled', 'sent_to_shipstation>partially_shipped', 'sent_to_shipstation>shipped', 'sent_to_shipstation>approved', 'partially_shipped>shipped', 'partially_shipped>cancelled', 'shipped>delivered'])) then
+                    raise exception 'an order can''t move from % to %', old.state, new.state;
+                end if;
+                return new;
+            end
+            $$;
+            create trigger order_details_state_moves before update of state on order_details
+                for each row execute function order_details_check_state();
 
             create or replace function order_state_changes_append_only() returns trigger language plpgsql as $$
             begin
@@ -138,6 +152,7 @@ return new class extends Migration
 
     public function down(): void
     {
+        DB::unprepared('drop trigger if exists order_details_state_moves on order_details; drop function if exists order_details_check_state();');
         Schema::dropIfExists('order_state_changes');
         DB::unprepared('drop function if exists order_state_changes_append_only();');
         Schema::dropIfExists('refund_requests');

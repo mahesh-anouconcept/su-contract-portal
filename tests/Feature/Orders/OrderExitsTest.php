@@ -1,20 +1,23 @@
 <?php
 
-use App\Allowances\Allowances;
 use App\Enums\OrderState;
 use App\Enums\Payer;
 use App\Models\AllowanceEntry;
 use App\Models\Audit;
+use App\Models\OrderStateChange;
 use App\Models\RefundRequest;
 use App\Orders\OrderActor;
+use App\Orders\OrderApprovals;
 use App\Orders\OrderExits;
 use App\Orders\OrderPayments;
 use App\Orders\OrderRefused;
 use App\Orders\OrderStates;
 use App\Orders\PlacedLine;
+use App\Orders\PlacedLines;
 use App\Orders\RefundRequests;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
+use Lunar\Admin\Models\Staff;
 use Tests\Support\FakeSessions;
 
 /*
@@ -47,7 +50,7 @@ beforeEach(function () {
     $this->w = orderWorld(approvals: ['mode' => 'su']);
     FakeSessions::use();
     $this->tops = fn (): array => figures($this->w['eastUser'], $this->w['tops']);
-    $this->staff = fn (): \Lunar\Admin\Models\Staff => signedIn(staffWith(['Cancel:Order']));
+    $this->staff = fn (): Staff => signedIn(staffWith(['Cancel:Order']));
 });
 
 describe('cancelling', function () {
@@ -87,7 +90,7 @@ describe('cancelling', function () {
         actAs($this->w['eastUser']);
         expect(app(OrderExits::class)->cancel($id, $this->w['eastUser'], 'Changed my mind'))->toBeTrue()
             ->and(stateOf($id))->toBe('cancelled')
-            ->and(\App\Models\OrderStateChange::query()->where('to_state', 'cancelled')->sole()->actor_type)->toBe('client');
+            ->and(OrderStateChange::query()->where('to_state', 'cancelled')->sole()->actor_type)->toBe('client');
     });
 
     it('needs the Cancel:Order permission for staff', function () {
@@ -104,7 +107,7 @@ describe('cancelling', function () {
 
         foreach (['draft', 'sent_to_shipstation', 'shipped', 'delivered', 'rejected'] as $state) {
             $id = mixedOrder(funded: 0);
-            DB::table('order_details')->where('order_id', $id)->update(['state' => $state]);
+            forceState($id, $state);
             $before = orderData();
 
             expect(fn () => app(OrderExits::class)->cancel($id, $staff, 'Too late'))->toThrow(OrderRefused::class)
@@ -114,7 +117,7 @@ describe('cancelling', function () {
 
     it('after part of the order shipped, releases and refunds only the unshipped units', function () {
         $id = mixedOrder();
-        DB::table('order_details')->where('order_id', $id)->update(['state' => 'partially_shipped']);
+        forceState($id, 'partially_shipped');
         // One of the two funded tops shipped. The card line is 3 x $11.00 here: one shipped.
         DB::table('stub_order_lines')->where('order_id', $id)->where('payer', 'employer')->update(['shipped' => 1]);
         DB::table('stub_order_lines')->where('order_id', $id)->where('payer', 'employee')->update(['quantity' => 3, 'shipped' => 1, 'line_total_cents' => 3300, 'gst_cents' => 300]);
@@ -195,7 +198,7 @@ describe('the other side exits', function () {
     it('rejection after approval expiry, or expiry after rejection, changes nothing', function () {
         $id = mixedOrder();
         $staff = signedIn(staffWith(['Approve:Order']));
-        app(\App\Orders\OrderApprovals::class)->reject($id, $staff, 'Nope');
+        app(OrderApprovals::class)->reject($id, $staff, 'Nope');
         $this->travelTo(now()->addDays(15));
         $before = orderData();
 
@@ -224,7 +227,7 @@ describe('a payment that arrives late, twice, or out of order', function () {
     it('refunds a payment that arrives after the order was cancelled, expired or rejected, once, in full', function () {
         foreach (['cancelled', 'payment_expired', 'rejected', 'approval_expired'] as $state) {
             $id = mixedOrder(paid: false, funded: 0);
-            DB::table('order_details')->where('order_id', $id)->update(['state' => $state]);
+            forceState($id, $state);
 
             expect(app(OrderPayments::class)->received($id))->toBeTrue()
                 ->and(RefundRequest::query()->where('order_id', $id)->get()->map->only(['cause', 'amount_cents'])->all())->toBe([['cause' => 'late_payment', 'amount_cents' => 1100]])
@@ -235,7 +238,7 @@ describe('a payment that arrives late, twice, or out of order', function () {
 
     it('does nothing for a duplicate event on an order that has moved on, and refuses a draft', function () {
         $id = mixedOrder();
-        DB::table('order_details')->where('order_id', $id)->update(['state' => 'approved']);
+        forceState($id, 'approved');
         $before = orderData();
 
         expect(app(OrderPayments::class)->received($id))->toBeFalse()->and(orderData())->toBe($before);
@@ -248,7 +251,7 @@ describe('a payment that arrives late, twice, or out of order', function () {
 describe('refund requests', function () {
     beforeEach(function () {
         $this->id = mixedOrder();
-        $this->card = collect(app(\App\Orders\PlacedLines::class)->ofOrder($this->id))->firstWhere('payer', Payer::Employee);
+        $this->card = collect(app(PlacedLines::class)->ofOrder($this->id))->firstWhere('payer', Payer::Employee);
         $this->ask = fn (string $cause, int $cents, ?PlacedLine $line = null) => DB::transaction(fn () => app(RefundRequests::class)->request(orderOf($this->id), $line ?? $this->card, $cause, $cents));
     });
 
@@ -267,14 +270,24 @@ describe('refund requests', function () {
             ->and(($this->ask)('edit:2', 100)->amount_cents)->toBe(100);
     });
 
+    it('re-reads the line itself: a line that isn’t in this order, or a forged copy of one, is refused', function () {
+        $other = submitOrder($this->w['eastUser'], $this->w['eastUser'], [plannedLine($this->w['product'], 1, Payer::Employee)]);
+        $theirs = collect(app(PlacedLines::class)->ofOrder($other))->first();
+        $forged = new PlacedLine($this->card->id, 1, 1, 'Polo', 1, 0, Payer::Employee, null, 99999, 99999, 0);
+
+        expect(fn () => ($this->ask)('x', 100, $theirs))->toThrow(OrderRefused::class, 'isn’t part of this order')
+            ->and(fn () => ($this->ask)('y', 99999, $forged))->toThrow(OrderRefused::class, 'more than was paid')
+            ->and(RefundRequest::query()->count())->toBe(0);
+    });
+
     it('refuses an employer line, an unpaid order and a zero amount', function () {
-        $employer = collect(app(\App\Orders\PlacedLines::class)->ofOrder($this->id))->firstWhere('payer', Payer::Employer);
+        $employer = collect(app(PlacedLines::class)->ofOrder($this->id))->firstWhere('payer', Payer::Employer);
 
         expect(fn () => ($this->ask)('x', 100, $employer))->toThrow(OrderRefused::class, 'paid by card')
             ->and(fn () => ($this->ask)('x', 0))->toThrow(OrderRefused::class);
 
         $unpaid = mixedOrder(paid: false, funded: 0);
-        $line = collect(app(\App\Orders\PlacedLines::class)->ofOrder($unpaid))->firstWhere('payer', Payer::Employee);
+        $line = collect(app(PlacedLines::class)->ofOrder($unpaid))->firstWhere('payer', Payer::Employee);
         expect(fn () => DB::transaction(fn () => app(RefundRequests::class)->request(orderOf($unpaid), $line, 'x', 100)))->toThrow(OrderRefused::class, 'Nothing was paid');
     });
 

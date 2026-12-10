@@ -643,3 +643,11 @@ function dbRefuses(Closure $statement): bool
 
     return false;
 }
+
+/** Sets an order's state directly for test set-up, stepping round the database's state-move trigger. */
+function forceState(int $orderId, string $state): void
+{
+    DB::statement('alter table order_details disable trigger order_details_state_moves');
+    DB::table('order_details')->where('order_id', $orderId)->update(['state' => $state]);
+    DB::statement('alter table order_details enable trigger order_details_state_moves');
+}

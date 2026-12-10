@@ -21,7 +21,7 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property int $round
  * @property int $step 1 or 2
  * @property string $kind su|client_admin
- * @property string $decision pending|approved|rejected
+ * @property string $decision pending|approved|rejected|closed
  * @property int|null $decided_by_membership_id
  * @property int|null $decided_by_staff_id
  * @property Carbon|null $decided_at
@@ -44,6 +44,9 @@ class OrderApproval extends Model implements AuditableContract, ContractOwned
     public const APPROVED = 'approved';
 
     public const REJECTED = 'rejected';
+
+    /** The order ended while the step was still open; nobody decided it. */
+    public const CLOSED = 'closed';
 
     /** @var list<string> */
     protected $fillable = [];

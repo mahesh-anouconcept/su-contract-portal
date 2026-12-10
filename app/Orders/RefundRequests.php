@@ -17,8 +17,14 @@ use App\Models\RefundRequest;
  */
 final class RefundRequests
 {
+    public function __construct(private readonly PlacedLines $lines) {}
+
     public function request(OrderDetail $locked, PlacedLine $line, string $cause, int $cents): RefundRequest
     {
+        // Trust the saved line, never the caller's copy: it must be a line of this order.
+        $line = collect($this->lines->ofOrder($locked->order_id))->first(fn (PlacedLine $saved): bool => $saved->id === $line->id)
+            ?? throw new OrderRefused('That item isn’t part of this order.');
+
         if ($line->payer !== Payer::Employee) {
             throw new OrderRefused('Only a line the person paid by card can be refunded.');
         }

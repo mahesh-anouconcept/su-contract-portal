@@ -2,6 +2,7 @@
 
 use App\Enums\OrderState;
 use App\Models\Audit;
+use App\Models\OrderDetail;
 use App\Models\OrderStateChange;
 use App\Orders\OrderActor;
 use App\Orders\OrderRefused;
@@ -26,7 +27,7 @@ beforeEach(function () {
     $this->w = orderWorld();
     $this->person = $this->w['eastUser'];
     $this->order = fn (): int => placeOrder($this->person, $this->person, [plannedLine($this->w['product'])]);
-    $this->force = fn (int $id, OrderState $state) => DB::table('order_details')->where('order_id', $id)->update(['state' => $state->value]);
+    $this->force = fn (int $id, OrderState $state) => forceState($id, $state->value);
     $this->system = OrderActor::system('test');
 });
 
@@ -64,14 +65,18 @@ it('allows exactly the planned transitions and refuses every other pair', functi
         ->and(collect(OrderState::cases())->filter->isSideExit()->map->value->values()->all())->toBe(['rejected', 'approval_expired', 'payment_expired', 'cancelled']);
 });
 
-it('keeps the map and the database check in step', function () {
-    $id = ($this->order)();
+it('keeps the database in step with the map: its trigger allows exactly the same 20 moves, and the state check knows every state', function () {
+    foreach (OrderState::cases() as $from) {
+        foreach (OrderState::cases() as $to) {
+            $id = ($this->order)();
+            ($this->force)($id, $from);
+            $refused = dbRefuses(fn () => DB::table('order_details')->where('order_id', $id)->update(['state' => $to->value]));
 
-    foreach (OrderState::cases() as $state) {
-        expect(DB::table('order_details')->where('order_id', $id)->update(['state' => $state->value]))->toBe(1);
+            expect($refused)->toBe($from !== $to && ! in_array($from->value.'>'.$to->value, ALLOWED, true), "{$from->value} to {$to->value}");
+        }
     }
 
-    expect(dbRefuses(fn () => DB::table('order_details')->where('order_id', $id)->update(['state' => 'teleported'])))->toBeTrue();
+    expect(dbRefuses(fn () => DB::table('order_details')->update(['state' => 'teleported'])))->toBeTrue();
 });
 
 it('writes one add-only log line per move, with who and why, and an audit', function () {
@@ -86,7 +91,7 @@ it('writes one add-only log line per move, with who and why, and an audit', func
         'from_state' => OrderState::Approved, 'to_state' => OrderState::SentToShipstation, 'actor_type' => 'staff', 'actor_id' => $staff->id, 'reason' => 'Packed',
     ]);
 
-    $audit = Audit::query()->where('auditable_type', (new \App\Models\OrderDetail)->getMorphClass())->where('auditable_id', orderOf($id)->id)->latest('id')->first();
+    $audit = Audit::query()->where('auditable_type', (new OrderDetail)->getMorphClass())->where('auditable_id', orderOf($id)->id)->latest('id')->first();
     expect($audit->old_values['state'])->toBe('approved')->and($audit->new_values['state'])->toBe('sent_to_shipstation')
         ->and(Audit::query()->where('auditable_type', $log->getMorphClass())->where('auditable_id', $log->id)->exists())->toBeTrue()
         ->and(dbRefuses(fn () => DB::table('order_state_changes')->where('id', $log->id)->update(['reason' => 'x'])))->toBeTrue()

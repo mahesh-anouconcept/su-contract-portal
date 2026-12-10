@@ -109,6 +109,11 @@ final class OrderExits
 
         $this->states->apply($locked, $to, $actor, $reason);
 
+        // Steps still open when the order ends are closed, so no inbox or job ever sees them again.
+        foreach (OrderApproval::query()->where('order_id', $locked->order_id)->where('decision', OrderApproval::PENDING)->orderBy('id')->get() as $open) {
+            $open->forceFill(['decision' => OrderApproval::CLOSED, 'decided_at' => now()])->save();
+        }
+
         $lines = $this->lines->ofOrder($locked->order_id);
         $accountIds = AllowanceEntry::query()->whereIn('order_line_id', array_map(fn (PlacedLine $line): int => $line->id, $lines))
             ->where('type', AllowanceEntry::RESERVE)->distinct()->pluck('allowance_account_id')->map(fn (mixed $id): int => (int) $id)->all();

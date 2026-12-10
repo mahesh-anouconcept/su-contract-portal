@@ -7,7 +7,7 @@
 it('writes an order’s state only in OrderStates', function () {
     $found = array_keys(array_filter(
         projectPhpFiles(['app']),
-        fn (string $code, string $path) => preg_match('/[\'"]state[\'"]\s*=>\s*(\$to\b|OrderState::[A-Z])/', $code) === 1 && $path !== 'app/Orders/OrderStates.php',
+        fn (string $code, string $path) => preg_match('/[\'"]state[\'"]\s*=>\s*(\$to\b|OrderState::[A-Z])|->state\s*=[^=>]|forceFill\(\[[^\]]*[\'"]state[\'"]/', $code) === 1 && $path !== 'app/Orders/OrderStates.php',
         ARRAY_FILTER_USE_BOTH,
     ));
 
