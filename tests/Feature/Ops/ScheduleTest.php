@@ -2,6 +2,7 @@
 
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Spatie\Health\Models\HealthCheckResultHistoryItem;
 
@@ -83,8 +84,16 @@ it('deletes old health result rows when model:prune runs', function () {
         ->and(HealthCheckResultHistoryItem::query()->whereKey($new->id)->exists())->toBeTrue();
 });
 
-it('reads the cron dead-man\'s-switch URL from config', function () {
-    expect(config('health.schedule.heartbeat_url'))->toBe(env('SCHEDULE_HEARTBEAT_URL') ?: null);
-    $this->assertStringContainsString('SCHEDULE_HEARTBEAT_URL', file_get_contents(base_path('config/health.php')));
-    $this->assertStringContainsString('SCHEDULE_HEARTBEAT_URL=', file_get_contents(base_path('.env.example')));
+it('pings the dead-man\'s-switch URL from config when the cron heartbeat is fresh', function () {
+    Http::fake();
+    config(['health.schedule.heartbeat_url' => 'https://heartbeat.example.com/ping/abc']);
+    Artisan::call('health:schedule-check-heartbeat');
+
+    Artisan::call('health:check');
+
+    Http::assertSent(fn ($request) => $request->url() === 'https://heartbeat.example.com/ping/abc');
+});
+
+it('documents SCHEDULE_HEARTBEAT_URL in .env.example', function () {
+    expect(file_get_contents(base_path('.env.example')))->toContain('SCHEDULE_HEARTBEAT_URL=');
 });
