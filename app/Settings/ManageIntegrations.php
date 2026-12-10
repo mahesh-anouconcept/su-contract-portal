@@ -225,7 +225,13 @@ final class ManageIntegrations
         $raw = $row->getRawOriginal('secret');
 
         try {
-            return ! is_string($raw) || $raw === '' || Crypt::decryptString($raw) !== null;
+            if (! is_string($raw) || $raw === '') {
+                return true;
+            }
+
+            Crypt::decryptString($raw);
+
+            return true;
         } catch (DecryptException) {
             return false;
         }
