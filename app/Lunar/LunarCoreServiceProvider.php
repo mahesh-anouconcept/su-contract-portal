@@ -6,9 +6,13 @@ use App\Lunar\Models\Cart;
 use App\Lunar\Models\CartLine;
 use App\Lunar\Models\CustomerGroup;
 use App\Lunar\Models\Media;
+use App\Lunar\Models\Order;
+use App\Lunar\Models\OrderAddress;
+use App\Lunar\Models\OrderLine;
 use App\Lunar\Models\Price;
 use App\Lunar\Models\Product as AuditedProduct;
 use App\Lunar\Models\ProductVariant as AuditedVariant;
+use App\Lunar\Models\Transaction;
 use App\Models\Contract;
 use App\Models\Scopes\ContractScope;
 use Closure;
@@ -29,15 +33,23 @@ use Lunar\Models\Collection;
 use Lunar\Models\Contracts\Cart as CartContract;
 use Lunar\Models\Contracts\CartLine as CartLineContract;
 use Lunar\Models\Contracts\CustomerGroup as CustomerGroupContract;
+use Lunar\Models\Contracts\Order as OrderContract;
+use Lunar\Models\Contracts\OrderAddress as OrderAddressContract;
+use Lunar\Models\Contracts\OrderLine as OrderLineContract;
 use Lunar\Models\Contracts\Price as PriceContract;
 use Lunar\Models\Contracts\Product as ProductContract;
 use Lunar\Models\Contracts\ProductVariant as ProductVariantContract;
+use Lunar\Models\Contracts\Transaction as TransactionContract;
 use Lunar\Models\Currency;
 use Lunar\Models\CustomerGroup as LunarCustomerGroup;
 use Lunar\Models\Discount;
+use Lunar\Models\Order as LunarOrder;
+use Lunar\Models\OrderAddress as LunarOrderAddress;
+use Lunar\Models\OrderLine as LunarOrderLine;
 use Lunar\Models\Price as LunarPrice;
 use Lunar\Models\Product;
 use Lunar\Models\ProductVariant;
+use Lunar\Models\Transaction as LunarTransaction;
 use Lunar\Observers\CurrencyObserver;
 use Lunar\Observers\MediaObserver;
 use Lunar\Observers\PriceObserver;
@@ -67,6 +79,10 @@ final class LunarCoreServiceProvider extends LunarServiceProvider
         ModelManifest::replace(PriceContract::class, Price::class);
         ModelManifest::replace(CartContract::class, Cart::class);
         ModelManifest::replace(CartLineContract::class, CartLine::class);
+        ModelManifest::replace(OrderContract::class, Order::class);
+        ModelManifest::replace(OrderLineContract::class, OrderLine::class);
+        ModelManifest::replace(OrderAddressContract::class, OrderAddress::class);
+        ModelManifest::replace(TransactionContract::class, Transaction::class);
         ModelManifest::replace(ProductContract::class, AuditedProduct::class);
         ModelManifest::replace(ProductVariantContract::class, AuditedVariant::class);
 
@@ -77,9 +93,15 @@ final class LunarCoreServiceProvider extends LunarServiceProvider
         LunarPrice::addGlobalScope(new ContractScope);
         LunarCart::addGlobalScope(new ContractScope);
         LunarCartLine::addGlobalScope(new ContractScope);
+        LunarOrder::addGlobalScope(new ContractScope);
+        LunarOrderLine::addGlobalScope(new ContractScope);
+        LunarOrderAddress::addGlobalScope(new ContractScope);
+        LunarTransaction::addGlobalScope(new ContractScope);
         $this->refuseBaseClassWrites([
             LunarPrice::class => Price::class, LunarCustomerGroup::class => CustomerGroup::class,
             LunarCart::class => Cart::class, LunarCartLine::class => CartLine::class,
+            LunarOrder::class => Order::class, LunarOrderLine::class => OrderLine::class, LunarOrderAddress::class => OrderAddress::class,
+            LunarTransaction::class => Transaction::class,
             Product::class => AuditedProduct::class, ProductVariant::class => AuditedVariant::class,
             SpatieMedia::class => Media::class,
         ]);

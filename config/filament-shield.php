@@ -2,7 +2,18 @@
 
 declare(strict_types=1);
 
+use App\Filament\Staff\Pages\AccountAddresses;
+use App\Filament\Staff\Pages\AllowanceRequestsPage;
+use App\Filament\Staff\Pages\AllowanceSetup;
+use App\Filament\Staff\Pages\ContractBrandPage;
+use App\Filament\Staff\Pages\ContractBuilder;
 use App\Filament\Staff\Pages\ContractCatalogue;
+use App\Filament\Staff\Pages\ContractList;
+use App\Filament\Staff\Pages\ContractVersionHistory;
+use App\Filament\Staff\Pages\IntegrationsPage;
+use App\Filament\Staff\Pages\OrderApprovalsPage;
+use App\Filament\Staff\Pages\PeopleAddresses;
+use App\Filament\Staff\Pages\PeopleAllowances;
 use App\Filament\Staff\Resources\Products\ProductResource;
 use App\Filament\Staff\Resources\Roles\RoleResource;
 use App\Filament\Staff\Resources\Staff\StaffResource;
@@ -93,6 +104,20 @@ return [
             Dashboard::class,
             LunarDashboard::class,
             Taxes::class, // Lunar's tax settings cluster, closed with Lunar's resources
+            // Task 12C pages check their own named permissions (App\Auth\StaffPermissions, Contracts).
+            ContractVersionHistory::class,
+            ContractList::class,
+            ContractBuilder::class,
+            AccountAddresses::class,
+            PeopleAddresses::class,
+            ContractBrandPage::class,
+            // Allowance pages check their own action permissions (Update:Contract, Adjust:Allowance).
+            AllowanceSetup::class,
+            PeopleAllowances::class,
+            AllowanceRequestsPage::class,
+            OrderApprovalsPage::class,
+            PeopleAddresses::class,
+            IntegrationsPage::class, // Task 21: checks the super admin role itself
             ContractCatalogue::class, // checked by its own registry permissions (App\Auth\StaffPermissions::ACTION_ONLY)
         ],
     ],

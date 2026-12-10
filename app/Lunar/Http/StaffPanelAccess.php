@@ -15,10 +15,11 @@ use Symfony\Component\HttpFoundation\Response;
  *   person's current one (deactivation advances it) is signed out, even while they are deactivated.
  * - Only active staff holding a role on the `staff` guard get past it (Lunar lets any staff in).
  * - Until MFA is enrolled, only the MFA setup page and sign-out are reachable.
- * - With MFA, only the (empty) dashboard, the staff, role and catalogue screens (products, with
- *   their variant and image tabs, and the contract catalogue) and the panel's own auth routes are
- *   reachable; each screen then checks its policy. Every Lunar resource stays locked until a
- *   later task audits its writes and adds it here.
+ * - With MFA, only the (empty) dashboard, the staff, role, allowance and catalogue screens (products with their variant and image tabs, and the contract catalogue), the contracts list and
+ *   contract builder (task 8), the contract versions, delivery addresses and people's addresses pages (tasks 12C, 12D),
+ *   the order approvals page (task 12B), contract branding (task 7) and the panel's own auth
+ *   routes are reachable; each screen then checks its policy. Every Lunar resource stays
+ *   locked until a later task audits its writes and adds it here.
  */
 final class StaffPanelAccess
 {
@@ -35,6 +36,22 @@ final class StaffPanelAccess
         'resources.roles.index',
         'resources.roles.create',
         'resources.roles.edit',
+        'pages.contracts',
+        'pages.contract-builder',
+        'pages.contract-versions',
+        'pages.delivery-addresses',
+        // Task 12A: each allowance page checks its own permission (canAccess).
+        'pages.allowances.setup',
+        'pages.allowances.people',
+        'pages.allowances.requests',
+        'pages.people-addresses',
+        'pages.contract-branding',
+        // Task 12B: checks Approve:Order itself (canAccess).
+        'pages.order-approvals',
+        // Task 21: checks the super admin role itself (canAccess).
+        'pages.integrations',
+        // Task 17: checks View:ContractEmailsPage itself (canAccess).
+        'pages.contract-emails',
         'resources.catalogue-products.index',
         'resources.catalogue-products.create',
         'resources.catalogue-products.edit',

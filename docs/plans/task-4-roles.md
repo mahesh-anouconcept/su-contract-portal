@@ -78,7 +78,7 @@ Builds on task 3 (sign-in). It opens both panels, but only to people whose role 
 6. **Client roles don't use Spatie or Shield.**
    - A `client_roles` table: `contract_id` NOT NULL, `BelongsToContract`, audited, an integer `level`, and `permissions` as a JSON list taken from a fixed client permission registry. Catalogue permissions are never in that registry.
    - The membership table `contract_user` gets `client_role_id` with a composite foreign key `(contract_id, client_role_id)` and `unique(contract_id, user_id)`. The invitation's composite foreign key targets that unique key. A partial unique index allows exactly one main admin per contract.
-   - **The ceiling is applied at check time** (the role's permissions intersected with the contract's ceiling), so lowering a ceiling takes effect immediately.
+   - **The ceiling is applied at check time** (the role's permissions intersected with the contract's ceiling), so lowering a ceiling takes effect immediately. Superseded by task 8: the ceiling now applies when its version starts.
    - Tests: a role or account from contract A can't be attached to a membership in contract B, and lowering the ceiling removes access immediately.
 7. **Client restore and levels are defined.**
    - **Restore:** `contract_user.can_restore` is audited and set only by a super-admin action with step-up. It is allowed only on the main admin's membership and checked against `ContractContext`. It is excluded from the client role builder, and cleared automatically if the person stops being the main admin.

@@ -3,16 +3,18 @@
 namespace App\Filament\Auth;
 
 use App\Auth\PanelAccess;
+use App\Notifications\PasswordReset;
 use DanHarrin\LivewireRateLimiting\Exceptions\TooManyRequestsException;
-use Filament\Auth\Notifications\ResetPassword as ResetPasswordNotification;
 use Filament\Auth\Pages\PasswordReset\RequestPasswordReset as FilamentRequestPasswordReset;
 use Filament\Facades\Filament;
+use Filament\Panel;
 use Filament\Support\Components\Attributes\Exposed;
 use Illuminate\Auth\Passwords\PasswordBroker;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\CanResetPassword;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Timebox;
 use SensitiveParameter;
 
@@ -47,13 +49,10 @@ class RequestPasswordReset extends FilamentRequestPasswordReset
 
             try {
                 // The broker's own per-account throttle may refuse; the response stays the same.
-                $broker->sendResetLink($credentials, function (CanResetPassword $user, #[SensitiveParameter] string $token): void {
-                    $notification = app(ResetPasswordNotification::class, ['token' => $token]);
-                    $notification->url = Filament::getResetPasswordUrl($token, $user);
-
-                    // Sent now, never queued: the reset token must not sit in the jobs table.
-                    if (method_exists($user, 'notifyNow')) {
-                        $user->notifyNow($notification);
+                $broker->sendResetLink($credentials, function (CanResetPassword $user, #[SensitiveParameter] string $token) use ($panel): void {
+                    // Queued encrypted (PasswordReset), so the token never sits readable in the jobs table.
+                    if (method_exists($user, 'notify')) {
+                        $user->notify(new PasswordReset($this->resetUrl($panel, $token, $user)));
                     }
                 });
             } catch (UniqueConstraintViolationException) {
@@ -64,5 +63,17 @@ class RequestPasswordReset extends FilamentRequestPasswordReset
         $this->getSentNotification(Password::RESET_LINK_SENT)?->send();
 
         $this->form->fill();
+    }
+
+    /** A signed link that expires with the broker's token (Filament's own link never expires, and emails must). */
+    private function resetUrl(Panel $panel, #[SensitiveParameter] string $token, CanResetPassword $user): string
+    {
+        $minutes = (int) config('auth.passwords.'.Filament::getAuthPasswordBroker().'.expire', 60);
+
+        return URL::temporarySignedRoute(
+            $panel->generateRouteName('auth.password-reset.reset'),
+            now()->addMinutes($minutes),
+            ['email' => $user->getEmailForPasswordReset(), 'token' => $token],
+        );
     }
 }

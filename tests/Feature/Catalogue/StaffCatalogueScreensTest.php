@@ -74,6 +74,8 @@ it('keeps every other Lunar resource locked for a super admin, with the catalogu
 
     $open = ['pages.dashboard', 'resources.staff.index', 'resources.roles.index', 'resources.roles.create', 'resources.roles.edit',
         'resources.catalogue-products.index', 'resources.catalogue-products.create', 'resources.catalogue-products.edit', 'pages.contract-catalogue',
+        'pages.contracts', 'pages.contract-builder', 'pages.contract-versions', 'pages.delivery-addresses', 'pages.allowances.setup', 'pages.allowances.people',
+        'pages.allowances.requests', 'pages.people-addresses', 'pages.contract-branding', 'pages.order-approvals', 'pages.integrations', 'pages.contract-emails',
         'auth.multi-factor-authentication.set-up-required', 'auth.logout', 'auth.login', 'auth.password-reset.request', 'auth.password-reset.reset'];
     $locked = collect(Route::getRoutes()->getRoutes())->filter(fn ($route) => in_array('GET', $route->methods(), true)
         && str_starts_with((string) $route->getName(), 'filament.lunar.')

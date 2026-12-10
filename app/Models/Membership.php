@@ -8,6 +8,7 @@ use Database\Factories\MembershipFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use OwenIt\Auditing\Auditable;
 use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
@@ -24,7 +25,14 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property int|null $client_role_id
  * @property bool $is_main_admin
  * @property bool $can_restore
+ * @property bool $is_recipient a person ordered for who never signs in (App\Auth\Recipients)
  * @property Carbon|null $deactivated_at
+ * @property Carbon|null $started_on the start date anniversary allowance periods count from
+ * @property string|null $department
+ * @property string|null $employment_type
+ * @property string|null $job_role
+ * @property Carbon|null $address_reminder_sent_at
+ * @property bool|null $addresses_exists only when loaded with withExists('addresses')
  */
 class Membership extends Model implements AuditableContract, ContractOwned
 {
@@ -45,7 +53,10 @@ class Membership extends Model implements AuditableContract, ContractOwned
         return [
             'is_main_admin' => 'boolean',
             'can_restore' => 'boolean',
+            'is_recipient' => 'boolean',
             'deactivated_at' => 'datetime',
+            'started_on' => 'date',
+            'address_reminder_sent_at' => 'datetime',
         ];
     }
 
@@ -65,6 +76,18 @@ class Membership extends Model implements AuditableContract, ContractOwned
     public function role(): BelongsTo
     {
         return $this->belongsTo(ClientRole::class, 'client_role_id');
+    }
+
+    /** @return HasMany<AllowanceAccount, $this> */
+    public function allowanceAccounts(): HasMany
+    {
+        return $this->hasMany(AllowanceAccount::class);
+    }
+
+    /** @return HasMany<PersonAddress, $this> */
+    public function addresses(): HasMany
+    {
+        return $this->hasMany(PersonAddress::class);
     }
 
     public function isActive(): bool

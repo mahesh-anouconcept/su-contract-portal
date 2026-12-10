@@ -29,6 +29,42 @@ final class StaffPermissions
             'description' => 'People in client contracts: who can sign in to each contract’s portal.',
             'permissions' => [
                 'Create:Membership' => 'Invite a contract’s main client admin',
+                'ViewAny:PersonAddress' => 'See people’s delivery addresses',
+                'Update:PersonAddress' => 'Add and change people’s delivery addresses',
+            ],
+        ],
+        'Orders' => [
+            'description' => 'Orders that wait for Southern Uniforms approval, and cancelling orders.',
+            'permissions' => [
+                'Approve:Order' => 'Approve or reject orders that need Southern Uniforms approval',
+                'Cancel:Order' => 'Cancel an order',
+            ],
+        ],
+        'Contracts' => [
+            'description' => 'Each contract’s setup in the contract builder, its published versions, where its orders can be delivered, and how its portal looks.',
+            'permissions' => [
+                'ViewAny:Contract' => 'See contracts and how they are set up',
+                'Create:Contract' => 'Create a contract',
+                'Update:Contract' => 'Change how a contract is set up',
+                'ViewAny:ContractVersion' => 'See contract versions',
+                'Publish:Contract' => 'Publish a new contract version',
+                'ViewAny:Account' => 'See branch, site and sub-agent delivery addresses',
+                'Update:Account' => 'Change delivery addresses and mark sub-agents',
+                'ViewAny:ContractBranding' => 'See each contract’s brand',
+                'Update:ContractBranding' => 'Change a contract’s logo, colours, name and help contact',
+            ],
+        ],
+        'Allowances' => [
+            'description' => 'Uniform allowances in client contracts: how many items people get, and changes to one person’s allowance.',
+            'permissions' => [
+                'Update:Contract' => 'Set up allowance groups, rules and resets',
+                'Adjust:Allowance' => 'Adjust a person’s allowance, approve requests and cover paid items',
+            ],
+        ],
+        'Emails' => [
+            'description' => 'Which optional emails each contract sends. Required emails cannot be switched off.',
+            'permissions' => [
+                'View:ContractEmailsPage' => 'Switch optional emails on or off for a contract',
             ],
         ],
         'Catalogue' => [
@@ -69,17 +105,13 @@ final class StaffPermissions
     ];
 
     /**
-     * Permissions used by actions that are not a Shield resource of their own, so Shield doesn't
-     * generate them: the variant, image and stock screens (tabs and buttons on the product screen),
-     * the contract catalogue page, and Create:Membership (moves to the people directory, task 11A).
+     * Permissions used by actions that have no staff screen of their own, so Shield doesn't generate them.
+     * Create:Membership moves to the people directory screen (task 11A), Update:Contract to the contract
+     * screen (task 8), and the Contracts permissions belong to staff pages (task 12C). Adjust:Allowance is an
+     * action permission. The variant, image and stock permissions are tabs and buttons on the product
+     * screen, and the contract catalogue ones belong to its page (task 18).
      */
-    public const ACTION_ONLY = [
-        'Create:Membership',
-        'ViewAny:ProductVariant', 'Create:ProductVariant', 'Update:ProductVariant', 'Delete:ProductVariant',
-        'ViewAny:ProductImage', 'Create:ProductImage', 'Update:ProductImage', 'Delete:ProductImage',
-        'Update:ProductStock',
-        'ViewAny:ContractCatalogue', 'Update:ContractProduct', 'Update:ContractPrice',
-    ];
+    public const ACTION_ONLY = ['Create:Membership', 'ViewAny:Contract', 'Create:Contract', 'Update:Contract', 'Adjust:Allowance', 'ViewAny:ContractVersion', 'Publish:Contract', 'ViewAny:Account', 'Update:Account', 'ViewAny:ContractBranding', 'Update:ContractBranding', 'ViewAny:PersonAddress', 'Update:PersonAddress', 'Approve:Order', 'Cancel:Order', 'ViewAny:ProductVariant', 'Create:ProductVariant', 'Update:ProductVariant', 'Delete:ProductVariant', 'ViewAny:ProductImage', 'Create:ProductImage', 'Update:ProductImage', 'Delete:ProductImage', 'Update:ProductStock', 'ViewAny:ContractCatalogue', 'Update:ContractProduct', 'Update:ContractPrice'];
 
     /** @return list<string> */
     public static function names(): array

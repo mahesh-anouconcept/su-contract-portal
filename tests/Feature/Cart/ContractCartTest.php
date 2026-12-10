@@ -390,7 +390,7 @@ it('allows members who may order and refuses everyone else on every cart action'
     $refusedEach(null);
 
     // The contract's ceiling no longer allows ordering: the cart's own member and the main admin are refused.
-    inContract($world['contract'], fn () => $world['contract']->forceFill(['client_ceiling' => [P::VIEW_PEOPLE]])->save());
+    setCeiling($world['contract'], [P::VIEW_PEOPLE]);
     $refusedEach($world['eastUser']);
     $refusedEach($world['owner']);
 

@@ -1,0 +1,98 @@
+<?php
+
+namespace App\Filament\Staff\Pages;
+
+use App\Emails\ContractEmails;
+use App\Enums\EmailType;
+use App\Filament\Outcome;
+use App\Models\Contract;
+use BackedEnum;
+use Filament\Facades\Filament;
+use Filament\Pages\Page;
+use Filament\Support\Enums\Width;
+use Livewire\Attributes\Url;
+use Override;
+
+/** Staff switch optional emails on or off for a contract, and send themselves a test. */
+class ContractEmailsPage extends Page
+{
+    protected static ?string $slug = 'contract-emails';
+
+    protected static ?string $title = 'Contract emails';
+
+    protected static ?string $navigationLabel = 'Contract emails';
+
+    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-envelope';
+
+    protected static ?int $navigationSort = 30;
+
+    protected string $view = 'filament.pages.staff-contract-emails';
+
+    #[Url]
+    public ?int $contractId = null;
+
+    public static function canAccess(): bool
+    {
+        return app(ContractEmails::class)->staffMayChange(Filament::auth()->user());
+    }
+
+    #[Override]
+    public function getMaxContentWidth(): Width
+    {
+        return Width::FiveExtraLarge;
+    }
+
+    /** @return array<int, string> */
+    public function contractOptions(): array
+    {
+        abort_unless(self::canAccess(), 403);
+
+        return Contract::query()->orderBy('name')->pluck('name', 'id')->all();
+    }
+
+    /** @return list<array{key: string, label: string, required: bool, enabled: bool}> */
+    public function rows(): array
+    {
+        abort_unless(self::canAccess(), 403);
+
+        $contract = $this->contract();
+        $states = $contract === null ? [] : app(ContractEmails::class)->states($contract);
+
+        return array_map(fn (EmailType $type): array => [
+            'key' => $type->value,
+            'label' => $type->label(),
+            'required' => $type->required(),
+            'enabled' => $states[$type->value] ?? true,
+        ], EmailType::contractTypes());
+    }
+
+    public function toggle(string $key): void
+    {
+        $contract = $this->contract();
+        $type = EmailType::tryFrom($key);
+
+        if ($contract === null || $type === null) {
+            return;
+        }
+
+        $emails = app(ContractEmails::class);
+        $on = $emails->isEnabled($contract, $type);
+        Outcome::run(fn () => $emails->set($contract, $type, ! $on, Filament::auth()->user()), $on ? 'Email switched off' : 'Email switched on');
+    }
+
+    public function sendTest(string $key): void
+    {
+        $type = EmailType::tryFrom($key);
+
+        if ($type === null) {
+            return;
+        }
+
+        Outcome::run(fn () => app(ContractEmails::class)->sendTest($type->hasContract() ? $this->contract() : null, $type, Filament::auth()->user()), 'Test email queued to your address');
+    }
+
+    private function contract(): ?Contract
+    {
+        return $this->contractId === null ? null : Contract::query()->find($this->contractId);
+    }
+}
