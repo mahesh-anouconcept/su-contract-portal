@@ -38,6 +38,15 @@ final class StaffPermissions
                 'Adjust:Allowance' => 'Adjust a person’s allowance, approve requests and cover paid items',
             ],
         ],
+        'Contracts' => [
+            'description' => 'Each contract’s published versions, and where its orders can be delivered.',
+            'permissions' => [
+                'ViewAny:ContractVersion' => 'See contract versions',
+                'Publish:Contract' => 'Publish a new contract version',
+                'ViewAny:Account' => 'See branch, site and sub-agent delivery addresses',
+                'Update:Account' => 'Change delivery addresses and mark sub-agents',
+            ],
+        ],
         'Roles' => [
             'description' => 'The roles staff can hold, and what each role allows.',
             'permissions' => [
@@ -51,10 +60,11 @@ final class StaffPermissions
 
     /**
      * Permissions used by actions that have no staff screen of their own yet, so Shield doesn't
-     * generate them. Create:Membership moves to the people directory screen (task 11A), and
-     * Update:Contract to the contract screen (task 8). Adjust:Allowance is an action permission.
+     * generate them. The Contracts permissions belong to staff pages (task 12C), not resources.
+     * Create:Membership moves to the people directory screen (task 11A), and Update:Contract to
+     * the contract screen (task 8). Adjust:Allowance is an action permission.
      */
-    public const ACTION_ONLY = ['Create:Membership', 'Update:Contract', 'Adjust:Allowance'];
+    public const ACTION_ONLY = ['Create:Membership', 'Update:Contract', 'Adjust:Allowance', 'ViewAny:ContractVersion', 'Publish:Contract', 'ViewAny:Account', 'Update:Account'];
 
     /** @return list<string> */
     public static function names(): array

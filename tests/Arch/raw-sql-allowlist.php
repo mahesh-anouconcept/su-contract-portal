@@ -82,4 +82,18 @@ return [
         ['DB::unprepared("revoke update, delete, truncate on allowance_entries from {$quoted};");', 'Revokes writes on the ledger from the app role. Role name comes from config, quoted by the query grammar.'],
         ["DB::unprepared(<<<'SQL'", 'Static DDL in down(): drops the trigger functions. No user input.'],
     ],
+    'database/migrations/2026_12_10_113000_add_delivery_addresses_to_accounts.php' => [
+        ["DB::statement(\"alter table accounts add constraint accounts_address_complete check ((address_line_one is null and address_suburb is null and address_state is null and address_postcode is null and address_recipient is null) or (address_line_one is not null and address_suburb is not null and address_state in ('ACT','NSW','NT','QLD','SA','TAS','VIC','WA') and address_postcode ~ '^[0-9]{4}$' and address_recipient is not null))\");", 'Static PostgreSQL CHECK: an account address is complete (recipient, line one, suburb, Australian state, four-digit postcode) or absent.'],
+        ["DB::statement('alter table accounts drop constraint accounts_address_complete');", 'Drops the address CHECK on rollback.'],
+    ],
+    'database/migrations/2026_12_10_113100_create_contract_versions_table.php' => [
+        ["DB::statement(\"alter table contract_versions add constraint contract_versions_allowance_mode check (allowance_mode in ('next_reset', 'apply_now') and number >= 1)\");", 'Static PostgreSQL CHECK: known allowance modes and version numbers from 1.'],
+        ["DB::unprepared(<<<'SQL'", 'Static DDL in up(): append-only trigger function and triggers on contract_versions. No user input.'],
+        ['DB::unprepared("revoke update, delete, truncate on contract_versions from {$quoted};");', 'Revokes writes on versions from the app role. Role name comes from config, quoted by the query grammar.'],
+        ["DB::unprepared(<<<'SQL'", 'Static DDL in down(): removes the triggers and function. No user input.'],
+    ],
+    'database/migrations/2026_12_10_113200_create_order_details_table.php' => [
+        ["DB::unprepared(<<<'SQL'", 'Static DDL in up(): triggers that keep an order on its pinned version and refuse deletes and TRUNCATE. No user input.'],
+        ["DB::unprepared(<<<'SQL'", 'Static DDL in down(): removes those triggers and functions. No user input.'],
+    ],
 ];
