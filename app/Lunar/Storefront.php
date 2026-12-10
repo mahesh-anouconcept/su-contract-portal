@@ -1,0 +1,269 @@
+<?php
+
+namespace App\Lunar;
+
+use App\Allowances\Allowances;
+use App\Auth\ClientAccess;
+use App\ContractEngine\ContractVersions;
+use App\Enums\Payer;
+use App\Lunar\Models\CustomerGroup;
+use App\Lunar\Models\Price;
+use App\Models\AllowanceAccount;
+use App\Models\Membership;
+use App\Orders\OrderRefused;
+use App\Orders\OrderSummary;
+use App\Orders\PayerSplit;
+use App\Orders\PricedItem;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Pagination\LengthAwarePaginator as Page;
+use Lunar\Models\Collection;
+use Lunar\Models\Currency;
+use Lunar\Models\Product;
+use Lunar\Models\ProductVariant;
+
+/**
+ * What the shop screens read: the contract's products, their pictures, sizes, prices and stock,
+ * and what the signed-in person's allowance covers. Everything comes through Catalogue, so only
+ * this contract's published products and selected variants are ever found; another contract's
+ * product reads as not found. Prices are the contract's own, in cents with GST, and the cover
+ * message is worked out by PayerSplit, the same code that decides the order. Every value is plain
+ * text, shown escaped.
+ *
+ * @phpstan-type Card array{id: int, name: string, from_cents: int|null, image: int|null}
+ * @phpstan-type Variant array{id: int, sku: string, option: string, cents: int, stock: string, can_add: bool}
+ * @phpstan-type Cover array{ok: bool, message: string, covered: int, paid: int, pay_cents: int}
+ */
+final class Storefront
+{
+    public const PER_PAGE = 12;
+
+    public function __construct(
+        private readonly Catalogue $catalogue,
+        private readonly ClientAccess $access,
+        private readonly ContractVersions $versions,
+        private readonly PayerSplit $split,
+    ) {}
+
+    /** True once the contract has a live version: before that nobody can order. */
+    public function isOpen(): bool
+    {
+        return $this->versions->live() !== null;
+    }
+
+    /**
+     * The collections that hold at least one of this contract's products.
+     *
+     * @return list<array{id: int, name: string}>
+     */
+    public function categories(): array
+    {
+        $ids = $this->catalogue->browse()->select('id')->toBase();
+
+        $categories = [];
+
+        foreach (Collection::query()->whereHas('products', fn ($products) => $products->whereIn('lunar_products.id', $ids))->orderBy('id')->get() as $collection) {
+            if (! $collection instanceof Collection) {
+                continue;
+            }
+
+            $categories[] = ['id' => (int) $collection->getKey(), 'name' => (string) ($collection->translateAttribute('name') ?? 'Category')];
+        }
+
+        return $categories;
+    }
+
+    /**
+     * One page of products, newest first.
+     *
+     * @return LengthAwarePaginator<int, Card>
+     */
+    public function page(string $search, ?int $category, int $page): LengthAwarePaginator
+    {
+        $query = $this->catalogue->browse($search)->when($category !== null, fn ($products) => $products->whereHas('collections', fn ($collections) => $collections->whereKey($category)));
+        $total = (clone $query)->count();
+        $products = $query->orderBy('id')->forPage(max(1, $page), self::PER_PAGE)->get();
+        $variants = $this->catalogue->selectedVariantsQuery()->with('taxClass')->whereIn('product_id', $products->modelKeys())->get()->groupBy('product_id');
+        $prices = $this->pricesFor($variants->flatten()->all());
+        $cards = [];
+
+        foreach ($products as $product) {
+            $cents = array_filter(array_map(fn (ProductVariant $variant): ?int => $prices[$variant->getKey()] ?? null, $variants->get($product->getKey(), collect())->all()));
+            $cards[] = [
+                'id' => (int) $product->getKey(),
+                'name' => (string) ($product->translateAttribute('name') ?? 'Item'),
+                'from_cents' => $cents === [] ? null : min($cents),
+                'image' => $this->catalogue->mediaOf($product->getKey())[0]['id'] ?? null,
+            ];
+        }
+
+        return new Page($cards, $total, self::PER_PAGE, max(1, $page), ['path' => request()->url(), 'pageName' => 'page']);
+    }
+
+    /**
+     * One product of this contract, with its sizes and pictures.
+     *
+     * @return array{id: int, name: string, description: string, images: list<int>, variants: list<Variant>}
+     *
+     * @throws ModelNotFoundException
+     */
+    public function product(int $id): array
+    {
+        $this->catalogue->product($id);
+        $product = $this->catalogue->browse()->findOrFail($id);
+        $variants = $this->catalogue->selectedVariantsQuery()->with(['taxClass', 'values.option'])->where('product_id', $id)->orderBy('id')->get();
+        $prices = $this->pricesFor($variants->all());
+        $rows = [];
+
+        foreach ($variants as $variant) {
+            if (! isset($prices[$variant->getKey()])) {
+                continue;
+            }
+
+            [$stock, $canAdd] = $this->stock($variant);
+            $rows[] = ['id' => $variant->getKey(), 'sku' => (string) $variant->sku, 'option' => $variant->getOption(), 'cents' => $prices[$variant->getKey()], 'stock' => $stock, 'can_add' => $canAdd];
+        }
+
+        return [
+            'id' => $product->getKey(),
+            'name' => (string) ($product->translateAttribute('name') ?? 'Item'),
+            'description' => $this->plain($product),
+            'images' => array_column($this->catalogue->mediaOf($id), 'id'),
+            'variants' => $rows,
+        ];
+    }
+
+    /**
+     * What the signed-in person pays for $quantity of this variant, split the way checkout will
+     * split it: units their allowance covers, and the rest.
+     *
+     * @return Cover
+     */
+    public function cover(int $variantId, int $quantity): array
+    {
+        $variant = $this->catalogue->selectedVariantsQuery()->with('taxClass')->findOrFail($variantId);
+        $unit = $this->pricesFor([$variant])[$variant->getKey()] ?? null;
+        $member = $this->access->current();
+        $version = $this->versions->live();
+
+        if ($unit === null || $member === null || $version === null) {
+            return ['ok' => false, 'message' => $version === null ? 'Your contract hasn’t started yet.' : 'This item has no price for your contract.', 'covered' => 0, 'paid' => 0, 'pay_cents' => 0];
+        }
+
+        $net = $this->unitGst($variant);
+        $quantity = max(1, min(PayerSplit::MAX_QUANTITY, $quantity));
+
+        try {
+            $plan = $this->split->plan($member, [new PricedItem((int) $variant->product_id, 'Item', $quantity, $unit, $net, (int) $variant->getKey())], $version);
+        } catch (OrderRefused $refused) {
+            return ['ok' => false, 'message' => $refused->getMessage(), 'covered' => 0, 'paid' => 0, 'pay_cents' => 0];
+        }
+
+        $covered = 0;
+        $paid = 0;
+        $pay = 0;
+
+        foreach ($plan as $line) {
+            if ($line->payer === Payer::Employee) {
+                $paid += $line->quantity;
+                $pay += $line->lineTotalCents();
+            } else {
+                $covered += $line->quantity;
+            }
+        }
+
+        $message = match (true) {
+            $paid === 0 && $covered > 0 => 'Covered by your allowance.',
+            $covered > 0 => "{$covered} covered by your allowance. You pay ".OrderSummary::dollars($pay).' for the other '.$paid.'.',
+            $pay > 0 => 'You pay '.OrderSummary::dollars($pay).'.',
+            default => 'Paid by your employer.',
+        };
+
+        return ['ok' => true, 'message' => $message, 'covered' => $covered, 'paid' => $paid, 'pay_cents' => $pay];
+    }
+
+    /**
+     * The signed-in person's allowance units left, per group, for the shop home.
+     *
+     * @return list<array{group: string, left: int, until: string}>
+     */
+    public function allowanceSummary(?Membership $person): array
+    {
+        if ($person === null) {
+            return [];
+        }
+
+        $accounts = AllowanceAccount::query()->with('group')->where('membership_id', $person->getKey())->orderBy('allowance_group_id')->get();
+        $balances = app(Allowances::class)->balances($accounts->modelKeys());
+
+        return $accounts->map(fn (AllowanceAccount $account): array => [
+            'group' => $account->group->name,
+            'left' => $balances[$account->getKey()]->available,
+            'until' => $account->period_end->format('j F Y'),
+        ])->all();
+    }
+
+    /**
+     * The contract price with GST for each variant that has one, in cents.
+     *
+     * @param  list<ProductVariant>  $variants
+     * @return array<int, int> variant id => cents
+     */
+    private function pricesFor(array $variants): array
+    {
+        $byId = collect($variants)->keyBy(fn (ProductVariant $variant): int => $variant->getKey());
+
+        if ($byId->isEmpty()) {
+            return [];
+        }
+
+        $currency = Currency::query()->where('code', 'AUD')->where('decimal_places', 2)->value('id');
+        $rows = Price::query()
+            ->whereIn('customer_group_id', CustomerGroup::query()->select('id')->toBase())
+            ->where('priceable_type', (new ProductVariant)->getMorphClass())
+            ->whereIn('priceable_id', $byId->keys())
+            ->where('currency_id', $currency)->where('min_quantity', 1)->get();
+        $prices = [];
+
+        foreach ($rows as $row) {
+            $variant = $byId->get($row->priceable_id);
+
+            if ($variant instanceof ProductVariant && $variant->getUnitQuantity() === 1) {
+                $row->setRelation('priceable', $variant);
+                $prices[$variant->getKey()] = (int) $row->priceIncTax()->value;
+            }
+        }
+
+        return $prices;
+    }
+
+    private function unitGst(ProductVariant $variant): int
+    {
+        $price = $this->catalogue->price($variant->getKey());
+
+        if ($price === null) {
+            return 0;
+        }
+
+        $price->setRelation('priceable', $variant);
+
+        return (int) $price->priceIncTax()->value - (int) $price->getRawOriginal('price');
+    }
+
+    /** @return array{string, bool} the stock label and whether it can be added to the cart */
+    private function stock(ProductVariant $variant): array
+    {
+        if ($variant->canBeFulfilledAtQuantity(1)) {
+            return ['In stock', true];
+        }
+
+        return $variant->purchasable === 'backorder' ? ['On back order', true] : ['Out of stock', false];
+    }
+
+    private function plain(Product $product): string
+    {
+        $text = (string) ($product->translateAttribute('description') ?? '');
+
+        return trim((string) preg_replace('/\s+/', ' ', html_entity_decode(strip_tags(str_replace(['</p>', '<br>', '<br/>', '<br />'], ' ', $text)))));
+    }
+}

@@ -4,6 +4,8 @@ namespace App\Allowances;
 
 use App\Auth\ClientAccess;
 use App\Auth\ClientPermissions;
+use App\Enums\Payer;
+use App\Lunar\Models\OrderLine;
 use App\Models\AllowanceAdjustmentRequest;
 use App\Models\AllowanceEntry;
 use App\Models\AllowanceGroup;
@@ -41,6 +43,11 @@ final class AllowanceRequests
 
             if ($orderLineId !== null && ($quantity < 0 || $orderLineId < 1)) {
                 throw new AllowanceRefused('Only an increase can be applied to a paid order.');
+            }
+
+            // "Apply to a paid order": the line must be this person's own and paid for by card.
+            if ($orderLineId !== null && ! OrderLine::query()->whereKey($orderLineId)->where('membership_id', $target->getKey())->where('payer', Payer::Employee->value)->exists()) {
+                throw new AllowanceRefused('Choose one of this person’s own items that they paid for by card.');
             }
 
             $request = new AllowanceAdjustmentRequest;

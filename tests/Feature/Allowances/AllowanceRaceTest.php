@@ -24,7 +24,6 @@ beforeEach(function () {
     expect(Artisan::call('migrate', ['--database' => 'race', '--force' => true]))->toBe(0);
 
     $db = $this->race = DB::connection('race');
-    StubOrderLines::createTables('race');
     $now = ['created_at' => now(), 'updated_at' => now()];
     $this->contract = $db->table('contracts')->insertGetId(['name' => 'Race', 'status' => 'live', ...$now]);
     $account = $db->table('accounts')->insertGetId(['contract_id' => $this->contract, 'name' => 'Head office', ...$now]);
@@ -69,10 +68,10 @@ function raceGrant(int $account, int $quantity): void
 function raceOrder(array $groups): array
 {
     $t = test();
-    $order = $t->race->table('stub_orders')->insertGetId(['contract_id' => $t->contract]);
+    $order = StubOrderLines::order($t->contract, $t->race);
 
     return array_map(fn (string $group) => [
-        'line' => $t->race->table('stub_order_lines')->insertGetId(['contract_id' => $t->contract, 'order_id' => $order, 'membership_id' => $t->person, 'product_id' => $t->products[$group], 'quantity' => 1]),
+        'line' => StubOrderLines::line($t->contract, $t->person, $t->products[$group], 1, [], $order, $t->race),
         'group' => $t->groups[$group],
         'quantity' => 1,
     ], $groups);

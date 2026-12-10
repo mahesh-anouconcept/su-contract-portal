@@ -6,13 +6,18 @@ use App\Allowances\OrderLines;
 use App\Auth\ClientPermissions as P;
 use App\Auth\StaffRoles;
 use App\Auth\StepUp;
+use App\Auth\TermsAcceptance;
 use App\ContractEngine\Blocks\ContractProductOptions;
 use App\ContractEngine\ContractParts;
 use App\ContractEngine\ContractVersions;
 use App\Enums\AllowanceMode;
 use App\Enums\ContractPartName;
+use App\Enums\Payer;
+use App\Lunar\Cart\ContractCart;
 use App\Lunar\Models\ContractProduct;
 use App\Lunar\Models\ContractProductVariant;
+use App\Lunar\Models\CustomerGroup;
+use App\Lunar\Models\Order;
 use App\Lunar\Models\Price;
 use App\Models\Account;
 use App\Models\AllowanceAccount;
@@ -25,8 +30,12 @@ use App\Models\Contract;
 use App\Models\ContractPart;
 use App\Models\ContractVersion;
 use App\Models\Membership;
+use App\Models\OrderDetail;
 use App\Models\Role;
 use App\Models\User;
+use App\Orders\Checkout;
+use App\Orders\OrderSubmission;
+use App\Orders\PlannedLine;
 use App\Support\ContractContext;
 use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthentication;
 use Filament\Facades\Filament;
@@ -38,18 +47,25 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Lunar\Admin\Models\Staff;
+use Lunar\FieldTypes\Text;
 use Lunar\FieldTypes\TranslatedText;
+use Lunar\Models\Channel;
 use Lunar\Models\Currency;
 use Lunar\Models\Language;
-use Lunar\Models\Order;
 use Lunar\Models\Product;
 use Lunar\Models\ProductVariant;
+use Lunar\Models\TaxClass;
+use Lunar\Models\TaxRate;
+use Lunar\Models\TaxRateAmount;
+use Lunar\Models\TaxZone;
 use PragmaRX\Google2FAQRCode\Google2FA;
+use Tests\Support\FakeStripe;
 use Tests\Support\StubOrderLines;
 use Tests\TestCase;
 
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
+    ->beforeEach(fn () => FakeStripe::install()) // no feature test can reach Stripe, even with real keys in .env
     ->in('Feature');
 
 /**
@@ -110,6 +126,15 @@ function totp(HasAppAuthentication $principal, int $steps = 0): string
     $google2fa = app(Google2FA::class);
 
     return $google2fa->oathTotp((string) $principal->getAppAuthenticationSecret(), $google2fa->getTimestamp() + $steps);
+}
+
+/**
+ * A fake credential, built at run time so the source holds no literal that looks like a key
+ * (secret scanners flag those). The same prefix and tag always give the same value.
+ */
+function fakeKey(string $prefix, string $tag = 'x'): string
+{
+    return $prefix.'_'.substr(hash('sha256', $prefix.'|'.$tag), 0, 24);
 }
 
 function usePanel(string $id): void
@@ -255,7 +280,7 @@ function clientWorld(?array $ceiling = null, bool $published = true): array
 function clientMember(Account $account, ?ClientRole $role, bool $mainAdmin = false): Membership
 {
     $user = User::factory()->create();
-    $user->forceFill(['activated_at' => now(), 'app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+    $user->forceFill(['activated_at' => now(), 'app_authentication_secret' => 'JBSWY3DPEHPK3PXP', 'terms_accepted_at' => now(), 'terms_version' => TermsAcceptance::VERSION])->save();
 
     $membership = new Membership;
     $membership->forceFill([
@@ -392,13 +417,10 @@ function setCeiling(Contract $contract, ?array $permissions): ContractVersion
     return inContract($contract, fn () => publishVersion($parts));
 }
 
-/** A Lunar order to attach order details to (13A gives orders their contract). */
+/** An empty Lunar order in the current contract, to attach order details to. */
 function lunarOrder(): Order
 {
-    $currency = Currency::query()->where('code', 'AUD')->first()
-        ?? Currency::factory()->create(['code' => 'AUD', 'decimal_places' => 2]);
-
-    return Order::factory()->create(['currency_code' => $currency->code, 'compare_currency_code' => $currency->code]);
+    return Order::query()->findOrFail(StubOrderLines::order(app(ContractContext::class)->id()));
 }
 
 /**
@@ -496,7 +518,6 @@ function builderProduct(string $name = 'Chef jacket'): int
 /** Uses the stub order lines (13A builds the real ones) for this test. */
 function useStubOrderLines(): void
 {
-    StubOrderLines::createTables();
     StubOrderLines::$covered = [];
     StubOrderLines::$failCover = false;
     app()->bind(OrderLines::class, StubOrderLines::class);
@@ -591,4 +612,324 @@ function allowanceAdmin(array $w): Membership
     $role = ClientRole::factory()->create(['name' => 'Allowance admin '.Str::random(4), 'level' => 40, 'permissions' => [P::VIEW_PEOPLE, P::VIEW_ALLOWANCES, P::REQUEST_ALLOWANCES]]);
 
     return clientMember($w['east'], $role);
+}
+
+/*
+ * Payer split, approvals and order states (Task 12B).
+ */
+
+/** The stub order lines for allowances (12A) and the same lines as 12B reads them (13A builds the real ones). */
+function useStubOrders(): void
+{
+    useStubOrderLines();
+}
+
+/**
+ * A contract's parts with the "who pays" and approval blocks.
+ *
+ * @param  array<string, mixed>  $whoPays
+ * @param  array<string, mixed>  $approvals
+ * @return array<string, mixed>
+ */
+function orderParts(array $whoPays = ['card_extras' => true], array $approvals = ['mode' => 'su']): array
+{
+    return [
+        ...contractParts(),
+        'payments' => [['type' => 'who_pays', 'data' => $whoPays]],
+        'ordering' => [['type' => 'approvals', 'data' => $approvals]],
+    ];
+}
+
+/**
+ * A client world with a live version, a "Tops" allowance of $allowance units and a product in it.
+ * The east user has started their allowance. Returns clientWorld() plus: product, tops, version.
+ *
+ * @param  array<string, mixed>  $whoPays
+ * @param  array<string, mixed>  $approvals
+ * @return array<string, mixed>
+ */
+function orderWorld(array $whoPays = ['card_extras' => true], array $approvals = ['mode' => 'su'], int $allowance = 2): array
+{
+    useStubOrders();
+    $w = clientWorld();
+    $w['version'] = publishVersion(orderParts($whoPays, $approvals));
+    $w['product'] = contractProduct();
+    $w['tops'] = allowanceGroup('Tops', [$w['product']], [['kind' => 'replacement', 'quantity' => $allowance]]);
+
+    foreach (['eastUser', 'westUser', 'eastAdmin', 'owner'] as $who) {
+        app(Allowances::class)->start($w[$who]);
+    }
+
+    return $w;
+}
+
+/**
+ * Saves an order the way 13A will: a Lunar order, its contract terms (as $buyer) and the planned
+ * lines in the stub tables. Returns the order id. $buyer is left signed in.
+ *
+ * @param  list<PlannedLine>  $plan
+ */
+function placeOrder(Membership $buyer, Membership $wearer, array $plan): int
+{
+    actAs($buyer);
+    $order = lunarOrder();
+    app(ContractVersions::class)->pinOrder($order->id, []);
+
+    foreach ($plan as $line) {
+        StubOrderLines::line(app(ContractContext::class)->id(), $wearer->id, $line->productId, $line->quantity, [
+            'label' => $line->label,
+            'employer_funded' => $line->payer === Payer::Employer && $line->allowanceGroupId !== null,
+            'paid_by_card' => $line->payer === Payer::Employee,
+            'payer' => $line->payer->value,
+            'allowance_group_id' => $line->allowanceGroupId,
+            'unit_cents' => $line->unitCents,
+            'gst_cents' => $line->gstCents(),
+        ], $order->id);
+    }
+
+    return $order->id;
+}
+
+/** One planned line, by default the employer paying for 1 funded top at $11.00 with $1.00 GST. */
+function plannedLine(int $productId, int $quantity = 1, Payer $payer = Payer::Employer, ?int $group = null, int $unit = 1100, int $gst = 100): PlannedLine
+{
+    return new PlannedLine($productId, 'Polo shirt', $quantity, $payer, $group, $unit, $gst);
+}
+
+/** Places and submits an order for $wearer, bought by $buyer, with the given lines. Returns the order id. */
+function submitOrder(Membership $buyer, Membership $wearer, array $plan): int
+{
+    $id = placeOrder($buyer, $wearer, $plan);
+    actAs($buyer);
+    app(OrderSubmission::class)->submit($id, $wearer);
+
+    return $id;
+}
+
+function orderOf(int $orderId): OrderDetail
+{
+    return OrderDetail::query()->where('order_id', $orderId)->firstOrFail();
+}
+
+/** An order's state, read straight from the database. */
+function stateOf(int $orderId): string
+{
+    return (string) DB::table('order_details')->where('order_id', $orderId)->value('state');
+}
+
+/** Every order, approval, refund, log and allowance row plus the audit count, to prove a refused action changed nothing. */
+function orderData(): string
+{
+    return json_encode([
+        DB::table('order_details')->orderBy('id')->get(),
+        DB::table('order_approvals')->orderBy('id')->get(),
+        DB::table('refund_requests')->orderBy('id')->get(),
+        DB::table('order_state_changes')->orderBy('id')->get(),
+        allowanceData(),
+    ]);
+}
+
+/** A client admin of the given branch who may approve orders (level 50). */
+function approverIn(Account $account, int $level = 50): Membership
+{
+    $role = ClientRole::factory()->create(['name' => 'Approver '.Str::random(5), 'level' => $level, 'permissions' => [P::ORDER_OWN, P::APPROVE_ORDERS, P::VIEW_PEOPLE]]);
+
+    return clientMember($account, $role);
+}
+
+/** Whether the database refuses $statement (run in its own savepoint, so the test transaction survives). */
+function dbRefuses(Closure $statement): bool
+{
+    try {
+        DB::transaction($statement);
+    } catch (Throwable) {
+        return true;
+    }
+
+    return false;
+}
+
+/*
+ * Storefront and checkout (Task 13A).
+ */
+
+/**
+ * A shop in a new contract (the current contract afterwards): clientWorld() with a live version,
+ * a "Tops" product in a two-unit allowance group with two sizes at $1000.00 ex GST, a "Cap" with no
+ * allowance at $500.00 ex GST, and an address on the East branch. Prices carry 10 percent GST.
+ * Returns clientWorld() plus: tops (variant S), topsM, cap (variants), topsProduct, capProduct,
+ * group, version. The East people have started their allowance.
+ *
+ * @param  array<string, mixed>  $whoPays
+ * @param  array<string, mixed>  $approvals
+ * @param  list<string>  $destinations
+ * @param  list<array<string, mixed>>  $fields
+ * @param  bool  $publish  false leaves the contract with no live version
+ * @return array<string, mixed>
+ */
+function shopWorld(array $whoPays = ['card_extras' => true], array $approvals = ['mode' => 'none'], int $allowance = 2, array $destinations = ['branch'], array $fields = [], bool $publish = true): array
+{
+    if (! Language::query()->where('default', true)->exists()) {
+        Language::factory()->create(['code' => 'en', 'default' => true]);
+    }
+
+    if (! Channel::query()->where('default', true)->exists()) {
+        Channel::factory()->create(['default' => true]);
+    }
+
+    $aud = Currency::query()->where('code', 'AUD')->first() ?? Currency::factory()->create(['code' => 'AUD', 'decimal_places' => 2, 'default' => true]);
+    $taxClass = TaxClass::query()->where('default', true)->first() ?? TaxClass::factory()->create(['default' => true]);
+
+    if (! TaxZone::query()->where('default', true)->exists()) {
+        $zone = TaxZone::factory()->create(['zone_type' => 'country', 'default' => true, 'price_display' => 'tax_exclusive']);
+        TaxRateAmount::factory()->create(['tax_rate_id' => TaxRate::factory()->create(['tax_zone_id' => $zone->id, 'name' => 'GST'])->id, 'tax_class_id' => $taxClass->id, 'percentage' => 10]);
+    }
+
+    $w = clientWorld(published: $publish);
+    $parts = orderParts($whoPays, $approvals);
+    $parts['delivery'] = contractParts($destinations)['delivery'];
+
+    if ($fields !== []) {
+        $parts['ordering'][] = ['type' => 'custom_fields', 'data' => ['fields' => $fields]];
+    }
+
+    $w['version'] = $publish ? publishVersion($parts) : null;
+    $group = CustomerGroup::query()->sole();
+    $product = function (string $name, array $skus) use ($taxClass, $group, $aud): array {
+        $product = Product::factory()->create(['status' => 'published', 'attribute_data' => collect(['name' => new TranslatedText(collect(['en' => new Text($name)]))])]);
+        $variants = [];
+
+        foreach ($skus as $sku => $cents) {
+            $variant = ProductVariant::factory()->for($product, 'product')->create(['sku' => $sku, 'tax_class_id' => $taxClass->id, 'stock' => 100, 'purchasable' => 'in_stock']);
+            catalogueSelection($variant);
+            cataloguePrice($variant->id, $group->id, $aud->id, $cents);
+            $variants[] = $variant;
+        }
+
+        return [$product, $variants];
+    };
+
+    [$tops, [$w['tops'], $w['topsM']]] = $product('Polo shirt', [fake()->unique()->bothify('POLO-S-####') => 1000, fake()->unique()->bothify('POLO-M-####') => 1000]);
+    [$cap, [$w['cap']]] = $product('Cap', [fake()->unique()->bothify('CAP-####') => 500]);
+    $w['topsProduct'] = $tops->id;
+    $w['capProduct'] = $cap->id;
+    $w['group'] = allowanceGroup('Tops', [$tops->id], [['kind' => 'replacement', 'quantity' => $allowance]]);
+    giveAddress($w['east']);
+
+    foreach (['eastUser', 'westUser', 'eastAdmin', 'owner'] as $who) {
+        app(Allowances::class)->start($w[$who]);
+    }
+
+    return $w;
+}
+
+/** The signed-in person's cart gets $quantity of a variant, through the real cart service. */
+function stockCart(Membership $member, ProductVariant $variant, int $quantity): void
+{
+    actAs($member);
+    app(ContractCart::class)->add($variant->id, $quantity);
+}
+
+/** Everything checkout writes, plus the audit count, to prove a refused checkout changed nothing. */
+function checkoutData(): string
+{
+    return json_encode([
+        DB::table('lunar_orders')->orderBy('id')->get(),
+        DB::table('lunar_order_lines')->orderBy('id')->get(),
+        DB::table('lunar_order_addresses')->orderBy('id')->get(),
+        DB::table('order_details')->orderBy('id')->get(),
+        DB::table('order_state_changes')->orderBy('id')->get(),
+        DB::table('allowance_entries')->orderBy('id')->get(),
+        DB::table('lunar_carts')->orderBy('id')->get(),
+        DB::table('lunar_cart_lines')->orderBy('id')->get(),
+        DB::table('audits')->count(),
+    ]);
+}
+
+/** Sets an order's state directly for test set-up, stepping round the database's state-move trigger. */
+function forceState(int $orderId, string $state): void
+{
+    DB::statement('alter table order_details disable trigger order_details_state_moves');
+    DB::table('order_details')->where('order_id', $orderId)->update(['state' => $state]);
+    DB::statement('alter table order_details enable trigger order_details_state_moves');
+}
+
+/** Task 14: Stripe's transport is replaced for the test, so no call ever reaches Stripe. */
+function fakeStripe(): FakeStripe
+{
+    return FakeStripe::install();
+}
+
+/**
+ * A Stripe event body with a valid signature for the test webhook secret.
+ *
+ * @param  array<string, mixed>  $object
+ * @return array{0: string, 1: array<string, string>} the raw body and its headers
+ */
+function signedStripeEvent(string $type, array $object, string $eventId = 'evt_test_1', ?string $secret = null, ?int $timestamp = null, bool $livemode = false): array
+{
+    $payload = json_encode([
+        'id' => $eventId, 'object' => 'event', 'api_version' => '2025-01-01', 'created' => time(),
+        'type' => $type, 'data' => ['object' => $object], 'livemode' => $livemode,
+    ], JSON_THROW_ON_ERROR);
+    $t = $timestamp ?? time();
+    $signature = hash_hmac('sha256', "{$t}.{$payload}", $secret ?? 'whsec_fake');
+
+    return [$payload, ['Stripe-Signature' => "t={$t},v1={$signature}", 'Content-Type' => 'application/json']];
+}
+
+/** Task 14: a contract (with its client people, as clientWorld() builds them) that has a published version, so orders can be pinned in it. */
+function contractWithVersion(): Contract
+{
+    $world = clientWorld();
+    publishVersion(orderParts());
+
+    return $world['contract'];
+}
+
+/** Task 14: a Lunar order pinned in the contract (refund requests need a real order of their contract). Returns its id. */
+/**
+ * A real order line (employee-paid, $10,000.00) for refund tests, one per order and key, in the
+ * current contract. Refund requests are tied to real lines by the database.
+ */
+function refundLine(int $orderId, int $key): int
+{
+    static $made = [];
+
+    return $made["{$orderId}:{$key}"] ??= (function () use ($orderId): int {
+        $contractId = app(ContractContext::class)->id();
+        $member = Membership::query()->where('contract_id', $contractId)->orderBy('id')->firstOrFail();
+
+        return StubOrderLines::line($contractId, $member->id, contractProduct(), 1, ['payer' => 'employee', 'unit_cents' => 1000000], $orderId);
+    })();
+}
+
+function pinOrderIn(Contract $contract): int
+{
+    return inContract($contract, function () use ($contract): int {
+        actAs(Membership::query()->where('contract_id', $contract->id)->orderBy('id')->firstOrFail()); // the main admin, who can order
+        $order = lunarOrder();
+        app(ContractVersions::class)->pinOrder($order->id, []);
+
+        return $order->id;
+    });
+}
+
+/*
+ * Client order screens (Task 13B).
+ */
+
+/** Places an order through the real checkout: $buyer fills their cart and orders for $wearer, sent to the wearer's branch. */
+function placeShopOrder(Membership $buyer, Membership $wearer, ProductVariant $variant, int $quantity = 1): OrderDetail
+{
+    stockCart($buyer, $variant, $quantity);
+    actAs($buyer);
+
+    return app(Checkout::class)->place($wearer->id, 'branch:'.$wearer->account_id, [], (string) Str::uuid());
+}
+
+/** Lets the roles in $roles order for others, see team orders and allowances and read reports. */
+function grantClientPermissions(ClientRole $role, array $permissions): void
+{
+    $role->forceFill(['permissions' => array_values(array_unique([...$role->permissions, ...$permissions]))])->save();
 }

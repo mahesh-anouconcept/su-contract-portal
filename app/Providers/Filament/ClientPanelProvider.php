@@ -4,23 +4,40 @@ namespace App\Providers\Filament;
 
 use App\Auth\ClientAccess;
 use App\Auth\PanelAccess;
+use App\Branding\ContractBrand;
+use App\ContractEngine\ContractSnapshot;
+use App\ContractEngine\ContractVersions;
 use App\ContractEngine\PersonAddresses;
 use App\Filament\Auth\AuditedAppAuthentication;
 use App\Filament\Auth\Login;
 use App\Filament\Auth\RequestPasswordReset;
 use App\Filament\Auth\ResetPassword;
+use App\Filament\Client\Pages\AcceptTerms;
+use App\Filament\Client\Pages\BulkOrder;
+use App\Filament\Client\Pages\CartPage;
+use App\Filament\Client\Pages\CheckoutPage;
 use App\Filament\Client\Pages\MyAllowance;
 use App\Filament\Client\Pages\MyDetails;
+use App\Filament\Client\Pages\MyOrders;
+use App\Filament\Client\Pages\OrderApprovalsInbox;
+use App\Filament\Client\Pages\OrderConfirmationPage;
+use App\Filament\Client\Pages\PrivacyNotice;
+use App\Filament\Client\Pages\ProductPage;
+use App\Filament\Client\Pages\Shop;
+use App\Filament\Client\Pages\SpendSummary;
 use App\Filament\Client\Pages\TeamAllowances;
+use App\Filament\Client\Pages\TeamOrders;
 use App\Filament\Client\Resources\People\PeopleResource;
 use App\Filament\Client\Resources\Roles\ClientRoleResource;
+use App\Http\Controllers\ShopMediaController;
 use App\Http\Middleware\ClientPanelAccess;
+use App\Http\Middleware\RequireTermsAccepted;
 use App\Http\Middleware\UsePanelGuard;
+use App\Support\ContractContext;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
-use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\View\PanelsRenderHook;
@@ -31,6 +48,7 @@ use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Route;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 /**
@@ -49,6 +67,12 @@ class ClientPanelProvider extends PanelProvider
         });
     }
 
+    /** The signed-in person's contract brand; the Southern Uniforms brand on pages before sign-in. */
+    private function brand(): ContractBrand
+    {
+        return app(ContractContext::class)->has() ? ContractBrand::for(app(ContractContext::class)->contract()) : ContractBrand::default();
+    }
+
     public function panel(Panel $panel): Panel
     {
         return $panel
@@ -56,13 +80,33 @@ class ClientPanelProvider extends PanelProvider
             ->path('') // the site root: /login, /password-reset/...
             ->authGuard('web')
             ->authPasswordBroker('users')
-            ->brandName('Southern Uniforms')
-            ->brandLogo(fn (): string => asset('images/brand/logo.png'))
+            ->brandName(fn (): string => $this->brand()->name)
+            ->brandLogo(fn (): string => $this->brand()->logoPath === null ? asset('images/brand/logo.png') : route('brand.logo', ['v' => substr(sha1($this->brand()->logoPath), 0, 10)]))
             ->brandLogoHeight('3rem')
             ->favicon(fn (): string => asset('images/brand/icon.png'))
             ->colors(['primary' => '#242256'])
             ->login(Login::class)
-            ->pages([Dashboard::class, MyAllowance::class, TeamAllowances::class, MyDetails::class])
+            ->pages([Shop::class, ProductPage::class, CartPage::class, CheckoutPage::class, OrderConfirmationPage::class, AcceptTerms::class, PrivacyNotice::class, MyAllowance::class, MyOrders::class, BulkOrder::class, TeamOrders::class, TeamAllowances::class, SpendSummary::class, OrderApprovalsInbox::class, MyDetails::class])
+            ->authenticatedRoutes(function (): void {
+                Route::get('/shop/media/{productId}/{mediaId}/{size?}', ShopMediaController::class)
+                    ->whereNumber(['productId', 'mediaId'])->whereIn('size', ['small', 'medium', 'original'])->name('shop-media');
+            })
+            ->renderHook(PanelsRenderHook::HEAD_END, fn (): string => '<link rel="stylesheet" href="'.e(asset('css/storefront.css')).'?v=1">')
+            ->renderHook(PanelsRenderHook::FOOTER, function (): string {
+                if (! app(ContractContext::class)->has()) {
+                    return ''; // sign-in and password pages have no contract
+                }
+
+                $version = app(ContractVersions::class)->live();
+
+                // The contract's own brand help (task 7) is shown by the brand footer; the version's help block is the fallback.
+                return view('filament.client.help-footer', [
+                    'help' => $version === null ? null : ContractSnapshot::helpContact($version->snapshot),
+                    'brandHasHelp' => $this->brand()->hasHelp(),
+                    'termsUrl' => AcceptTerms::getUrl(),
+                    'privacyUrl' => PrivacyNotice::getUrl(),
+                ])->render();
+            })
             ->renderHook(PanelsRenderHook::CONTENT_START, function (): string {
                 $me = app(ClientAccess::class)->current();
 
@@ -70,7 +114,9 @@ class ClientPanelProvider extends PanelProvider
                     ? view('filament.client.address-banner', ['url' => MyDetails::getUrl()])->render()
                     : '';
             })
+            ->renderHook(PanelsRenderHook::FOOTER, fn (): string => view('filament.client.brand-footer', ['brand' => $this->brand()])->render())
             ->resources([PeopleResource::class, ClientRoleResource::class])
+            ->databaseNotifications()
             ->passwordReset(RequestPasswordReset::class, ResetPassword::class)
             ->multiFactorAuthentication(AuditedAppAuthentication::make()->recoverable(), isRequired: true)
             ->middleware([UsePanelGuard::class], isPersistent: true)
@@ -88,6 +134,7 @@ class ClientPanelProvider extends PanelProvider
             ->authMiddleware([
                 Authenticate::class,
                 ClientPanelAccess::class,
+                RequireTermsAccepted::class,
             ], isPersistent: true);
     }
 }

@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Auth\ClientMembership;
 use App\Auth\PanelAccess;
+use App\Branding\ClientTheme;
 use App\Models\User;
 use App\Support\ContractContext;
 use Closure;
@@ -41,6 +42,7 @@ final class ClientPanelAccess
 
         $context = app(ContractContext::class);
         $context->set($contract);
+        app(ClientTheme::class)->apply($contract);
 
         try {
             return $next($request);

@@ -8,6 +8,8 @@ use App\Auth\StaffRoleRefused;
 use App\Auth\StaffRoles;
 use App\Auth\StepUp;
 use App\ContractEngine\ContractRulesRefused;
+use App\Lunar\Cart\CartRefused;
+use App\Orders\OrderRefused;
 use Closure;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -25,7 +27,7 @@ final class Outcome
     {
         try {
             $change();
-        } catch (StaffRoleRefused|ClientAccessRefused|ContractRulesRefused|AllowanceRefused|AuthorizationException|ValidationException $refused) {
+        } catch (StaffRoleRefused|ClientAccessRefused|ContractRulesRefused|AllowanceRefused|OrderRefused|CartRefused|AuthorizationException|ValidationException $refused) {
             $reason = $refused instanceof ValidationException ? $refused->validator->errors()->first() : $refused->getMessage();
             Notification::make()->danger()->title('Not changed')->body($reason)->persistent()->send();
 

@@ -25,6 +25,7 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property int|null $client_role_id
  * @property bool $is_main_admin
  * @property bool $can_restore
+ * @property bool $is_recipient a person ordered for who never signs in (App\Auth\Recipients)
  * @property Carbon|null $deactivated_at
  * @property Carbon|null $started_on the start date anniversary allowance periods count from
  * @property string|null $department
@@ -52,6 +53,7 @@ class Membership extends Model implements AuditableContract, ContractOwned
         return [
             'is_main_admin' => 'boolean',
             'can_restore' => 'boolean',
+            'is_recipient' => 'boolean',
             'deactivated_at' => 'datetime',
             'started_on' => 'date',
             'address_reminder_sent_at' => 'datetime',

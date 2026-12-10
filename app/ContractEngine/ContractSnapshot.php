@@ -33,6 +33,8 @@ final class ContractSnapshot
 
     public const CUSTOM_FIELDS_BLOCK = 'custom_fields';
 
+    public const HELP_BLOCK = 'help_contact';
+
     public const MAX_BLOCKS_PER_PART = 20;
 
     public const MAX_FIELDS_PER_PART = 30;
@@ -148,6 +150,26 @@ final class ContractSnapshot
         return [];
     }
 
+    /**
+     * Who the contract's people contact for help, shown in the shop's footer: the contract's
+     * own help block, or null if it has none.
+     *
+     * @param  array<string, mixed>  $snapshot
+     * @return array{email: string|null, phone: string|null, hours: string|null, note: string|null}|null
+     */
+    public static function helpContact(array $snapshot): ?array
+    {
+        foreach ($snapshot['parts'] ?? [] as $blocks) {
+            foreach ($blocks as $block) {
+                if ($block['type'] === self::HELP_BLOCK) {
+                    return $block['data'];
+                }
+            }
+        }
+
+        return null;
+    }
+
     /** Plain text: no control characters, trimmed. */
     public static function plain(mixed $value): string
     {
@@ -170,10 +192,31 @@ final class ContractSnapshot
         $data = match ($type) {
             self::DELIVERY_BLOCK => $part === 'delivery' ? self::delivery($data) : throw new ContractRulesRefused('The delivery rule belongs in the Delivery part.'),
             self::CUSTOM_FIELDS_BLOCK => ['fields' => self::fields($data['fields'] ?? [], $keys)],
+            self::HELP_BLOCK => self::help($data),
             default => $data,
         };
 
         return ['type' => $type, 'key' => self::key($block['key'] ?? null, $keys), 'data' => $data];
+    }
+
+    /**
+     * @param  array<mixed>  $data
+     * @return array{email: string|null, phone: string|null, hours: string|null, note: string|null}
+     */
+    private static function help(array $data): array
+    {
+        $email = self::plain($data['email'] ?? '');
+        $phone = self::plain($data['phone'] ?? '');
+        $hours = self::plain($data['hours'] ?? '');
+        $note = self::plain($data['note'] ?? '');
+
+        if (($email !== '' && (filter_var($email, FILTER_VALIDATE_EMAIL) === false || mb_strlen($email) > 120))
+            || ($phone !== '' && preg_match('/^[0-9 +()-]{6,20}$/', $phone) !== 1)
+            || mb_strlen($hours) > 100 || mb_strlen($note) > 300 || ($email === '' && $phone === '')) {
+            throw new ContractRulesRefused('The help contact needs an email address or a phone number, written correctly.');
+        }
+
+        return ['email' => $email === '' ? null : $email, 'phone' => $phone === '' ? null : $phone, 'hours' => $hours === '' ? null : $hours, 'note' => $note === '' ? null : $note];
     }
 
     /**

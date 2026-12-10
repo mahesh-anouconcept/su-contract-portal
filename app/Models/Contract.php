@@ -18,6 +18,13 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property string|null $client_name The client's name, kept from the Client details block (never mass-assigned)
  * @property ContractStatus $status
  * @property Carbon|null $ends_on
+ * @property string|null $brand_name
+ * @property string|null $brand_primary
+ * @property string|null $brand_accent
+ * @property string|null $brand_logo_path
+ * @property string|null $help_name
+ * @property string|null $help_email
+ * @property string|null $help_phone
  */
 class Contract extends Model implements AuditableContract
 {
