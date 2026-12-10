@@ -408,3 +408,11 @@ function allowanceData(): string
         DB::table('audits')->count(),
     ]);
 }
+
+/** A client admin in the east branch (level 40) who may see their team and their allowances, and request changes. */
+function allowanceAdmin(array $w): Membership
+{
+    $role = ClientRole::factory()->create(['name' => 'Allowance admin '.Str::random(4), 'level' => 40, 'permissions' => [P::VIEW_PEOPLE, P::VIEW_ALLOWANCES, P::REQUEST_ALLOWANCES]]);
+
+    return clientMember($w['east'], $role);
+}

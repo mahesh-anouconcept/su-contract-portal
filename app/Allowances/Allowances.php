@@ -494,6 +494,7 @@ final class Allowances
             $start = Periods::date($account->period_end);
             [, $end] = Periods::containing(Periods::anchor($settings, $person), $settings->period_months, $start);
             $account->forceFill(['period_start' => $start->toDateString(), 'period_end' => $end->toDateString()])->save();
+            $account->refresh(); // the stored date strings, so the next step's stale check compares like with like
             $quantity = $person->isActive() ? $this->rules->quantityFor($person, $account->allowance_group_id, AllowanceRule::REPLACEMENT) : 0;
 
             if ($quantity > 0) {
