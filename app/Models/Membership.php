@@ -8,6 +8,7 @@ use Database\Factories\MembershipFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use OwenIt\Auditing\Auditable;
 use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
@@ -25,6 +26,7 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property bool $is_main_admin
  * @property bool $can_restore
  * @property Carbon|null $deactivated_at
+ * @property Carbon|null $address_reminder_sent_at
  */
 class Membership extends Model implements AuditableContract, ContractOwned
 {
@@ -46,6 +48,7 @@ class Membership extends Model implements AuditableContract, ContractOwned
             'is_main_admin' => 'boolean',
             'can_restore' => 'boolean',
             'deactivated_at' => 'datetime',
+            'address_reminder_sent_at' => 'datetime',
         ];
     }
 
@@ -65,6 +68,12 @@ class Membership extends Model implements AuditableContract, ContractOwned
     public function role(): BelongsTo
     {
         return $this->belongsTo(ClientRole::class, 'client_role_id');
+    }
+
+    /** @return HasMany<PersonAddress, $this> */
+    public function addresses(): HasMany
+    {
+        return $this->hasMany(PersonAddress::class);
     }
 
     public function isActive(): bool
