@@ -72,8 +72,28 @@ final class RestoreGrants
                 throw new StaffRoleRefused('This person isn’t allowed to restore.');
             }
 
-            $this->write(fn () => $grant->forceFill(['revoked_at' => now(), 'revoked_by' => $by->getKey()])->save());
+            $this->revokeGrant($grant, $by);
         });
+    }
+
+    /**
+     * Ends the grant of a person who is being deactivated, so reactivating them never brings it back.
+     * Only StaffAccounts calls this, inside its transaction, after it checked the actor is an active
+     * super admin (a grant holder can only be changed by one). Audited like any revoke; no code is
+     * asked, because stopping restore only ever lowers access.
+     */
+    public function revokeForDeactivation(Staff $target, Staff $by): void
+    {
+        $grant = StaffRestoreGrant::query()->active()->where('staff_id', $target->getKey())->lockForUpdate()->first();
+
+        if ($grant !== null) {
+            $this->revokeGrant($grant, $by);
+        }
+    }
+
+    private function revokeGrant(StaffRestoreGrant $grant, Staff $by): void
+    {
+        $this->write(fn () => $grant->forceFill(['revoked_at' => now(), 'revoked_by' => $by->getKey()])->save());
     }
 
     /**

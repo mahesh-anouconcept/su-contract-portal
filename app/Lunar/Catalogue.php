@@ -33,7 +33,36 @@ final class Catalogue
     /** @return list<array{id: int, name: ?string}> */
     public function products(string $search = ''): array
     {
-        $products = $this->publishedProducts();
+        return $this->search($this->publishedProducts(), $search)->orderBy('id')->get()->map($this->productFields(...))->values()->all();
+    }
+
+    /**
+     * The published products this contract sells, with every column, for the storefront to page
+     * through. Another contract's product is never in it.
+     *
+     * @return Builder<Product>
+     */
+    public function browse(string $search = ''): Builder
+    {
+        return $this->search($this->publishedProducts(all: true), $search);
+    }
+
+    /**
+     * The variants this contract selected, with every column.
+     *
+     * @return Builder<ProductVariant>
+     */
+    public function selectedVariantsQuery(): Builder
+    {
+        return $this->selectedVariants(all: true);
+    }
+
+    /**
+     * @param  Builder<Product>  $products
+     * @return Builder<Product>
+     */
+    private function search(Builder $products, string $search): Builder
+    {
         $search = trim($search);
 
         if ($search !== '') {
@@ -44,7 +73,7 @@ final class Catalogue
             });
         }
 
-        return $products->orderBy('id')->get()->map($this->productFields(...))->values()->all();
+        return $products;
     }
 
     /** @return array{id: int, name: ?string} */
@@ -71,17 +100,38 @@ final class Catalogue
     /** @return array{id: int, name: string, mime_type: ?string} */
     public function media(int $productId, int $mediaId): array
     {
+        return $this->mediaFields($this->visibleMedia($productId)->findOrFail($mediaId));
+    }
+
+    /**
+     * The product's images the contract may see, in display order: those not tied to a variant,
+     * and those tied to a variant the contract selected.
+     *
+     * @return list<array{id: int, name: string, mime_type: ?string}>
+     */
+    public function mediaOf(int $productId): array
+    {
+        return $this->visibleMedia($productId)->orderBy('order_column')->orderBy('id')->get()->map($this->mediaFields(...))->values()->all();
+    }
+
+    /** @return Builder<Media> */
+    private function visibleMedia(int $productId): Builder
+    {
         $product = $this->publishedProducts()->findOrFail($productId);
         $assignments = DB::table('lunar_media_product_variant')->whereColumn('media_id', 'media.id');
-        $media = Media::query()->whereMorphedTo('model', $product)
+
+        return Media::query()->whereMorphedTo('model', $product)
             ->where('collection_name', config('lunar.media.collection'))
             ->where(function (Builder $query) use ($assignments, $productId): void {
                 $selected = $this->selectedVariants()->where('product_id', $productId)->select('id')->toBase();
                 $query->whereNotExists(clone $assignments)
                     ->orWhereExists($assignments->whereIn('product_variant_id', $selected));
-            })
-            ->findOrFail($mediaId);
+            });
+    }
 
+    /** @return array{id: int, name: string, mime_type: ?string} */
+    private function mediaFields(Media $media): array
+    {
         return ['id' => $media->id, 'name' => $media->name, 'mime_type' => $media->mime_type];
     }
 
@@ -95,34 +145,56 @@ final class Catalogue
     /** The contract group's AUD single-unit price row for a selected variant, or null if it has none. */
     public function price(int $variantId): ?Price
     {
-        $variant = $this->selectedVariants()->findOrFail($variantId);
-
-        return Price::query()
-            ->whereIn('customer_group_id', CustomerGroup::query()->select('id')->toBase())
-            ->where('priceable_type', $variant->getMorphClass())
-            ->where('priceable_id', $variant->id)
-            ->whereIn('currency_id', Currency::query()->where('code', 'AUD')->where('decimal_places', 2)->select('id')->toBase())
-            ->where('min_quantity', 1)
-            ->first();
+        return $this->priceRow($this->selectedVariants()->findOrFail($variantId));
     }
 
-    /** @return Builder<Product> */
-    private function publishedProducts(): Builder
+    /** The contract group's AUD single-unit price row for a variant, whatever its product's status (staff screens). */
+    public function priceRow(ProductVariant $variant): ?Price
+    {
+        return $this->audPrices()->where('priceable_type', $variant->getMorphClass())->where('priceable_id', $variant->id)->first();
+    }
+
+    /**
+     * Every contract single-unit AUD price in cents, by variant id (staff screens).
+     *
+     * @return array<int, int>
+     */
+    public function unitPricesByVariant(): array
+    {
+        return $this->audPrices()->where('priceable_type', ProductVariant::morphName())->get()
+            ->mapWithKeys(fn (Price $price): array => [(int) $price->priceable_id => (int) $price->getRawOriginal('price')])->all();
+    }
+
+    /** @return Builder<Price> */
+    private function audPrices(): Builder
     {
         self::requireContract();
 
-        return Product::query()->where('status', 'published')
-            ->whereIn('id', ContractProduct::query()->select('product_id')->toBase())
-            ->select(['id', 'attribute_data']);
+        return Price::query()
+            ->whereIn('customer_group_id', CustomerGroup::query()->select('id')->toBase())
+            ->whereIn('currency_id', Currency::query()->where('code', 'AUD')->where('decimal_places', 2)->select('id')->toBase())
+            ->where('min_quantity', 1);
+    }
+
+    /** @return Builder<Product> */
+    private function publishedProducts(bool $all = false): Builder
+    {
+        self::requireContract();
+
+        $products = Product::query()->where('status', 'published')
+            ->whereIn('id', ContractProduct::query()->select('product_id')->toBase());
+
+        return $all ? $products : $products->select(['id', 'attribute_data']);
     }
 
     /** @return Builder<ProductVariant> */
-    private function selectedVariants(): Builder
+    private function selectedVariants(bool $all = false): Builder
     {
-        return ProductVariant::query()
+        $variants = ProductVariant::query()
             ->whereIn('product_id', $this->publishedProducts()->select('id')->toBase())
-            ->whereIn('id', ContractProductVariant::query()->select('product_variant_id')->toBase())
-            ->select(['id', 'sku', 'product_id']);
+            ->whereIn('id', ContractProductVariant::query()->select('product_variant_id')->toBase());
+
+        return $all ? $variants : $variants->select(['id', 'sku', 'product_id']);
     }
 
     /** @return array{id: int, name: ?string} */

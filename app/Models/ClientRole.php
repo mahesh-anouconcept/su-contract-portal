@@ -4,6 +4,9 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToContract;
 use App\Models\Contracts\ContractOwned;
+use App\Restore\Recoverable;
+use App\Restore\RecycleBinRecord;
+use App\Restore\RestoreRefused;
 use Database\Factories\ClientRoleFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -20,13 +23,15 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property int $level
  * @property list<string> $permissions
  */
-class ClientRole extends Model implements AuditableContract, ContractOwned
+class ClientRole extends Model implements AuditableContract, ContractOwned, Recoverable
 {
     use Auditable;
     use BelongsToContract;
 
     /** @use HasFactory<ClientRoleFactory> */
     use HasFactory;
+
+    use RecycleBinRecord;
 
     /** The main admin's level: above every role, which ranges 1-99. */
     public const MAIN_ADMIN_LEVEL = 100;
@@ -41,6 +46,57 @@ class ClientRole extends Model implements AuditableContract, ContractOwned
             'level' => 'integer',
             'permissions' => 'array',
         ];
+    }
+
+    public static function recycleTypeLabel(): string
+    {
+        return 'Role';
+    }
+
+    public function recycleLabel(): string
+    {
+        return $this->name;
+    }
+
+    public static function clientMayRestore(): bool
+    {
+        return true;
+    }
+
+    /** Name only: the level and permissions decide access, so a rebuild never changes them. */
+    public static function rebuildable(): array
+    {
+        return ['name'];
+    }
+
+    /** @return array<string, list<mixed>> */
+    public static function rebuildRules(): array
+    {
+        return ['name' => ['required', 'string', 'max:60']];
+    }
+
+    /** A live role with the same name (any case) refuses a restore or a rebuild. */
+    public function checkRestore(?Membership $by): void
+    {
+        $this->assertNameFree($this->name);
+    }
+
+    /** @param  array<string, mixed>  $values */
+    public function checkRebuild(array $values): void
+    {
+        if (isset($values['name'])) {
+            $this->assertNameFree((string) $values['name']);
+        }
+    }
+
+    private function assertNameFree(string $name): void
+    {
+        $taken = static::query()->whereKeyNot($this->getKey())->pluck('name')
+            ->contains(fn (string $other): bool => mb_strtolower($other) === mb_strtolower($name));
+
+        if ($taken) {
+            throw new RestoreRefused('A live role already has the name “'.$name.'”. That would clash. Rename or remove it first.');
+        }
     }
 
     /**

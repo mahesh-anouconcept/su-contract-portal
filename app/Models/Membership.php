@@ -2,13 +2,19 @@
 
 namespace App\Models;
 
+use App\Auth\ClientAccess;
 use App\Models\Concerns\BelongsToContract;
 use App\Models\Contracts\ContractOwned;
+use App\Restore\Recoverable;
+use App\Restore\RecycleBinRecord;
+use App\Restore\RestoreRefused;
 use Database\Factories\MembershipFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use OwenIt\Auditing\Auditable;
 use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
@@ -24,15 +30,24 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property int|null $client_role_id
  * @property bool $is_main_admin
  * @property bool $can_restore
+ * @property bool $is_recipient a person ordered for who never signs in (App\Auth\Recipients)
  * @property Carbon|null $deactivated_at
+ * @property Carbon|null $started_on the start date anniversary allowance periods count from
+ * @property string|null $department
+ * @property string|null $employment_type
+ * @property string|null $job_role
+ * @property Carbon|null $address_reminder_sent_at
+ * @property bool|null $addresses_exists only when loaded with withExists('addresses')
  */
-class Membership extends Model implements AuditableContract, ContractOwned
+class Membership extends Model implements AuditableContract, ContractOwned, Recoverable
 {
     use Auditable;
     use BelongsToContract;
 
     /** @use HasFactory<MembershipFactory> */
     use HasFactory;
+
+    use RecycleBinRecord;
 
     protected $table = 'contract_user';
 
@@ -45,7 +60,10 @@ class Membership extends Model implements AuditableContract, ContractOwned
         return [
             'is_main_admin' => 'boolean',
             'can_restore' => 'boolean',
+            'is_recipient' => 'boolean',
             'deactivated_at' => 'datetime',
+            'started_on' => 'date',
+            'address_reminder_sent_at' => 'datetime',
         ];
     }
 
@@ -67,9 +85,90 @@ class Membership extends Model implements AuditableContract, ContractOwned
         return $this->belongsTo(ClientRole::class, 'client_role_id');
     }
 
+    /** @return HasMany<AllowanceAccount, $this> */
+    public function allowanceAccounts(): HasMany
+    {
+        return $this->hasMany(AllowanceAccount::class);
+    }
+
+    /** @return HasMany<PersonAddress, $this> */
+    public function addresses(): HasMany
+    {
+        return $this->hasMany(PersonAddress::class);
+    }
+
     public function isActive(): bool
     {
         return $this->deactivated_at === null;
+    }
+
+    public static function recycleTypeLabel(): string
+    {
+        return 'Person';
+    }
+
+    public function recycleLabel(): string
+    {
+        $user = $this->user;
+
+        return $user === null ? "Person #{$this->id}" : (string) $user->getAttribute('name');
+    }
+
+    public static function clientMayRestore(): bool
+    {
+        return true;
+    }
+
+    /** @return list<Model|null> */
+    public function restoreParents(): array
+    {
+        return [
+            $this->account()->withTrashed()->first(),
+            $this->client_role_id === null ? null : $this->role()->withTrashed()->first(),
+        ];
+    }
+
+    /**
+     * A person comes back deactivated, with a role that is still allowed. A client restorer may
+     * only bring back people below their own level, and never a main admin.
+     */
+    public function checkRestore(?Membership $by): void
+    {
+        // One live place per person, across contracts: a plain existence check, no other contract's data is read.
+        if (DB::table($this->getTable())->where('user_id', $this->user_id)->whereNull('deleted_at')->where('id', '!=', $this->getKey())->exists()) {
+            throw new RestoreRefused('This person already has a live place in a contract, so restoring this one would clash.');
+        }
+
+        if ($by !== null && $this->is_main_admin) {
+            throw new RestoreRefused('Only Southern Uniforms staff can restore a main admin.');
+        }
+
+        if ($this->is_main_admin) {
+            return;
+        }
+
+        $role = $this->role;
+
+        if ($role === null || array_diff($role->permissions, app(ClientAccess::class)->ceiling()) !== []) {
+            throw new RestoreRefused('This person’s role holds permissions the contract no longer allows. Fix the role first.');
+        }
+
+        if ($by !== null && $role->level >= $by->level()) {
+            throw new RestoreRefused('You can only restore people below your own level.');
+        }
+    }
+
+    /** Back deactivated, with the restore flag cleared: a person restored never gets access back by themselves. */
+    public function prepareRestore(): void
+    {
+        $this->forceFill(['deactivated_at' => $this->deactivated_at ?? now(), 'can_restore' => false]);
+    }
+
+    /** Invitations that were open when the person was deleted come back revoked. */
+    public function afterRestore(): void
+    {
+        UserInvitation::query()->active()->where('membership_id', $this->getKey())->get()
+            ->each(fn (UserInvitation $invitation) => $invitation->forceFill(['revoked_at' => now()])->save());
     }
 
     /** The main admin sits above every role. */

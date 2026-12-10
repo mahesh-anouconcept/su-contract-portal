@@ -10,14 +10,35 @@ use App\Filament\Auth\AuditedAppAuthentication;
 use App\Filament\Auth\Login;
 use App\Filament\Auth\RequestPasswordReset;
 use App\Filament\Auth\ResetPassword;
+use App\Filament\Staff\Pages\AccountAddresses;
+use App\Filament\Staff\Pages\AllowanceRequestsPage;
+use App\Filament\Staff\Pages\AllowanceSetup;
+use App\Filament\Staff\Pages\ContractBrandPage;
+use App\Filament\Staff\Pages\ContractBuilder;
+use App\Filament\Staff\Pages\ContractCatalogue;
+use App\Filament\Staff\Pages\ContractEmailsPage;
+use App\Filament\Staff\Pages\ContractList;
+use App\Filament\Staff\Pages\ContractVersionHistory;
+use App\Filament\Staff\Pages\IntegrationsPage;
+use App\Filament\Staff\Pages\OrderApprovalsPage;
+use App\Filament\Staff\Pages\PeopleAddresses;
+use App\Filament\Staff\Pages\PeopleAllowances;
+use App\Filament\Staff\Pages\RecycleBinPage;
+use App\Filament\Staff\Resources\Products\ProductResource;
 use App\Filament\Staff\Resources\Roles\RoleResource;
 use App\Filament\Staff\Resources\Staff\StaffResource;
 use App\Http\Middleware\UsePanelGuard;
 use App\Lunar\Console\MakePanelUser;
 use App\Lunar\Http\StaffPanelAccess;
+use App\Lunar\Models\Media;
+use App\Lunar\Models\Product;
+use App\Lunar\Models\ProductVariant;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Policies\ClosedLunarResourcePolicy;
+use App\Policies\MediaPolicy;
+use App\Policies\ProductPolicy;
+use App\Policies\ProductVariantPolicy;
 use App\Policies\RolePolicy;
 use App\Policies\StaffPolicy;
 use BezhanSalleh\FilamentShield\Commands\GenerateCommand;
@@ -109,7 +130,8 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
             ->multiFactorAuthentication(AuditedAppAuthentication::make()->recoverable(), isRequired: true)
             // A resource or page whose model has no policy is denied, never allowed by default.
             ->strictAuthorization()
-            ->resources([StaffResource::class, RoleResource::class])
+            ->resources([StaffResource::class, RoleResource::class, ProductResource::class])
+            ->pages([ContractList::class, ContractBuilder::class, ContractVersionHistory::class, AccountAddresses::class, PeopleAddresses::class, AllowanceSetup::class, PeopleAllowances::class, AllowanceRequestsPage::class, ContractBrandPage::class, OrderApprovalsPage::class, IntegrationsPage::class, ContractEmailsPage::class, ContractCatalogue::class, RecycleBinPage::class])
             ->plugin(FilamentShieldPlugin::make()
                 ->navigationGroup('Staff')
                 ->navigationLabel('Roles')
@@ -140,6 +162,11 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
         foreach (PanelManager::getResources() as $resource) {
             Gate::policy($resource::getModel(), ClosedLunarResourcePolicy::class);
         }
+
+        // The reopened catalogue screens (task 18) have their own policies; every other Lunar model stays closed.
+        Gate::policy(Product::class, ProductPolicy::class);
+        Gate::policy(ProductVariant::class, ProductVariantPolicy::class);
+        Gate::policy(Media::class, MediaPolicy::class);
 
         $this->guardRoleWrites();
         $this->guardSuperAdminFloor();

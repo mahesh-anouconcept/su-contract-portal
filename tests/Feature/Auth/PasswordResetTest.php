@@ -4,7 +4,7 @@ use App\Filament\Auth\RequestPasswordReset;
 use App\Filament\Auth\ResetPassword;
 use App\Models\Audit;
 use App\Models\User;
-use Filament\Auth\Notifications\ResetPassword as ResetPasswordNotification;
+use App\Notifications\PasswordReset;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -44,9 +44,9 @@ it('shows the same response for known, unknown, pending and ineligible staff, an
         });
 
     expect($responses->unique())->toHaveCount(1);
-    Notification::assertSentTo($eligible, ResetPasswordNotification::class);
-    Notification::assertNotSentTo([$pending, $nonAdmin], ResetPasswordNotification::class);
-    Notification::assertSentTimes(ResetPasswordNotification::class, 1);
+    Notification::assertSentTo($eligible, PasswordReset::class);
+    Notification::assertNotSentTo([$pending, $nonAdmin], PasswordReset::class);
+    Notification::assertSentTimes(PasswordReset::class, 1);
 });
 
 it('shows the same response on the client panel for known and unknown emails, and mails nobody while it is closed', function () {
@@ -148,14 +148,14 @@ it('refuses short and breached passwords', function (string $password, bool $bre
     'found in a breach' => [NEW_PASSWORD, true],
 ]);
 
-it('sends reset links at once, so no token ever waits in the queue tables', function () {
+it('queues reset links encrypted, so no token ever waits readable in the queue tables', function () {
     config(['queue.default' => 'database', 'mail.default' => 'array']);
     $staff = staffMember();
 
     requestResetFor('lunar', $staff->email);
 
-    $sent = app('mailer')->getSymfonyTransport()->messages();
-    expect(DB::table('jobs')->count())->toBe(0)
-        ->and($sent)->toHaveCount(1)
-        ->and($sent->first()->getEnvelope()->getRecipients()[0]->getAddress())->toBe($staff->email);
+    $job = DB::table('jobs')->first();
+    expect(DB::table('jobs')->count())->toBe(1)
+        ->and($job->payload)->not->toContain('signature')->not->toContain('token')->not->toContain($staff->email)
+        ->and(json_decode($job->payload, true)['data']['command'])->toStartWith('eyJpdiI6'); // an encrypted payload
 });
