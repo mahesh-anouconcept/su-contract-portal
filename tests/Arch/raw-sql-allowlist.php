@@ -93,6 +93,12 @@ return [
         ['DB::unprepared("revoke update, delete, truncate on contract_versions from {$quoted};");', 'Revokes writes on versions from the app role. Role name comes from config, quoted by the query grammar.'],
         ["DB::unprepared(<<<'SQL'", 'Static DDL in down(): removes the triggers and function. No user input.'],
     ],
+    'database/migrations/2026_12_10_150000_create_payer_approvals.php' => [
+        ['DB::unprepared(<<<SQL', 'Static DDL in up(): CHECK constraints and the add-only trigger on order_state_changes. The only interpolation is the migration\'s own constant list of order states.'],
+        ['DB::unprepared("revoke update, delete, truncate on order_state_changes from {$quoted};");', 'Revokes writes on the order state log from the app role. Role name comes from config, quoted by the query grammar.'],
+        ["DB::unprepared('drop trigger if exists order_details_state_moves on order_details; drop function if exists order_details_check_state();');", 'Static DDL in down(): drops the state-move trigger. No user input.'],
+        ["DB::unprepared('drop function if exists order_state_changes_append_only();');", 'Static DDL in down(): drops the trigger function. No user input.'],
+    ],
     'database/migrations/2026_12_10_113200_create_order_details_table.php' => [
         ["DB::unprepared(<<<'SQL'", 'Static DDL in up(): triggers that keep an order on its pinned version and refuse deletes and TRUNCATE. No user input.'],
         ["DB::unprepared(<<<'SQL'", 'Static DDL in down(): removes those triggers and functions. No user input.'],

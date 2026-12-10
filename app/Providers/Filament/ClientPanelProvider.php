@@ -12,6 +12,7 @@ use App\Filament\Auth\RequestPasswordReset;
 use App\Filament\Auth\ResetPassword;
 use App\Filament\Client\Pages\MyAllowance;
 use App\Filament\Client\Pages\MyDetails;
+use App\Filament\Client\Pages\OrderApprovalsInbox;
 use App\Filament\Client\Pages\TeamAllowances;
 use App\Filament\Client\Resources\People\PeopleResource;
 use App\Filament\Client\Resources\Roles\ClientRoleResource;
@@ -70,7 +71,7 @@ class ClientPanelProvider extends PanelProvider
             ->favicon(fn (): string => asset('images/brand/icon.png'))
             ->colors(['primary' => '#242256'])
             ->login(Login::class)
-            ->pages([Dashboard::class, MyAllowance::class, TeamAllowances::class, MyDetails::class])
+            ->pages([Dashboard::class, MyAllowance::class, TeamAllowances::class, MyDetails::class, OrderApprovalsInbox::class])
             ->renderHook(PanelsRenderHook::CONTENT_START, function (): string {
                 $me = app(ClientAccess::class)->current();
 

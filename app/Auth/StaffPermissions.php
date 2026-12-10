@@ -33,6 +33,13 @@ final class StaffPermissions
                 'Update:PersonAddress' => 'Add and change people’s delivery addresses',
             ],
         ],
+        'Orders' => [
+            'description' => 'Orders that wait for Southern Uniforms approval, and cancelling orders.',
+            'permissions' => [
+                'Approve:Order' => 'Approve or reject orders that need Southern Uniforms approval',
+                'Cancel:Order' => 'Cancel an order',
+            ],
+        ],
         'Contracts' => [
             'description' => 'Each contract’s published versions, where its orders can be delivered, and how its portal looks.',
             'permissions' => [
@@ -68,7 +75,7 @@ final class StaffPermissions
      * the contract screen (task 8), and the Contracts permissions belong to staff pages (task 12C).
      * Adjust:Allowance is an action permission.
      */
-    public const ACTION_ONLY = ['Create:Membership', 'Update:Contract', 'Adjust:Allowance', 'ViewAny:ContractVersion', 'Publish:Contract', 'ViewAny:Account', 'Update:Account', 'ViewAny:ContractBranding', 'Update:ContractBranding', 'ViewAny:PersonAddress', 'Update:PersonAddress'];
+    public const ACTION_ONLY = ['Create:Membership', 'Update:Contract', 'Adjust:Allowance', 'ViewAny:ContractVersion', 'Publish:Contract', 'ViewAny:Account', 'Update:Account', 'ViewAny:ContractBranding', 'Update:ContractBranding', 'ViewAny:PersonAddress', 'Update:PersonAddress', 'Approve:Order', 'Cancel:Order'];
 
     /** @return list<string> */
     public static function names(): array
