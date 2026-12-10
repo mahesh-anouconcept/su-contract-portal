@@ -160,6 +160,10 @@ class FakeStripe implements ClientInterface
             return $this->ok($this->refunds[$id]);
         }
 
+        if ($method === 'GET' && $path === '/v1/balance') {
+            return $this->ok(['object' => 'balance', 'livemode' => false, 'available' => [], 'pending' => []]);
+        }
+
         if ($method === 'GET' && $path === '/v1/refunds') {
             $data = array_values(array_filter($this->refunds, fn (array $r) => $r['payment_intent'] === ($params['payment_intent'] ?? null)));
 

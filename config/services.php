@@ -35,6 +35,12 @@ return [
         'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
     ],
 
+    // Task 21: the super admin can save these in the staff panel (Integrations). A saved value wins; these are the fallback.
+    'shipstation' => [
+        'key' => env('SHIPSTATION_API_KEY'),
+        'secret' => env('SHIPSTATION_API_SECRET'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

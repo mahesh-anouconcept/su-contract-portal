@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Payments\StripeEventProcessor;
+use App\Settings\Integrations;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Log;
@@ -16,13 +17,13 @@ use Stripe\Webhook;
  */
 class StripeWebhookController extends Controller
 {
-    public function __invoke(Request $request, StripeEventProcessor $processor): Response
+    public function __invoke(Request $request, StripeEventProcessor $processor, Integrations $integrations): Response
     {
-        $secret = config('services.stripe.webhook_secret');
+        $secret = $integrations->get('stripe.webhook_secret');
 
-        if (! is_string($secret) || $secret === '') {
+        if ($secret === null) {
             // A server fault, not Stripe's: a 5xx makes Stripe retry once it is fixed.
-            Log::critical('Stripe webhook refused: STRIPE_WEBHOOK_SECRET is not set.');
+            Log::critical('Stripe webhook refused: the Stripe webhook secret is not set.');
 
             return response('', 500);
         }

@@ -4,9 +4,11 @@ namespace App\Payments;
 
 use App\Models\Contract;
 use App\Models\StripeEvent;
+use App\Settings\Integrations;
 use App\Support\ContractContext;
 use Closure;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Stripe\Event;
 use Stripe\StripeClient;
 
@@ -24,6 +26,7 @@ final class StripeEventProcessor
         private PaymentConfirmer $confirmer,
         private RefundReconciler $reconciler,
         private ContractContext $context,
+        private Integrations $integrations,
     ) {}
 
     /** @return bool true when this call processed the event, false when it was already processed */
@@ -53,6 +56,13 @@ final class StripeEventProcessor
 
     private function outcome(Event $event): string
     {
+        // A test event never changes a live site's orders, and a live event never changes a test site's.
+        if ((bool) ($event->livemode ?? false) !== ($this->integrations->stripeMode() === 'live')) {
+            Log::warning('Stripe event ignored: its livemode differs from the configured mode.', ['event' => $event->id, 'type' => $event->type]);
+
+            return 'ignored:livemode_mismatch';
+        }
+
         /** @var array<string, mixed> $object */
         $object = $event->data->object->toArray();
 

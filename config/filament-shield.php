@@ -6,6 +6,7 @@ use App\Filament\Staff\Pages\AccountAddresses;
 use App\Filament\Staff\Pages\AllowanceRequestsPage;
 use App\Filament\Staff\Pages\AllowanceSetup;
 use App\Filament\Staff\Pages\ContractVersionHistory;
+use App\Filament\Staff\Pages\IntegrationsPage;
 use App\Filament\Staff\Pages\OrderApprovalsPage;
 use App\Filament\Staff\Pages\PeopleAddresses;
 use App\Filament\Staff\Pages\PeopleAllowances;
@@ -106,6 +107,7 @@ return [
             AccountAddresses::class,
             OrderApprovalsPage::class,
             PeopleAddresses::class,
+            IntegrationsPage::class, // Task 21: checks the super admin role itself
         ],
     ],
 
