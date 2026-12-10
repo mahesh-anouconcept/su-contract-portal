@@ -43,6 +43,7 @@ final class DeliveryRules
         $version ??= $this->versions->live() ?? throw new ContractRulesRefused('Your contract isn’t ready for orders yet.');
         $accounts = Account::query()->get()->keyBy('id');
         $choices = [];
+        $noAddress = false;
         $destinations = ContractSnapshot::deliveryDestinations($version->snapshot);
         $home = PersonAddress::query()->where('membership_id', $wearer->id)->orderByDesc('is_default')->orderBy('id')->first();
 
@@ -54,7 +55,9 @@ final class DeliveryRules
                     $orderer = $this->access->current();
 
                     if ($orderer === null || ! $this->addresses->maySee($wearer, $orderer)) {
-                        throw new ContractRulesRefused('This person has no delivery address. Ask an admin to add one.');
+                        $noAddress = true;
+
+                        continue;
                     }
                 }
 
@@ -71,6 +74,10 @@ final class DeliveryRules
             if ($account !== null && $account->hasAddress() && ! in_array($account->id, array_column($choices, 'account'), true)) {
                 $choices[] = ['account' => $account->id, 'choice' => DeliveryChoice::forAccount($destination, $account)];
             }
+        }
+
+        if ($choices === [] && $noAddress) {
+            throw new ContractRulesRefused('This person has no delivery address. Ask an admin to add one.');
         }
 
         return array_column($choices, 'choice');
@@ -93,7 +100,7 @@ final class DeliveryRules
             throw new ContractRulesRefused('This person doesn’t need a delivery address added.');
         }
 
-        $row = $this->addresses->save($wearer, null, [...$input, 'is_default' => true], $orderer);
+        $row = $this->addresses->save($wearer, null, [...$input, 'is_default' => true], $orderer, firstOnly: true);
 
         return $this->resolve($wearer, 'person:'.$row->id, $version);
     }

@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Enums\AustralianState;
 use App\Support\AddressSuggestions;
 use Illuminate\Console\Command;
+use Illuminate\Console\ConfirmableTrait;
 use Illuminate\Support\Facades\DB;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -23,12 +24,18 @@ use RuntimeException;
  */
 class ImportGnaf extends Command
 {
-    protected $signature = 'gnaf:import {directory : Folder holding the unzipped G-NAF PSV files} {--chunk=1000 : Rows per insert}';
+    use ConfirmableTrait;
+
+    protected $signature = 'gnaf:import {directory : Folder holding the unzipped G-NAF PSV files} {--chunk=1000 : Rows per insert} {--force : Run in production without asking}';
 
     protected $description = 'Load or refresh the G-NAF address suggestions from the official PSV files';
 
     public function handle(): int
     {
+        if (! $this->confirmToProceed()) {
+            return self::FAILURE;
+        }
+
         $directory = (string) $this->argument('directory');
         $chunk = max(100, min(5000, (int) $this->option('chunk')));
 

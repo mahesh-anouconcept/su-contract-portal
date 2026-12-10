@@ -33,15 +33,15 @@ final class AddressSuggestions
      */
     public function search(string $typed, string $who): array
     {
-        $key = self::key($typed, $this->streetTypes());
-
-        if (mb_strlen($key) < self::MIN_LENGTH) {
-            return [];
-        }
-
         $limiter = 'address-suggestions:'.$who;
 
         if (RateLimiter::tooManyAttempts($limiter, self::PER_MINUTE)) {
+            return [];
+        }
+
+        $key = self::key($typed, $this->streetTypes());
+
+        if (mb_strlen($key) < self::MIN_LENGTH) {
             return [];
         }
 

@@ -75,6 +75,33 @@ it('limits searches per person and says nothing once over', function () {
     RateLimiter::clear('address-suggestions:u:1');
 });
 
+it('does not touch the database once a person is over the limit', function () {
+    importFixture();
+    $search = app(AddressSuggestions::class);
+
+    foreach (range(1, AddressSuggestions::PER_MINUTE) as $unused) {
+        $search->search('12 smith', 'u:9');
+    }
+
+    $queries = 0;
+    DB::listen(function () use (&$queries) {
+        $queries++;
+    });
+    $search->search('12 smith', 'u:9');
+
+    expect($queries)->toBe(0);
+    RateLimiter::clear('address-suggestions:u:9');
+});
+
+it('asks before importing in production', function () {
+    app()->detectEnvironment(fn () => 'production');
+
+    $this->artisan('gnaf:import', ['directory' => __DIR__.'/fixtures/gnaf'])
+        ->assertFailed();
+
+    expect(DB::table('gnaf_addresses')->count())->toBe(0);
+});
+
 it('checks a suburb against G-NAF once imported, and accepts any before then', function () {
     $search = app(AddressSuggestions::class);
     expect($search->suburbExists('Nowhere', AustralianState::Nsw, '2150'))->toBeTrue();

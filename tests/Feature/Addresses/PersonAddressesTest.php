@@ -383,6 +383,28 @@ describe('the prompt and ordering', function () {
         },
     ]);
 
+    it('keeps the other choices when the orderer may not edit the wearer’s address', function () {
+        publishVersion(contractParts(['branch', 'person']));
+        giveAddress($this->w['east']);
+        $this->w['branchAdminRole']->forceFill(['permissions' => [P::ORDER_FOR_OTHERS]])->save();
+        actAs($this->w['eastAdmin']);
+
+        $choices = app(DeliveryRules::class)->choicesFor($this->w['eastUser']);
+
+        expect(array_map(fn ($choice) => $choice->key, $choices))->toBe(['branch:'.$this->w['east']->id]);
+    });
+
+    it('refuses a first address when the wearer got one in the meantime', function () {
+        publishVersion(contractParts(['person']));
+        $admin = actAs($this->w['eastAdmin']);
+        $this->addresses->save($this->w['eastUser'], null, addressInput(), actAs($this->w['eastUser']));
+        actAs($admin);
+
+        expect(fn () => $this->addresses->save($this->w['eastUser'], null, addressInput(['line_one' => '1 Other Street']), $admin, firstOnly: true))
+            ->toThrow(ContractRulesRefused::class)
+            ->and(addressesOf($this->w['eastUser']))->toBe(['12 Smith Street']);
+    });
+
     it('refuses a wearer from another contract', function () {
         publishVersion(contractParts(['person']));
         $foreign = inContract(Contract::factory()->create(), fn () => clientMember(Account::factory()->create(), null, mainAdmin: true));

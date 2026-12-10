@@ -54,15 +54,20 @@ final class PersonAddresses
      * Adds an address for the person ($address null) or changes one of theirs.
      *
      * @param  array<mixed>  $input  PersonAddress::FIELDS, is_default and gnaf_pid
+     * @param  bool  $firstOnly  refuse, under the lock, if the person already has an address (checkout)
      */
-    public function save(Membership $person, ?PersonAddress $address, array $input, Membership|Staff $by): PersonAddress
+    public function save(Membership $person, ?PersonAddress $address, array $input, Membership|Staff $by, bool $firstOnly = false): PersonAddress
     {
         $valid = $this->validate($input);
 
-        return DB::transaction(function () use ($person, $address, $valid, $by): PersonAddress {
+        return DB::transaction(function () use ($person, $address, $valid, $by, $firstOnly): PersonAddress {
             $owner = $this->lockOwner($person, $by);
 
             if ($address === null) {
+                if ($firstOnly && PersonAddress::query()->where('membership_id', $owner->id)->exists()) {
+                    throw new ContractRulesRefused('This person already has a delivery address.');
+                }
+
                 if (PersonAddress::query()->where('membership_id', $owner->id)->count() >= self::MAX_PER_PERSON) {
                     throw new ContractRulesRefused('A person can keep up to '.self::MAX_PER_PERSON.' addresses. Change or delete one instead.');
                 }

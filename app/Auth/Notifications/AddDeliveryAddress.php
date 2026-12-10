@@ -2,12 +2,16 @@
 
 namespace App\Auth\Notifications;
 
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 /** The weekly-at-most reminder that a person has no delivery address yet (task 12D). */
-final class AddDeliveryAddress extends Notification
+final class AddDeliveryAddress extends Notification implements ShouldQueue
 {
+    use Queueable;
+
     public function __construct(public readonly string $contractName, public readonly string $url) {}
 
     /** @return list<string> */
