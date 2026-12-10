@@ -113,7 +113,7 @@ One private B2B platform that runs every Southern Uniforms contract portal.
   1. A fresh Claude subagent reviews first: one that has not seen the code, given the code and the plan, not the author's conclusions. Opus for security-critical work.
   2. Fix what it finds, then review again with a **new** subagent. Repeat until one approves.
   3. Then Codex does **one** final review, read-only, on the final head. If it raises anything, fix it and ask Codex to re-check only those points.
-  - Mark each Claude review on the pull request as **"Interim review (Claude subagent); Codex re-review pending"**. It never replaces Codex's approval.
+  - Mark each Claude review on the pull request as **"Interim review (Claude subagent); Codex re-review pending"**. It never replaces the final cross-review in step 9.
 - **Trials (`trial/*` branches) are experiments and are never merged.**
   - They may install packages for evaluation only.
   - Their findings are written up on the pull request.
