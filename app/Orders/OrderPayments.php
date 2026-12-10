@@ -2,6 +2,7 @@
 
 namespace App\Orders;
 
+use App\Emails\OrderEmails;
 use App\Enums\OrderState;
 use App\Enums\Payer;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +25,7 @@ final class OrderPayments
         private readonly OrderApprovals $approvals,
         private readonly PlacedLines $lines,
         private readonly RefundRequests $refunds,
+        private readonly OrderEmails $emails,
     ) {}
 
     /** @return bool true if the payment changed anything */
@@ -39,6 +41,8 @@ final class OrderPayments
             if ($locked->state === OrderState::AwaitingPayment) {
                 $locked->forceFill(['card_paid_at' => now()])->save();
                 $this->approvals->start($locked, OrderActor::system('card payment'), 'Paid by card');
+                // Only a payment the order accepts gets a receipt. A late payment is refunded in full, and says so in the refund email.
+                $this->emails->cardReceipt($locked);
 
                 return true;
             }

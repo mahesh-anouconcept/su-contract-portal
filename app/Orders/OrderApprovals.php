@@ -6,6 +6,7 @@ use App\Allowances\StaffActor;
 use App\Auth\ClientAccess;
 use App\Auth\ClientPermissions;
 use App\ContractEngine\TimeWindows;
+use App\Emails\OrderEmails;
 use App\Enums\ApprovalMode;
 use App\Enums\OrderState;
 use App\Models\Account;
@@ -13,6 +14,7 @@ use App\Models\Membership;
 use App\Models\OrderApproval;
 use App\Models\OrderDetail;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Lunar\Admin\Models\Staff;
 
@@ -40,6 +42,7 @@ final class OrderApprovals
         private readonly ClientAccess $access,
         private readonly OrderStates $states,
         private readonly OrderExits $exits,
+        private readonly OrderEmails $emails,
     ) {}
 
     /**
@@ -173,6 +176,7 @@ final class OrderApprovals
 
             if (! $approve) {
                 $this->exits->leave($locked, OrderState::Rejected, $actor, $text);
+                $this->emails->approvalResult($locked, false);
 
                 return;
             }
@@ -184,6 +188,8 @@ final class OrderApprovals
             }
 
             $this->states->apply($locked, OrderState::Approved, $actor, $text);
+            // Only the final decision: a first step of two sends nothing to the buyer.
+            $this->emails->approvalResult($locked, true);
         });
     }
 
@@ -228,6 +234,12 @@ final class OrderApprovals
             'decision' => OrderApproval::PENDING,
             'expires_at' => TimeWindows::of($locked->version)->approvalExpiresAt(now()),
         ])->save();
+
+        // Only a client-admin step is emailed. A Southern Uniforms step has its own inbox and sends nothing.
+        if ($kind === OrderApproval::CLIENT_ADMIN) {
+            $buyer = Membership::query()->findOrFail($locked->buyer_membership_id);
+            $this->emails->approvalRequest($locked, $this->clientApprovers($buyer, $locked->wearer_membership_id));
+        }
     }
 
     private function needsApproval(ApprovalMode $mode, OrderDetail $order): bool
@@ -241,6 +253,17 @@ final class OrderApprovals
 
     private function hasClientApprover(Membership $buyer, ?int $wearerId): bool
     {
+        return $this->clientApprovers($buyer, $wearerId)->isNotEmpty();
+    }
+
+    /**
+     * The active people who may decide the client step: above the buyer, activated, with sign-in
+     * set up. An invited person who has not activated yet is not one of them, so gets no email.
+     *
+     * @return Collection<int, Membership>
+     */
+    private function clientApprovers(Membership $buyer, ?int $wearerId): Collection
+    {
         $ancestors = [];
         $parents = Account::query()->pluck('parent_id', 'id');
 
@@ -251,8 +274,9 @@ final class OrderApprovals
         return Membership::query()->with(['role', 'user'])->whereNull('deactivated_at')->where('is_recipient', false)
             ->where(fn ($query) => $query->whereIn('account_id', $ancestors)->orWhere('is_main_admin', true))
             ->orderBy('id')->get()
-            ->contains(fn (Membership $candidate): bool => $candidate->user?->getAttribute('activated_at') !== null
+            ->filter(fn (Membership $candidate): bool => $candidate->user?->getAttribute('activated_at') !== null
                 && filled($candidate->user->getAppAuthenticationSecret())
-                && $this->mayApprove($candidate, $buyer, $wearerId));
+                && $this->mayApprove($candidate, $buyer, $wearerId))
+            ->values();
     }
 }

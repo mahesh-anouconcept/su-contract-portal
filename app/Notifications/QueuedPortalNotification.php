@@ -5,15 +5,15 @@ namespace App\Notifications;
 use App\Emails\EmailAudit;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
-use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * A portal email sent from the queue, encrypted (so personal data never sits readable in jobs or failed_jobs), with retries and back-off. When it finally fails, the
+ * A portal email sent from the queue, encrypted (so personal data never sits readable in jobs or failed_jobs), with retries and back-off. It is queued after the commit, so an email for a rolled-back change is never sent. When it finally fails, the
  * failure is audited and the super admin is alerted at once (the alert is never queued).
  */
-abstract class QueuedPortalNotification extends PortalNotification implements ShouldBeEncrypted, ShouldQueue
+abstract class QueuedPortalNotification extends PortalNotification implements ShouldBeEncrypted, ShouldQueueAfterCommit
 {
     use Queueable;
 
