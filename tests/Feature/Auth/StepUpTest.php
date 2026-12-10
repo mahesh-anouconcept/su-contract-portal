@@ -115,12 +115,13 @@ function wrongCodes(int $count): void
 
 it('locks step-up for 15 minutes after 5 wrong codes, even for a valid code, then releases', function () {
     wrongCodes(5);
+    $this->travel(61)->seconds(); // past the per-minute limit, inside the lock
 
     expect(fn () => $this->stepUp->confirm('staff', 'restore', 7, totp($this->staff)))
         ->toThrow(ThrottleRequestsException::class, 'locked')
         ->and($this->stepUp->consume('staff', 'restore', 7))->toBeFalse();
 
-    $this->travel(14)->minutes();
+    $this->travel(13)->minutes();
     expect(fn () => $this->stepUp->confirm('staff', 'restore', 7, totp($this->staff)))->toThrow(ThrottleRequestsException::class);
 
     $this->travel(2)->minutes();
@@ -150,7 +151,7 @@ it('ends the person’s sessions and logs critically after 10 wrong codes in an 
 
 it('accepts only a code within one step of now, so a code 2 steps away is refused', function () {
     expect($this->stepUp->confirm('staff', 'restore', 7, totp($this->staff, 2)))->toBeFalse()
-        ->and($this->stepUp->confirm('staff', 'restore', 7, totp($this->staff, -3)))->toBeFalse()
+        ->and($this->stepUp->confirm('staff', 'restore', 7, totp($this->staff, -2)))->toBeFalse()
         ->and($this->stepUp->confirm('staff', 'restore', 7, totp($this->staff, 1)))->toBeTrue();
 });
 
@@ -171,4 +172,19 @@ it('audits each grant and refusal with actor, action and target, never the code'
     expect($rows->pluck('event')->all())->toBe(['step_up_refused', 'step_up_granted'])
         ->and($rows->every(fn ($row) => $row->user_id === $this->staff->id && $row->new_values === ['action' => 'restore', 'target' => '7']))->toBeTrue()
         ->and(json_encode($rows->toArray()))->not->toContain($code)->not->toContain('123456');
+});
+
+it('writes one locked audit row per lock period, however many attempts are refused', function () {
+    wrongCodes(5);
+
+    foreach (range(1, 3) as $ignored) {
+        $this->travel(61)->seconds();
+
+        try {
+            $this->stepUp->confirm('staff', 'restore', 7, totp($this->staff));
+        } catch (ThrottleRequestsException) {
+        }
+    }
+
+    expect(Audit::query()->withoutGlobalScopes()->where('event', 'step_up_locked')->count())->toBe(1);
 });

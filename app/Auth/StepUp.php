@@ -60,13 +60,16 @@ final class StepUp
 
         $who = hash('sha256', $guard.'|'.$principal->getAuthIdentifier());
 
+        $this->throttle($who);
+
         if (Cache::has("step-up:lock:{$who}")) {
-            $this->audit($principal, 'step_up_locked', $action, $target);
+            // One audit row per lock period, so a hijacked session cannot flood the audit chain.
+            if (Cache::add("step-up:lock-audited:{$who}", true, self::LOCK_SECONDS)) {
+                $this->audit($principal, 'step_up_locked', $action, $target);
+            }
 
             throw new ThrottleRequestsException('Too many wrong one-time codes. Code checks are locked for 15 minutes.');
         }
-
-        $this->throttle($who);
 
         $secret = $principal->getAppAuthenticationSecret();
 
@@ -122,6 +125,12 @@ final class StepUp
     }
 
     private function recordFailure(string $guard, string $who, Authenticatable $principal): void
+    {
+        // The counters are read, changed and compared under one lock, so parallel failures cannot skip a threshold.
+        Cache::lock("step-up:fail-lock:{$who}", 5)->block(3, fn () => $this->countAndEscalate($guard, $who, $principal));
+    }
+
+    private function countAndEscalate(string $guard, string $who, Authenticatable $principal): void
     {
         if ($this->countFailure("step-up:fail15:{$who}", self::LOCK_SECONDS) >= self::LOCK_AFTER_FAILURES) {
             Cache::put("step-up:lock:{$who}", true, self::LOCK_SECONDS);
