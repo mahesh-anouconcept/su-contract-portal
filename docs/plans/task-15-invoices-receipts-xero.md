@@ -1,10 +1,10 @@
-# Task 15: Employer invoices, employee receipts and Xero export
+# Task 15: Employer invoices, employee receipts and (Xero parked for version 2)
 
 **Goal:**
 - employers are invoiced for allowance-funded lines each invoice period;
 - staff record payments against those invoices;
 - employees get a GST tax receipt for what they paid by card;
-- invoices go to Xero.
+- ~~invoices go to Xero~~: parked for version 2 (owner, 10 December 2026).
 
 Every invoice line traces back to its person, order, contract version and payer. This follows the approved design ("Employer invoicing").
 
