@@ -1,5 +1,8 @@
 <?php
 
+use App\Allowances\Allowances;
+use App\Allowances\Balance;
+use App\Allowances\OrderLines;
 use App\Auth\ClientPermissions as P;
 use App\Auth\StaffRoles;
 use App\Auth\StepUp;
@@ -7,6 +10,11 @@ use App\Lunar\Models\ContractProduct;
 use App\Lunar\Models\ContractProductVariant;
 use App\Lunar\Models\Price;
 use App\Models\Account;
+use App\Models\AllowanceAccount;
+use App\Models\AllowanceGroup;
+use App\Models\AllowanceGroupProduct;
+use App\Models\AllowanceRule;
+use App\Models\AllowanceSettings;
 use App\Models\ClientRole;
 use App\Models\Contract;
 use App\Models\Membership;
@@ -18,12 +26,16 @@ use Filament\Facades\Filament;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Lunar\Admin\Models\Staff;
+use Lunar\Models\Language;
+use Lunar\Models\Product;
 use Lunar\Models\ProductVariant;
 use PragmaRX\Google2FAQRCode\Google2FA;
+use Tests\Support\StubOrderLines;
 use Tests\TestCase;
 
 pest()->extend(TestCase::class)
@@ -299,4 +311,100 @@ function catalogueSelection(ProductVariant $variant): ContractProductVariant
     $selection->forceFill(['product_id' => $product->product_id, 'product_variant_id' => $variant->id])->save();
 
     return $selection;
+}
+
+/*
+ * Allowances (Task 12A).
+ */
+
+/** Uses the stub order lines (13A builds the real ones) for this test. */
+function useStubOrderLines(): void
+{
+    StubOrderLines::createTables();
+    StubOrderLines::$covered = [];
+    StubOrderLines::$failCover = false;
+    app()->bind(OrderLines::class, StubOrderLines::class);
+}
+
+/** A published Lunar product that the current contract sells. Returns the product id. */
+function contractProduct(): int
+{
+    if (! Language::query()->where('default', true)->exists()) {
+        Language::factory()->create(['code' => 'en', 'default' => true]);
+    }
+
+    $product = Product::factory()->create(['status' => 'published']);
+    $selection = new ContractProduct;
+    $selection->product_id = $product->id;
+    $selection->save();
+
+    return $product->id;
+}
+
+/**
+ * An allowance group in the current contract, saved directly (set-up permissions are tested
+ * through AllowanceRules itself), with its products and rules.
+ *
+ * @param  list<int>  $productIds
+ * @param  list<array<string, mixed>>  $rules
+ */
+function allowanceGroup(string $name, array $productIds = [], array $rules = [['kind' => 'replacement', 'quantity' => 3]]): AllowanceGroup
+{
+    $group = new AllowanceGroup;
+    $group->forceFill(['name' => $name])->save();
+
+    foreach ($productIds as $productId) {
+        $link = new AllowanceGroupProduct;
+        $link->forceFill(['allowance_group_id' => $group->id, 'product_id' => $productId])->save();
+    }
+
+    foreach ($rules as $rule) {
+        $model = new AllowanceRule;
+        $model->forceFill(['allowance_group_id' => $group->id, ...$rule])->save();
+    }
+
+    return $group;
+}
+
+/** The current contract's allowance settings, saved directly. */
+function allowanceSettings(array $attributes): AllowanceSettings
+{
+    $settings = AllowanceSettings::current();
+    $settings->forceFill($attributes)->save();
+
+    return $settings;
+}
+
+function allowanceAccount(Membership $person, AllowanceGroup $group): AllowanceAccount
+{
+    return AllowanceAccount::query()->where('membership_id', $person->id)->where('allowance_group_id', $group->id)->firstOrFail();
+}
+
+function balanceOf(Membership $person, AllowanceGroup $group): Balance
+{
+    $id = allowanceAccount($person, $group)->id;
+
+    return app(Allowances::class)->balances([$id])[$id];
+}
+
+/** [available, reserved, used] for a person and group. */
+function figures(Membership $person, AllowanceGroup $group): array
+{
+    $balance = balanceOf($person, $group);
+
+    return [$balance->available, $balance->reserved, $balance->used];
+}
+
+/** Every allowance row and the audit count, unscoped, to prove a refused action changed nothing. */
+function allowanceData(): string
+{
+    return json_encode([
+        DB::table('allowance_entries')->orderBy('id')->get(),
+        DB::table('allowance_accounts')->orderBy('id')->get(),
+        DB::table('allowance_adjustment_requests')->orderBy('id')->get(),
+        DB::table('allowance_rules')->orderBy('id')->get(),
+        DB::table('allowance_groups')->orderBy('id')->get(),
+        DB::table('allowance_settings')->orderBy('id')->get(),
+        DB::table('audits')->count(),
+    ]);
 }
