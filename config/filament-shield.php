@@ -3,9 +3,12 @@
 declare(strict_types=1);
 
 use App\Filament\Staff\Pages\AccountAddresses;
+use App\Filament\Staff\Pages\AllowanceRequestsPage;
+use App\Filament\Staff\Pages\AllowanceSetup;
 use App\Filament\Staff\Pages\ContractBrandPage;
 use App\Filament\Staff\Pages\ContractVersionHistory;
 use App\Filament\Staff\Pages\PeopleAddresses;
+use App\Filament\Staff\Pages\PeopleAllowances;
 use App\Filament\Staff\Resources\Roles\RoleResource;
 use App\Filament\Staff\Resources\Staff\StaffResource;
 use Filament\Pages\Dashboard;
@@ -99,6 +102,10 @@ return [
             AccountAddresses::class,
             PeopleAddresses::class,
             ContractBrandPage::class,
+            // Allowance pages check their own action permissions (Update:Contract, Adjust:Allowance).
+            AllowanceSetup::class,
+            PeopleAllowances::class,
+            AllowanceRequestsPage::class,
         ],
     ],
 

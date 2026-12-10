@@ -15,7 +15,7 @@ use Symfony\Component\HttpFoundation\Response;
  *   person's current one (deactivation advances it) is signed out, even while they are deactivated.
  * - Only active staff holding a role on the `staff` guard get past it (Lunar lets any staff in).
  * - Until MFA is enrolled, only the MFA setup page and sign-out are reachable.
- * - With MFA, only the (empty) dashboard, the staff and role screens, the contract versions and
+ * - With MFA, only the (empty) dashboard, the staff, role and allowance screens, the contract versions and
  *   delivery addresses pages (task 12C), contract branding (task 7) and the panel's own auth
  *   routes are reachable; each screen then checks its policy. Every Lunar resource stays
  *   locked until a later task audits its writes and adds it here.
@@ -37,6 +37,10 @@ final class StaffPanelAccess
         'resources.roles.edit',
         'pages.contract-versions',
         'pages.delivery-addresses',
+        // Task 12A: each allowance page checks its own permission (canAccess).
+        'pages.allowances.setup',
+        'pages.allowances.people',
+        'pages.allowances.requests',
         'pages.people-addresses',
         'pages.contract-branding',
         ...self::BEFORE_MFA,
