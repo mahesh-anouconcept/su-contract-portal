@@ -145,3 +145,16 @@ Each item is a later fix task. It is not a merge condition, unless it is marked 
   - Staff exit for an amount mismatch (11A).
   - Intent check for a foreign refund.
   - Stale docs.
+
+## #35 (8 builder): Fable APPROVE, follow-ups
+- Should-fix:
+  - **Before 13A uses blocks:** publish must re-run each block's `check()`, so it cannot freeze money for a product that was removed.
+  - **Before a contract-end job:** a tab save writes `ends_on` and `client_name` at once. Move this to publish, or read the snapshot.
+  - **13A:** freight weight bands have no open top band. Define the rule.
+- Nits:
+  - Key the `ContractProductOptions` memo by contract.
+  - `ContractSettings` has no caller.
+- Operations: the drop migration does not backfill. Contracts without an `access_ceiling` block deny everyone until they are republished.
+
+## #38 (13B)
+- Fable decisions are implemented (f4d2864, 977 tests). The Opus interim review is running.
