@@ -79,9 +79,17 @@ Fable approved the approach and the `app/Features` folder. It rejected `config/f
 7. **Two things stay central:** `pages.dashboard` and `BEFORE_MFA` stay in `StaffPanelAccess`.
 8. **Steps 10 and 11 (Pest helpers, docs) land last,** as separate commits.
 
+## Build notes (11/12/2026)
+
+- The loader throws on a duplicate permission area, a duplicate sort number and a duplicate action-only name. It does not throw when one permission appears in two areas with different labels, because main already does that on purpose (`Update:Contract` is in Contracts and Allowances). The roles screen shows each area's own label.
+- Pinning test: removed in step 7 and replaced by `ManifestWiringTest`, `StaffRoutesTest`, `ClientRoutesTest` and `FeatureManifestRulesTest`.
+- Client refusal test: a signed-in person with no contract membership gets 403 on every declared client route. A member whose role lacks a permission is covered by each page's own tests.
+- Moved constants: `StaffPermissions::AREAS` and `ACTION_ONLY` are now `areas()` and `actionOnly()`.
+- Pre-existing failure on main (not caused by S1): `IntegrationSettingsTest` "ignores a test event when the site is in live mode" errors with "The key already in use is a test key but the mode is live", because of the local environment.
+
 ## Checklist
 
 - [x] Plan reviewed (Fable: CHANGES, all folded in above)
-- [ ] Steps 1–11
+- [x] Steps 1–11 (built 11/12/2026, one commit per step)
 - [ ] Interim review (Claude subagent)
 - [ ] Final review (Fable for Codex), CI green, merge
