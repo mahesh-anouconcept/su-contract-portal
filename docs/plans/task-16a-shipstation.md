@@ -90,3 +90,23 @@ How many days after shipping does an order count as delivered when there is no t
 - [ ] Build
 - [ ] Interim review (Opus)
 - [ ] Final review (Fable), CI green, merge
+
+## Changes from the Fable plan review (11/12/2026)
+
+**Default decided by Fable for the owner (the owner may override):** with no tracking confirmation, an order counts as delivered **10 days** after its last shipment. The billing cycle already adds 14 or 30 days on top of that.
+
+**Cancel the rest:**
+1. Rewrite `tests/Feature/Orders/OrderStatesTest.php:22` and `tests/Feature/Orders/OrderExitsTest.php:119` for the new move, keeping every money assertion.
+2. `OrderExits::leave` refuses states it does not handle. Add a separate `cancelRest` method, with its own refund cause.
+3. `OrderDeskRecord.php:129` decides whether to show Cancel from `canMoveTo(Cancelled)`. Show it for `PartiallyShipped` as well, wired to `cancelRest`.
+4. Staff and buyer moves use `OrderStates::apply`. `move` is for the system only.
+5. Add a database check that `shipped + cancelled <= quantity`. A shipment that arrives after a cancel, for units that were cancelled, raises an alert and is skipped.
+6. Show cancelled units on the orders desk and in My orders. `SpendReport` must leave out cancelled units.
+
+**Security:**
+1. **Webhook token.** The system generates it and stores it as a secret. A missing token returns 404. The request is throttled before the token is checked. Only one poll job runs at a time.
+2. **Order lookup.** It matches the stored ShipStation order id and store id, not only the order key. It clears the contract context in `finally`. Add the arch allow-list entry.
+3. **Unknown lines.** An unknown `lineItemKey`, or more units than were ordered, raises an alert and is skipped. It never blocks the sync cursor.
+4. **Voided shipments.** A shipment voided after we processed it does **not** change `shipped`, which drives billing. Staff resolve it through the alert.
+5. **Audit.** `shipped` is written through audited model saves.
+6. **Rule 9.** ShipStation has no sandbox. The owner must confirm a test store before any live call. Until then, tests use the fake only, and keys stay unset.
