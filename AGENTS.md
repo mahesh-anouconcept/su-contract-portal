@@ -1,6 +1,6 @@
 # AGENTS.md: Southern Uniforms Contract Portal
 
-The shared rulebook for every AI agent working in this repository: Claude Code (lead and integrator) and OpenAI Codex. Read this whole file before every task. Where a task brief conflicts with this file, this file wins. Stop and ask the owner.
+The shared rulebook for every AI agent working in this repository: Claude Code (lead and integrator) and OpenAI Codex. Read this whole file before every task. Where a task brief conflicts with this file, this file wins. Stop and ask (see Who decides).
 
 **Precedence:** the project rules above the `<laravel-boost-guidelines>` block win over Boost's generic guidelines below it, and over every Boost skill in `.claude/skills` and `.agents/skills`. For example, a skill's inline validation or bulk-update example never overrides Form Requests or the audit rules. In particular:
 - **Deployment** is cPanel, never Laravel Cloud.
@@ -19,7 +19,7 @@ One private B2B platform that runs every Southern Uniforms contract portal.
   - Interactive demo, the behaviour and design reference: https://claude.ai/artifact/2jPzkMC6ziN56wBwfZiTB5
 - **Deadline:** live by 10 January 2027.
 - **Stack:** Laravel 13, PHP 8.3+, Filament (admin panels), Livewire (staff shop), Lunar 1.5 (products, variants, media, stock, tax, cart and orders; adopted after the trial in PR #2), Filament 4's built-in sign-in and app-code MFA (not Fortify: one sign-in system), spatie/laravel-permission, Filament Shield, owen-it/laravel-auditing, Laravel Pennant, Stripe.
-- **Reuse first.** Before building anything, look for a maintained, free-licensed (MIT or similar) package that does it. Build only the missing part on top. Anything larger than a small piece of code goes to the owner as a choice between an existing package and building it.
+- **Reuse first.** Before building anything, look for a maintained, free-licensed (MIT or similar) package that does it. Build only the missing part on top. Anything larger than a small piece of code goes to a Fable review as a choice between an existing package and building it.
 - **Database:** Neon PostgreSQL. Fallback is MySQL.
 - **Hosting:** cPanel. There are no long-running workers: queues run from cron.
 - **Budget:** free and open source only. No paid packages, plugins or services without the owner's written approval.
@@ -65,7 +65,9 @@ One private B2B platform that runs every Southern Uniforms contract portal.
 7. **No new package** without:
    - checking it on its official Packagist and GitHub pages
    - confirming it is well known and maintained
-   - approval from a Fable review acting for the owner (owner decision, 10 December 2026), recorded in `docs/plans/package-review.md`. Paid packages still need the owner's written approval (see Budget).
+   - approval from a Fable review that acts for the owner (owner decision, 10 December 2026)
+   - a record of that approval in `docs/plans/package-review.md`
+   - the owner's written approval for any paid package (see Budget)
 
    Never install a package name you have not verified. AI-invented package names are an attack route.
 8. **Secrets:**
@@ -81,8 +83,9 @@ One private B2B platform that runs every Southern Uniforms contract portal.
 ## Who decides (owner decision, 10 December 2026)
 
 - **The owner wants as little intervention as possible.** When an agent is unsure about a product, design or package question, it asks a Fable review first, not the owner.
-- **Fable also checks the whole business** (a B2B uniform ecommerce platform with a contract engine) against what is planned and built, so whole journeys aren't missed.
-- **The owner is asked only for** what a person must give: credentials, server access, real business details, paid services, legal matters, or a question Fable's answer leaves truly stuck.
+- **Fable also checks the whole business** (a B2B uniform ecommerce platform with a contract engine) against what is planned and built, so whole journeys are not missed.
+- **The owner is asked only for** what a person must give: credentials, server access, real business details, paid services, legal matters, or a question that Fable cannot answer.
+- **A Fable review** is a fresh Claude Fable subagent. It has not seen the work and did not write it.
 
 ## How we work together
 
@@ -103,13 +106,13 @@ One private B2B platform that runs every Southern Uniforms contract portal.
   7. The other agent reviews.
   8. Fix and re-review.
   9. Merge only when CI is green, the other agent has approved and the owner has given OK, all recorded on the pull request.
-     - **When Codex is unavailable** (owner decision, 10 December 2026): a fresh Fable review stands in for the other agent's approval. The owner's OK may be given once, in writing, for a whole stack of pull requests. Codex reviews merged work after the fact when it returns.
+     - **When Codex is unavailable** (owner decision, 10 December 2026): a fresh Fable review stands in for the other agent's approval. The owner's OK may be given once, in writing, for a whole stack of pull requests. Codex reviews merged work after the fact when it returns. The reviewer must not be the session that wrote or fixed the code. Record the review on the pull request.
      - The lead presses merge, including on Claude-authored pull requests, but only once all three are recorded.
      - Without the other agent's approval, nothing merges, whoever wrote it.
 - **Trials (`trial/*` branches) are experiments and are never merged.**
   - They may install packages for evaluation only.
   - Their findings are written up on the pull request.
-  - Anything adopted is rebuilt properly in a normal task, after the owner approves its packages.
+  - Anything adopted is rebuilt properly in a normal task, after its packages are approved under rule 7.
 - **Never:**
   - push to `main`
   - merge a pull request that lacks the other agent's approval
@@ -143,9 +146,10 @@ Work must never depend on one agent being available. All state lives in the repo
   - Claude builds Codex's tasks too.
   - Reviews are done by a fresh Claude subagent that has not seen the code, marked on the pull request as **"Interim review (Claude subagent); Codex re-review pending"**.
 - **Merging waits for the real cross-review.**
+  - Exception: when Codex is unavailable, step 9 applies. A fresh Fable review is the cross-review.
   - Work continues on new branches based on the unmerged branch (stacked pull requests), so nobody waits.
   - When the missing agent is back, it reviews the pending pull requests oldest first. Then they merge in order.
-  - **When a parent pull request merges, the child is rebased onto `main`.** Its approval, green CI and owner OK must all be on the final rebased head, not on an earlier one.
+  - **When a parent pull request merges, the child is rebased onto `main`.** The owner may give one written OK for a named list of pull requests. Record it on each pull request. The Fable approval and green CI must be on each final rebased head.
 - **Running Codex non-interactively from Claude:**
   - Pass `< /dev/null`, wrap it in `timeout`, and use `--sandbox read-only` for reviews.
   - For builds in a worktree, use `--sandbox workspace-write -c sandbox_workspace_write.network_access=true`.
