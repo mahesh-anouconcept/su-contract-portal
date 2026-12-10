@@ -22,6 +22,15 @@ final class Price extends LunarPrice implements AuditableContract, ContractOwned
     /** @var array<string, mixed> */
     protected $attributes = ['min_quantity' => 1];
 
+    /** Why staff changed the price (set by ContractCatalogueWrites); kept on the audit row as its tag. */
+    public ?string $changeReason = null;
+
+    /** @return list<string> */
+    public function generateTags(): array
+    {
+        return $this->changeReason === null ? [] : [mb_substr('reason: '.$this->changeReason, 0, 250)];
+    }
+
     protected function validateCatalogueWrite(): void
     {
         if ($this->priceable_type !== ProductVariant::morphName()

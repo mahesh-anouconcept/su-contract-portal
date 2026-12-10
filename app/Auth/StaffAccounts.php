@@ -58,6 +58,10 @@ final class StaffAccounts
                 throw new StaffRoleRefused('You can only deactivate or reactivate people whose permissions you have yourself.');
             }
 
+            if (RestoreGrants::holds($target) && ! PanelAccess::isActiveSuperAdmin($by)) {
+                throw new StaffRoleRefused('Only a super admin can change someone who is allowed to restore.');
+            }
+
             $before = $target->getRawOriginal('deactivated_at');
 
             if (($before === null) === ($deactivatedAt === null)) {
@@ -66,6 +70,10 @@ final class StaffAccounts
 
             // Deactivation advances the session version, so every session signed in before it ends.
             $target->forceFill(['deactivated_at' => $deactivatedAt, ...($deactivatedAt === null ? [] : ['session_version' => (int) $target->getAttribute('session_version') + 1])])->save();
+
+            if ($deactivatedAt !== null) {
+                app(RestoreGrants::class)->revokeForDeactivation($target, $by);
+            }
 
             StaffAudit::record($target, $deactivatedAt === null ? 'staff_reactivated' : 'staff_deactivated', $by,
                 ['deactivated_at' => $before === null ? null : Carbon::parse($before)->toIso8601String()],

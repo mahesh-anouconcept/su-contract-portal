@@ -85,7 +85,7 @@ describe('ledger maths', function () {
             ->and($entries->pluck('quantity')->all())->toBe([-1, -1])
             ->and(figures($this->person, $this->tops))->toBe([1, 2, 0]);
 
-        DB::table('stub_order_lines')->where('id', $line)->update(['shipped' => 1]);
+        DB::table('lunar_order_lines')->where('id', $line)->update(['shipped' => 1]);
         expect(figures($this->person, $this->tops))->toBe([1, 1, 1]);
 
         $this->allowances->release($line, 'Back-ordered unit cancelled');
@@ -151,7 +151,7 @@ describe('reserve', function () {
         $pantsProduct = contractProduct();
         $pants = allowanceGroup('Pants', [$pantsProduct], [['kind' => 'replacement', 'quantity' => 1]]);
         $this->allowances->start($this->person);
-        $order = DB::table('stub_orders')->insertGetId(['contract_id' => $this->w['contract']->id]);
+        $order = StubOrderLines::order($this->w['contract']->id);
         $topsLine = ($this->line)(2, [], $order);
         $pantsLine = StubOrderLines::line($this->w['contract']->id, $this->person->id, $pantsProduct, 2, [], $order);
         $before = allowanceData();
@@ -162,7 +162,7 @@ describe('reserve', function () {
         ]))->toThrow(AllowanceRefused::class, 'Not enough Pants')
             ->and(allowanceData())->toBe($before);
 
-        DB::table('stub_order_lines')->where('id', $pantsLine)->update(['quantity' => 1]); // the person pays for the second pair (12B splits it)
+        DB::table('lunar_order_lines')->where('id', $pantsLine)->update(['quantity' => 1]); // the person pays for the second pair (12B splits it)
         $this->allowances->reserveLines([
             ['line' => $topsLine, 'group' => $this->tops->id, 'quantity' => 2],
             ['line' => $pantsLine, 'group' => $pants->id, 'quantity' => 1],
@@ -239,7 +239,7 @@ describe('release', function () {
         $line = ($this->line)(3);
         $this->allowances->reserve($this->person, $this->tops->id, 3, $line);
         $this->allowances->release($line, 'One cancelled', [AllowanceEntry::query()->where('type', 'reserve')->max('id')]);
-        DB::table('stub_order_lines')->where('id', $line)->update(['shipped' => 2]);
+        DB::table('lunar_order_lines')->where('id', $line)->update(['shipped' => 2]);
 
         expect($this->allowances->release($line, 'Cancel the rest'))->toHaveCount(0)
             ->and(figures($this->person, $this->tops))->toBe([1, 0, 2]);
@@ -273,7 +273,7 @@ describe('return', function () {
         $line = ($this->line)(1);
         $this->allowances->reserve($this->person, $this->tops->id, 1, $line);
         $this->allowances->release($line, 'Cancelled');
-        DB::table('stub_order_lines')->where('id', $line)->update(['shipped' => 1]); // a forged shipment after the release
+        DB::table('lunar_order_lines')->where('id', $line)->update(['shipped' => 1]); // a forged shipment after the release
 
         expect(fn () => $this->allowances->returnUnit($line))->toThrow(AllowanceRefused::class)
             ->and(figures($this->person, $this->tops))->toBe([3, 0, 0]);
@@ -346,7 +346,8 @@ describe('database guards', function () {
 
     it('refuses an order line of another contract', function () {
         $other = clientWorld();
-        $theirLine = StubOrderLines::line($other['contract']->id, $other['eastUser']->id, $this->product, 1);
+        $theirProduct = inContract($other['contract'], fn () => contractProduct());
+        $theirLine = StubOrderLines::line($other['contract']->id, $other['eastUser']->id, $theirProduct, 1);
 
         inContract($this->w['contract'], fn () => expect(fn () => $this->allowances->reserve($this->person, $this->tops->id, 1, $theirLine))->toThrow(ModelNotFoundException::class));
     });

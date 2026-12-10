@@ -39,7 +39,7 @@ final class StaffInvitations
         DB::transaction(function () use ($invitee, $by): void {
             SuperAdminFloor::lock(); // first, like every staff-access change; the actor is checked under it
             $this->authorize($by);
-            $invitee->notifyNow(new StaffInvited((string) $this->issue($invitee, $by)));
+            $invitee->notify(new StaffInvited((string) $this->issue($invitee, $by)));
         });
     }
 
@@ -57,7 +57,7 @@ final class StaffInvitations
             SuperAdminFloor::lock();
             $this->authorize($by);
             $staff = app(StaffRoles::class)->createWithRoles(fn (): Staff => $this->createPending($email, $firstName, $lastName, $by), $roleIds, $by);
-            $staff->notifyNow(new StaffInvited((string) $this->issue($staff, $by)));
+            $staff->notify(new StaffInvited((string) $this->issue($staff, $by)));
 
             return $staff;
         });
@@ -155,7 +155,7 @@ final class StaffInvitations
             $url = $this->issue($invitee, null, replacing: $found);
 
             if ($url !== null) {
-                $invitee->notifyNow(new StaffInvited($url));
+                $invitee->notify(new StaffInvited($url));
             }
         });
 
@@ -224,7 +224,8 @@ final class StaffInvitations
                 'created_by' => $by?->getKey(),
             ]);
 
-            return URL::signedRoute('staff-invitation.show', ['token' => $token]);
+            // The link outlives the 72-hour token on purpose: an expired token's page offers a new link.
+            return URL::temporarySignedRoute('staff-invitation.show', now()->addDays(30), ['token' => $token]);
         });
     }
 

@@ -6,6 +6,7 @@ use App\Audit\AuditChain;
 use App\Models\Concerns\ChecksContractOnReload;
 use App\Models\Contracts\ContractOwned;
 use App\Models\Scopes\ContractScope;
+use App\Restore\RestoreAuditValues;
 use LogicException;
 use OwenIt\Auditing\Models\Audit as BaseAudit;
 
@@ -21,7 +22,10 @@ class Audit extends BaseAudit implements ContractOwned
     {
         static::addGlobalScope(new ContractScope);
 
-        static::creating(fn (Audit $audit) => app(AuditChain::class)->link($audit));
+        static::creating(function (Audit $audit): void {
+            RestoreAuditValues::apply($audit);
+            app(AuditChain::class)->link($audit);
+        });
 
         foreach (['updating', 'deleting'] as $event) {
             static::registerModelEvent($event, fn () => throw new LogicException('Audit rows are append-only.'));

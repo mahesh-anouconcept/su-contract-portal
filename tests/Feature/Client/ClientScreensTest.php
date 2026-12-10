@@ -125,7 +125,7 @@ it('refuses screen actions on people you can’t see, and role screens for non-m
 
 it('lets the main admin build roles within the ceiling through the screen', function () {
     $w = $this->w;
-    $w['contract']->forceFill(['client_ceiling' => [P::ORDER_OWN, P::VIEW_PEOPLE]])->save();
+    setCeiling($w['contract'], [P::ORDER_OWN, P::VIEW_PEOPLE]);
     actAs($w['owner']);
 
     Livewire::test(ManageClientRoles::class)

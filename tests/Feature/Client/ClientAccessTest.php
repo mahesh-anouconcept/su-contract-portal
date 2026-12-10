@@ -27,18 +27,66 @@ it('limits permissions to the contract ceiling, at check time', function () {
     expect($this->access->can($w['eastAdmin'], P::INVITE_PEOPLE))->toBeTrue()
         ->and($this->access->permissionsOf($w['owner']))->toBe(P::all());
 
-    $w['contract']->forceFill(['client_ceiling' => [P::ORDER_OWN]])->save();
+    setCeiling($w['contract'], [P::ORDER_OWN]);
 
     expect($this->access->can($w['eastAdmin'], P::INVITE_PEOPLE))->toBeFalse()
         ->and($this->access->permissionsOf($w['owner']))->toBe([P::ORDER_OWN])
         ->and($this->access->permissionsOf($w['eastUser']))->toBe([P::ORDER_OWN]);
 
-    $w['contract']->forceFill(['client_ceiling' => null])->save();
+    setCeiling($w['contract'], null);
     expect($this->access->permissionsOf($w['owner']))->toBe([]);
 });
 
+it('keeps the ceiling in force until a newer version starts, then switches on its date', function () {
+    $w = $this->w;
+    $tomorrow = now('Australia/Sydney')->addDay()->toDateString();
+
+    inContract($w['contract'], fn () => publishVersion([...contractParts(), 'client_access' => [['type' => 'access_ceiling', 'data' => ['permissions' => [P::ORDER_OWN]]]]], on: $tomorrow));
+
+    expect($this->access->ceiling())->toBe(P::all())
+        ->and($this->access->can($w['eastAdmin'], P::INVITE_PEOPLE))->toBeTrue();
+
+    $this->travelTo(now('Australia/Sydney')->addDay()->startOfDay()->utc()->addMinute());
+    $this->access->forgetCeilings();
+
+    expect($this->access->ceiling())->toBe([P::ORDER_OWN])
+        ->and($this->access->can($w['eastAdmin'], P::INVITE_PEOPLE))->toBeFalse();
+});
+
+it('gives clients no permissions before the first version starts, and when none exists', function () {
+    $contract = Contract::factory()->create();
+    app(ContractContext::class)->set($contract);
+    $this->access->forgetCeilings();
+
+    expect($this->access->ceiling())->toBe([]);
+
+    inContract($contract, fn () => publishVersion([...contractParts(), 'client_access' => [['type' => 'access_ceiling', 'data' => ['permissions' => P::all()]]]], on: now('Australia/Sydney')->addDays(2)->toDateString()));
+
+    expect($this->access->ceiling())->toBe([]);
+
+    $this->travelTo(now('Australia/Sydney')->addDays(2)->startOfDay()->utc()->addMinute());
+    $this->access->forgetCeilings();
+
+    expect($this->access->ceiling())->toBe(P::all());
+});
+
+it('asks for the live version once per request, not once per permission check', function () {
+    $w = $this->w;
+    $this->access->forgetCeilings();
+    DB::enableQueryLog();
+
+    foreach ([P::ORDER_OWN, P::VIEW_PEOPLE, P::INVITE_PEOPLE] as $permission) {
+        $this->access->can($w['eastAdmin'], $permission);
+    }
+
+    $versionReads = collect(DB::getQueryLog())->filter(fn (array $q): bool => str_contains($q['query'], 'contract_versions'))->count();
+    DB::disableQueryLog();
+
+    expect($versionReads)->toBe(1);
+});
+
 it('ignores unknown or catalogue permission names in a ceiling or role', function () {
-    $this->w['contract']->forceFill(['client_ceiling' => [P::ORDER_OWN, 'Update:Product', 'restore.any']])->save();
+    setCeiling($this->w['contract'], [P::ORDER_OWN, 'Update:Product', 'restore.any']);
 
     expect($this->access->ceiling())->toBe([P::ORDER_OWN]);
 });
@@ -69,7 +117,7 @@ it('lets only the main admin build roles, within the ceiling', function () {
     expect(fn () => $this->access->saveRole(null, 'Bad', 30, ['Update:Product'], $w['owner']))->toThrow(ClientAccessRefused::class)
         ->and(fn () => $this->access->saveRole(null, 'Too high', 100, [], $w['owner']))->toThrow(ClientAccessRefused::class);
 
-    $w['contract']->forceFill(['client_ceiling' => [P::ORDER_OWN]])->save();
+    setCeiling($w['contract'], [P::ORDER_OWN]);
     expect(fn () => $this->access->saveRole(null, 'Over ceiling', 20, [P::VIEW_PEOPLE], $w['owner']))->toThrow(ClientAccessRefused::class);
 
     actAs($w['eastAdmin']);

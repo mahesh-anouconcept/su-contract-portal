@@ -62,6 +62,7 @@ Paths per task are listed in each task's pull request plan.
   - #6: APPROVE at f70f2d7, with follow-ups listed below.
   - CI is green on #13 and #26.
 - **Merge blocked:** the Claude Code permission check refused both `gh pr merge` and posting the approval comments. The owner must allow this in the session, or merge by hand. Order: #26, then #13, then #6.
+- **Recycle bin gap:** PersonAddress, AllowanceGroup, AllowanceRule and AllowanceGroupProduct are hard-deleted (audited); add soft deletes, restore and tests.
 - **#6 follow-ups** (one fix task after merge):
   - Should-fix:
     - The `Catalogue::products()` name search misses plain `Text` names.

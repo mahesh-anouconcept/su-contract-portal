@@ -162,6 +162,10 @@ final class ClientInvitations
         $locked = Membership::query()->whereKey($membership->getKey())->lockForUpdate()->firstOrFail();
         $user = User::query()->findOrFail($locked->user_id);
 
+        if ($locked->is_recipient) {
+            throw new ClientAccessRefused('This person is a recipient. They don’t sign in, so there is nobody to invite.');
+        }
+
         if ($user->getAttribute('activated_at') !== null || ! $locked->isActive()) {
             throw new ClientAccessRefused('Only people who haven’t set their password yet can be sent an invitation.');
         }
@@ -186,8 +190,9 @@ final class ClientInvitations
             'created_by_staff_id' => $staff?->getKey(),
         ])->save();
 
-        $url = URL::signedRoute('client-invitation.show', ['contract' => $this->context->id(), 'token' => $token]);
-        $user->notifyNow(new ClientInvited($url, $this->context->contract()->name));
+        // The link outlives the 72-hour token on purpose: an expired token's page offers a new link.
+        $url = URL::temporarySignedRoute('client-invitation.show', now()->addDays(30), ['contract' => $this->context->id(), 'token' => $token]);
+        $user->notify(new ClientInvited($this->context->id(), $url, $this->context->contract()->name));
     }
 
     private function hash(#[SensitiveParameter] string $token): string

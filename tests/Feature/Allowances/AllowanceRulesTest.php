@@ -3,6 +3,7 @@
 use App\Allowances\AllowanceRefused;
 use App\Allowances\AllowanceRules;
 use App\Allowances\Allowances;
+use App\Lunar\Models\Product;
 use App\Models\AllowanceGroup;
 use App\Models\AllowanceRule;
 use App\Models\AllowanceSettings;
@@ -13,7 +14,6 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
-use Lunar\Models\Product;
 
 beforeEach(function () {
     $this->w = clientWorld();

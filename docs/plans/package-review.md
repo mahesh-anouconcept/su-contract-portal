@@ -12,4 +12,41 @@ Each entry lists:
 
 ## Entries
 
-None yet.
+### stripe/stripe-php
+
+| Field | Value |
+| --- | --- |
+| Package | `stripe/stripe-php` |
+| Version constraint | `^23.1` |
+| Locked version | v23.1.0 (`6694b4d8826927896c9a1e57a26a8dbffb69f732`) |
+| Packagist URL | https://packagist.org/packages/stripe/stripe-php |
+| GitHub URL | https://github.com/stripe/stripe-php |
+| Licence | MIT |
+| Date | 10/12/2026 |
+| Verdict | approved by Fable for the owner |
+
+### spatie/laravel-backup
+
+| Field | Value |
+| --- | --- |
+| Package | `spatie/laravel-backup` |
+| Version constraint | `^10.3` |
+| Locked version | v10.3.3 (`1ab5c2211481d5f962d118d0d35c40b9abf5b3f0`) |
+| Packagist URL | https://packagist.org/packages/spatie/laravel-backup |
+| GitHub URL | https://github.com/spatie/laravel-backup |
+| Licence | MIT |
+| Date | 10/12/2026 |
+| Verdict | approved by Fable for the owner (task 20) |
+
+### spatie/laravel-health
+
+| Field | Value |
+| --- | --- |
+| Package | `spatie/laravel-health` |
+| Version constraint | `^1.42` |
+| Locked version | 1.42.0 (`f1165bd245de6f7f141a8eab388b6224bf2a6604`) |
+| Packagist URL | https://packagist.org/packages/spatie/laravel-health |
+| GitHub URL | https://github.com/spatie/laravel-health |
+| Licence | MIT |
+| Date | 10/12/2026 |
+| Verdict | approved by Fable for the owner (task 20) |
