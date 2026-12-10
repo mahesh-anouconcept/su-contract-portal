@@ -32,6 +32,7 @@ Southern Uniforms staff get home tiles, reports and an activity log across the c
   - A client admin sees rows from their own contract written by people below them. Never their own rows, staff rows or system rows.
   - Client users see none.
 - **Client admins see no before and after values** (Fable decision, 11/12/2026, for the owner, who may override). Values would get round per-permission visibility: home addresses, allowances, checkout fields and Stripe ids. They also see no address, browser or page address. Staff with `ViewAny:Audit` see the values.
+- **Failed refunds tile:** it links to the orders desk, because there is no separate refunds view yet.
 - **Masking:** for staff, secrets and Stripe ids are hidden as `[hidden]`: any key naming a password, secret, token, API key, recovery code, Stripe value or session id, and any Stripe id inside a value, also when nested. Credentials are not stored in audit rows in the first place (`User::SECRETS` and integration secrets are excluded at the model), and a test checks that no password or integration key reaches any row. The refunds report shows no Stripe id, and the failure reason is masked.
 - **Moving people:** the client activity page follows a person's current branch and level. A person who moves to another branch moves out of one admin's view and into another's, history included.
 - **No cache:** every tile and page reads live. Each widget has a query budget in its test.

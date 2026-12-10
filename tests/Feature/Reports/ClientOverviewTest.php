@@ -71,6 +71,14 @@ describe('what each person sees', function () {
             ->and($tiles['People in your team with an allowance'])->toBe('1')->and($tiles['Team allowance units left'])->toBe('0');
     });
 
+    it('leaves deactivated people out of the team allowance', function () {
+        DB::table('contract_user')->where('id', $this->w['eastUser']->id)->update(['deactivated_at' => now()]);
+        actAs($this->w['eastAdmin']);
+        $tiles = collect(app(ClientFigures::class)->for($this->w['eastAdmin']->fresh())['tiles'])->mapWithKeys(fn (array $tile) => [$tile[0] => $tile[1]]);
+
+        expect($tiles['People in your team with an allowance'])->toBe('0')->and($tiles['Team allowance units left'])->toBe('0');
+    });
+
     it('shows the main admin the whole contract’s spend, and never another contract’s', function () {
         actAs($this->w['owner']);
         $tiles = collect(app(ClientFigures::class)->for($this->w['owner'])['tiles'])->mapWithKeys(fn (array $tile) => [$tile[0] => $tile[1]]);

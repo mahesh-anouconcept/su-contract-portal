@@ -95,7 +95,8 @@ final class ClientFigures
     private function teamAllowance(Membership $me): array
     {
         $ids = $this->access->visibleTo($me)->pluck('id')->all();
-        $accounts = AllowanceAccount::query()->whereIn('membership_id', $ids)->get();
+        $accounts = AllowanceAccount::query()->whereIn('membership_id', $ids)
+            ->whereHas('membership', fn ($member) => $member->whereNull('deactivated_at'))->get();
         $balances = $this->allowances->balances($accounts->modelKeys());
 
         return [

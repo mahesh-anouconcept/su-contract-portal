@@ -132,6 +132,21 @@ describe('staff activity log', function () {
         expect($masked)->toBe(['a' => '[hidden]', 'nested' => ['checkout_key' => '[hidden]'], 'n' => 5, 'ok' => 'hello']);
     });
 
+    it('masks Stripe ids inside JSON strings and after a letter or underscore, and leaves money fields visible', function () {
+        $masked = ActivityLog::masked([
+            'payload' => '{"intent":"pi_ABCDEFGH123","n":1}',
+            'glued' => 'xpi_ABCDEFGH123',
+            'under' => 'ref_pi_ABCDEFGH123',
+            'delivery_charge_cents' => 550,
+            'stripe_note' => 'x',
+        ]);
+
+        expect($masked['payload'])->not->toContain('pi_ABCDEFGH123')->and($masked['glued'])->not->toContain('pi_ABCDEFGH123')
+            ->and($masked['under'])->not->toContain('pi_ABCDEFGH123')
+            ->and($masked['delivery_charge_cents'])->toBe(550)
+            ->and(ActivityLog::maskedText('{"a":"acct_ABCDEFGH123"}'))->not->toContain('acct_ABCDEFGH123');
+    });
+
     it('never holds a saved integration key or a password in any audit row, so no screen can show one', function () {
         $secret = fakeKey('sk_test', 'ZyXwVu9876543210QRST');
         $setting = new IntegrationSetting;

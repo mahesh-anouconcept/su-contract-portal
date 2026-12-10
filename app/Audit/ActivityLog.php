@@ -30,11 +30,15 @@ use Lunar\Admin\Models\Staff;
  */
 final class ActivityLog
 {
-    /** Keys whose values are never shown, whatever they hold. */
-    private const HIDDEN_KEYS = '/password|secret|token|recovery|remember|api_?key|(^|_)key($|_)|stripe|payment_intent|session_id|refund_id|charge|signature|authorization/i';
+    /**
+     * Keys whose values are never shown, whatever they hold: secret-like words anywhere in the name, plus an
+     * exact list of Stripe and payment names. (Plain "charge" or "stripe" are not matched, so money fields
+     * such as delivery_charge_cents stay visible.)
+     */
+    private const HIDDEN_KEYS = '/password|secret|token|recovery|remember|api_?key|(^|_)key($|_)|payment_intent|session_id|refund_id|signature|authorization|^(?:stripe_(?:id|charge_id|customer_id|refund_id|payment_intent_id|session_id|key|secret)|charge_id|charge)$/i';
 
-    /** Stripe object ids and API keys that turn up inside a value. */
-    private const STRIPE_ID = '/\b(?:pi|cs|re|ch|py|evt|cus|pm|seti|sk|pk|rk|whsec)_[A-Za-z0-9_]{6,}/';
+    /** Stripe object ids and API keys that turn up inside a value, also glued after a letter or underscore. */
+    private const STRIPE_ID = '/(?:cs|pi|ch|re|py|evt|cus|pm|tok|acct|txn|seti|whsec|sk|pk|rk)_[A-Za-z0-9_]{6,}/';
 
     public const HIDDEN = '[hidden]';
 
@@ -127,12 +131,23 @@ final class ActivityLog
             $out[$key] = match (true) {
                 is_string($key) && preg_match(self::HIDDEN_KEYS, $key) === 1 => self::HIDDEN,
                 is_array($value) => self::masked($value),
-                is_string($value) => preg_replace(self::STRIPE_ID, self::HIDDEN, $value) ?? self::HIDDEN,
+                is_string($value) => self::maskedString($value),
                 default => $value,
             };
         }
 
         return $out;
+    }
+
+    private static function maskedString(string $value): string
+    {
+        $decoded = str_starts_with(ltrim($value), '{') || str_starts_with(ltrim($value), '[') ? json_decode($value, true) : null;
+
+        if (is_array($decoded)) {
+            return (string) json_encode(self::masked($decoded));
+        }
+
+        return preg_replace(self::STRIPE_ID, self::HIDDEN, $value) ?? self::HIDDEN;
     }
 
     /** Text for one line of "what changed", masked, never long. */
