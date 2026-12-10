@@ -5,11 +5,14 @@ namespace App\Filament\Staff\Pages;
 use App\Allowances\StaffActor;
 use App\Auth\StaffContracts;
 use App\Enums\OrderState;
+use App\Filament\Outcome;
 use App\Models\OrderDetail;
 use App\Orders\BillableFrom;
+use App\Orders\OrdersExport;
 use App\Orders\OrderSummary;
 use App\Orders\StaffOrderReader;
 use BackedEnum;
+use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\EmbeddedTable;
@@ -21,6 +24,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Override;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use UnitEnum;
 
 /**
@@ -33,6 +37,7 @@ class OrdersDesk extends Page implements HasTable
 {
     use ChecksDeskAccess;
     use InteractsWithTable;
+    use StaffAllowanceActor;
 
     public const PERMISSION = 'ViewAny:OrderDetail';
 
@@ -103,5 +108,32 @@ class OrdersDesk extends Page implements HasTable
             ->recordUrl(fn (OrderDetail $record): string => OrderDeskRecord::getUrl(['order' => $record->order_id]))
             ->emptyStateHeading('No orders to show')
             ->emptyStateDescription('Orders in the contracts you may see appear here.');
+    }
+
+    /** @return list<Action> */
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('export')
+                ->label('Export CSV')
+                ->icon('heroicon-m-arrow-down-tray')
+                ->color('gray')
+                ->visible(fn (): bool => StaffActor::allows(Filament::auth()->user(), OrdersExport::PERMISSION))
+                ->tooltip('Downloads the orders you can see here, with the filters and search you have set. Up to '.number_format(OrdersExport::CAP).' orders.')
+                ->action(function (): ?StreamedResponse {
+                    $response = null;
+
+                    Outcome::run(function () use (&$response): void {
+                        $response = app(OrdersExport::class)->download(
+                            self::actor(),
+                            $this->tableFilters['contract']['value'] ?? null,
+                            $this->tableFilters['state']['value'] ?? null,
+                            (string) $this->tableSearch,
+                        );
+                    }, 'Export ready');
+
+                    return $response;
+                }),
+        ];
     }
 }
