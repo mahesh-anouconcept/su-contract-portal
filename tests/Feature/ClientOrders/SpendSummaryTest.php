@@ -2,8 +2,10 @@
 
 use App\Auth\ClientPermissions as P;
 use App\Filament\Client\Pages\SpendSummary;
+use App\Lunar\Models\OrderLine;
 use App\Orders\SpendReport;
 use App\Support\ContractContext;
+use Illuminate\Support\Carbon;
 use Livewire\Livewire;
 
 beforeEach(function () {
@@ -29,8 +31,8 @@ describe('the spend summary', function () {
         $rows = app(SpendReport::class)->rows($this->w['owner']);
 
         expect($rows)->toBe([
-            ['month' => $month, 'branch' => 'East', 'orders' => 2, 'employer_cents' => 2200, 'card_cents' => 1100],
-            ['month' => $month, 'branch' => 'West', 'orders' => 1, 'employer_cents' => 1100, 'card_cents' => 0],
+            ['month' => $month, 'branch' => 'East', 'orders' => 2, 'employer_cents' => 2200, 'card_cents' => 1100, 'refunded_cents' => 0],
+            ['month' => $month, 'branch' => 'West', 'orders' => 1, 'employer_cents' => 1100, 'card_cents' => 0, 'refunded_cents' => 0],
         ]);
     });
 
@@ -39,9 +41,9 @@ describe('the spend summary', function () {
         actAs($this->w['owner']);
 
         $rows = app(SpendReport::class)->rows($this->w['owner']);
-        expect(array_column($rows, 'month'))->toBe(['2026-11', now('Australia/Sydney')->format('Y-m'), ])->and($rows[0]['branch'])->toBe('West');
+        expect(array_column($rows, 'month'))->toBe(['2026-11', now('Australia/Sydney')->format('Y-m')])->and($rows[0]['branch'])->toBe('West');
 
-        $onlyNov = app(SpendReport::class)->rows($this->w['owner'], Illuminate\Support\Carbon::parse('2026-11-01'), Illuminate\Support\Carbon::parse('2026-11-30'));
+        $onlyNov = app(SpendReport::class)->rows($this->w['owner'], Carbon::parse('2026-11-01'), Carbon::parse('2026-11-30'));
         expect($onlyNov)->toHaveCount(1)->and($onlyNov[0]['branch'])->toBe('West');
     });
 
@@ -74,12 +76,35 @@ describe('the spend summary', function () {
         $page->assertFileDownloaded();
 
         $csv = SpendReport::csv(app(SpendReport::class)->rows($this->w['eastAdmin']));
-        expect($csv)->toContain('Month,Branch,Orders,"Employer paid"')->toContain(',East,2,22.00,11.00,33.00')->not->toContain('West');
+        expect($csv)->toContain('Month,Branch,Orders,"Employer paid"')->toContain(',East,2,22.00,11.00,0.00,33.00')->not->toContain('West');
     });
 
     it('keeps a branch name that starts like a formula from running in a spreadsheet', function () {
-        $csv = SpendReport::csv([['month' => '2026-12', 'branch' => '=cmd|x', 'orders' => 1, 'employer_cents' => 100, 'card_cents' => 0]]);
+        $csv = SpendReport::csv([['month' => '2026-12', 'branch' => '=cmd|x', 'orders' => 1, 'employer_cents' => 100, 'card_cents' => 0, 'refunded_cents' => 0]]);
 
         expect($csv)->toContain("'=cmd|x");
+    });
+});
+
+describe('refunds', function () {
+    it('takes refunds off card spend, shows them in the CSV, and ignores refunds not yet done', function () {
+        $line = OrderLine::query()->where('order_id', $this->eastMixed->order_id)->orderByDesc('total')->firstOrFail();
+        $refund = fn (int $cents, string $cause, string $status, ?string $alternative = null): bool => DB::table('refund_requests')->insert([
+            'contract_id' => $this->w['contract']->id, 'order_id' => $this->eastMixed->order_id, 'order_line_id' => $line->id, 'cause' => $cause,
+            'amount_cents' => $cents, 'status' => $status, 'stripe_refund_id' => $status === 'done' ? 're_'.$cause : null, 'alternative_refund_recorded_at' => $alternative, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $refund(300, 'a', 'done');
+        $refund(200, 'b', 'failed', now()->toDateTimeString()); // repaid another way
+        $refund(100, 'c', 'pending');                            // not yet refunded
+        $refund(50, 'd', 'failed');                              // failed, not repaid
+
+        actAs($this->w['owner']);
+        $rows = app(SpendReport::class)->rows($this->w['owner']);
+
+        expect($rows[0])->toMatchArray(['branch' => 'East', 'employer_cents' => 2200, 'card_cents' => 600, 'refunded_cents' => 500]);
+
+        $csv = SpendReport::csv($rows);
+        expect(explode("\n", $csv)[0])->toContain('"Paid by card",Refunded,Total')
+            ->and($csv)->toContain('East,2,22.00,6.00,5.00,28.00');
     });
 });

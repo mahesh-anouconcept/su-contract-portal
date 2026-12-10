@@ -210,6 +210,10 @@ final class ClientAccess
     {
         DB::transaction(function () use ($target, $roleId, $by): void {
             [$actor, $locked] = $this->lockActorAndTarget($by, $target, ClientPermissions::ASSIGN_ROLES);
+            if ($locked->is_recipient) {
+                throw new ClientAccessRefused('A recipient has no login, so their role can’t be changed.');
+            }
+
             $role = $this->assertAssignable($actor, $roleId);
             $locked->forceFill(['client_role_id' => $role->getKey()])->save();
         });

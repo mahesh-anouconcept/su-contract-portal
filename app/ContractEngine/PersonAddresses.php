@@ -172,7 +172,7 @@ final class PersonAddresses
     {
         $reminded = DB::transaction(function () use ($by): Collection {
             $actor = $this->access->actor($by, ClientPermissions::MANAGE_ADDRESSES);
-            $ids = $this->access->visibleTo($actor)->filter(fn (Membership $person): bool => $person->isActive())->pluck('id');
+            $ids = $this->access->visibleTo($actor)->filter(fn (Membership $person): bool => $person->isActive() && ! $person->is_recipient)->pluck('id');
             $cutoff = now()->subDays(self::REMINDER_EVERY_DAYS);
 
             return Membership::query()->whereKey($ids)->whereDoesntHave('addresses')->orderBy('id')->lockForUpdate()->get()

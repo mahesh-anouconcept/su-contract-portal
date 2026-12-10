@@ -59,7 +59,7 @@ class PeopleResource extends Resource
             ->defaultSort('id')
             ->columns([
                 TextColumn::make('user.name')->label('Name')->searchable(),
-                TextColumn::make('user.email')->label('Email')->searchable()->copyable(),
+                TextColumn::make('user.email')->label('Email')->searchable()->copyable()->formatStateUsing(fn (string $state, Membership $record): string => $record->is_recipient ? '' : $state),
                 TextColumn::make('account.name')->label('Branch'),
                 TextColumn::make('role.name')->label('Role')->badge(),
                 TextColumn::make('address_state')
@@ -75,6 +75,7 @@ class PeopleResource extends Resource
                     ->color(fn (string $state): string => match ($state) {
                         'Active' => 'success',
                         'Invited' => 'warning',
+                        'Recipient (no login)' => 'info',
                         default => 'gray',
                     }),
             ])
@@ -226,7 +227,7 @@ class PeopleResource extends Resource
             ->label('Resend invitation')
             ->icon('heroicon-m-envelope')
             ->authorize('create')
-            ->visible(fn (Membership $record): bool => $record->user->getAttribute('activated_at') === null)
+            ->visible(fn (Membership $record): bool => ! $record->is_recipient && $record->user->getAttribute('activated_at') === null)
             ->requiresConfirmation()
             ->modalHeading('Resend the invitation?')
             ->modalDescription('A new link is emailed and the old link stops working.')
@@ -288,6 +289,7 @@ class PeopleResource extends Resource
     {
         return match (true) {
             ! $record->isActive() => 'Deactivated',
+            $record->is_recipient => 'Recipient (no login)',
             $record->user->getAttribute('activated_at') === null => 'Invited',
             default => 'Active',
         };

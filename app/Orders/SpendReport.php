@@ -3,8 +3,10 @@
 namespace App\Orders;
 
 use App\Enums\OrderState;
+use App\Enums\RefundStatus;
 use App\Models\Membership;
 use App\Models\OrderDetail;
+use App\Models\RefundRequest;
 use Illuminate\Support\Carbon;
 
 /**
@@ -13,9 +15,10 @@ use Illuminate\Support\Carbon;
  *
  * Only orders that are going ahead count: approved, in packing, shipped or delivered. Orders
  * still waiting for payment or approval, and rejected, expired and cancelled ones, are left out.
- * The month is the month the order was placed, in Australia/Sydney. Money is whole cents.
+ * Card spend is what was charged less what was refunded (a refund that is done, or a failed one
+ * repaid another way). The month is the month the order was placed, in Australia/Sydney. Money is whole cents.
  *
- * @phpstan-type Row array{month: string, branch: string, orders: int, employer_cents: int, card_cents: int}
+ * @phpstan-type Row array{month: string, branch: string, orders: int, employer_cents: int, card_cents: int, refunded_cents: int}
  */
 final class SpendReport
 {
@@ -30,19 +33,24 @@ final class SpendReport
     public function rows(?Membership $me, ?Carbon $from = null, ?Carbon $until = null): array
     {
         $totals = [];
-
         $this->views->forReports($me)->with('wearer.account')->whereIn('state', self::COUNTED)
             ->when($from !== null, fn ($query) => $query->where('created_at', '>=', $from?->copy()->shiftTimezone('Australia/Sydney')->startOfDay()->utc()))
             ->when($until !== null, fn ($query) => $query->where('created_at', '<=', $until?->copy()->shiftTimezone('Australia/Sydney')->endOfDay()->utc()))
             ->chunkById(500, function ($orders) use (&$totals): void {
+                $refunds = RefundRequest::query()->whereIn('order_id', $orders->pluck('order_id'))
+                    ->where(fn ($query) => $query->where('status', RefundStatus::Done->value)->orWhereNotNull('alternative_refund_recorded_at'))
+                    ->get(['order_id', 'amount_cents'])->groupBy('order_id')->map->sum('amount_cents');
+
                 foreach ($orders as $order) {
                     /** @var OrderDetail $order */
                     $month = $order->created_at->timezone('Australia/Sydney')->format('Y-m');
                     $branch = (string) $order->wearer?->account?->name;
-                    $totals[$month][$branch] ??= ['month' => $month, 'branch' => $branch, 'orders' => 0, 'employer_cents' => 0, 'card_cents' => 0];
+                    $totals[$month][$branch] ??= ['month' => $month, 'branch' => $branch, 'orders' => 0, 'employer_cents' => 0, 'card_cents' => 0, 'refunded_cents' => 0];
                     $totals[$month][$branch]['orders']++;
                     $totals[$month][$branch]['employer_cents'] += $order->employer_total_cents;
-                    $totals[$month][$branch]['card_cents'] += $order->card_total_cents;
+                    $refunded = min((int) ($refunds[$order->order_id] ?? 0), $order->card_total_cents);
+                    $totals[$month][$branch]['card_cents'] += $order->card_total_cents - $refunded;
+                    $totals[$month][$branch]['refunded_cents'] += $refunded;
                 }
             });
 
@@ -65,7 +73,7 @@ final class SpendReport
     public static function csv(array $rows): string
     {
         $handle = fopen('php://temp', 'r+');
-        fputcsv($handle, ['Month', 'Branch', 'Orders', 'Employer paid', 'Paid by card', 'Total'], ',', '"', '');
+        fputcsv($handle, ['Month', 'Branch', 'Orders', 'Employer paid', 'Paid by card', 'Refunded', 'Total'], ',', '"', '');
 
         foreach ($rows as $row) {
             fputcsv($handle, [
@@ -74,6 +82,7 @@ final class SpendReport
                 $row['orders'],
                 self::plain($row['employer_cents']),
                 self::plain($row['card_cents']),
+                self::plain($row['refunded_cents']),
                 self::plain($row['employer_cents'] + $row['card_cents']),
             ], ',', '"', '');
         }

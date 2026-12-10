@@ -15,11 +15,11 @@ Built from `task-13b-orders-approvals-admin-views.md` with revision 1, on top of
 
 ## Decisions
 
-- **Recipients (no-login people) are memberships.** A recipient is a user with a placeholder `@recipients.invalid` email, never activated, no invitation, plus `contract_user.is_recipient = true`. This reuses allowances, addresses, approvals and see-down-not-sideways with no change to the checkout. Rejected: a name column on the order (would lose per-person allowance) and a separate recipients table (would fork checkout). They get the lowest role the adder may give, and can only be added under a sub-agent account inside the adder's own subtree. `ClientInvitations` refuses to invite one.
+- **Recipients (no-login people) are memberships.** A recipient is a user with a placeholder `@recipients.invalid` email, never activated, no invitation, plus `contract_user.is_recipient = true`. This reuses allowances, addresses, approvals and see-down-not-sideways with no change to the checkout. Rejected: a name column on the order (would lose per-person allowance) and a separate recipients table (would fork checkout). Their safety is explicit, not left to `activated_at`: `openContractOf()` returns null, approver routing skips them, role changes and address reminders refuse or skip them, and the People screen shows "Recipient (no login)" with no email and no Resend (decided by Fable for the owner, 10/12/2026). Approver routing also now requires the approver to be activated and to hold an MFA secret, like `ClientAccess::assertMayAct`. They get the lowest role the adder may give, and can only be added under a sub-agent account inside the adder's own subtree. `ClientInvitations` refuses to invite one.
 - **Bulk order loops over the ordinary checkout.** For each person it fills the buyer's (empty) cart through `ContractCart`, then calls `Checkout::place` with a key derived from the page's batch key and the person. Each person is one transaction, so partial success is possible and reported. Checkout was not changed.
 - **Bulk order asks the contract's checkout fields once** and sends the same values with every order.
 - **Delivery for bulk orders** uses the first delivery choice that needs no new address. A person with none fails with a clear message.
-- **Spend counts** orders in approved, sent to be packed, partly shipped, shipped and delivered. The month is the placement month in Australia/Sydney. Aggregation runs in PHP over a chunked Eloquent query (no raw SQL).
+- **Spend counts** orders in approved, sent to be packed, partly shipped, shipped and delivered. Card spend is the card total less refunds that are done (or failed and repaid another way); the CSV has a "Refunded" column. Cancelled, rejected and expired orders count zero (decided by Fable for the owner, 10/12/2026). The month is the placement month in Australia/Sydney. Aggregation runs in PHP over a chunked Eloquent query (no raw SQL).
 - **Spend CSV is a server-built download**, not Filament's export (which needs a model). Nothing is stored.
 - **Team orders = buyer or wearer visible.** Spend reports = wearer visible only.
 - **Exports** need two new tables (`exports`, `notifications`), added in one migration, and `->databaseNotifications()` on the client panel so the download link reaches the person.
@@ -41,7 +41,12 @@ Built from `task-13b-orders-approvals-admin-views.md` with revision 1, on top of
 4. **`exports` and `notifications` tables are not contract-owned** (Filament's own models). Downloads are limited to the person who started the export (Filament's check). Rows are not audited.
 5. **Large exports** run through the queue worker on cron. They finish within a few minutes after the next worker pass, not instantly.
 6. **Recipient clean-up.** A recipient who is no longer needed is deactivated in People. There is no "convert to a real login" flow.
-7. **People screen still shows recipients** as "invited, not activated". Hide or label them if that confuses.
+7. (Done 10/12/2026) People screen labels recipients "Recipient (no login)".
 8. **Bulk order delivery to a person-level address** only works when the person already has one. Adding addresses for many people at once is not built.
-9. **The order page title** is still "Order placed" (13A). A neutral title for older orders is a small follow-up.
+9. (Done 10/12/2026) The order page title is now "Order #{number}".
 10. **Not covered by tests:** the notification bell in a browser, and the real queue worker (the tests run the export synchronously).
+11. **Task 16: cancelled part-shipped order.** A cancelled order that was part shipped should count its shipped lines only in the spend summary. Today it counts zero.
+
+## Owner question
+
+- Does Southern Uniforms invoice employers at approval or at dispatch? Approval is assumed. If it is dispatch, remove `Approved` and `SentToShipstation` from `SpendReport::COUNTED`.

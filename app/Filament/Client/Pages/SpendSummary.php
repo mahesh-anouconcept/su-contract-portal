@@ -89,7 +89,7 @@ class SpendSummary extends Page implements HasSchemas
         ];
     }
 
-    /** @return list<array{month: string, branch: string, orders: int, employer_cents: int, card_cents: int}> */
+    /** @return list<array{month: string, branch: string, orders: int, employer_cents: int, card_cents: int, refunded_cents: int}> */
     private function rows(): array
     {
         $from = filled($this->data['from'] ?? null) ? Carbon::parse($this->data['from'], 'Australia/Sydney') : null;

@@ -248,9 +248,11 @@ final class OrderApprovals
             $ancestors[] = (int) $id;
         }
 
-        return Membership::query()->with('role')->whereNull('deactivated_at')
+        return Membership::query()->with(['role', 'user'])->whereNull('deactivated_at')->where('is_recipient', false)
             ->where(fn ($query) => $query->whereIn('account_id', $ancestors)->orWhere('is_main_admin', true))
             ->orderBy('id')->get()
-            ->contains(fn (Membership $candidate): bool => $this->mayApprove($candidate, $buyer, $wearerId));
+            ->contains(fn (Membership $candidate): bool => $candidate->user?->getAttribute('activated_at') !== null
+                && filled($candidate->user->getAppAuthenticationSecret())
+                && $this->mayApprove($candidate, $buyer, $wearerId));
     }
 }

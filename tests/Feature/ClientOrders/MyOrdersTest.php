@@ -2,8 +2,10 @@
 
 use App\Auth\ClientPermissions as P;
 use App\Filament\Client\Pages\MyOrders;
+use App\Filament\Client\Pages\OrderConfirmationPage;
 use App\Lunar\Models\Cart;
 use App\Lunar\Models\Price;
+use App\Models\OrderDetail;
 use App\Orders\OrderSummary;
 use App\Support\ContractContext;
 use Livewire\Livewire;
@@ -60,7 +62,7 @@ describe('my orders', function () {
 
         $cart = Cart::query()->whereNull('completed_at')->sole();
         expect($cart->lines->map(fn ($line) => [$line->purchasable_id, $line->quantity])->all())->toBe([[$this->w['tops']->id, 1]])
-            ->and(App\Models\OrderDetail::query()->count())->toBe(3);
+            ->and(OrderDetail::query()->count())->toBe(3);
     });
 
     it('skips an item that is no longer on offer and names it', function () {
@@ -77,4 +79,12 @@ describe('my orders', function () {
         actAs($this->w['eastUser']);
         Livewire::test(MyOrders::class)->assertForbidden();
     });
+});
+
+it('titles the order page with the order number, not "Order placed"', function () {
+    $order = placeShopOrder($this->w['eastUser'], $this->w['eastUser'], $this->w['tops']);
+    actAs($this->w['eastUser']);
+
+    Livewire::test(OrderConfirmationPage::class, ['orderId' => $order->order_id])
+        ->assertSee("Order #{$order->order_id}")->assertDontSee('Order placed');
 });
