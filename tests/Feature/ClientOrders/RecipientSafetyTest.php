@@ -4,11 +4,11 @@ use App\Auth\ClientAccess;
 use App\Auth\ClientAccessRefused;
 use App\Auth\ClientMembership;
 use App\Auth\ClientPermissions as P;
-use App\Auth\Notifications\AddDeliveryAddress;
 use App\Auth\Recipients;
 use App\ContractEngine\PersonAddresses;
 use App\Filament\Client\Resources\People\Pages\ManagePeople;
 use App\Models\OrderApproval;
+use App\Notifications\AddressReminder;
 use Illuminate\Support\Facades\Notification;
 use Livewire\Livewire;
 
@@ -81,7 +81,7 @@ it('sends no address reminder to a recipient', function () {
 
     app(PersonAddresses::class)->sendReminders($actor);
 
-    Notification::assertNotSentTo($this->recipient->user, AddDeliveryAddress::class);
+    Notification::assertNotSentTo($this->recipient->user, AddressReminder::class);
 });
 
 it('shows a recipient as having no login on the People screen', function () {

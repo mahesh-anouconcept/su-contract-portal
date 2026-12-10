@@ -15,4 +15,6 @@ Each contract can set how its client portal looks: a display name, a logo, colou
 
 - **Colours reach CSS only through `ContractBrand`,** which checks `#RRGGBB` again every time it reads, so a bad database value falls back to the default. The database also refuses it.
 - **Plain text only.** Names and the help contact have control characters removed and are always shown escaped.
+- **Permission before logo (Task F1):** `save()` checks the permission before it decodes or stores a logo, so a person who may not save never writes a file (it still checks again under the row lock). Tested in `ContractBrandingTest`.
+- **Help email link (Task F1):** the `mailto:` address is URL-encoded (`rawurlencode`) in both footers, and the visible text stays as typed and escaped.
 - **Not built yet:** emails that embed the logo, and order PDFs (later tasks).

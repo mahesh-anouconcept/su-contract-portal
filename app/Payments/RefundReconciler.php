@@ -2,6 +2,7 @@
 
 namespace App\Payments;
 
+use App\Emails\OrderEmails;
 use App\Enums\RefundStatus;
 use App\Models\RefundRequest;
 use App\Payments\Ports\PaymentAlerts;
@@ -14,7 +15,7 @@ use Illuminate\Support\Facades\DB;
  */
 final class RefundReconciler
 {
-    public function __construct(private PaymentAlerts $alerts) {}
+    public function __construct(private PaymentAlerts $alerts, private OrderEmails $emails) {}
 
     /**
      * @param  array<string, mixed>  $refund  the Stripe refund, as an array
@@ -77,6 +78,11 @@ final class RefundReconciler
                 'stripe_refund_id' => $request->stripe_refund_id ?? $refundId,
                 'failure_reason' => $target === RefundStatus::Failed ? "Stripe refund {$stripeStatus}." : null,
             ])->save();
+
+            if ($target === RefundStatus::Done) {
+                // Only on the move to done: a repeat event is "already settled" above and sends nothing.
+                $this->emails->refund($request);
+            }
 
             if ($target === RefundStatus::Failed) {
                 $this->alerts->raise('refund_failed', [

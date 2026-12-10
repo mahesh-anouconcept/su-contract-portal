@@ -2,11 +2,16 @@
 
 namespace App\Models;
 
+use App\ContractEngine\PersonAddresses;
 use App\Enums\AustralianState;
 use App\Models\Concerns\BelongsToContract;
 use App\Models\Contracts\ContractOwned;
+use App\Restore\Recoverable;
+use App\Restore\RecycleBinRecord;
+use App\Restore\RestoreRefused;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
 use OwenIt\Auditing\Auditable;
 use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
@@ -31,10 +36,11 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property bool $is_default
  * @property string|null $gnaf_pid
  */
-class PersonAddress extends Model implements AuditableContract, ContractOwned
+class PersonAddress extends Model implements AuditableContract, ContractOwned, Recoverable
 {
     use Auditable;
     use BelongsToContract;
+    use RecycleBinRecord;
 
     /** The fields a person or admin fills in. */
     public const FIELDS = ['label', 'recipient', 'line_one', 'line_two', 'suburb', 'state', 'postcode', 'phone', 'instructions'];
@@ -63,6 +69,54 @@ class PersonAddress extends Model implements AuditableContract, ContractOwned
         $street = collect([$this->line_one, $this->line_two])->filter()->implode(', ');
 
         return "{$this->label}: {$street}, {$this->suburb} {$this->state->value} {$this->postcode}";
+    }
+
+    public static function recycleTypeLabel(): string
+    {
+        return 'Address';
+    }
+
+    public function recycleLabel(): string
+    {
+        return $this->summary();
+    }
+
+    /** @return list<Model|null> */
+    public function restoreParents(): array
+    {
+        return [$this->membership()->withTrashed()->first()];
+    }
+
+    /**
+     * A person keeps at most PersonAddresses::MAX_PER_PERSON live addresses, so a restore may not go over it.
+     * It locks the owner's membership row first, as PersonAddresses::save does, so a second address added
+     * at the same moment cannot slip past the count.
+     */
+    public function checkRestore(?Membership $by): void
+    {
+        DB::transaction(function (): void {
+            Membership::query()->withTrashed()->whereKey($this->membership_id)->lockForUpdate()->first();
+
+            if (static::query()->where('membership_id', $this->membership_id)->count() >= PersonAddresses::MAX_PER_PERSON) {
+                throw new RestoreRefused('This person already has '.PersonAddresses::MAX_PER_PERSON.' addresses. Delete one first.');
+            }
+        });
+    }
+
+    /** It never comes back as a second default: it returns as an ordinary address. */
+    public function prepareRestore(): void
+    {
+        $this->forceFill(['is_default' => false]);
+    }
+
+    /** If the person has no default now (their only address was this one), the restored address becomes it. */
+    public function afterRestore(): void
+    {
+        $hasDefault = static::query()->where('membership_id', $this->membership_id)->where('is_default', true)->exists();
+
+        if (! $hasDefault) {
+            $this->forceFill(['is_default' => true])->save();
+        }
     }
 
     /**
