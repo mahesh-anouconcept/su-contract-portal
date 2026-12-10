@@ -24,6 +24,7 @@ final readonly class PlacedLine
         public int $unitCents,
         public int $lineTotalCents,
         public int $gstCents,
+        public string $type = 'product',
     ) {}
 
     /** What the card paid for the units that did not ship, in cents (the whole line if none shipped). */

@@ -54,7 +54,7 @@ final class PayerSplit
 
             if ($funded > 0) {
                 $left[$group] -= $funded;
-                $plan[] = new PlannedLine($item->productId, $item->label, $funded, Payer::Employer, $group, $item->unitCents, $item->unitGstCents);
+                $plan[] = new PlannedLine($item->productId, $item->label, $funded, Payer::Employer, $group, $item->unitCents, $item->unitGstCents, $item->variantId);
             }
 
             if ($rest > 0) {
@@ -88,7 +88,7 @@ final class PayerSplit
     private function restLine(PricedItem $item, int $rest, ?int $group, int $funded, array $pays): PlannedLine
     {
         if ($pays['employer_pays_all']) {
-            return new PlannedLine($item->productId, $item->label, $rest, Payer::Employer, null, $item->unitCents, $item->unitGstCents);
+            return new PlannedLine($item->productId, $item->label, $rest, Payer::Employer, null, $item->unitCents, $item->unitGstCents, $item->variantId);
         }
 
         if (! $pays['card_extras']) {
@@ -97,7 +97,7 @@ final class PayerSplit
                 : "You have {$funded} left in your ".AllowanceGroup::query()->whereKey($group)->value('name')." allowance. Remove {$rest} {$item->label} to continue.");
         }
 
-        return new PlannedLine($item->productId, $item->label, $rest, Payer::Employee, null, $item->unitCents, $item->unitGstCents);
+        return new PlannedLine($item->productId, $item->label, $rest, Payer::Employee, null, $item->unitCents, $item->unitGstCents, $item->variantId);
     }
 
     /** @return array<int, int> group id => units available now */

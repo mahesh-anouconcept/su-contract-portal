@@ -3,8 +3,7 @@
 namespace App\Orders;
 
 /**
- * The saved lines of an order. Task 13A implements it over its order lines; until then
- * NoPlacedLines is bound and tests use Tests\Support\StubPlacedLines. Always the current
+ * The saved lines of an order, implemented by SavedOrderLines (task 13A). Always the current
  * contract only.
  */
 interface PlacedLines

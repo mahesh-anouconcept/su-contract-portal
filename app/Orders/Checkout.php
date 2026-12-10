@@ -1,0 +1,211 @@
+<?php
+
+namespace App\Orders;
+
+use App\Auth\ClientAccess;
+use App\Auth\TermsAcceptance;
+use App\ContractEngine\CheckoutFields;
+use App\ContractEngine\ContractRulesRefused;
+use App\ContractEngine\ContractVersions;
+use App\ContractEngine\DeliveryChoice;
+use App\ContractEngine\DeliveryRules;
+use App\Enums\ApprovalMode;
+use App\Lunar\Cart\CartRefused;
+use App\Lunar\Cart\ContractCart;
+use App\Lunar\Models\Cart;
+use App\Lunar\Models\CartLine;
+use App\Models\ContractVersion;
+use App\Models\Membership;
+use App\Models\OrderDetail;
+use App\Models\PersonAddress;
+use App\Models\User;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Lunar\Models\ProductVariant;
+
+/**
+ * The checkout: the signed-in person turns their cart into an order for themselves or for someone
+ * they may order for. Everything is decided here on the server, in this order:
+ * the cart (re-priced by ContractCart, refused while it holds a stale line), the delivery choice
+ * (DeliveryRules, only a key it offers), the contract's checkout fields (the pinned version), who
+ * pays each line and what the allowance covers (PayerSplit), the order and its lines (OrderWriter),
+ * then OrderSubmission reserves the allowance and moves the order on. It is one transaction: if
+ * anything is refused, nothing is saved, no allowance is reserved and the cart is untouched.
+ *
+ * A wearer with no address gets one first, through DeliveryRules::saveAddress() (the checkout
+ * page's "Add address" action); an address that was never saved is never a choice here.
+ *
+ * The browser only sends the wearer, a delivery key, the field values and an idempotency key.
+ * Never a price, a payer, a quantity or an amount. A second submit with the same key gives back
+ * the first order and creates nothing.
+ */
+final class Checkout
+{
+    public function __construct(
+        private readonly ContractCart $carts,
+        private readonly ClientAccess $access,
+        private readonly ContractVersions $versions,
+        private readonly DeliveryRules $delivery,
+        private readonly PayerSplit $split,
+        private readonly OrderWriter $writer,
+        private readonly OrderSubmission $submission,
+        private readonly TermsAcceptance $terms,
+    ) {}
+
+    /**
+     * What the checkout page shows for the cart and this wearer. Reads only.
+     *
+     * @throws CartRefused when the cart is empty or holds an unavailable item
+     * @throws OrderRefused when the contract's rules refuse the order, with the reason
+     */
+    public function preview(Membership $wearer): CheckoutPreview
+    {
+        $cart = $this->carts->assertCheckoutReady();
+        $version = $this->liveVersion();
+        $choices = $this->delivery->choicesFor($wearer, $version);
+        $buyer = $this->buyer();
+        $wearer = Membership::query()->findOrFail($wearer->getKey());
+        $plan = $this->split->plan($wearer, $this->items($cart), $version);
+        $totals = PayerSplit::totals($plan);
+
+        return new CheckoutPreview($plan, $totals, $choices, CheckoutFields::forOrderer($version), $this->approvalNote($version, $buyer, $totals['card_cents']));
+    }
+
+    /**
+     * How the cart would be paid if $wearer were the one it is for: the lines PayerSplit plans.
+     * For the cart screen, which shows the split before checkout.
+     *
+     * @return list<PlannedLine>
+     *
+     * @throws OrderRefused when the contract's rules refuse the order, with the reason
+     */
+    public function planFor(Cart $cart, Membership $wearer): array
+    {
+        return $this->split->plan($wearer, $this->items($cart), $this->liveVersion());
+    }
+
+    /**
+     * Places the order. $fields are the contract's checkout field values as typed.
+     *
+     * @param  array<mixed>  $fields
+     *
+     * @throws AuthorizationException when this person may not order for the wearer, or hasn't accepted the terms
+     * @throws OrderRefused|CartRefused|ContractRulesRefused with a reason the person can read
+     */
+    public function place(int $wearerId, string $deliveryKey, array $fields, string $checkoutKey): OrderDetail
+    {
+        if (preg_match('/^[0-9a-f-]{36}$/', $checkoutKey) !== 1) {
+            throw new OrderRefused('This checkout is no longer valid. Reload the page and try again.');
+        }
+
+        $orderId = DB::transaction(function () use ($wearerId, $deliveryKey, $fields, $checkoutKey): int {
+            // One checkout at a time per person: a double click waits here, then finds the first order.
+            $buyer = $this->buyer(lock: true);
+            $existing = OrderDetail::query()->where('checkout_key', $checkoutKey)->first();
+
+            if ($existing !== null) {
+                return $existing->buyer_membership_id === $buyer->getKey() ? $existing->order_id : throw new ModelNotFoundException;
+            }
+
+            $cart = $this->carts->assertCheckoutReady();
+            $version = $this->liveVersion();
+            $wearer = Membership::query()->findOrFail($wearerId);
+            $choice = $this->delivery->resolve($wearer, $deliveryKey, $version);
+            $plan = $this->split->plan($wearer, $this->items($cart), $version);
+            $order = $this->writer->write($wearer, $plan, $version, $choice, $this->billingAddress($wearer, $choice, PayerSplit::totals($plan)['card_cents'] > 0));
+            $this->versions->pinOrder($order->getKey(), $fields, $checkoutKey);
+            $this->submission->submit($order->getKey(), $wearer);
+            $this->complete($cart);
+
+            return $order->getKey();
+        });
+
+        return OrderDetail::query()->where('order_id', $orderId)->firstOrFail();
+    }
+
+    /** The signed-in buyer: active, with the terms accepted. Locked for the rest of the transaction when asked. */
+    private function buyer(bool $lock = false): Membership
+    {
+        $buyer = $this->access->current();
+        $user = Auth::guard(ClientAccess::GUARD)->user();
+
+        if ($buyer === null || ! $buyer->isActive() || ! $user instanceof User) {
+            throw new AuthorizationException('You don’t have permission to do that.');
+        }
+
+        if (! $this->terms->hasAccepted($user)) {
+            throw new AuthorizationException('Accept the terms of use and privacy notice before you order.');
+        }
+
+        return $lock ? Membership::query()->whereKey($buyer->getKey())->lockForUpdate()->firstOrFail() : $buyer;
+    }
+
+    private function liveVersion(): ContractVersion
+    {
+        return $this->versions->live() ?? throw new ContractRulesRefused('Your contract isn’t ready for orders yet.');
+    }
+
+    /**
+     * The card payer's address when there are card lines and the wearer has one; otherwise the
+     * delivery address.
+     *
+     * @return array<string, string|null>
+     */
+    private function billingAddress(Membership $wearer, DeliveryChoice $delivery, bool $hasCardLines): array
+    {
+        $home = $hasCardLines
+            ? PersonAddress::query()->where('membership_id', $wearer->getKey())->orderByDesc('is_default')->orderBy('id')->first()
+            : null;
+
+        return ($home === null ? $delivery : DeliveryChoice::forPerson($home, (string) $wearer->user?->name))->toOrderAddress();
+    }
+
+    /**
+     * The cart's lines as priced items. The price is the one ContractCart worked out on the
+     * server from the contract's own price list.
+     *
+     * @return list<PricedItem>
+     */
+    private function items(Cart $cart): array
+    {
+        $items = [];
+
+        foreach ($cart->lines as $line) {
+            $variant = $line->purchasable;
+
+            if (! $line instanceof CartLine || ! $variant instanceof ProductVariant || $line->unitPriceInclTax === null || $line->unitPrice === null) {
+                throw new CartRefused('Remove the unavailable items from your cart to continue.');
+            }
+
+            $name = (string) ($variant->product?->translateAttribute('name') ?? 'Item');
+            $option = $variant->getOption();
+            $incl = (int) $line->unitPriceInclTax->value;
+            $items[] = new PricedItem(
+                (int) $variant->product_id, $option === '' ? $name : "{$name} ({$option})", (int) $line->quantity,
+                $incl, $incl - (int) $line->unitPrice->value, (int) $variant->getKey(),
+            );
+        }
+
+        return $items;
+    }
+
+    /** The cart is finished: it is kept as history and the person's next cart starts empty. */
+    private function complete(Cart $priced): void
+    {
+        $cart = Cart::query()->whereKey($priced->getKey())->lockForUpdate()->firstOrFail();
+        $cart->forceFill(['completed_at' => now()])->save();
+    }
+
+    private function approvalNote(ContractVersion $version, Membership $buyer, int $cardCents): ?string
+    {
+        return match (OrderRules::approvalMode($version, $buyer)) {
+            ApprovalMode::None => null,
+            ApprovalMode::Su => 'This order needs approval from Southern Uniforms before it is sent.',
+            ApprovalMode::ClientAdmin => 'This order needs approval from your manager before it is sent.',
+            ApprovalMode::Both => 'This order needs approval from your manager and from Southern Uniforms before it is sent.',
+            ApprovalMode::OverAllocationOnly => $cardCents > 0 ? 'This order goes beyond the allowance, so it needs approval before it is sent.' : null,
+        };
+    }
+}
