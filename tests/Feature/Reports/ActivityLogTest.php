@@ -7,9 +7,11 @@ use App\Auth\ClientPermissions as P;
 use App\Filament\Client\Pages\ClientActivityLog;
 use App\Filament\Staff\Pages\StaffActivityLog;
 use App\Models\Audit;
-use App\Models\Membership;
+use App\Models\Contract;
+use App\Models\IntegrationSetting;
 use App\Models\User;
 use App\Support\ContractContext;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
@@ -21,7 +23,7 @@ use Livewire\Livewire;
  */
 
 /** Writes one audit row the way the app does, and returns it. */
-function activityRow(App\Models\Contract $contract, ?Illuminate\Contracts\Auth\Authenticatable $actor, array $old = [], array $new = [], string $event = 'updated'): Audit
+function activityRow(Contract $contract, ?Authenticatable $actor, array $old = [], array $new = [], string $event = 'updated'): Audit
 {
     DB::transaction(fn () => AuditRow::write($contract, $event, $actor, $old, $new, $contract->id));
 
@@ -112,8 +114,9 @@ describe('staff activity log', function () {
     });
 
     it('hides secrets and Stripe ids in the old and new values, also when nested', function () {
+        $live = fakeKey('sk_live', 'masking');
         activityRow($this->a, null, ['payment_intent_id' => 'pi_OLD123456789', 'note' => 'kept'], [
-            'stripe_session' => 'cs_test_ABCDEF123456', 'api_key' => 'sk_live_ABCDEFGH1234', 'password' => 'plain-text-pass',
+            'stripe_session' => 'cs_test_ABCDEF123456', 'api_key' => $live, 'password' => 'plain-text-pass',
             'secret' => 'shh-secret', 'remember_token' => 'tok-123', 'meta' => ['deep' => 'refund re_ABCDEFGH1234 done', 'app_authentication_secret' => 'JBSWY3DP'],
             'text' => 'charge ch_ABCDEFGH1234',
         ]);
@@ -121,12 +124,27 @@ describe('staff activity log', function () {
 
         $page = Livewire::test(StaffActivityLog::class)->assertSee('[hidden]')->assertSee('kept');
 
-        foreach (['pi_OLD123456789', 'cs_test_ABCDEF123456', 'sk_live_ABCDEFGH1234', 'plain-text-pass', 'shh-secret', 'tok-123', 're_ABCDEFGH1234', 'JBSWY3DP', 'ch_ABCDEFGH1234'] as $secret) {
+        foreach (['pi_OLD123456789', 'cs_test_ABCDEF123456', $live, 'plain-text-pass', 'shh-secret', 'tok-123', 're_ABCDEFGH1234', 'JBSWY3DP', 'ch_ABCDEFGH1234'] as $secret) {
             $page->assertDontSee($secret);
         }
 
         $masked = ActivityLog::masked(['a' => 'pi_ABCDEFGH123', 'nested' => ['checkout_key' => 'abc'], 'n' => 5, 'ok' => 'hello']);
         expect($masked)->toBe(['a' => '[hidden]', 'nested' => ['checkout_key' => '[hidden]'], 'n' => 5, 'ok' => 'hello']);
+    });
+
+    it('never holds a saved integration key or a password in any audit row, so no screen can show one', function () {
+        $secret = fakeKey('sk_test', 'ZyXwVu9876543210QRST');
+        $setting = new IntegrationSetting;
+        $setting->forceFill(['key' => 'stripe.secret_key', 'secret' => $secret, 'secret_set' => true, 'secret_version' => 1])->save();
+        $setting->forceFill(['secret' => $secret.'2', 'secret_version' => 2])->save();
+        $this->w['a']['eastUser']->user->forceFill(['password' => 'another brand new passphrase 9'])->save();
+        signedIn(superAdmin());
+
+        $everything = json_encode(DB::table('audits')->get());
+        expect($everything)->not->toContain($secret)->not->toContain('another brand new passphrase')
+            ->and(DB::table('audits')->where('auditable_type', IntegrationSetting::class)->count())->toBeGreaterThan(0);
+
+        Livewire::test(StaffActivityLog::class)->assertDontSee($secret)->assertDontSee('sk_test_');
     });
 
     it('shows the address and page to staff, who may ask for them', function () {

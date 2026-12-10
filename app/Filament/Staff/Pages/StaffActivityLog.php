@@ -75,7 +75,7 @@ class StaffActivityLog extends Page implements HasTable
                 TextColumn::make('event')->label('What')->formatStateUsing(fn (string $state): string => ucfirst(str_replace('_', ' ', $state)))
                     ->searchable(query: fn (Builder $query, string $search): Builder => $query->whereLike('audits.event', '%'.addcslashes(mb_substr(trim($search), 0, 100), '%_\\').'%')),
                 TextColumn::make('record')->label('Record')->state(fn (Audit $record): string => ActivityLog::recordLabel($record)),
-                TextColumn::make('contract')->label('Contract')->state(fn (Audit $record): string => $record->contract_id === null ? 'None' : ($this->names()[$record->contract_id] ?? '')),
+                TextColumn::make('contract')->label('Contract')->state(fn (Audit $record): string => is_numeric($record->getAttribute('contract_id')) ? ($this->names()[(int) $record->getAttribute('contract_id')] ?? '') : 'None'),
                 TextColumn::make('changes')->label('What changed')->state(fn (Audit $record): array => ActivityLog::changes($record))->listWithLineBreaks()->limitList(6)->expandableLimitedList(),
                 TextColumn::make('ip_address')->label('Address')->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('url')->label('Page')->toggleable(isToggledHiddenByDefault: true)->limit(60),

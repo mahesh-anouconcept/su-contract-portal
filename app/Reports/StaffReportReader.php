@@ -141,7 +141,7 @@ final class StaffReportReader
     /** Orders placed from $from up to now (Sydney day boundaries are the caller's). */
     public function ordersPlacedSince(?Staff $staff, Carbon $from): int
     {
-        return $this->orders($staff)->whereNotNull('submitted_at')->where('submitted_at', '>=', $from)->count();
+        return $this->orders($staff)->whereNotNull('submitted_at')->where('submitted_at', '>=', $from->copy()->utc())->count();
     }
 
     /** Live contracts that end within $days days. */

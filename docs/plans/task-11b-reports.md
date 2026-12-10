@@ -98,7 +98,7 @@ Do client admins see the before and after values in activity rows, or only who, 
 ## Checklist
 
 - [ ] Plan review (Fable)
-- [ ] Build
+- [x] Build
 - [ ] Interim review (Opus)
 - [ ] Final review (Fable), CI green, merge
 

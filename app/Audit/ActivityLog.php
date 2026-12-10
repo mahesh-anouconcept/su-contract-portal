@@ -91,7 +91,8 @@ final class ActivityLog
     /** The person's name for the screens: a client user, a staff member, or "System". */
     public static function actorName(Audit $audit): string
     {
-        $type = $audit->user_type === null ? null : Model::getActualClassNameForMorph($audit->user_type);
+        $actorType = $audit->getAttribute('user_type');
+        $type = is_string($actorType) ? Model::getActualClassNameForMorph($actorType) : null;
 
         return match ($type) {
             User::class => (string) ($audit->getAttribute('actor_user_name') ?? 'Unknown person'),
@@ -115,8 +116,8 @@ final class ActivityLog
     /**
      * The old or new values for staff: secrets and Stripe ids are hidden, also when nested.
      *
-     * @param  array<string, mixed>|null  $values
-     * @return array<string, mixed>
+     * @param  array<array-key, mixed>|null  $values
+     * @return array<array-key, mixed>
      */
     public static function masked(?array $values): array
     {

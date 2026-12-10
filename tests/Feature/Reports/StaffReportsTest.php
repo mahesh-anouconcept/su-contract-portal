@@ -2,6 +2,7 @@
 
 use App\Enums\RefundStatus;
 use App\Filament\Staff\Pages\StaffReports;
+use App\Reports\ReportLines;
 use App\Reports\ReportRefused;
 use App\Reports\ReportsExport;
 use App\Reports\StaffReportReader;
@@ -246,7 +247,7 @@ describe('refunds and people', function () {
     });
 
     it('has no last-sign-in column', function () {
-        expect(implode(' ', App\Reports\ReportLines::heads('people')))->not->toContain('sign-in');
+        expect(implode(' ', ReportLines::heads('people')))->not->toContain('sign-in');
     });
 });
 

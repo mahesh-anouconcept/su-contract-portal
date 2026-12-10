@@ -110,3 +110,15 @@ describe('limited staff and two clients', function () {
         $page->call('$refresh')->assertNotFound();
     });
 });
+
+describe('speed', function () {
+    it('stays within a small query budget', function () {
+        signedIn(superAdmin());
+        DB::enableQueryLog();
+        Livewire::withQueryParams(['contract' => $this->a->id])->test(ContractOverview::class);
+        $count = count(DB::getQueryLog());
+        DB::disableQueryLog();
+
+        expect($count)->toBeLessThan(60);
+    });
+});

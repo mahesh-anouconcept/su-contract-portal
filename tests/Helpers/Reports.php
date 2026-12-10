@@ -3,6 +3,7 @@
 use App\Enums\RefundStatus;
 use App\Models\Contract;
 use App\Models\RefundRequest;
+use App\Support\ContractContext;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -26,7 +27,7 @@ function reportWorlds(): array
     forceState($a['mixed']->order_id, 'approved');
     giveAddress($a['west']);
     $a['west'] = placeShopOrder($a['westUser'], $a['westUser'], $a['tops'], 1);
-    app(App\Support\ContractContext::class)->clear();
+    app(ContractContext::class)->clear();
 
     return ['a' => $a, 'b' => $b];
 }
