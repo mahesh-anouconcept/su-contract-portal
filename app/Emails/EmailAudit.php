@@ -36,7 +36,7 @@ final class EmailAudit
             'auditable_type' => $subject->getMorphClass(),
             'auditable_id' => $subject->getKey(),
             'old_values' => [],
-            'new_values' => ['email' => $notification::type()->value],
+            'new_values' => ['email' => $notification::type()->value] + ($event !== 'email_failed' || $notification->recipientType === null ? [] : ['recipient_type' => $notification->recipientType, 'recipient_id' => $notification->recipientId]),
             'url' => SafeUrlResolver::current(),
         ]));
     }

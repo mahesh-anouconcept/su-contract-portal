@@ -3,16 +3,17 @@
 namespace App\Auth\Notifications;
 
 use App\Emails\EmailContent;
+use App\Emails\EmailLink;
 use App\Enums\EmailType;
 use App\Notifications\QueuedPortalNotification;
-use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use SensitiveParameter;
 
 /** The client invitation (task 4B). Queued encrypted, so the link is never readable in a job. */
-final class ClientInvited extends QueuedPortalNotification implements ShouldBeEncrypted
+final class ClientInvited extends QueuedPortalNotification
 {
     public function __construct(int $contractId, #[SensitiveParameter] public string $url, public string $contractName, bool $isTest = false)
     {
+        EmailLink::assertSigned($url);
         parent::__construct($contractId, $isTest);
     }
 

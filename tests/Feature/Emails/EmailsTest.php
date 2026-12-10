@@ -10,6 +10,7 @@ use App\Exceptions\ContractMismatch;
 use App\Exceptions\MissingContractContext;
 use App\Filament\Client\Pages\EmailSettingsPage;
 use App\Filament\Staff\Pages\ContractEmailsPage;
+use App\Models\Account;
 use App\Models\Audit;
 use App\Models\Contract;
 use App\Models\ContractEmailSetting;
@@ -42,10 +43,21 @@ function sentMessages(): array
     return app('mail.manager')->mailer('array')->getSymfonyTransport()->messages()->all();
 }
 
+/** A client person with an active membership in the contract. */
+function memberOf(Contract $contract): User
+{
+    return inContract($contract, function (): User {
+        $membership = clientMember(Account::factory()->create(), null, mainAdmin: true);
+
+        return User::query()->findOrFail($membership->user_id);
+    });
+}
+
 function renderedHtml(PortalNotification $notification, ?object $to = null): string
 {
     $before = count(sentMessages());
-    ($to ?? User::factory()->create())->notifyNow($notification);
+    $to ??= $notification->contractId === null || $notification->isTest ? User::factory()->create() : memberOf(Contract::query()->findOrFail($notification->contractId));
+    $to->notifyNow($notification);
     $messages = sentMessages();
     expect($messages)->toHaveCount($before + 1);
 
@@ -90,7 +102,7 @@ it('names the emails that have no contract, and refuses every other email withou
     $make = fn () => new OrderConfirmation(null, 'X', [], 0, 'A', URL::temporarySignedRoute('client-invitation.show', now()->addHour(), ['contract' => 1, 'token' => 't']));
     expect($make)->toThrow(TypeError::class);
     expect(fn () => new CardReceiptWithoutContract)->toThrow(MissingContractContext::class);
-    expect(fn () => new StaffInvited('x', false))->not->toThrow(ContractMismatch::class);
+    expect(fn () => new StaffInvited(URL::temporarySignedRoute('client-invitation.show', now()->addHour(), ['contract' => 1, 'token' => 't']), false))->not->toThrow(ContractMismatch::class);
 });
 
 /** A contract email built the way a careless caller might: no contract id. */
@@ -137,16 +149,16 @@ it('refuses a contract-less email that is given a contract', function () {
     })->toThrow(LogicException::class);
 });
 
-it('queues every email except the system alert, and encrypts access emails', function () {
+it('queues and encrypts every email except the system alert', function () {
     foreach (EmailType::cases() as $type) {
         $notification = SampleEmails::make($type, $type->hasContract() ? $this->contract : null);
 
         expect($notification instanceof ShouldQueue)->toBe($type !== EmailType::SystemAlert)
-            ->and($notification instanceof ShouldBeEncrypted)->toBe(in_array($type, [EmailType::Invitation, EmailType::StaffInvitation, EmailType::PasswordReset], true));
+            ->and($notification instanceof ShouldBeEncrypted)->toBe($type !== EmailType::SystemAlert);
     }
 
     Queue::fake();
-    User::factory()->create()->notify(SampleEmails::make(EmailType::OrderConfirmation, $this->contract));
+    memberOf($this->contract)->notify(SampleEmails::make(EmailType::OrderConfirmation, $this->contract));
     Queue::assertPushed(SendQueuedNotifications::class);
     expect(sentMessages())->toBe([]);
 });
@@ -165,10 +177,10 @@ it('skips a switched-off email and still sends it for another contract', functio
     app(ContractEmails::class)->set($this->contract, EmailType::Shipped, false, $staff);
     $shipped = fn (Contract $c) => new OrderShipped($c->id, 'R1', 'Carrier', 'T1', URL::temporarySignedRoute('client-invitation.show', now()->addHour(), ['contract' => $c->id, 'token' => 't']));
 
-    User::factory()->create()->notifyNow($shipped($this->contract));
+    memberOf($this->contract)->notifyNow($shipped($this->contract));
     expect(sentMessages())->toHaveCount(0);
 
-    User::factory()->create()->notifyNow($shipped($other));
+    memberOf($other)->notifyNow($shipped($other));
     expect(sentMessages())->toHaveCount(1);
 
     // A staff test email ignores the switch.

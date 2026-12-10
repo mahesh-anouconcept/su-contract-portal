@@ -29,3 +29,13 @@
 11. **Every trigger:** send with `$user->notify(new ...)` from inside the contract, and cover the "refused when switched off" path in its own tests.
 12. **Every trigger task:** add a render test with real data (real order, real signed link), not only the sample data used here.
 13. Email links must be `URL::temporarySignedRoute`. `EmailContent` refuses a link with no expiry or a past expiry.
+
+## Final review fixes (Fable)
+
+- Password reset links are built with `URL::temporarySignedRoute` on the panel's reset route, expiring with the broker's token (`auth.passwords.*.expire`). Filament's own link never expires, and `EmailLink` refuses a link with no expiry.
+- Every notification that takes a URL calls `EmailLink::assertSigned()` in its constructor, so a bad link fails at dispatch, not in the queue.
+- Real queued-job tests (no fake) for password reset (both panels), client invitation and staff invitation: `QueuedEmailsTest`.
+- `RecordEmailSent` catches and logs (critical, class only) a failed audit write, so a retry never resends the email.
+- `QueuedPortalNotification` is `ShouldBeEncrypted`: no personal data readable in `jobs` or `failed_jobs`.
+- `PortalNotification::via()` sends a contract email to a `User` only with an active membership in that contract (logged at warning level otherwise). On-demand addresses, staff and test emails are exempt.
+- The failure audit records the recipient type and id (set at dispatch), never the address.

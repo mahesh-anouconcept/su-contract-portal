@@ -114,7 +114,7 @@ Each client person has one cart in their contract. Phase B provides the internal
 
 ## Emails (Task 17)
 
-Every email the portal sends is branded, carries its contract, uses signed links only, and holds only the recipient's own data. Most emails are queued and sent by cron. Emails whose trigger belongs to a later task are built and tested here, and have no trigger yet.
+Every email the portal sends is branded, carries its contract, uses signed links only, and holds only the recipient's own data. Most emails are queued (encrypted) and sent by cron. A contract email goes only to a person with an active membership in that contract; any other person is skipped and a warning is logged. Reset and invitation links are signed and expire. Emails whose trigger belongs to a later task are built and tested here, and have no trigger yet.
 
 | Button or email | What it does and why | Who | How to reverse | How it is tested |
 | --- | --- | --- | --- | --- |

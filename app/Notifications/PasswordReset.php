@@ -3,18 +3,19 @@
 namespace App\Notifications;
 
 use App\Emails\EmailContent;
+use App\Emails\EmailLink;
 use App\Enums\EmailType;
-use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use SensitiveParameter;
 
 /**
  * Password reset for staff and client people. No contract. Queued encrypted, so the live link
  * never sits readable in the jobs table or a backup (failed_jobs is pruned weekly).
  */
-final class PasswordReset extends QueuedPortalNotification implements ShouldBeEncrypted
+final class PasswordReset extends QueuedPortalNotification
 {
     public function __construct(#[SensitiveParameter] private string $url, bool $isTest = false)
     {
+        EmailLink::assertSigned($url);
         parent::__construct(null, $isTest);
     }
 
