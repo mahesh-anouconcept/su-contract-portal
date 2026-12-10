@@ -2,6 +2,7 @@
 
 namespace App\Filament;
 
+use App\Allowances\AllowanceRefused;
 use App\Auth\ClientAccessRefused;
 use App\Auth\StaffRoleRefused;
 use App\Auth\StaffRoles;
@@ -22,7 +23,7 @@ final class Outcome
     {
         try {
             $change();
-        } catch (StaffRoleRefused|ClientAccessRefused|AuthorizationException $refused) {
+        } catch (StaffRoleRefused|ClientAccessRefused|AllowanceRefused|AuthorizationException $refused) {
             Notification::make()->danger()->title('Not changed')->body($refused->getMessage())->persistent()->send();
 
             return false;

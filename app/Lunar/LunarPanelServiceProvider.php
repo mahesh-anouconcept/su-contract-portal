@@ -10,6 +10,9 @@ use App\Filament\Auth\AuditedAppAuthentication;
 use App\Filament\Auth\Login;
 use App\Filament\Auth\RequestPasswordReset;
 use App\Filament\Auth\ResetPassword;
+use App\Filament\Staff\Pages\AllowanceRequestsPage;
+use App\Filament\Staff\Pages\AllowanceSetup;
+use App\Filament\Staff\Pages\PeopleAllowances;
 use App\Filament\Staff\Resources\Roles\RoleResource;
 use App\Filament\Staff\Resources\Staff\StaffResource;
 use App\Http\Middleware\UsePanelGuard;
@@ -110,6 +113,7 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
             // A resource or page whose model has no policy is denied, never allowed by default.
             ->strictAuthorization()
             ->resources([StaffResource::class, RoleResource::class])
+            ->pages([AllowanceSetup::class, PeopleAllowances::class, AllowanceRequestsPage::class])
             ->plugin(FilamentShieldPlugin::make()
                 ->navigationGroup('Staff')
                 ->navigationLabel('Roles')

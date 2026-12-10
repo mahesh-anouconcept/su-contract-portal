@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+use App\Filament\Staff\Pages\AllowanceRequestsPage;
+use App\Filament\Staff\Pages\AllowanceSetup;
+use App\Filament\Staff\Pages\PeopleAllowances;
 use App\Filament\Staff\Resources\Roles\RoleResource;
 use App\Filament\Staff\Resources\Staff\StaffResource;
 use Filament\Pages\Dashboard;
@@ -90,6 +93,10 @@ return [
             Dashboard::class,
             LunarDashboard::class,
             Taxes::class, // Lunar's tax settings cluster, closed with Lunar's resources
+            // Allowance pages check their own action permissions (Update:Contract, Adjust:Allowance).
+            AllowanceSetup::class,
+            PeopleAllowances::class,
+            AllowanceRequestsPage::class,
         ],
     ],
 
