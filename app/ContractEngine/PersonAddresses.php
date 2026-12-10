@@ -4,19 +4,22 @@ namespace App\ContractEngine;
 
 use App\Auth\ClientAccess;
 use App\Auth\ClientPermissions;
-use App\Auth\Notifications\AddDeliveryAddress;
+use App\Emails\ContractEmails;
 use App\Enums\AustralianState;
 use App\Enums\DeliveryDestination;
+use App\Enums\EmailType;
 use App\Models\Contract;
 use App\Models\Membership;
 use App\Models\PersonAddress;
 use App\Models\User;
+use App\Notifications\AddressReminder;
 use App\Support\AddressSuggestions;
 use App\Support\ContractContext;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Lunar\Admin\Models\Staff;
@@ -43,11 +46,15 @@ final class PersonAddresses
 
     public const REMINDER_EVERY_DAYS = 7;
 
+    /** How long the link in a reminder keeps working. */
+    private const REMINDER_LINK_DAYS = 30;
+
     public function __construct(
         private readonly ClientAccess $access,
         private readonly AddressSuggestions $suggestions,
         private readonly ContractContext $context,
         private readonly ContractVersions $versions,
+        private readonly ContractEmails $emails,
     ) {}
 
     /**
@@ -165,13 +172,19 @@ final class PersonAddresses
     }
 
     /**
-     * Emails "Please add your delivery address" to the people this admin can see who have none,
-     * skipping anyone reminded in the last week. Returns how many were sent.
+     * Emails "Please add your delivery address" (Task 17's AddressReminder: the contract's switch,
+     * brand and audit apply) to the people this admin can see who have none, skipping anyone
+     * reminded in the last week. Returns how many were sent: none when the contract switched it off.
      */
     public function sendReminders(Membership $by): int
     {
         $reminded = DB::transaction(function () use ($by): Collection {
             $actor = $this->access->actor($by, ClientPermissions::MANAGE_ADDRESSES);
+
+            if (! $this->emails->isEnabled(Contract::query()->findOrFail($this->context->id()), EmailType::AddressReminder)) {
+                return new Collection;
+            }
+
             $ids = $this->access->visibleTo($actor)->filter(fn (Membership $person): bool => $person->isActive() && ! $person->is_recipient)->pluck('id');
             $cutoff = now()->subDays(self::REMINDER_EVERY_DAYS);
 
@@ -183,10 +196,9 @@ final class PersonAddresses
         });
 
         if ($reminded->isNotEmpty()) {
-            $contract = Contract::query()->findOrFail($this->context->id());
             Notification::send(
                 User::query()->whereKey($reminded->pluck('user_id'))->get(),
-                new AddDeliveryAddress((string) $contract->getAttribute('name'), route('filament.portal.pages.my-details')),
+                new AddressReminder($this->context->id(), URL::temporarySignedRoute('filament.portal.pages.my-details', now()->addDays(self::REMINDER_LINK_DAYS))),
             );
         }
 

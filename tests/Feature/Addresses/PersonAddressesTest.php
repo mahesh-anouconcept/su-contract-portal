@@ -2,7 +2,6 @@
 
 use App\Auth\ClientAccess;
 use App\Auth\ClientPermissions as P;
-use App\Auth\Notifications\AddDeliveryAddress;
 use App\ContractEngine\ContractRulesRefused;
 use App\ContractEngine\DeliveryRules;
 use App\ContractEngine\PersonAddresses;
@@ -12,6 +11,7 @@ use App\Models\ClientRole;
 use App\Models\Contract;
 use App\Models\Membership;
 use App\Models\PersonAddress;
+use App\Notifications\AddressReminder;
 use App\Support\ContractContext;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\MassAssignmentException;
@@ -454,9 +454,9 @@ describe('reminders', function () {
         $invited->user->forceFill(['activated_at' => null])->save();
 
         expect($this->addresses->sendReminders($admin))->toBe(4);
-        Notification::assertSentTo([$this->w['eastUser']->user, $this->w['eastAdmin']->user, $this->w['westAdmin']->user, $second->user], AddDeliveryAddress::class);
-        Notification::assertNotSentTo($this->w['westUser']->user, AddDeliveryAddress::class);
-        Notification::assertNotSentTo($invited->user, AddDeliveryAddress::class);
+        Notification::assertSentTo([$this->w['eastUser']->user, $this->w['eastAdmin']->user, $this->w['westAdmin']->user, $second->user], AddressReminder::class);
+        Notification::assertNotSentTo($this->w['westUser']->user, AddressReminder::class);
+        Notification::assertNotSentTo($invited->user, AddressReminder::class);
 
         expect($this->addresses->sendReminders($admin))->toBe(0);
 
@@ -467,8 +467,8 @@ describe('reminders', function () {
     it('only reach people below the sender, and need the permission', function () {
         $east = actAs($this->w['eastAdmin']);
         expect($this->addresses->sendReminders($east))->toBe(1);
-        Notification::assertSentTo($this->w['eastUser']->user, AddDeliveryAddress::class);
-        Notification::assertNotSentTo($this->w['westUser']->user, AddDeliveryAddress::class);
+        Notification::assertSentTo($this->w['eastUser']->user, AddressReminder::class);
+        Notification::assertNotSentTo($this->w['westUser']->user, AddressReminder::class);
 
         $plain = actAs($this->w['eastUser']);
         expect(fn () => $this->addresses->sendReminders($plain))->toThrow(AuthorizationException::class);
