@@ -16,6 +16,7 @@ use App\Models\ClientRole;
 use App\Models\Contract;
 use App\Models\Contracts\ContractOwned;
 use App\Models\Membership;
+use App\Models\PersonAddress;
 use App\Models\User;
 use App\Models\UserInvitation;
 use App\Support\ContractContext;
@@ -65,6 +66,7 @@ final class RecycleBin
         UserInvitation::class,
         ContractProduct::class,
         ContractProductVariant::class,
+        PersonAddress::class,
     ];
 
     public function __construct(

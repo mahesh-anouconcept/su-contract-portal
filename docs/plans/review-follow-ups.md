@@ -183,3 +183,8 @@ Each item is a later fix task. It is not a merge condition, unless it is marked 
 - #31 (18 catalogue): the arch rule that bans bulk writes covers only the ContractCatalogue page. Extend it to every staff page.
 - #36 (7B) and #35 (8): two migrations share the timestamp `2026_12_10_170000` (entry_key and the client_ceiling drop). They are merged, so do not rename them. They do not depend on each other. Give future migrations unique timestamps.
 - One full local run had a single failing test that did not repeat in three later runs. The output did not name the test. Watch CI for a flaky test.
+
+## F1 (PR #42) follow-ups (11/12/2026)
+- **Before real customer data:** soft-deleted home addresses (`person_addresses`) are kept with no purge. Add a retention rule.
+- `OrderApprovals::start` runs the approver query twice (lines 71 and 241). This is a minor efficiency issue.
+- Fable decided, for the owner: only staff can restore a person's address. A client admin restoring an address a person deleted on purpose would be a privacy problem.

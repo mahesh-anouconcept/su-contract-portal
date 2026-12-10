@@ -3,6 +3,7 @@
 use App\Http\Controllers\BrandedSignInController;
 use App\Http\Controllers\BrandLogoController;
 use App\Http\Controllers\ClientInvitationController;
+use App\Http\Controllers\EmailLinkController;
 use App\Http\Controllers\StaffInvitationController;
 use App\Http\Controllers\StripeWebhookController;
 use App\Http\Middleware\ClientPanelAccess;
@@ -36,6 +37,12 @@ Route::controller(ClientInvitationController::class)
         Route::post('/', 'accept')->name('accept');
         Route::post('/resend', 'resend')->name('resend');
     });
+
+// Links in emails to the portal's pages: signed and expiring; the controller checks the signature
+// and, when it fails, sends the person to the normal sign-in. No contract context is needed here.
+Route::get('email-link/{page}', EmailLinkController::class)
+    ->middleware(['web', 'throttle:60,1'])
+    ->name('email-link');
 
 // Stripe's webhook: CSRF-exempt (see bootstrap/app.php); the controller verifies the signature
 // over the raw body. Register this URL with Stripe for payment_intent.succeeded,

@@ -1,7 +1,6 @@
 <?php
 
 use App\Auth\ClientPermissions as P;
-use App\Auth\Notifications\AddDeliveryAddress;
 use App\Auth\StaffRoles;
 use App\ContractEngine\PersonAddresses;
 use App\Filament\Client\Pages\MyDetails;
@@ -10,6 +9,7 @@ use App\Filament\Staff\Pages\PeopleAddresses;
 use App\Models\Contract;
 use App\Models\Membership;
 use App\Models\PersonAddress;
+use App\Notifications\AddressReminder;
 use App\Support\ContractContext;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
@@ -146,8 +146,8 @@ describe('people', function () {
             ->callAction('remindAddresses')
             ->assertNotified('Reminders sent');
 
-        Notification::assertSentTo($this->w['westUser']->user, AddDeliveryAddress::class);
-        Notification::assertNotSentTo($this->w['eastUser']->user, AddDeliveryAddress::class);
+        Notification::assertSentTo($this->w['westUser']->user, AddressReminder::class);
+        Notification::assertNotSentTo($this->w['eastUser']->user, AddressReminder::class);
     });
 });
 

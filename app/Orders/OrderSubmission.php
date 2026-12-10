@@ -6,6 +6,7 @@ use App\Allowances\AllowanceRules;
 use App\Allowances\Allowances;
 use App\Auth\ClientAccess;
 use App\Auth\ClientPermissions;
+use App\Emails\OrderEmails;
 use App\Enums\OrderState;
 use App\Enums\Payer;
 use App\Lunar\Models\ContractProduct;
@@ -20,7 +21,8 @@ use Illuminate\Support\Facades\DB;
  * paid for as the rules say, computes the totals in cents, reserves the allowance for the funded
  * lines, resolves the approval mode from the order's pinned version, and moves the order on:
  * to awaiting payment if there are card lines, otherwise into approval (or straight to approved).
- * If anything is refused, the transaction rolls back and nothing changes.
+ * If anything is refused, the transaction rolls back and nothing changes. The order confirmation
+ * email is queued here, after the commit.
  */
 final class OrderSubmission
 {
@@ -31,6 +33,7 @@ final class OrderSubmission
         private readonly PlacedLines $lines,
         private readonly Allowances $allowances,
         private readonly OrderApprovals $approvals,
+        private readonly OrderEmails $emails,
     ) {}
 
     public function submit(int $orderId, Membership $wearer): OrderDetail
@@ -77,6 +80,9 @@ final class OrderSubmission
             } else {
                 $this->approvals->start($locked, $actor, 'Submitted');
             }
+
+            // Queued after the commit, so a refused or rolled-back order sends nothing.
+            $this->emails->confirmation($locked);
 
             return $locked;
         });

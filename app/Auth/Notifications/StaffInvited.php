@@ -11,6 +11,9 @@ use SensitiveParameter;
 /** The staff invitation. No contract. Queued encrypted, so the link is never readable in a job. */
 final class StaffInvited extends QueuedPortalNotification
 {
+    /** Sent inside the invitation's own transaction, so a send that fails rolls the invitation back (StaffInvitationTest pins this). */
+    protected const AFTER_COMMIT = false;
+
     public function __construct(#[SensitiveParameter] public string $url, bool $isTest = false)
     {
         EmailLink::assertSigned($url);

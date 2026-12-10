@@ -9,6 +9,7 @@ use App\ContractEngine\ContractVersions;
 use App\Enums\AllowanceMode;
 use App\Enums\ContractPartName;
 use App\Enums\ContractStatus;
+use App\Lunar\Models\ContractProduct;
 use App\Models\Audit;
 use App\Models\Contract;
 use App\Models\ContractVersion;
@@ -47,6 +48,24 @@ it('refuses to publish while a required part is empty, and changes nothing', fun
         ->and(fn () => publishContract())->toThrow(ContractRulesRefused::class, 'finish every part');
 
     expect(ContractVersion::query()->count())->toBe(0)
+        ->and($this->contract->fresh()->status)->toBe(ContractStatus::Draft);
+});
+
+it('re-runs each block’s own checks at publish, so a product removed since the save cannot be frozen into a version', function () {
+    $product = builderProduct('Chef jacket');
+    completeContract($this->by, [
+        'products_prices' => [
+            ['type' => 'products', 'data' => ['price_display' => 'show']],
+            ['type' => 'decoration', 'data' => ['decorations' => [['name' => 'Company logo', 'position' => 'back', 'method' => 'print']], 'applies' => [['product_id' => $product, 'decoration' => 'Company logo', 'mandatory' => true, 'price_cents' => 650]], 'lead_time_days' => 2, 'no_change_of_mind_returns' => true, 'employer_always_pays' => false]],
+        ],
+    ]);
+    expect($this->publisher->missing())->toBe([]);
+
+    // The product leaves the contract after the block was saved: the stored block is now stale.
+    ContractProduct::query()->where('product_id', $product)->get()->each(fn (ContractProduct $selection) => $selection->delete());
+
+    expect(fn () => publishContract())->toThrow(ContractRulesRefused::class, 'Decoration can only be set for products in this contract')
+        ->and(ContractVersion::query()->count())->toBe(0)
         ->and($this->contract->fresh()->status)->toBe(ContractStatus::Draft);
 });
 

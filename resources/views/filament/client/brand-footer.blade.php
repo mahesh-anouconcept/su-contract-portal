@@ -3,7 +3,7 @@
         <p>
             Need help?
             @if ($brand->helpName) <span>{{ $brand->helpName }}</span> @endif
-            @if ($brand->helpEmail) <a href="mailto:{{ $brand->helpEmail }}" class="underline">{{ $brand->helpEmail }}</a> @endif
+            @if ($brand->helpEmail) <a href="mailto:{{ str_replace('%40', '@', rawurlencode($brand->helpEmail)) }}" class="underline">{{ $brand->helpEmail }}</a> @endif
             @if ($brand->helpPhone) <span>{{ $brand->helpPhone }}</span> @endif
         </p>
     @endif
