@@ -70,3 +70,13 @@ We use Stripe's library directly, with a small card form of our own.
 
 - **`calcinai/xero-php`: not installed.** The owner parked Xero for version 2.
 - **`stechstudio/filament-impersonate`: not installed.** Switching a session can't be made safely read-only, so it is replaced by a staff Preview panel (11A revision 1).
+
+## league/flysystem-aws-s3-v3 (approved by the owner, 10 December 2026)
+
+- **What it does:** lets Laravel's `s3` disk copy backups to Cloudflare R2 (task 20).
+- **Checked on Packagist:**
+  - MIT licence
+  - maintained by The PHP League
+  - 355M downloads
+  - latest version 3.35.3, released 2026-08-08
+  - brings in `aws/aws-sdk-php`
