@@ -32,6 +32,22 @@ Paths per task are listed in each task's pull request plan.
 
 ## Handoff for the next session (written 10 December 2026, updated as agents finish)
 
+
+**OWNER DECISION, 10 December 2026: merge the stack now, with Fable replacing Codex.**
+- **Final cross-review:** a fresh **Fable** review, done once per PR, replaces Codex. It runs after the Opus interim review that every PR already has.
+- **The owner's OK is given once, for the whole stack.** It is recorded here and should be quoted on each PR as "Owner OK: blanket approval 10 Dec 2026".
+- **Merge order** (oldest parent first): #11 (4A) → #8 (3) → #17 (4B) → #6 (6A) → #22 (6B) → #24 (12A) → #23 (12C) → #25 (12D) → #27 (12B) → #34 (refund merge) → 13A → #33 (7) → #36 (7B) → #35 (8) → #29 (17) → #31 (18) → #32 (19) → #28 (20). The AGENTS PRs #13 and #26 go first.
+  - Check the real parent of each PR with `gh pr view N --json baseRefName`.
+- **For each PR:**
+  1. Rebase it onto `main` once its parent has merged.
+  2. Wait for green CI.
+  3. Run the Fable review. Read-only, Fable model, with the diff against `main` and AGENTS.md. Verdict APPROVE or CHANGES.
+  4. If CHANGES, Sonnet fixes and Fable re-checks only the fixes.
+  5. Record the approvals on the PR, then the lead merges.
+  6. Delete the worktree once its PR has merged.
+- **When Codex has credits again,** it reviews the merged PRs after the fact, oldest first. Anything it finds becomes a normal fix task.
+- **Still running when this session ended:** 13A in `su-shop`. Check its branch with `git log origin/claude/storefront-build`, and whether its PR is open. If the agent didn't finish, a Sonnet agent continues from the last commit, using the 13A notes above.
+
 **Read first, in order:**
 1. `AGENTS.md`.
 2. This file.
