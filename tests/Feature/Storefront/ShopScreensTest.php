@@ -384,7 +384,8 @@ describe('the help footer', function () {
         publishVersion($parts);
         ($this->openAs)($this->person, http: true);
 
-        $this->get('/')->assertOk()->assertSee('help@acme.example')->assertSee('1300 123 456')->assertSee('Mon to Fri, 9 to 5')->assertSee('Ask for Jo.')->assertSee('Terms of use')->assertSee('Privacy notice');
+        $this->get('/')->assertOk()->assertSee('help@acme.example')->assertSee('1300 123 456')->assertSee('Mon to Fri, 9 to 5')->assertSee('Ask for Jo.')->assertSee('Terms of use')->assertSee('Privacy notice')
+            ->assertSee('href="mailto:help@acme.example"', false); // "@" stays readable for mail clients
 
         $theirs = shopWorld();
         ($this->openAs)($theirs['eastUser'], http: true);

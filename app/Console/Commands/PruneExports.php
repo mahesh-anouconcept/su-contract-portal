@@ -25,7 +25,7 @@ class PruneExports extends Command
         $failed = 0;
 
         // Eloquent deletes, one record at a time. Filament's Export model is not audited and is not contract-owned.
-        Export::query()->where('created_at', '<=', $cutoff)->orderBy('id')->each(function (Export $export) use (&$pruned, &$failed): void {
+        Export::query()->where('created_at', '<=', $cutoff)->eachById(function (Export $export) use (&$pruned, &$failed): void {
             try {
                 $export->deleteFileDirectory();
                 $export->delete();
