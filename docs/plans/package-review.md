@@ -50,3 +50,15 @@ Each entry lists:
 | Licence | MIT |
 | Date | 10/12/2026 |
 | Verdict | approved by Fable for the owner (task 20) |
+
+### Audit ignores (11/12/2026)
+
+`composer audit` flagged three advisories against versions that already contain the fix. The Packagist advisory feed had dropped the upper bound from each affected range, so every version matched. The lead checked each one against GitHub's own advisory data, and they are ignored by ID in `composer.json` (`config.audit.ignore`), each with its reason:
+
+| Packagist ID | GitHub advisory | Fixed in | We run |
+| --- | --- | --- | --- |
+| PKSA-4hy6-m98j-dz9f | GHSA-5wcm-3v2w-8362 | laravel/framework 13.27.0 | 13.46.0 |
+| PKSA-8qx3-n5y5-vvnd | GHSA-78fx-h6xr-vch4 | laravel/framework 12.1.1 | 13.46.0 |
+| PKSA-88pq-9bwm-q4nh | GHSA-m25c-38v7-94p8 | laravel/mcp 1.1.0 | 1.3.0 (dev only) |
+
+Remove each entry once the feed is corrected. Never ignore an advisory that affects an installed version.
