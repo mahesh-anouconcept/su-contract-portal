@@ -16,6 +16,7 @@ use App\Filament\Client\Pages\CartPage;
 use App\Filament\Client\Pages\CheckoutPage;
 use App\Filament\Client\Pages\MyAllowance;
 use App\Filament\Client\Pages\MyDetails;
+use App\Filament\Client\Pages\MyOrders;
 use App\Filament\Client\Pages\OrderApprovalsInbox;
 use App\Filament\Client\Pages\OrderConfirmationPage;
 use App\Filament\Client\Pages\PrivacyNotice;
@@ -75,7 +76,7 @@ class ClientPanelProvider extends PanelProvider
             ->favicon(fn (): string => asset('images/brand/icon.png'))
             ->colors(['primary' => '#242256'])
             ->login(Login::class)
-            ->pages([Shop::class, ProductPage::class, CartPage::class, CheckoutPage::class, OrderConfirmationPage::class, AcceptTerms::class, PrivacyNotice::class, MyAllowance::class, TeamAllowances::class, OrderApprovalsInbox::class, MyDetails::class])
+            ->pages([Shop::class, ProductPage::class, CartPage::class, CheckoutPage::class, OrderConfirmationPage::class, AcceptTerms::class, PrivacyNotice::class, MyAllowance::class, MyOrders::class, TeamAllowances::class, OrderApprovalsInbox::class, MyDetails::class])
             ->authenticatedRoutes(function (): void {
                 Route::get('/shop/media/{productId}/{mediaId}/{size?}', ShopMediaController::class)
                     ->whereNumber(['product', 'media'])->whereIn('size', ['small', 'medium', 'original'])->name('shop-media');
