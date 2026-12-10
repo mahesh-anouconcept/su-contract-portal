@@ -98,4 +98,9 @@ return [
         ["DB::statement(\"alter table person_addresses add constraint person_addresses_valid check (state in ('ACT','NSW','NT','QLD','SA','TAS','VIC','WA') and postcode ~ '^[0-9]{4}\$' and country = 'AU')\");", 'Static PostgreSQL CHECK: a valid Australian state, four-digit postcode and country.'],
         ["DB::statement('create unique index person_addresses_one_default on person_addresses (membership_id) where is_default');", 'Static PostgreSQL partial unique index: one default address per person. The schema builder has no partial indexes.'],
     ],
+    'database/migrations/2026_12_10_160000_create_contract_parts.php' => [
+        ["DB::statement(\"alter table contract_parts add constraint contract_parts_part check (part in ('basic_info', 'people_accounts', 'client_access', 'products_prices', 'ordering', 'payments', 'delivery', 'returns', 'invoices') and jsonb_typeof(blocks) = 'array' and jsonb_array_length(blocks) <= 20)\");", 'Static PostgreSQL CHECK: a known part name, and blocks held as a list of at most 20.'],
+        ["DB::statement('create index contracts_name_lower_index on contracts (lower(name))');", 'Static PostgreSQL expression index for the contracts list search. The schema builder has no expression indexes.'],
+        ["DB::statement('drop index if exists contracts_name_lower_index');", 'Drops the name index on rollback.'],
+    ],
 ];

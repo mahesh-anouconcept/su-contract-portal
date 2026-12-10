@@ -6,6 +6,7 @@ use App\Enums\ContractPartName;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Text;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 
 /**
  * A premade block of a contract part. One class per block: its key, label, plain description,
@@ -104,7 +105,7 @@ abstract class Block
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      *
-     * @throws \Illuminate\Validation\ValidationException
+     * @throws ValidationException
      */
     final public function validate(array $data): array
     {

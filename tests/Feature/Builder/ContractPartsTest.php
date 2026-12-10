@@ -14,6 +14,7 @@ use App\Support\ContractContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 beforeEach(function () {
     $this->a = Contract::factory()->create(['name' => 'Alpha', 'status' => ContractStatus::Draft]);
@@ -193,7 +194,7 @@ describe('the settings reader', function () {
         $settings = app(ContractSettings::class);
         $settings->parts();
 
-        expect(fn () => saveBuilderPart('returns', [['type' => 'returns', 'data' => ['return_days' => 999, 'reasons' => ['Faulty']]]], $this->by))->toThrow(Illuminate\Validation\ValidationException::class);
+        expect(fn () => saveBuilderPart('returns', [['type' => 'returns', 'data' => ['return_days' => 999, 'reasons' => ['Faulty']]]], $this->by))->toThrow(ValidationException::class);
 
         DB::enableQueryLog();
         expect($settings->block('returns')['return_days'])->toBe(30)->and(DB::getQueryLog())->toBe([]);

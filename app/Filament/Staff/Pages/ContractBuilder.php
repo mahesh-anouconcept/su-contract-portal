@@ -16,6 +16,7 @@ use App\Enums\ContractPartName;
 use App\Enums\ContractStatus;
 use App\Filament\Outcome;
 use App\Models\Contract;
+use App\Models\ContractPart;
 use App\Models\Membership;
 use App\Support\ContractContext;
 use Filament\Actions\Action;
@@ -37,8 +38,8 @@ use Filament\Schemas\Components\Text;
 use Filament\Schemas\Schema;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
+use LogicException;
 use Lunar\Admin\Models\Staff;
-use Override;
 
 /**
  * The contract builder (`/admin/contracts/{contract}`): one tab per part of the contract, each
@@ -100,7 +101,7 @@ class ContractBuilder extends Page
 
         $this->contractId = $found->id;
         $this->enterContract();
-        $this->form->fill($this->stateFrom(app(ContractParts::class)->all()));
+        $this->formSchema()->fill($this->stateFrom(app(ContractParts::class)->all()));
     }
 
     public function hydrate(): void
@@ -158,7 +159,7 @@ class ContractBuilder extends Page
         $this->enterContract();
 
         try {
-            $state = $this->form->getState();
+            $state = $this->formSchema()->getState();
         } catch (ValidationException $invalid) {
             Notification::make()->danger()->title('Not saved')->body('Some fields need attention. They are marked in red, and may be on another tab.')->persistent()->send();
 
@@ -180,11 +181,21 @@ class ContractBuilder extends Page
         if (Outcome::run(fn () => $parts->save($name, $blocks, $by), "{$name->label()} saved")) {
             $this->missing = null;
             $this->enterContract();
-            $this->form->fill([...(array) $this->data, ...$this->stateFrom($parts->all(), $name)]);
+            $this->formSchema()->fill([...(array) $this->data, ...$this->stateFrom($parts->all(), $name)]);
         }
     }
 
-    /** The form gives each repeater row an id as its key; stored rows are plain lists. */
+    private function formSchema(): Schema
+    {
+        return $this->getSchema('form') ?? throw new LogicException('The builder form is missing.');
+    }
+
+    /**
+     * The form gives each repeater row an id as its key; stored rows are plain lists.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
     private static function relist(array $data): array
     {
         return array_map(fn (mixed $value): mixed => is_array($value) && ! array_is_list($value) && array_filter($value, 'is_array') === $value ? array_values($value) : $value, $data);
@@ -248,7 +259,11 @@ class ContractBuilder extends Page
             ->maxItems($block->singleton() ? 1 : null);
     }
 
-    /** The labels of the fields in a custom fields block, as plain text for its header. */
+    /**
+     * The labels of the fields in a custom fields block, as plain text for its header.
+     *
+     * @param  array<string, mixed>|null  $state
+     */
     private static function fieldLabels(?array $state): string
     {
         $labels = array_filter(array_map(fn (mixed $field): string => is_array($field) && is_string($field['label'] ?? null) ? $field['label'] : '', (array) ($state['fields'] ?? [])));
@@ -346,7 +361,7 @@ class ContractBuilder extends Page
      * in a hidden field, so it keeps the key when it is moved. The server refuses any key the part
      * doesn't hold.
      *
-     * @param  array<string, \App\Models\ContractPart>  $parts
+     * @param  array<string, ContractPart>  $parts
      * @return array<string, list<array{type: string, data: array<string, mixed>}>>
      */
     private function stateFrom(array $parts, ?ContractPartName $only = null): array

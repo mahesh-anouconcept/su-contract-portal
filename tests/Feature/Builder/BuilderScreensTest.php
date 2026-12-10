@@ -1,17 +1,19 @@
 <?php
 
 use App\Auth\StaffRoles;
-use App\ContractEngine\ContractParts;
-use App\ContractEngine\ContractVersions;
+use App\ContractEngine\Blocks\BlockRegistry;
+use App\ContractEngine\ContractRulesRefused;
 use App\Enums\ContractPartName;
 use App\Enums\ContractStatus;
 use App\Filament\Staff\Pages\ContractBuilder;
 use App\Filament\Staff\Pages\ContractList;
+use App\Filament\Staff\Pages\ContractVersionHistory;
+use App\Models\Account;
 use App\Models\Audit;
+use App\Models\ClientRole;
 use App\Models\Contract;
 use App\Models\ContractPart;
 use App\Models\ContractVersion;
-use App\Models\Membership;
 use App\Support\ContractContext;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
@@ -272,7 +274,7 @@ describe('two contracts', function () {
         app(ContractContext::class)->set($this->a);
 
         expect(fn () => saveBuilderPart('invoices', [['type' => 'custom_fields', 'data' => ['fields' => [['key' => $theirKey, 'label' => 'A', 'type' => 'text', 'filled_by' => 'orderer']]]]], $by))
-            ->toThrow(App\ContractEngine\ContractRulesRefused::class);
+            ->toThrow(ContractRulesRefused::class);
     });
 });
 
@@ -326,9 +328,9 @@ describe('check and publish', function () {
         app(ContractContext::class)->set($this->a);
         completeContract($by);
         app(ContractContext::class)->set($this->a);
-        $account = App\Models\Account::factory()->create(['name' => 'Head office']);
+        $account = Account::factory()->create(['name' => 'Head office']);
         clientMember($account, null, mainAdmin: true);
-        clientMember($account, App\Models\ClientRole::factory()->create(['name' => 'User', 'level' => 10, 'permissions' => []]));
+        clientMember($account, ClientRole::factory()->create(['name' => 'User', 'level' => 10, 'permissions' => []]));
 
         builderPage($this->a)
             ->mountAction('publish')
@@ -393,4 +395,68 @@ describe('query budget', function () {
 
         expect($measure($this->a))->toBe($few)->and($few)->toBeLessThan(40);
     });
+});
+
+describe('every block', function () {
+    it('renders its form with saved data in the builder', function () {
+        $by = builderStaff();
+        signedIn($by);
+        app(ContractContext::class)->set($this->a);
+        $product = builderProduct('Chef jacket');
+        completeContract($by, [
+            'products_prices' => [
+                ['type' => 'products', 'data' => ['price_display' => 'show']],
+                ['type' => 'decoration', 'data' => ['decorations' => [['name' => 'Company logo', 'position' => 'back', 'method' => 'print']], 'applies' => [['product_id' => $product, 'decoration' => 'Company logo', 'mandatory' => true, 'price_cents' => 650]], 'lead_time_days' => 2, 'no_change_of_mind_returns' => true, 'employer_always_pays' => false]],
+            ],
+            'ordering' => [
+                ['type' => 'who_can_order', 'data' => ['who_orders' => 'both', 'order_edit_hours' => 24]],
+                ['type' => 'allowance', 'data' => ['period_months' => 12, 'reset_basis' => 'fixed_date', 'fixed_reset_date' => '2027-07-01', 'retroactive_policy' => 'cover', 'cover_days' => 60]],
+                ['type' => 'approval', 'data' => ['approver' => 'manager', 'expiry_days' => 14]],
+                ['type' => 'custom_fields', 'data' => ['fields' => [['label' => 'PO number', 'type' => 'choice', 'filled_by' => 'orderer', 'choices' => ['A', 'B']]]]],
+            ],
+            'delivery' => [
+                ['type' => 'delivery', 'data' => ['destinations' => ['branch', 'person'], 'default_destination' => 'branch']],
+                ['type' => 'freight', 'data' => ['mode' => 'employee', 'charge_basis' => 'weight_band', 'weight_bands' => [['up_to_grams' => 500, 'price_cents' => 800]], 'free_over_cents' => 20000, 'price_includes_shipping' => [$product]]],
+            ],
+        ]);
+
+        $page = builderPage($this->a);
+
+        foreach (['Client details', 'Contract dates', 'Staff details to collect', 'Branches', 'Access ceiling', 'Product selection and prices', 'Embroidery and decoration', 'Who can order', 'Yearly allowance per person', 'Approval over allowance', 'Add your own fields: PO number', 'Who pays', 'Delivery', 'Freight', 'Returns window and reasons', 'Invoice schedule and recipient'] as $label) {
+            $page->assertSee($label);
+        }
+
+        // Saved data comes back into the form in dollars, and a saved block keeps its key in a hidden field.
+        $delivery = array_values($page->get('data.delivery'));
+        $products = array_values($page->get('data.products_prices'));
+
+        expect(array_column(array_values($delivery[1]['data']['weight_bands']), 'price_cents'))->toBe(['8.00'])
+            ->and(array_column(array_values($products[1]['data']['applies']), 'price_cents'))->toBe(['6.50'])
+            ->and($delivery[0]['data']['block_key'])->toHaveLength(26);
+    });
+
+    it('has a class for every block in the table, with a plain description and a part', function () {
+        $registry = app(BlockRegistry::class);
+        $types = [];
+
+        foreach (ContractPartName::cases() as $part) {
+            foreach ($registry->forPart($part) as $type => $block) {
+                $types[$type] = true;
+                expect($block->description())->not->toBe('')->and($block->part())->toBe($part)->and($block->label())->not->toBe('');
+            }
+        }
+
+        expect(array_keys($types))->toEqualCanonicalizing([
+            'client_details', 'contract_dates', 'staff_details', 'branches', 'access_ceiling', 'products', 'decoration', 'who_can_order',
+            'allowance', 'approval', 'who_pays', 'delivery', 'freight', 'returns', 'invoice_schedule', 'custom_fields',
+        ]);
+    });
+});
+
+it('links the contract versions page to the builder, which no longer has its own publish form', function () {
+    signedIn(builderStaff());
+
+    Livewire::withQueryParams(['contract' => $this->a->id])->test(ContractVersionHistory::class)
+        ->assertActionVisible('openBuilder')
+        ->assertActionDoesNotExist('publish');
 });

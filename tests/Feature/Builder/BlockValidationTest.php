@@ -2,13 +2,13 @@
 
 use App\Auth\ClientPermissions as P;
 use App\ContractEngine\Blocks\BlockRegistry;
-use App\ContractEngine\ContractParts;
 use App\ContractEngine\ContractRulesRefused;
 use App\Enums\ContractPartName;
 use App\Enums\ContractStatus;
 use App\Models\Contract;
 use App\Models\ContractPart;
 use App\Support\ContractContext;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Validation\ValidationException;
 
 beforeEach(function () {
@@ -266,9 +266,9 @@ it('saves a part only for staff who may change contracts', function () {
     $viewer = staffWith(['ViewAny:Contract']);
     $blocks = builderBlocks()['returns'];
 
-    expect(fn () => saveBuilderPart('returns', $blocks, $viewer))->toThrow(Illuminate\Auth\Access\AuthorizationException::class)
-        ->and(fn () => saveBuilderPart('returns', $blocks, staffMember()))->toThrow(Illuminate\Auth\Access\AuthorizationException::class)
-        ->and(fn () => saveBuilderPart('returns', $blocks, staffMember(mfa: false, roles: ['super_admin'])))->toThrow(Illuminate\Auth\Access\AuthorizationException::class)
+    expect(fn () => saveBuilderPart('returns', $blocks, $viewer))->toThrow(AuthorizationException::class)
+        ->and(fn () => saveBuilderPart('returns', $blocks, staffMember()))->toThrow(AuthorizationException::class)
+        ->and(fn () => saveBuilderPart('returns', $blocks, staffMember(mfa: false, roles: ['super_admin'])))->toThrow(AuthorizationException::class)
         ->and(saveBuilderPart('returns', $blocks, $this->by)->blocks[0]['data']['return_days'])->toBe(30);
 });
 

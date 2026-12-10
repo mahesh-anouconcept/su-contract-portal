@@ -8,6 +8,7 @@ use App\Models\Contract;
 use App\Models\ContractPart;
 use App\Support\ContractContext;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Lunar\Admin\Models\Staff;
 
 /**
@@ -38,7 +39,7 @@ final class ContractParts
      * @param  mixed  $blocks  list of `{type, key?, data}`; keys the part doesn't hold are refused
      *
      * @throws ContractRulesRefused
-     * @throws \Illuminate\Validation\ValidationException
+     * @throws ValidationException
      */
     public function save(ContractPartName $name, mixed $blocks, Staff $by): ContractPart
     {

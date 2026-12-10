@@ -170,7 +170,7 @@ final class BlockRegistry
      * A stored key is kept (once); none given means a new one; any other key is refused.
      *
      * @param  array<string, true>  $known
-     * @param  array<string, true>  $used
+     * @param  array<string, string>  $used
      */
     private function claim(mixed $key, array $known, array &$used): string
     {
