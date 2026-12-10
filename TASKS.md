@@ -65,8 +65,8 @@ Paths per task are listed in each task's pull request plan.
 | `claude/catalogue-build` | #31 | 18 | done |
 | `claude/restore-build` | #32 | 19 | done |
 | `claude/ops-build` | #28 | 20 | done |
-| `claude/brand-build` | #33 | 7 | see the status table below |
-| `claude/brand-signin` | (to open) | 7B | see the status table below |
+| `claude/brand-build` | #33 | 7 | done (572 tests) |
+| `claude/brand-signin` | #36 | 7B | built (593 tests); needs Opus review |
 | `claude/builder-build` | #35 | 8 | built (628 tests); needs Opus review |
 
 - "Done" means built, reviewed by Opus, and every finding fixed.
@@ -80,7 +80,8 @@ Paths per task are listed in each task's pull request plan.
   - The browser check (laptop and narrow widths) is not done.
   - Every part is currently required. Confirm this with Fable.
   - The decoration artwork is a text reference until 18's media is wired in.
-- 7 and 7B (`su-brand`): fixing the review findings on #33, then building the branded sign-in page.
+- 7 (`su-brand`): **done**. Review fixes are in, and the fix also caught a real bug: Filament cached a stale palette, so `ClientTheme` now resets it on each request.
+- 7B: **built, PR #36** (593 tests). Open item: the membership check is tested only at the password step. Add tests for the one-time code step and the final sign-in step.
 - 12B+14 merge (`su-pay`): fixing the review findings on #34.
 
 **Next steps for the new session, in order:**
