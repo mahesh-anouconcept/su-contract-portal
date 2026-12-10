@@ -21,7 +21,7 @@ Staff manage products, variants, images, stock and each contract's products and 
 
 - **Every write is audited, including links.** Products, variants, media, stock movements, contract products, contract variants and prices are audited models (a raw save is audited too). Collection and option-value links are written with an explicit audit row in the same transaction.
 - **Base Lunar classes can't write.** Saving a plain Lunar product, variant or media record is refused, so nothing skips the audit.
-- **No bulk writes.** The screens call the writers only, and the writers save one model at a time (reordering loops through the media models). An architecture test fails the build on a query-builder write.
+- **No bulk writes.** The screens call the writers only, and the writers save one model at a time (reordering loops through the media models). An architecture test fails the build on a query-builder write. Since Task F1 the same rule covers every staff and client screen (pages, resources and shared screen code): a bulk or query-builder write, or a model `save()` or `create()`, fails the build unless it is calling a writer as `app(Service::class)->method()` or is named in the test's allow-list, with its reason (today: creating one draft contract, and the contract builder's call to its service).
 - **Prices:** read through the guarded `Catalogue` service, written through the contract-checked `Price` model. A price can be set only for a variant the contract sells, inside that contract.
 - **Cross-contract:** the contract context is set to the named contract for every write, so another contract's rows can't be loaded, changed or deleted.
 - **Failed write:** nothing is saved, including when the audit row can't be written.
