@@ -42,11 +42,14 @@ class PersonRecord extends Page
 
     public function mount(): void
     {
+        abort_unless(static::canAccess(), 403);
+
         $this->membershipId = request()->integer('membership') ?: null;
         $this->enterPerson();
     }
 
-    public function bootedPersonRecord(): void
+    /** Every Livewire request, before any action or render: find the record again and set its contract. */
+    public function hydrate(): void
     {
         $this->enterPerson();
     }

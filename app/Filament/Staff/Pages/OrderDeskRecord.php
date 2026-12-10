@@ -69,11 +69,14 @@ class OrderDeskRecord extends Page
 
     public function mount(): void
     {
+        abort_unless(static::canAccess(), 403);
+
         $this->orderId = request()->integer('order') ?: null;
         $this->enterOrder();
     }
 
-    public function bootedOrderDeskRecord(): void
+    /** Every Livewire request, before any action or render: find the record again and set its contract. */
+    public function hydrate(): void
     {
         $this->enterOrder();
     }

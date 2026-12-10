@@ -4,6 +4,7 @@ use App\Filament\Staff\Pages\OrderDeskRecord;
 use App\Filament\Staff\Pages\OrdersDesk;
 use App\Models\RefundRequest;
 use App\Orders\StaffRefunds;
+use App\Support\ContractContext;
 use Illuminate\Support\Facades\DB;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
@@ -34,6 +35,19 @@ describe('approve and reject', function () {
 
         expect(stateOf($this->order))->toBe('approved')
             ->and(DB::table('order_approvals')->where('order_id', $this->order)->where('step', 1)->value('decided_by_staff_id'))->toBe($staff->id);
+    });
+
+    it('finds the order and sets its contract again on every request, as a fresh Livewire request has no contract', function () {
+        signedIn(limitedStaff([OrdersDesk::PERMISSION, 'Approve:Order'], [$this->a]));
+        $page = recordPage($this->order);
+        app(ContractContext::class)->clear();
+
+        // Raw calls, the way the browser sends them: nothing on the test side sets the contract.
+        $page->call('$refresh')->call('mountAction', 'approve');
+        app(ContractContext::class)->clear();
+        $page->set('mountedActions.0.data', ['note' => 'Fine'])->call('callMountedAction');
+
+        expect(stateOf($this->order))->toBe('approved');
     });
 
     it('rejects with a reason, and refuses without one', function () {
