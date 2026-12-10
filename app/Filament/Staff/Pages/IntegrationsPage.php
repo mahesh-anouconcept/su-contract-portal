@@ -20,6 +20,7 @@ use Filament\Support\Enums\Width;
 use Illuminate\Auth\Access\AuthorizationException;
 use Lunar\Admin\Models\Staff;
 use Override;
+use SensitiveParameter;
 use UnitEnum;
 
 /**
@@ -96,7 +97,7 @@ class IntegrationsPage extends Page
                 $this->secretField('webhook_secret', 'Replace webhook signing secret', 'stripe.webhook_secret'),
                 Outcome::codeField(fn (): bool => true),
             ])
-            ->action(fn (array $data) => Outcome::run(
+            ->action(fn (#[SensitiveParameter] array $data) => Outcome::run(
                 fn () => app(ManageIntegrations::class)->save('stripe', $data, $data['code'] ?? null, self::actor()),
                 'Stripe settings saved',
             ));
@@ -111,7 +112,7 @@ class IntegrationsPage extends Page
                 $this->secretField('api_secret', 'Replace API secret', 'shipstation.api_secret'),
                 Outcome::codeField(fn (): bool => true),
             ])
-            ->action(fn (array $data) => Outcome::run(
+            ->action(fn (#[SensitiveParameter] array $data) => Outcome::run(
                 fn () => app(ManageIntegrations::class)->save('shipstation', $data, $data['code'] ?? null, self::actor()),
                 'ShipStation settings saved',
             ));
@@ -141,7 +142,7 @@ class IntegrationsPage extends Page
             ->modalWidth(Width::Large)
             ->modalDescription('This removes the values saved here. The server file values, if any, apply again.')
             ->schema([Outcome::codeField(fn (): bool => true)])
-            ->action(fn (array $data) => Outcome::run(
+            ->action(fn (#[SensitiveParameter] array $data) => Outcome::run(
                 fn () => app(ManageIntegrations::class)->clear($group, $data['code'] ?? null, self::actor()),
                 'Saved values cleared',
             ));

@@ -7,9 +7,12 @@ use App\Auth\StaffRoles;
 use App\Auth\StepUp;
 use App\Models\IntegrationSetting;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use LogicException;
 use Lunar\Admin\Models\Staff;
 use SensitiveParameter;
 use Stripe\Exception\ApiErrorException;
@@ -92,6 +95,9 @@ final class ManageIntegrations
 
         try {
             $balance = app(StripeClient::class)->balance->retrieve();
+        } catch (LogicException $refused) {
+            // No usable key, or a live key outside production (the client refuses it). The message names no key.
+            throw ValidationException::withMessages(['stripe' => $refused->getMessage()]);
         } catch (ApiErrorException $failure) {
             // Stripe's text can echo part of the key, so only the status is shown.
             throw ValidationException::withMessages(['stripe' => 'Stripe refused the connection (status '.($failure->getHttpStatus() ?? 'none').'). Check the secret key.']);
@@ -193,8 +199,15 @@ final class ManageIntegrations
 
     private function put(string $key, #[SensitiveParameter] string $value): void
     {
-        $row = IntegrationSetting::query()->where('key', $key)->lockForUpdate()->first()
-            ?? (new IntegrationSetting)->forceFill(['key' => $key]);
+        $row = IntegrationSetting::query()->where('key', $key)->lockForUpdate()->first();
+
+        if ($row !== null && Integrations::KEYS[$key]['secret'] && ! $this->readable($row)) {
+            // Saved under an earlier app key: it cannot be read, so it is removed (audited) and replaced.
+            $row->delete();
+            $row = null;
+        }
+
+        $row ??= (new IntegrationSetting)->forceFill(['key' => $key]);
 
         if (Integrations::KEYS[$key]['secret']) {
             $row->forceFill(['secret' => $value, 'secret_set' => true, 'secret_version' => $row->secret_version + 1]);
@@ -205,6 +218,17 @@ final class ManageIntegrations
         }
 
         $row->save();
+    }
+
+    private function readable(IntegrationSetting $row): bool
+    {
+        $raw = $row->getRawOriginal('secret');
+
+        try {
+            return ! is_string($raw) || $raw === '' || Crypt::decryptString($raw) !== null;
+        } catch (DecryptException) {
+            return false;
+        }
     }
 
     /** A saved change applies to this request and to the next ones: forget what was read, and the Stripe client built from it. */

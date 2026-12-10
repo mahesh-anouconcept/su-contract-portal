@@ -9,6 +9,7 @@ use App\Models\StripeEvent;
 use App\Payments\Ports\PayableOrders;
 use App\Settings\Integrations;
 use App\Settings\ManageIntegrations;
+use Filament\Notifications\Notification;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Encryption\Encrypter;
 use Illuminate\Support\Facades\DB;
@@ -55,6 +56,26 @@ describe('access', function () {
         auth()->forgetGuards();
         actAs($w['eastAdmin']);
         $this->get('/admin/integrations')->assertRedirect();
+    });
+
+    it('refuses a super admin without an app code, a deactivated super admin, and someone who is not the signed-in person', function () {
+        $manager = app(ManageIntegrations::class);
+        $input = ['secret_key' => SK];
+        $withoutMfa = superAdmin(['app_authentication_secret' => null]);
+        $deactivated = superAdmin(['deactivated_at' => now()]);
+        $other = superAdmin();
+
+        foreach ([$withoutMfa, $deactivated] as $person) {
+            asStaff($person, function () use ($manager, $input, $person) {
+                expect(fn () => $manager->save('stripe', $input, '123456', $person))->toThrow(AuthorizationException::class)
+                    ->and(fn () => $manager->clear('stripe', '123456', $person))->toThrow(AuthorizationException::class)
+                    ->and(fn () => $manager->testStripe($person))->toThrow(AuthorizationException::class);
+            });
+        }
+
+        // $other is a real super admin, but the signed-in person is $this->admin.
+        expect(fn () => $manager->save('stripe', $input, totp($other), $other))->toThrow(AuthorizationException::class)
+            ->and(IntegrationSetting::count())->toBe(0);
     });
 
     it('refuses the writer to anyone but the signed-in super admin', function () {
@@ -263,13 +284,30 @@ describe('test connection', function () {
     });
 
     it('reports a Stripe refusal without echoing the key', function () {
-        config()->set('services.stripe.secret', fakeKey('sk_test', 'BrokenKey123456789'));
+        $stripe = fakeStripe();
+        $key = fakeKey('sk_test', 'BrokenKey123456789');
+        config()->set('services.stripe.secret', $key);
         app()->forgetInstance(StripeClient::class);
-        fakeStripe(); // installs the fake and its key
-        config()->set('services.stripe.secret', null);
+        $stripe->balanceRejectMessage = "Invalid API Key provided: {$key}";
+
+        // The whole body is checked: only the status, never Stripe's text, which holds the key.
+        Livewire::test(IntegrationsPage::class)->callAction('testStripe')
+            ->assertNotified(Notification::make()->danger()->title('Not changed')->body('Stripe refused the connection (status 401). Check the secret key.')->persistent());
+    });
+
+    it('shows the reason, not an error page, when the key in use is a live key outside production', function () {
+        config()->set('services.stripe.secret', fakeKey('sk_live', 'FromEnv1234567890'));
         app()->forgetInstance(StripeClient::class);
 
-        Livewire::test(IntegrationsPage::class)->callAction('testStripe')->assertNotified('Not changed');
+        Livewire::test(IntegrationsPage::class)->callAction('testStripe')
+            ->assertNotified(Notification::make()->danger()->title('Not changed')->body('Only a Stripe test key may be used outside production.')->persistent());
+    });
+
+    it('shows the reason when there is no key at all', function () {
+        config()->set('services.stripe.secret', null);
+
+        Livewire::test(IntegrationsPage::class)->callAction('testStripe')
+            ->assertNotified(Notification::make()->danger()->title('Not changed')->body('There is no Stripe secret key yet.')->persistent());
     });
 });
 
@@ -351,6 +389,18 @@ describe('Stripe client and events', function () {
 });
 
 describe('after the app key changes', function () {
+    it('replaces a saved secret that can no longer be decrypted, and audits the swap', function () {
+        $foreign = (new Encrypter(random_bytes(32), 'AES-256-CBC'))->encryptString(SK);
+        DB::table('integration_settings')->insert(['key' => 'stripe.secret_key', 'secret' => $foreign, 'secret_set' => true, 'secret_version' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        $new = fakeKey('sk_test', 'ReplacementAfterKeyChange');
+
+        app(ManageIntegrations::class)->save('stripe', ['mode' => 'test', 'secret_key' => $new], totp($this->admin), $this->admin);
+
+        expect(app(Integrations::class)->get('stripe.secret_key'))->toBe($new)
+            ->and(IntegrationSetting::query()->where('key', 'stripe.secret_key')->count())->toBe(1)
+            ->and(DB::table('audits')->where('auditable_type', (new IntegrationSetting)->getMorphClass())->pluck('event')->sort()->values()->all())->toContain('deleted', 'created');
+    });
+
     it('still clears a saved secret that can no longer be decrypted, and the audit never tries to read it', function () {
         $foreign = (new Encrypter(random_bytes(32), 'AES-256-CBC'))->encryptString(SK);
         DB::table('integration_settings')->insert(['key' => 'stripe.secret_key', 'secret' => $foreign, 'secret_set' => true, 'secret_version' => 1, 'created_at' => now(), 'updated_at' => now()]);

@@ -39,6 +39,9 @@ class FakeStripe implements ClientInterface
     /** @var array<string, int> "POST /v1/refunds" => how many times to answer 429 */
     public array $rateLimitTimes = [];
 
+    /** When set, GET /v1/balance answers 401 with this message (as Stripe does for a bad key). */
+    public ?string $balanceRejectMessage = null;
+
     public string $nextRefundStatus = 'succeeded';
 
     public static function install(): self
@@ -161,6 +164,10 @@ class FakeStripe implements ClientInterface
         }
 
         if ($method === 'GET' && $path === '/v1/balance') {
+            if ($this->balanceRejectMessage !== null) {
+                return $this->errorBody(401, 'invalid_request_error', $this->balanceRejectMessage);
+            }
+
             return $this->ok(['object' => 'balance', 'livemode' => false, 'available' => [], 'pending' => []]);
         }
 
