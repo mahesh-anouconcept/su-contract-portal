@@ -8,6 +8,9 @@
                     <span class="font-medium">{{ $result['wearer'] }}</span>
                     <span class="{{ $result['ok'] ? 'text-success-600' : 'text-danger-600' }}">
                         {{ $result['message'] }}@if ($result['order_id'] !== null) (order #{{ $result['order_id'] }})@endif
+                        @if ($result['needs_payment'])
+                            <a class="underline" href="{{ \App\Filament\Client\Pages\OrderConfirmationPage::getUrl(['orderId' => $result['order_id']]) }}">Pay now</a>
+                        @endif
                     </span>
                 </li>
             @endforeach

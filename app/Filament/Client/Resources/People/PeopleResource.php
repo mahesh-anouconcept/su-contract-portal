@@ -59,7 +59,8 @@ class PeopleResource extends Resource
             ->defaultSort('id')
             ->columns([
                 TextColumn::make('user.name')->label('Name')->searchable(),
-                TextColumn::make('user.email')->label('Email')->searchable()->copyable()->formatStateUsing(fn (string $state, Membership $record): string => $record->is_recipient ? '' : $state),
+                TextColumn::make('user.email')->label('Email')->searchable(query: fn (Builder $query, string $search): Builder => $query->where('is_recipient', false)
+                    ->whereHas('user', fn (Builder $user) => $user->where('email', 'like', '%'.mb_strtolower($search).'%')))->copyable(fn (Membership $record): bool => ! $record->is_recipient)->formatStateUsing(fn (string $state, Membership $record): string => $record->is_recipient ? '' : $state),
                 TextColumn::make('account.name')->label('Branch'),
                 TextColumn::make('role.name')->label('Role')->badge(),
                 TextColumn::make('address_state')

@@ -1,9 +1,12 @@
 <?php
 
 use App\Auth\ClientPermissions as P;
+use App\Enums\ContractStatus;
 use App\Filament\Client\Pages\TeamOrders;
 use App\Filament\Exports\TeamOrderExporter;
 use App\Jobs\Middleware\WithExportContext;
+use App\Models\Membership;
+use App\Models\OrderDetail;
 use App\Support\ContractContext;
 use Filament\Actions\Exports\Models\Export;
 use Filament\Actions\Testing\TestAction;
@@ -52,7 +55,7 @@ describe('the team orders list', function () {
         actAs($this->w['owner']);
         $ids = [$this->east->id, $this->eastCap->id, $this->own->id, $this->westOrder->id, $this->westAdminOrder->id];
 
-        Livewire::test(TeamOrders::class)->assertCanSeeTableRecords(App\Models\OrderDetail::query()->whereKey($ids)->get())
+        Livewire::test(TeamOrders::class)->assertCanSeeTableRecords(OrderDetail::query()->whereKey($ids)->get())
             ->assertCountTableRecords(5);
     });
 
@@ -158,5 +161,47 @@ describe('the export', function () {
 
         $missing = $job($this->w['eastAdmin']->user_id);
         expect($run($missing, 999999))->toBeNull()->and($missing->failed)->toBeTrue();
+    });
+});
+
+describe('downloading an export', function () {
+    beforeEach(function () {
+        grantClientPermissions($this->w['branchAdminRole'], [P::VIEW_ORDERS]);
+        $this->exportOf = fn (Membership $member): Export => Export::query()->create([
+            'file_disk' => 'local', 'file_name' => 'orders', 'exporter' => TeamOrderExporter::class,
+            'total_rows' => 1, 'user_id' => $member->user_id,
+        ]);
+        $this->download = fn (Export $export, Membership $as) => $this->actingAs($as->user, 'web')
+            ->get(route('filament.exports.download', ['export' => $export, 'format' => 'csv']));
+    });
+
+    it('lets the owner of the export download it', function () {
+        $export = ($this->exportOf)($this->w['eastAdmin']);
+
+        expect(Gate::forUser($this->w['eastAdmin']->user)->allows('view', [$export]))->toBeTrue();
+        expect(($this->download)($export, $this->w['eastAdmin'])->getStatusCode())->not->toBe(403);
+    });
+
+    it('refuses a deactivated member, a member who lost the permission, an archived contract and another person', function () {
+        $export = ($this->exportOf)($this->w['eastAdmin']);
+        $admin = $this->w['eastAdmin']->user;
+        $allowed = fn (): bool => Gate::forUser($admin->fresh())->allows('view', [$export]);
+
+        expect(Gate::forUser($this->w['westAdmin']->user)->allows('view', [$export]))->toBeFalse()
+            ->and(Gate::forUser($this->w['owner']->user)->allows('view', [$export]))->toBeFalse();
+        expect(($this->download)($export, $this->w['westAdmin'])->getStatusCode())->toBe(403);
+
+        $this->w['branchAdminRole']->forceFill(['permissions' => array_values(array_diff($this->w['branchAdminRole']->permissions, [P::VIEW_ORDERS]))])->save();
+        expect($allowed())->toBeFalse()
+            ->and(($this->download)($export, $this->w['eastAdmin'])->getStatusCode())->toBe(403);
+        grantClientPermissions($this->w['branchAdminRole'], [P::VIEW_ORDERS]);
+        expect($allowed())->toBeTrue();
+
+        $this->w['eastAdmin']->forceFill(['deactivated_at' => now()])->save();
+        expect($allowed())->toBeFalse();
+        $this->w['eastAdmin']->forceFill(['deactivated_at' => null])->save();
+
+        DB::table('contracts')->where('id', $this->w['contract']->id)->update(['status' => ContractStatus::Archived->value]);
+        expect($allowed())->toBeFalse();
     });
 });

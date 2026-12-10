@@ -103,3 +103,17 @@ function stepsOf(int $orderId): array
     return OrderApproval::query()->where('order_id', $orderId)->orderBy('round')->orderBy('step')->get()
         ->map(fn (OrderApproval $a): string => "{$a->step}:{$a->kind}:{$a->decision}")->all();
 }
+
+it('keeps a recipient’s placeholder email out of People search and copy', function () {
+    grantClientPermissions($this->w['branchAdminRole'], [P::VIEW_PEOPLE]);
+    $this->recipient->forceFill(['client_role_id' => $this->w['userRole']->id])->save(); // below the admin, so the list shows them
+    $search = fn (string $term) => Livewire::test(ManagePeople::class)->searchTable($term);
+
+    $search('recipients.invalid')->assertCanNotSeeTableRecords([$this->recipient]);
+    $search('Pat')->assertCanSeeTableRecords([$this->recipient]);
+
+    $component = Livewire::test(ManagePeople::class);
+    $column = $component->instance()->getTable()->getColumn('user.email');
+    $column->record($this->recipient);
+    expect($column->isCopyable('x'))->toBeFalse();
+});

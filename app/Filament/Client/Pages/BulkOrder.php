@@ -67,7 +67,7 @@ class BulkOrder extends Page implements HasSchemas
     /** @var array<string, mixed> */
     public ?array $data = [];
 
-    /** @var list<array{wearer: string, ok: bool, order_id: int|null, message: string}> */
+    /** @var list<array{wearer: string, ok: bool, order_id: int|null, message: string, needs_payment: bool}> */
     #[Locked]
     public array $results = [];
 

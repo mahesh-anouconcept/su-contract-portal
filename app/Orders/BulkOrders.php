@@ -7,22 +7,26 @@ use App\Auth\ClientPermissions;
 use App\ContractEngine\ContractRulesRefused;
 use App\ContractEngine\ContractVersions;
 use App\ContractEngine\DeliveryRules;
+use App\Enums\OrderState;
 use App\Lunar\Cart\CartRefused;
 use App\Lunar\Cart\ContractCart;
 use App\Models\Membership;
 use App\Models\OrderDetail;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Lunar\Exceptions\Carts\CartException;
 use Ramsey\Uuid\Uuid;
+use Throwable;
 
 /**
  * One product list ordered for several people at once: one order per wearer, each placed through
  * the ordinary checkout (Checkout::place), so each person's allowance, delivery address, approval
  * and the contract's rules apply on their own. Nothing here prices, splits or decides: the
  * buyer's cart is filled through ContractCart (today's prices and availability), checked out for
- * one wearer, and the next wearer starts with an empty cart.
+ * one wearer, and the next wearer starts with an empty cart. Each wearer runs under the buyer's membership lock and
+ * re-checks the cart is empty, so a line added elsewhere is refused, never placed on the wrong person.
  *
  * A wearer's order is its own transaction: if one is refused (no address, over a rule), the
  * others still go through, and the result says which. A repeated submit with the same batch key
@@ -30,7 +34,7 @@ use Ramsey\Uuid\Uuid;
  *
  * @phpstan-type Item array{variant_id: int, quantity: int}
  * @phpstan-type Row array{wearer_id: int, items: list<Item>}
- * @phpstan-type Result array{wearer: string, ok: bool, order_id: int|null, message: string}
+ * @phpstan-type Result array{wearer: string, ok: bool, order_id: int|null, message: string, needs_payment: bool}
  */
 final class BulkOrders
 {
@@ -134,7 +138,7 @@ final class BulkOrders
         $existing = OrderDetail::query()->where('checkout_key', $key)->where('buyer_membership_id', $me->getKey())->first();
 
         if ($existing !== null) {
-            return ['wearer' => $name, 'ok' => true, 'order_id' => $existing->order_id, 'message' => 'Already placed'];
+            return ['wearer' => $name, 'ok' => true, 'order_id' => $existing->order_id, 'message' => 'Already placed', 'needs_payment' => false];
         }
 
         try {
@@ -142,37 +146,47 @@ final class BulkOrders
             $choice = collect($this->delivery->choicesFor($wearer, $version))->first(fn ($choice): bool => ! $choice->needsAddress)
                 ?? throw new OrderRefused("{$name} has no delivery address yet.");
 
-            foreach ($row['items'] as $item) {
-                $this->cart->add($item['variant_id'], $item['quantity']);
-            }
+            // One transaction per person, holding the buyer's lock (the one ContractCart takes): no cart
+            // write from another tab can slip in between this person's lines and their checkout. A refusal
+            // or failure rolls back the lines added here; Checkout::place nests as a savepoint.
+            $order = DB::transaction(function () use ($me, $row, $wearer, $choice, $fields, $key): OrderDetail {
+                Membership::query()->whereKey($me->getKey())->lockForUpdate()->firstOrFail();
 
-            $order = $this->checkout->place($wearer->getKey(), $choice->key, $fields, $key);
+                if (($this->cart->view()?->lines->count() ?? 0) > 0) {
+                    throw new OrderRefused('Your cart changed while the bulk order ran, so this order was not placed. Empty your cart and try again.');
+                }
 
-            return ['wearer' => $name, 'ok' => true, 'order_id' => $order->order_id, 'message' => 'Order placed'];
+                foreach ($row['items'] as $item) {
+                    $this->cart->add($item['variant_id'], $item['quantity']);
+                }
+
+                return $this->checkout->place($wearer->getKey(), $choice->key, $fields, $key);
+            });
+
+            $awaitingPayment = $order->state === OrderState::AwaitingPayment;
+
+            return [
+                'wearer' => $name, 'ok' => true, 'order_id' => $order->order_id, 'needs_payment' => $awaitingPayment,
+                'message' => $awaitingPayment ? 'Placed – waiting for your card payment' : 'Order placed',
+            ];
         } catch (ValidationException $invalid) {
             return $this->failed($name, $invalid->validator->errors()->first());
-        } catch (CartRefused|OrderRefused|ContractRulesRefused|AuthorizationException $refused) {
+        } catch (CartRefused|OrderRefused|ContractRulesRefused|AuthorizationException|CartException $refused) {
             return $this->failed($name, $refused->getMessage());
-        } catch (CartException $unavailable) {
-            return $this->failed($name, $unavailable->getMessage());
         } catch (ModelNotFoundException) {
             return $this->failed($name, 'An item or person could not be found.');
+        } catch (Throwable $unexpected) {
+            report($unexpected);
+
+            return $this->failed($name, 'This order could not be placed because of a problem on our side. Check My orders before trying again.');
         }
     }
 
     /**
-     * Empties the cart (so the next person starts clean) and reports the reason.
-     *
      * @return Result
      */
     private function failed(string $name, string $reason): array
     {
-        $cart = $this->cart->view();
-
-        foreach ($cart === null ? [] : $cart->lines as $line) {
-            $this->cart->remove($line->getKey());
-        }
-
-        return ['wearer' => $name, 'ok' => false, 'order_id' => null, 'message' => $reason];
+        return ['wearer' => $name, 'ok' => false, 'order_id' => null, 'message' => $reason, 'needs_payment' => false];
     }
 }

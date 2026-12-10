@@ -1,18 +1,24 @@
 <?php
 
+use App\Allowances\Allowances;
+use App\Auth\ClientAccess;
+use App\Auth\ClientAccessRefused;
+use App\Auth\ClientInvitations;
 use App\Auth\ClientPermissions as P;
 use App\Auth\Recipients;
 use App\Filament\Client\Pages\BulkOrder;
 use App\Filament\Client\Pages\TeamOrders;
-use App\Lunar\Cart\CartRefused;
+use App\Lunar\Cart\ContractCart;
 use App\Lunar\Models\Cart;
 use App\Models\Membership;
 use App\Models\OrderDetail;
 use App\Orders\BulkOrders;
+use App\Orders\OrderApprovals;
 use App\Orders\OrderRefused;
-use App\Allowances\Allowances;
 use App\Support\ContractContext;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 
@@ -77,6 +83,64 @@ describe('placing a bulk order', function () {
     });
 });
 
+describe('a shared cart under a bulk order', function () {
+    it('refuses a line that lands in the cart between two people, and never puts it on the wrong person', function () {
+        actAs($this->w['eastAdmin']);
+        $fired = false;
+        Event::listen('eloquent.updated: '.Cart::class, function (Cart $cart) use (&$fired): void {
+            if (! $fired && $cart->completed_at !== null) {
+                $fired = true;
+                app(ContractCart::class)->add($this->w['cap']->id, 5); // another tab, after person one
+            }
+        });
+
+        $results = app(BulkOrders::class)->place(($this->rows)([$this->w['eastUser'], $this->eastTwo], $this->w['tops']->id), [], $this->batch);
+
+        expect($results[0]['ok'])->toBeTrue()->and($results[1]['ok'])->toBeFalse()
+            ->and(OrderDetail::query()->count())->toBe(1)
+            ->and(OrderDetail::query()->sole()->wearer_membership_id)->toBe($this->w['eastUser']->id)
+            ->and(balanceOf($this->eastTwo, $this->w['group'])->reserved)->toBe(0);
+
+        $open = Cart::query()->whereNull('completed_at')->get();
+        expect($open)->toHaveCount(1)->and($open->first()->lines->pluck('quantity')->all())->toBe([5]); // the stray line is untouched
+    });
+
+    it('reports an unexpected failure for one person and still places the others', function () {
+        Exceptions::fake();
+        actAs($this->w['eastAdmin']);
+        $thrown = false;
+        Event::listen('eloquent.created: '.OrderDetail::class, function () use (&$thrown): void {
+            if (! $thrown) {
+                $thrown = true;
+
+                throw new RuntimeException('boom');
+            }
+        });
+
+        $results = app(BulkOrders::class)->place(($this->rows)([$this->w['eastUser'], $this->eastTwo], $this->w['tops']->id), [], $this->batch);
+
+        expect($results[0]['ok'])->toBeFalse()->and($results[0]['message'])->not->toContain('boom')
+            ->and($results[1]['ok'])->toBeTrue()
+            ->and(OrderDetail::query()->count())->toBe(1)
+            ->and(OrderDetail::query()->sole()->wearer_membership_id)->toBe($this->eastTwo->id)
+            ->and(Cart::query()->whereNull('completed_at')->get()->sum(fn ($cart) => $cart->lines->count()))->toBe(0)
+            ->and(balanceOf($this->w['eastUser'], $this->w['group'])->reserved)->toBe(0);
+        Exceptions::assertReported(RuntimeException::class);
+    });
+});
+
+describe('paying for a bulk order', function () {
+    it('says a card order is waiting for payment and links to it', function () {
+        actAs($this->w['eastAdmin']);
+
+        $rows = [['wearer_id' => $this->w['eastUser']->id, 'items' => [['variant_id' => $this->w['tops']->id, 'quantity' => 5]]]];
+        $results = app(BulkOrders::class)->place($rows, [], $this->batch);
+
+        expect($results[0]['needs_payment'])->toBeTrue()->and($results[0]['message'])->toBe('Placed – waiting for your card payment');
+        Livewire::test(BulkOrder::class)->fillForm(['rows' => $rows])->call('place')->assertSee('waiting for your card payment')->assertSee('Pay now');
+    });
+});
+
 describe('what a bulk order refuses', function () {
     it('refuses people the buyer may not see: a peer branch, a higher level, themselves’ superior, another contract', function () {
         $theirs = shopWorld();
@@ -118,7 +182,7 @@ describe('what a bulk order refuses', function () {
         app(BulkOrders::class)->place(($this->rows)([$this->w['eastUser']], $this->w['tops']->id), [], $this->batch);
         $order = OrderDetail::query()->sole();
 
-        expect(fn () => app(App\Orders\OrderApprovals::class)->approve($order->order_id, $this->w['eastAdmin']))->toThrow(OrderRefused::class);
+        expect(fn () => app(OrderApprovals::class)->approve($order->order_id, $this->w['eastAdmin']))->toThrow(OrderRefused::class);
     });
 });
 
@@ -169,14 +233,14 @@ describe('recipients who never sign in', function () {
 
         // a peer sub-agent can't add under East, and can't see the recipient
         actAs($this->w['westAdmin']);
-        expect(fn () => app(Recipients::class)->add('Sneak', $this->w['east']->id, $this->w['westAdmin']))->toThrow(App\Auth\ClientAccessRefused::class);
-        $seen = app(App\Auth\ClientAccess::class)->visibleTo($this->w['westAdmin'])->pluck('id')->all();
+        expect(fn () => app(Recipients::class)->add('Sneak', $this->w['east']->id, $this->w['westAdmin']))->toThrow(ClientAccessRefused::class);
+        $seen = app(ClientAccess::class)->visibleTo($this->w['westAdmin'])->pluck('id')->all();
         expect($seen)->not->toContain(Membership::query()->where('is_recipient', true)->value('id'));
 
         // under no sub-agent at all
         DB::table('accounts')->update(['is_sub_agent' => false]);
         actAs($this->w['eastAdmin']);
-        expect(fn () => app(Recipients::class)->add('Nobody', $this->w['east']->id, $this->w['eastAdmin']))->toThrow(App\Auth\ClientAccessRefused::class);
+        expect(fn () => app(Recipients::class)->add('Nobody', $this->w['east']->id, $this->w['eastAdmin']))->toThrow(ClientAccessRefused::class);
         Livewire::test(BulkOrder::class)->assertActionHidden('addRecipient');
     });
 
@@ -184,7 +248,7 @@ describe('recipients who never sign in', function () {
         actAs($this->w['eastUser']);
         expect(fn () => app(Recipients::class)->add('Pat', $this->w['east']->id, $this->w['eastUser']))->toThrow(AuthorizationException::class);
         actAs($this->w['eastAdmin']);
-        expect(fn () => app(Recipients::class)->add(' ', $this->w['east']->id, $this->w['eastAdmin']))->toThrow(App\Auth\ClientAccessRefused::class)
+        expect(fn () => app(Recipients::class)->add(' ', $this->w['east']->id, $this->w['eastAdmin']))->toThrow(ClientAccessRefused::class)
             ->and(Membership::query()->where('is_recipient', true)->count())->toBe(0);
     });
 
@@ -192,7 +256,7 @@ describe('recipients who never sign in', function () {
         actAs($this->w['eastAdmin']);
         $recipient = app(Recipients::class)->add('Pat', $this->w['east']->id, $this->w['eastAdmin']);
 
-        expect(fn () => app(App\Auth\ClientInvitations::class)->resend($recipient, $this->w['eastAdmin']))->toThrow(App\Auth\ClientAccessRefused::class);
+        expect(fn () => app(ClientInvitations::class)->resend($recipient, $this->w['eastAdmin']))->toThrow(ClientAccessRefused::class);
     });
 
     it('keeps a sub-agent’s recipients and their orders from a peer sub-agent, but not from the main admin', function () {

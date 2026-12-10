@@ -3,6 +3,7 @@
 use App\Auth\ClientPermissions as P;
 use App\Filament\Client\Pages\SpendSummary;
 use App\Lunar\Models\OrderLine;
+use App\Orders\OrderViews;
 use App\Orders\SpendReport;
 use App\Support\ContractContext;
 use Illuminate\Support\Carbon;
@@ -34,6 +35,14 @@ describe('the spend summary', function () {
             ['month' => $month, 'branch' => 'East', 'orders' => 2, 'employer_cents' => 2200, 'card_cents' => 1100, 'refunded_cents' => 0],
             ['month' => $month, 'branch' => 'West', 'orders' => 1, 'employer_cents' => 1100, 'card_cents' => 0, 'refunded_cents' => 0],
         ]);
+    });
+
+    it('includes the viewer’s own orders as well as those below them', function () {
+        $own = placeShopOrder($this->w['eastAdmin'], $this->w['eastAdmin'], $this->w['cap'], 1);
+        actAs($this->w['eastAdmin']);
+
+        expect(app(OrderViews::class)->forReports($this->w['eastAdmin'])->pluck('order_id')->all())->toContain($own->order_id, $this->eastFunded->order_id)
+            ->not->toContain($this->west->order_id);
     });
 
     it('groups by month in Sydney time and filters by date', function () {

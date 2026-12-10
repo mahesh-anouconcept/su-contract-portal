@@ -59,7 +59,9 @@ final class OrderViews
     {
         $ids = $this->visibleIds($me, ClientPermissions::VIEW_REPORTS);
 
-        return $ids === [] ? OrderDetail::query()->whereIn('id', []) : OrderDetail::query()->whereIn('wearer_membership_id', $ids);
+        return $ids === [] ? OrderDetail::query()->whereIn('id', []) : OrderDetail::query()->where(fn (Builder $mine) => $mine
+            ->whereIn('wearer_membership_id', $ids)
+            ->orWhere('wearer_membership_id', $me?->getKey()));
     }
 
     /**
