@@ -18,7 +18,7 @@ Artisan::command('inspire', function () {
 Schedule::command(sprintf(
     'queue:work --stop-when-empty --max-time=50 --timeout=%d',
     config('ops.queue_job_timeout'),
-))->name('queue-work')->everyMinute()->withoutOverlapping(5);
+))->name('queue-work')->everyMinute()->withoutOverlapping(5)->runInBackground();
 
 // Heartbeat for the "cron ran" health check. If cron stops, the heartbeat goes stale and an alert is emailed.
 Schedule::command('health:schedule-check-heartbeat')->name('health-heartbeat')->everyMinute();
@@ -28,10 +28,10 @@ Schedule::command('health:check')->name('health-check')->everyFiveMinutes()->wit
 
 // Nightly backup (files plus, if configured, the database), then trim old local copies, then verify.
 Schedule::command('backup:run')->name('backup-run')->dailyAt('02:00')->timezone('Australia/Sydney')->withoutOverlapping(120);
-Schedule::command('backup:clean --config=backup-local')->name('backup-clean')->dailyAt('02:45')->timezone('Australia/Sydney')->withoutOverlapping(60);
+Schedule::command('backup:clean')->name('backup-clean')->dailyAt('02:45')->timezone('Australia/Sydney')->withoutOverlapping(60);
 Schedule::command('backup:monitor')->name('backup-monitor')->dailyAt('03:00')->timezone('Australia/Sydney')->withoutOverlapping(60);
 
-// Prune: old health results (Prunable model) and failed-job rows older than 30 days.
+// Prune: old health results (Prunable model) and failed-job rows older than 30 days (weekly).
 // The audit table is never pruned (append-only).
 Schedule::command('model:prune')->name('model-prune')->dailyAt('03:30')->timezone('Australia/Sydney')->withoutOverlapping(60);
-Schedule::command('queue:prune-failed --hours=720')->name('prune-failed-jobs')->dailyAt('03:35')->timezone('Australia/Sydney')->withoutOverlapping(60);
+Schedule::command('queue:prune-failed --hours=720')->name('prune-failed-jobs')->weeklyOn(0, '03:35')->timezone('Australia/Sydney')->withoutOverlapping(60);

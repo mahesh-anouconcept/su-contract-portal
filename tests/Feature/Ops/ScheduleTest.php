@@ -27,7 +27,8 @@ it('drains the queue each minute without overlapping and without a worker', func
 
     expect($event->command)->toContain('queue:work --stop-when-empty --max-time=50')
         ->and($event->expression)->toBe('* * * * *')
-        ->and($event->withoutOverlapping)->toBeTrue();
+        ->and($event->withoutOverlapping)->toBeTrue()
+        ->and($event->runInBackground)->toBeTrue();
 });
 
 it('keeps the job timeout and the max time below the queue retry_after', function () {
@@ -50,6 +51,7 @@ it('beats the cron heartbeat every minute and checks health every five', functio
         ->and(scheduledEvents()['health-check']->expression)->toBe('*/5 * * * *');
 });
 
-it('cleans backups against the local-only config', function () {
-    expect(scheduledEvents()['backup-clean']->command)->toContain('--config=backup-local');
+it('prunes failed jobs weekly', function () {
+    expect(scheduledEvents()['prune-failed-jobs']->expression)->toMatch('/^\d+ \d+ \* \* 0$/')
+        ->and(scheduledEvents()['prune-failed-jobs']->command)->toContain('queue:prune-failed');
 });

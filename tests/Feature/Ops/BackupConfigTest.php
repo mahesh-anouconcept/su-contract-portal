@@ -1,6 +1,9 @@
 <?php
 
 use App\Support\Ops\BackupNotifiable;
+use Illuminate\Support\Facades\Notification;
+use Spatie\Backup\Events\BackupHasFailed;
+use Spatie\Backup\Notifications\Notifications\BackupHasFailedNotification;
 use Spatie\Backup\Tasks\Backup\FileSelection;
 
 it('backs up only the media and invoice folders', function () {
@@ -33,10 +36,11 @@ it('never selects .env or code files, even if an include is widened to the proje
     }
 });
 
-it('copies to the local disk and the R2 disk', function () {
-    expect(config('backup.backup.destination.disks'))->toBe(['local', 'r2'])
+it('copies to the local disk by default, with the R2 disk defined for when the S3 package is installed', function () {
+    expect(config('backup.backup.destination.disks'))->toBe(['local'])
         ->and(config('filesystems.disks.r2.driver'))->toBe('s3')
-        ->and(config('filesystems.disks.r2.visibility'))->toBe('private');
+        ->and(config('filesystems.disks.r2.visibility'))->toBe('private')
+        ->and(config('filesystems.disks.r2.use_path_style_endpoint'))->toBeTrue();
 });
 
 it('takes the database dump from env and encrypts archives with a password from env', function () {
@@ -52,8 +56,9 @@ it('keeps 30 daily and 12 monthly backups', function () {
         ->and(config('backup.cleanup.default_strategy.keep_monthly_backups_for_months'))->toBe(12);
 });
 
-it('cleans only the local disk, because the R2 key is write-only', function () {
-    expect(config('backup-local.backup.destination.disks'))->toBe(['local']);
+it('cleans and monitors the same disks it backs up to', function () {
+    expect(config('backup.monitor_backups.0.disks'))->toBe(config('backup.backup.destination.disks'))
+        ->and(file_exists(config_path('backup-local.php')))->toBeFalse();
 });
 
 it('emails backup failures and successes to the super admins, not a fixed address', function () {
@@ -62,4 +67,13 @@ it('emails backup failures and successes to the super admins, not a fixed addres
     superAdmin(['email' => 'boss@example.com']);
 
     expect(app(BackupNotifiable::class)->routeNotificationForMail())->toContain('boss@example.com');
+});
+
+it('sends the alert email when a backup fails', function () {
+    Notification::fake();
+    superAdmin(['email' => 'boss@example.com']);
+
+    event(new BackupHasFailed(new Exception('disk full')));
+
+    Notification::assertSentTo(app(BackupNotifiable::class), BackupHasFailedNotification::class);
 });

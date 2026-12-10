@@ -7,7 +7,7 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
 /**
- * Release gate. Fails when debug mode is on, Boost is enabled or dev packages are installed.
+ * Release gate. Fails when debug mode is on, Boost is enabled, backups are unencrypted or dev packages are installed.
  * The release script runs it before `php artisan up`. Reads config (not env), so it still works
  * after config:cache.
  */
@@ -32,6 +32,10 @@ final class CheckProductionSafety extends Command
 
         if (config('boost.enabled') === true) {
             $problems[] = 'BOOST_ENABLED is true. Set BOOST_ENABLED=false.';
+        }
+
+        if (blank(config('backup.backup.password'))) {
+            $problems[] = 'BACKUP_ARCHIVE_PASSWORD is empty. Backups would be unencrypted.';
         }
 
         foreach (self::DEV_ONLY_CLASSES as $class) {

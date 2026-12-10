@@ -162,8 +162,8 @@ return [
             /*
              * The disk names on which the backups will be stored.
              */
-            // Local copy plus the off-site R2 copy. Set BACKUP_DISKS=local until R2 is ready.
-            'disks' => array_values(array_filter(explode(',', (string) env('BACKUP_DISKS', 'local,r2')))),
+            // Local copy by default. Set BACKUP_DISKS=local,r2 once league/flysystem-aws-s3-v3 is installed.
+            'disks' => array_values(array_filter(explode(',', (string) env('BACKUP_DISKS', 'local')))),
 
             /*
              * Determines whether to allow backups to continue when some targets fail instead of failing completely.
@@ -293,10 +293,9 @@ return [
      * UnHealthyBackupWasFound event will be fired.
      */
     'monitor_backups' => [
-        // The local copy only: the R2 key is write-only, so the server cannot list R2.
         [
             'name' => env('APP_NAME', 'laravel-backup'),
-            'disks' => ['local'],
+            'disks' => array_values(array_filter(explode(',', (string) env('BACKUP_DISKS', 'local')))),
             'health_checks' => [
                 MaximumAgeInDays::class => 1,
                 MaximumStorageInMegabytes::class => 5000,

@@ -3,7 +3,13 @@
 # Production release for the Southern Uniforms contract portal (cPanel, no workers).
 # Run by hand over SSH from the project root, after the new code is in place (git pull or upload).
 #
-#   PHP=/opt/cpanel/ea-php83/root/usr/bin/php COMPOSER=/usr/local/bin/composer bash scripts/release.sh
+# Two runs, in this order:
+#   0. BEFORE the code changes (old code, old vendor/):   bash scripts/release.sh backup
+#   1. Put the new code in place (git pull or upload), then:
+#        BACKUP_CONFIRMED=1 bash scripts/release.sh
+#
+# Set PHP=/path/to/php83 and COMPOSER=/path/to/composer if the host needs full paths.
+# With no database dump configured, a Neon branch must be taken by hand and NEON_BRANCH_CONFIRMED=1 set.
 #
 # Never run: composer setup, key:generate, or migrations by hand (AGENTS.md).
 #
@@ -18,6 +24,15 @@ COMPOSER="${COMPOSER:-composer}"
 
 cd "$(dirname "$0")/.."
 
+# Step 0: backup mode. Runs on the OLD code and OLD vendor/, so the backup tool is the one that is installed.
+if [ "${1:-}" = "backup" ]; then
+    echo "== Pre-release backup =="
+    "$PHP" artisan ops:check-backup-plan   # stops unless a database dump is set up or NEON_BRANCH_CONFIRMED=1
+    "$PHP" artisan backup:run --disable-notifications
+    echo "Backup done. Now put the new code in place, then run: BACKUP_CONFIRMED=1 bash scripts/release.sh"
+    exit 0
+fi
+
 echo "== Release started $(date -u +%Y-%m-%dT%H:%M:%SZ) =="
 
 # Refuse to run anywhere but production. The check also catches a missing .env.
@@ -26,14 +41,10 @@ if ! grep -qE '^APP_ENV=production' .env; then
     exit 1
 fi
 
-# 1. Backup first. If this fails, nothing else runs.
-#    Database: backup:run includes the dump when BACKUP_DATABASE_CONNECTION is set. Without a
-#    matching pg_dump, take a Neon branch by hand before continuing (set SKIP_BACKUP=1 after that).
-if [ "${SKIP_BACKUP:-0}" = "1" ]; then
-    echo "-- Backup skipped (SKIP_BACKUP=1). Confirm a Neon branch exists."
-else
-    echo "-- 1. Backup"
-    "$PHP" artisan backup:run --disable-notifications
+# 1. The backup must already exist (step 0 ran before the code changed).
+if [ "${BACKUP_CONFIRMED:-0}" != "1" ]; then
+    echo "Stop: take the backup first (bash scripts/release.sh backup), then set BACKUP_CONFIRMED=1." >&2
+    exit 1
 fi
 
 # 2. Maintenance mode on. "|| true" keeps the script repeatable when the site is already down.
@@ -49,8 +60,9 @@ find bootstrap/cache -type f ! -name '.gitignore' -delete
 echo "-- 4. composer install --no-dev"
 "$COMPOSER" install --no-dev --optimize-autoloader --no-interaction
 
-# 5. Database migrations.
-echo "-- 5. migrate"
+# 5. Never change the database without a database backup (a dump, or a confirmed Neon branch).
+echo "-- 5. Backup plan check, then migrate"
+"$PHP" artisan ops:check-backup-plan
 "$PHP" artisan migrate --force
 
 # 6. Rebuild the caches.
@@ -60,8 +72,8 @@ echo "-- 6. Caches"
 "$PHP" artisan view:cache
 "$PHP" artisan event:cache
 
-# 7. Gate: fails when APP_DEBUG is true, BOOST_ENABLED is on, or dev packages are present.
-#    Runs after config:cache, so it checks the values the site will really use.
+# 7. Gate: fails when APP_DEBUG is true, BOOST_ENABLED is on, backups are unencrypted, or dev
+#    packages are present. Runs after config:cache, so it checks the values the site will really use.
 echo "-- 7. Production safety check"
 "$PHP" artisan ops:check-production
 

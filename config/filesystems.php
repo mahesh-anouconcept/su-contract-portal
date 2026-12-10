@@ -49,9 +49,10 @@ return [
 
         /*
          * Cloudflare R2 (S3-compatible), the off-site backup copy. Private bucket.
-         * The key is write-only (no list, no delete), with bucket versioning or object lock, so a
-         * server takeover cannot erase the backups. Old copies expire through an R2 lifecycle rule.
-         * Needs league/flysystem-aws-s3-v3 (owner approval pending) before it can be used.
+         * The token is "Object Read & Write", limited to this one bucket (R2 has no write-only token,
+         * and backups need to list). Deletion is blocked by an R2 bucket lock rule (retention), so a
+         * server takeover cannot erase the backups.
+         * Needs league/flysystem-aws-s3-v3 (owner-approved, install pending).
          */
         'r2' => [
             'driver' => 's3',
