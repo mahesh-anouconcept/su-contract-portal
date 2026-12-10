@@ -77,9 +77,9 @@ Task 15 can be built in parallel with 16A. Tests set `shipped`, `returned` and t
 
 ## Checklist
 
-- [ ] Plan review (Fable)
-- [ ] dompdf package review
-- [ ] Build
+- [x] Plan review (Fable)
+- [x] dompdf package review
+- [x] Build
 - [ ] Interim review (Opus)
 - [ ] Final review (Fable), CI green, merge
 

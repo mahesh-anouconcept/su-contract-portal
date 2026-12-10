@@ -61,7 +61,11 @@ final class InvoicePdf
         ])->output();
     }
 
-    /** Stores the file privately and returns where, and its SHA-256. */
+    /**
+     * Stores the file privately and returns where, and its SHA-256.
+     *
+     * @return array{path: string, sha256: string}
+     */
     public function store(Invoice $invoice, string $bytes): array
     {
         $path = 'invoices/'.$invoice->contract_id.'/'.$invoice->number.'.pdf';

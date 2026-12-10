@@ -1,11 +1,15 @@
 <?php
 
 use App\Invoicing\InvoiceGenerator;
+use App\Invoicing\InvoiceSender;
 use App\Models\BusinessDetails;
 use App\Models\Contract;
 use App\Models\Invoice;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
+use Lunar\Admin\Models\Staff;
 
 /**
  * One contract (a 14 or 30 day cycle, or none) with one delivered order: an employer line of 1
@@ -81,7 +85,7 @@ function runBilling(string $sydney = '2027-03-15 04:00:00'): array
 }
 
 /** The invoices (and credit notes) of the current contract, oldest first. */
-function invoicesNow(): Illuminate\Support\Collection
+function invoicesNow(): Collection
 {
     return Invoice::query()->orderBy('id')->get();
 }
@@ -95,11 +99,11 @@ function invoiceRowIn(Contract $contract): Invoice
 /** Sends a draft as a staff member who may, with our business details in place. Returns the sent invoice. */
 function asStaffSend(Invoice $draft): Invoice
 {
-    Illuminate\Support\Facades\Notification::fake();
+    Notification::fake();
     BusinessDetails::query()->exists() || businessDetails();
-    $staff = staffWith([App\Invoicing\InvoiceSender::PERMISSION]);
+    $staff = staffWith([InvoiceSender::PERMISSION]);
 
-    return asStaff($staff, fn (): Invoice => app(App\Invoicing\InvoiceSender::class)->send($draft->id, $staff));
+    return asStaff($staff, fn (): Invoice => app(InvoiceSender::class)->send($draft->id, $staff));
 }
 
 /** Ships the employer line of a world's order, bills it in that contract, and returns the draft. */
@@ -114,13 +118,13 @@ function draftFor(array $w): Invoice
 }
 
 /** Staff holding exactly these invoice permissions. */
-function invoiceStaff(array $permissions): Lunar\Admin\Models\Staff
+function invoiceStaff(array $permissions): Staff
 {
     return staffWith($permissions);
 }
 
 /** Runs $callback as staff in the contract, signed in on the staff guard. */
-function asStaffIn(Contract $contract, Lunar\Admin\Models\Staff $staff, Closure $callback): mixed
+function asStaffIn(Contract $contract, Staff $staff, Closure $callback): mixed
 {
     return inContract($contract, fn () => asStaff($staff, $callback));
 }

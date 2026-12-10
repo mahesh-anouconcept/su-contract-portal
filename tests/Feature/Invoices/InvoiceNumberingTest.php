@@ -1,6 +1,7 @@
 <?php
 
 use App\Invoicing\InvoiceNumbers;
+use App\Invoicing\InvoiceSender;
 use App\Models\Invoice;
 use App\Models\InvoiceCounter;
 use Illuminate\Database\QueryException;
@@ -36,7 +37,7 @@ it('gives a draft and a discarded draft no number, and a discard uses none', fun
     expect($draft->number)->toBeNull();
 
     $staff = invoiceStaff(['Send:Invoice']);
-    asStaff($staff, fn () => app(App\Invoicing\InvoiceSender::class)->discard($draft->id, $staff));
+    asStaff($staff, fn () => app(InvoiceSender::class)->discard($draft->id, $staff));
 
     expect(Invoice::query()->findOrFail($draft->id)->number)->toBeNull()
         ->and(InvoiceCounter::query()->where('series', 'invoice')->value('last_number'))->toBe(0);

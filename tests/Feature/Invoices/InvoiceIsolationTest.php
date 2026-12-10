@@ -10,6 +10,7 @@ use App\Models\InvoiceLine;
 use App\Models\InvoicePayment;
 use App\Models\InvoiceWriteOff;
 use App\Support\ContractContext;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
@@ -31,7 +32,7 @@ beforeEach(function () {
     $this->a = invoiceWorld(14);
     $this->aInvoice = asStaffSend(draftFor($this->a));
     $this->aLine = inContract($this->a['contract'], fn () => InvoiceLine::query()->firstOrFail());
-    inContract($this->b['contract'], function () use ($staff) {
+    inContract($this->b['contract'], function () {
         // A write-off in B: void a second invoice with "do not bill again".
         runBilling('2027-03-20 04:00:00');
         $second = Invoice::query()->where('status', 'draft')->first();
@@ -51,7 +52,7 @@ it('does not find contract B’s invoices, lines, payments or write-offs by id f
         ->and(InvoiceLine::query()->find($this->bLine->id))->toBeNull()
         ->and(InvoicePayment::query()->find($this->bPayment->id))->toBeNull()
         ->and(Invoice::query()->pluck('id')->all())->toBe([$this->aInvoice->id])
-        ->and(fn () => Invoice::query()->findOrFail($this->bInvoice->id))->toThrow(Illuminate\Database\Eloquent\ModelNotFoundException::class);
+        ->and(fn () => Invoice::query()->findOrFail($this->bInvoice->id))->toThrow(ModelNotFoundException::class);
 
     if ($this->bWriteOff !== null) {
         expect(InvoiceWriteOff::query()->find($this->bWriteOff->id))->toBeNull();

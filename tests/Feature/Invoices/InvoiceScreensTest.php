@@ -6,10 +6,13 @@ use App\Filament\Staff\Pages\BusinessDetailsPage;
 use App\Filament\Staff\Pages\InvoiceRecord;
 use App\Filament\Staff\Pages\InvoicesPage;
 use App\Invoicing\InvoicePayments;
+use App\Invoicing\InvoiceSender;
+use App\Invoicing\InvoiceVoids;
 use App\Models\BusinessDetails;
 use App\Models\Invoice;
 use App\Models\InvoicePayment;
 use App\Support\ContractContext;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
@@ -201,10 +204,10 @@ describe('the record page buttons', function () {
         foreach ([
             fn () => app(InvoicePayments::class)->reverse($paymentB->id, 'sneaky', $staff),
             fn () => app(InvoicePayments::class)->record($this->bSentId, 100, now('Australia/Sydney')->toDateString(), null, $staff),
-            fn () => app(App\Invoicing\InvoiceVoids::class)->void($this->bSentId, 'sneaky', false, $staff),
-            fn () => app(App\Invoicing\InvoiceSender::class)->discard($this->bSentId, $staff),
+            fn () => app(InvoiceVoids::class)->void($this->bSentId, 'sneaky', false, $staff),
+            fn () => app(InvoiceSender::class)->discard($this->bSentId, $staff),
         ] as $attempt) {
-            expect(fn () => asStaffIn($this->aContract, $staff, $attempt))->toThrow(Illuminate\Database\Eloquent\ModelNotFoundException::class);
+            expect(fn () => asStaffIn($this->aContract, $staff, $attempt))->toThrow(ModelNotFoundException::class);
         }
 
         expect(InvoicePayment::query()->withoutGlobalScopes()->count())->toBe($before)->and(Invoice::query()->withoutGlobalScopes()->findOrFail($this->bSentId)->status)->toBe('sent');

@@ -2,6 +2,7 @@
 
 use App\Exceptions\ContractMismatch;
 use App\Invoicing\InvoicePayments;
+use App\Invoicing\InvoiceVoids;
 use App\Models\Invoice;
 use App\Models\InvoiceLine;
 use App\Models\InvoicePayment;
@@ -85,7 +86,7 @@ describe('the database', function () {
         ])))->toBeTrue();
 
         $voidStaff = invoiceStaff(['Void:Invoice']);
-        asStaff($voidStaff, fn () => inContract($this->w['contract'], fn () => app(App\Invoicing\InvoiceVoids::class)->void($draft->id, 'Wrong order', true, $voidStaff)));
+        asStaff($voidStaff, fn () => inContract($this->w['contract'], fn () => app(InvoiceVoids::class)->void($draft->id, 'Wrong order', true, $voidStaff)));
         $writeOff = inContract($this->w['contract'], fn () => InvoiceWriteOff::query()->firstOrFail());
 
         expect(dbRefuses(fn () => DB::table('invoice_write_offs')->where('id', $writeOff->id)->update(['units' => 9])))->toBeTrue()

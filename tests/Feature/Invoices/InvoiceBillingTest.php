@@ -1,11 +1,14 @@
 <?php
 
 use App\Invoicing\Apportion;
+use App\Invoicing\Billables;
 use App\Invoicing\InvoiceGenerator;
 use App\Jobs\BillContract;
 use App\Models\Invoice;
 use App\Models\InvoiceLine;
+use App\Orders\BillableFrom;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 
 /*
@@ -43,7 +46,7 @@ describe('when an order is billed', function () {
         setLine(lineIdOf($w['orderId']), ['shipped' => 1]);
 
         expect(runBilling('2028-01-01 04:00:00')['billed_units'])->toBe(0)->and(invoicesNow())->toHaveCount(0)
-            ->and(app(App\Invoicing\Billables::class)->withoutCycle()->pluck('order.order_id')->all())->toBe([$w['orderId']]);
+            ->and(app(Billables::class)->withoutCycle()->pluck('order.order_id')->all())->toBe([$w['orderId']]);
     });
 
     it('does not bill an order that is not delivered', function () {
@@ -92,7 +95,7 @@ describe('what is billed', function () {
         $card = lineIdOf($w['orderId'], 'employee');
         // Nothing for the employer to pay at delivery: BillableFrom::date() is empty, but a later cover must still be billed.
         DB::table('order_details')->where('order_id', $w['orderId'])->update(['employer_total_cents' => 0]);
-        expect(App\Orders\BillableFrom::of(orderOf($w['orderId']))->date())->toBeNull();
+        expect(BillableFrom::of(orderOf($w['orderId']))->date())->toBeNull();
 
         expect(runBilling()['billed_units'])->toBe(0)->and(invoicesNow())->toHaveCount(0);
 
@@ -204,7 +207,7 @@ describe('billing once only', function () {
         DB::table('invoice_counters')->where('series', 'credit_note')->delete(); // the credit note's number cannot be taken: the run fails part way
         $before = [Invoice::query()->count(), InvoiceLine::query()->count()];
 
-        expect(fn () => app(InvoiceGenerator::class)->run(CarbonImmutable::parse('2027-03-16 04:00:00', 'Australia/Sydney')))->toThrow(Illuminate\Database\Eloquent\ModelNotFoundException::class)
+        expect(fn () => app(InvoiceGenerator::class)->run(CarbonImmutable::parse('2027-03-16 04:00:00', 'Australia/Sydney')))->toThrow(ModelNotFoundException::class)
             ->and([Invoice::query()->count(), InvoiceLine::query()->count()])->toBe($before);
     });
 
