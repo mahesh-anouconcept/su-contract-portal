@@ -1,0 +1,5 @@
+# Each line is one exact gitleaks finding (commit:file:rule:line) that was checked by hand.
+# Only fake test values belong here. A real secret is rotated, never ignored.
+# Fake Stripe-style key in a masking test fixture, replaced by fakeKey() in a later commit (Task 11B, 11/12/2026):
+d91210a6e225f6ea4216b7cc8e657741a89082c6:tests/Feature/Reports/ActivityLogTest.php:stripe-access-token:116
+d91210a6e225f6ea4216b7cc8e657741a89082c6:tests/Feature/Reports/ActivityLogTest.php:stripe-access-token:124
