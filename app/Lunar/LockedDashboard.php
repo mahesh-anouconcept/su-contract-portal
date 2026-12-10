@@ -2,11 +2,12 @@
 
 namespace App\Lunar;
 
+use App\Filament\Staff\Widgets\StaffHomeTiles;
 use Lunar\Admin\Support\Extending\BaseExtension;
 
 /**
- * Lunar's dashboard widgets read every order and product. Until task 4 scopes staff access,
- * the dashboard is an empty landing page after sign-in.
+ * Lunar's dashboard widgets read every order and product, so they stay off. The dashboard shows only
+ * our own home tiles (Task 11B), which read through the staff contract limit.
  */
 final class LockedDashboard extends BaseExtension
 {
@@ -16,6 +17,6 @@ final class LockedDashboard extends BaseExtension
      */
     public function getWidgets(array $widgets): array
     {
-        return [];
+        return [StaffHomeTiles::class];
     }
 }
