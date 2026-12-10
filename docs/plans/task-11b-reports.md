@@ -101,3 +101,21 @@ Do client admins see the before and after values in activity rows, or only who, 
 - [ ] Build
 - [ ] Interim review (Opus)
 - [ ] Final review (Fable), CI green, merge
+
+## Changes from the Fable plan review (11/12/2026)
+
+**Decision (Fable, for the owner; the owner may override):** client admins see who did it, what, when, and the record's label. They see no before and after values at launch. Those values would get round per-permission visibility: home addresses, allowances, checkout fields and Stripe ids. Staff with `ViewAny:Audit` see the values.
+
+**Required changes:**
+1. The client activity page uses the scoped `Audit` query. Only the staff path lifts the scope.
+2. **Client filter:** the actor is a `User` whose membership is in `visibleTo`, and `contract_id` equals the current contract.
+3. **The money bug in `SpendReport::rowsFrom`:** `RefundRequest` and `wearer.account` still carry the contract scope inside it. `StaffReportReader` lifts both explicitly. A test checks the totals across two contracts.
+4. **Staff values:** Stripe session and payment ids are masked. Test this.
+5. **Rows with no contract:** only the super admin sees them. `User` audit rows carry no `contract_id`, so contract staff never see a client's password or MFA events. Say this in the docs.
+6. **Extra tests:** a person who moved branch or level, and an activity CSV, if one is offered.
+
+**Shared files with other tasks:**
+- `SpendReport` is also changed by 16A.
+- The `ContractScopeRulesTest` allow-list is also changed by 15 and 16A.
+
+Whichever task merges later rebases onto main.
