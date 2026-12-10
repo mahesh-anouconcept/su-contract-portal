@@ -5,6 +5,7 @@ namespace App\Orders;
 use App\Allowances\StaffActor;
 use App\Audit\AuditRow;
 use App\Models\OrderDetail;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Lunar\Admin\Models\Staff;
@@ -38,26 +39,35 @@ final class OrdersExport
         $staff = StaffActor::assert($by, self::PERMISSION);
         $key = 'orders-export:'.$staff->getKey();
 
-        if (RateLimiter::tooManyAttempts($key, self::PER_MINUTE)) {
+        // attempt() counts and checks in one step, so parallel requests cannot all slip under the limit.
+        $response = RateLimiter::attempt($key, self::PER_MINUTE, function () use ($staff, $contractId, $state, $search): StreamedResponse {
+            $orders = $this->reader->matching($this->reader->filtered($this->reader->orders($staff), $contractId, $state), $search);
+            $rows = $orders->count();
+
+            if ($rows > $this->cap) {
+                throw new OrderRefused("That is {$rows} orders, and an export holds at most {$this->cap}. Choose a contract or a status first, or search.");
+            }
+
+            DB::transaction(fn () => AuditRow::write($staff, 'orders_exported', $staff, [], [
+                'rows' => $rows,
+                'contract_id' => is_numeric($contractId) ? (int) $contractId : null,
+                'state' => is_string($state) && $state !== '' ? $state : null,
+                'search' => mb_substr(trim($search), 0, 100),
+            ]));
+
+            return $this->stream($orders);
+        }, 60);
+
+        if (! $response instanceof StreamedResponse) {
             throw new OrderRefused('You have exported several times in the last minute. Wait a moment and try again.');
         }
 
-        $orders = $this->reader->matching($this->reader->filtered($this->reader->orders($staff), $contractId, $state), $search);
-        $rows = $orders->count();
+        return $response;
+    }
 
-        if ($rows > $this->cap) {
-            throw new OrderRefused("That is {$rows} orders, and an export holds at most {$this->cap}. Choose a contract or a status first, or search.");
-        }
-
-        RateLimiter::hit($key, 60);
-
-        DB::transaction(fn () => AuditRow::write($staff, 'orders_exported', $staff, [], [
-            'rows' => $rows,
-            'contract_id' => is_numeric($contractId) ? (int) $contractId : null,
-            'state' => is_string($state) && $state !== '' ? $state : null,
-            'search' => mb_substr(trim($search), 0, 100),
-        ]));
-
+    /** @param  Builder<OrderDetail>  $orders */
+    private function stream(Builder $orders): StreamedResponse
+    {
         return response()->streamDownload(function () use ($orders): void {
             $out = fopen('php://output', 'w');
             fputcsv($out, ['Contract', 'Order', 'Person', 'Status', 'Employer pays', 'Card pays', 'Delivered (portal time)', 'Billable from'], ',', '"', '');

@@ -14,8 +14,8 @@ use Lunar\Admin\Models\Staff;
  * action (Task 11A). A role says what a person may do; this says where.
  *
  * - An active super admin sees every contract.
- * - A person the super admin set to "all contracts" (`contracts_limited` is false) sees every contract.
- * - Everyone else is limited (the default) and sees only the contracts in `staff_contract_access`.
+ * - A person the super admin set to "all contracts" (`contracts_limited` is explicitly false) sees every contract.
+ * - Everyone else is limited (the default; a null or missing flag counts as limited) and sees only the contracts in `staff_contract_access`.
  *   A limited person with no rows sees nothing.
  * - Nobody signed in, or inactive, sees nothing.
  *
@@ -37,7 +37,15 @@ final class StaffContracts
     {
         return $staff !== null
             && PanelAccess::isActiveStaff($staff)
-            && (PanelAccess::isActiveSuperAdmin($staff) || ! (bool) $staff->getAttribute('contracts_limited'));
+            && (PanelAccess::isActiveSuperAdmin($staff) || self::isExplicitlyUnlimited($staff));
+    }
+
+    /** Unlimited only when the flag is explicitly false or 0. A null or missing flag means limited. */
+    private static function isExplicitlyUnlimited(Staff $staff): bool
+    {
+        $flag = $staff->getAttribute('contracts_limited');
+
+        return $flag !== null && ! (bool) $flag;
     }
 
     /**

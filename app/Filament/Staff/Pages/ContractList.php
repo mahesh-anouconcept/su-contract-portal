@@ -20,6 +20,7 @@ use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Lunar\Admin\Models\Staff;
 use UnitEnum;
 
@@ -80,13 +81,19 @@ class ContractList extends Page implements HasTable
                 ->action(function (array $data) {
                     abort_unless(self::permits(self::CREATE_PERMISSION), 403);
 
-                    $contract = new Contract(['name' => trim(preg_replace('/\p{Cc}/u', '', (string) $data['name']) ?? ''), 'status' => ContractStatus::Draft]);
-                    $contract->save();
-                    // A limited staff member must be able to open the contract they just made.
                     $by = Auth::guard(StaffRoles::GUARD)->user();
-                    if ($by instanceof Staff) {
-                        app(StaffContractGrants::class)->grantToCreator($contract, $by);
-                    }
+                    // One transaction: a limited staff member must be able to open the contract they just made,
+                    // so the contract never exists without the grant.
+                    $contract = DB::transaction(function () use ($data, $by): Contract {
+                        $contract = new Contract(['name' => trim(preg_replace('/\p{Cc}/u', '', (string) $data['name']) ?? ''), 'status' => ContractStatus::Draft]);
+                        $contract->save();
+
+                        if ($by instanceof Staff) {
+                            app(StaffContractGrants::class)->grantToCreator($contract, $by);
+                        }
+
+                        return $contract;
+                    });
 
                     return $this->redirect(ContractBuilder::getUrl(['contract' => $contract->id]));
                 }),

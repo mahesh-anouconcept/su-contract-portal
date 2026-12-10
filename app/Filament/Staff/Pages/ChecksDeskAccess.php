@@ -8,7 +8,8 @@ namespace App\Filament\Staff\Pages;
  */
 trait ChecksDeskAccess
 {
-    public function bootedChecksDeskAccess(): void
+    /** Runs on boot, which comes before hydrate(): a refused person is stopped before any record is looked up. */
+    public function bootChecksDeskAccess(): void
     {
         abort_unless(static::canAccess(), 403);
     }

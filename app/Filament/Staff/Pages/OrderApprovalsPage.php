@@ -63,9 +63,13 @@ class OrderApprovalsPage extends Page implements HasTable
     public function table(Table $table): Table
     {
         return $table
-            ->query(fn () => OrderDetail::query()->with(['buyer.user', 'wearer.user'])
-                ->where('state', OrderState::AwaitingApproval)
-                ->whereHas('approvals', fn ($steps) => $steps->where('kind', OrderApproval::SU)->where('decision', OrderApproval::PENDING)))
+            // With no contract chosen the table is never shown; the bare query keeps Filament's setup from
+            // touching contract-scoped relations (which need a contract context) and never runs.
+            ->query(fn () => $this->contractId === null
+                ? OrderDetail::query()
+                : OrderDetail::query()->with(['buyer.user', 'wearer.user'])
+                    ->where('state', OrderState::AwaitingApproval)
+                    ->whereHas('approvals', fn ($steps) => $steps->where('kind', OrderApproval::SU)->where('decision', OrderApproval::PENDING)))
             ->defaultSort('id')
             ->columns(OrderScreens::columns())
             ->emptyStateHeading('Nothing to approve')

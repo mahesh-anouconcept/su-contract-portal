@@ -172,6 +172,18 @@ describe('the order page', function () {
         $page->call('$refresh')->assertNotFound();
     });
 
+    it('checks the permission before it looks the order up: a refused person gets 403, never 404', function () {
+        $staff = limitedStaff([OrdersDesk::PERMISSION], [$this->a]);
+        signedIn($staff);
+        $page = Livewire::withQueryParams(['order' => $this->orderA])->test(OrderDeskRecord::class);
+        // The person is deactivated and the contract is taken away: the order can no longer be found either.
+        DB::table('staff_contract_access')->where('staff_id', $staff->id)->delete();
+        $staff->forceFill(['deactivated_at' => now()])->save();
+        signedIn($staff->fresh());
+
+        $page->call('$refresh')->assertForbidden();
+    });
+
     it('can’t be pointed at another order with a crafted property', function () {
         signedIn(superAdmin());
         $page = Livewire::withQueryParams(['order' => $this->orderA])->test(OrderDeskRecord::class);

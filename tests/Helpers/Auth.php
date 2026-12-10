@@ -32,7 +32,7 @@ function staffMember(array $attributes = [], bool $mfa = true, array $roles = ['
         'activated_at' => now(),
         'admin' => false, // Lunar's factory flags 5% at random; staff:seed-roles upgrades flagged Task 3 admins
         'remember_token' => null, // remember-me is off, so no staff record holds one
-        'contracts_limited' => false, // Task 11A: new staff are limited in the database; most tests want every contract (limitedStaff() makes a limited one)
+        'contracts_limited' => false, // Task 11A: new staff are limited in the database, but most tests want every contract. The limited cases are covered by StaffContractLeakTest (limitedStaff()) and StaffContractAccessTest (real creation path).
         'app_authentication_secret' => $mfa ? app(Google2FA::class)->generateSecretKey(16) : null,
         ...$attributes,
     ])->save();

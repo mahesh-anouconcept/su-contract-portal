@@ -102,6 +102,16 @@ describe('contract lists, pickers and links', function () {
         $this->get("/admin/order-approvals?contract={$this->a->id}")->assertOk()->assertSee($this->w['a']['eastUser']->user->name);
     });
 
+    it('never errors on the approvals page: no contract chosen shows the picker prompt, contract B shows nothing of B', function () {
+        signedIn(leakStaff());
+
+        $this->get('/admin/order-approvals')->assertOk()->assertSee('Choose a contract to start.');
+        $this->get("/admin/order-approvals?contract={$this->b->id}")->assertOk()->assertSee('Choose a contract to start.')
+            ->assertDontSee($this->w['b']['eastUser']->user->name);
+        Livewire::test(OrderApprovalsPage::class)->assertOk()->call('$refresh')->assertOk();
+        Livewire::withQueryParams(['contract' => $this->b->id])->test(OrderApprovalsPage::class)->assertOk()->call('$refresh')->assertOk();
+    });
+
     it('offers only contract A in the contract pickers of the in-contract pages', function () {
         signedIn(leakStaff());
         Livewire::withQueryParams(['contract' => $this->a->id])->test(OrderApprovalsPage::class)

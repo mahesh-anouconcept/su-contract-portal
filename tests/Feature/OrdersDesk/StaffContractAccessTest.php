@@ -2,6 +2,7 @@
 
 use App\Auth\StaffContractGrants;
 use App\Auth\StaffContracts;
+use App\Auth\StaffInvitations;
 use App\Filament\Staff\Pages\StaffContractAccessPage;
 use App\Models\Contract;
 use App\Models\StaffContractAccess;
@@ -31,7 +32,30 @@ describe('who sees which contracts', function () {
         $raw->forceFill(['activated_at' => now()])->save();
 
         expect((bool) DB::table('lunar_staff')->where('id', $raw->id)->value('contracts_limited'))->toBeTrue()
+            ->and(visibleNames($raw->fresh()))->toBe([])
             ->and(visibleNames(limitedStaff(['ViewAny:OrderDetail'])))->toBe([]);
+    });
+
+    it('limits staff made through the real invitation path, who see no contracts', function () {
+        $admin = signedIn(superAdmin());
+        $role = roleWith(['ViewAny:OrderDetail']);
+
+        $invited = app(StaffInvitations::class)->inviteNew('new.person@example.test', 'New', 'Person', [$role->id], $admin);
+        $invited->forceFill(['activated_at' => now()])->save();
+
+        expect((bool) DB::table('lunar_staff')->where('id', $invited->id)->value('contracts_limited'))->toBeTrue()
+            ->and(visibleNames($invited->fresh()))->toBe([])
+            ->and(StaffContracts::allows($invited->fresh(), $this->a->id))->toBeFalse();
+    });
+
+    it('treats a staff member with no contracts_limited value at all as limited', function () {
+        $staff = new Staff;
+        $staff->forceFill(['activated_at' => now()]);
+
+        expect($staff->getAttribute('contracts_limited'))->toBeNull()
+            ->and(StaffContracts::seesAll($staff))->toBeFalse()
+            ->and(StaffContracts::ids($staff))->toBe([])
+            ->and(StaffContracts::query($staff)->count())->toBe(0);
     });
 
     it('shows a limited person only their contracts, and refuses the others by id', function () {

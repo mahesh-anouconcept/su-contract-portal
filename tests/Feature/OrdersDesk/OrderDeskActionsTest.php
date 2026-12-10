@@ -127,7 +127,7 @@ describe('refund', function () {
         $page->callMountedAction(); // a second click on the same, already closed form
 
         expect(DB::table('refund_requests')->where('order_id', $this->order)->count())->toBe(1)
-            ->and(DB::table('refund_requests')->value('cause'))->toBe('staff:'.$token);
+            ->and(DB::table('refund_requests')->value('cause'))->toBe('staff:'.$token.':'.$this->line);
 
         expect(fn () => $page->set('refundToken', str_repeat('a', 32)))->toThrow(CannotUpdateLockedPropertyException::class);
     });

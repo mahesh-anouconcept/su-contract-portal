@@ -26,7 +26,7 @@ use Lunar\Admin\Models\Staff;
  * - A reason is required (3 to 500 characters).
  * - Only a card-paid item, and only up to the value of the units that shipped, less what staff
  *   already refunded on it. Refunding unshipped goods would block a later cancel, which refunds them.
- * - The cause is `staff:` plus a token the server made when the form opened. A retry with the same
+ * - The cause is `staff:<token>:<line id>`, the token being one the server made when the form opened. A retry with the same
  *   token is refused by the database's unique (order_line_id, cause), so a double click pays once.
  */
 final class StaffRefunds
@@ -73,7 +73,12 @@ final class StaffRefunds
                 throw new OrderRefused('A refund can only cover items that have shipped: at most '.OrderSummary::dollars(max(0, $shipped - $already)).' more for this item.');
             }
 
-            $refund = $this->refunds->request($locked, $line, self::CAUSE_PREFIX.$token, $cents);
+            // The token belongs to one line: a replayed token never refunds a different line.
+            if (RefundRequest::query()->where('order_id', $locked->order_id)->where('cause', 'like', self::CAUSE_PREFIX.$token.':%')->exists()) {
+                throw new OrderRefused('This refund has already been requested.');
+            }
+
+            $refund = $this->refunds->request($locked, $line, self::CAUSE_PREFIX.$token.':'.$line->id, $cents);
             AuditRow::write($refund, 'staff_refund', $staff, [], [
                 'staff_id' => $staff->getKey(), 'order_id' => $locked->order_id, 'order_line_id' => $line->id, 'amount_cents' => $cents, 'reason' => $reason,
             ], $locked->contract_id);

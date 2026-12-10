@@ -40,7 +40,7 @@ describe('a refund', function () {
         $refund = $this->refunds->refund($this->order, $this->line, 1500, 'Faulty zip', $token, $this->staff);
 
         expect($refund->amount_cents)->toBe(1500)->and($refund->status)->toBe(RefundStatus::Pending)
-            ->and(refundRows($this->order))->toBe(["staff:{$token}" => 1500]);
+            ->and(refundRows($this->order))->toBe(["staff:{$token}:{$this->line}" => 1500]);
 
         $audit = DB::table('audits')->where('event', 'staff_refund')->first();
         $new = json_decode($audit->new_values, true);
@@ -97,6 +97,18 @@ describe('a refund', function () {
 
         expect(fn () => $this->refunds->refund($this->order, $this->line, 1000, 'Faulty', $token, $this->staff))->toThrow(OrderRefused::class, 'already been requested')
             ->and(refundRows($this->order))->toHaveCount(1)->and(refundAudits())->toBe(1);
+    });
+
+    it('never reuses a replayed token for a different item of the order', function () {
+        $second = (int) DB::table('lunar_order_lines')->where('order_id', $this->order)->where('payer', 'employer')->value('id');
+        DB::table('lunar_order_lines')->where('id', $second)->update([
+            'payer' => 'employee', 'allowance_group_id' => null, 'employer_units' => 0, 'quantity' => 3, 'shipped' => 2, 'unit_price' => 1100, 'total' => 3300, 'sub_total' => 3000, 'tax_total' => 300,
+        ]);
+        $token = StaffRefunds::newToken();
+        $this->refunds->refund($this->order, $this->line, 1000, 'Faulty', $token, $this->staff);
+
+        expect(fn () => $this->refunds->refund($this->order, $second, 1000, 'Replayed', $token, $this->staff))->toThrow(OrderRefused::class, 'already been requested')
+            ->and(refundRows($this->order))->toBe(["staff:{$token}:{$this->line}" => 1000])->and(refundAudits())->toBe(1);
     });
 
     it('refuses a token that the server did not make', function (string $token) {

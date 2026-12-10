@@ -44,7 +44,7 @@ final class StaffContractGrants
                 throw new StaffRoleRefused('One of the chosen contracts no longer exists. Reload the page and try again.');
             }
 
-            $wasLimited = (bool) $target->getAttribute('contracts_limited');
+            $wasLimited = (bool) ($target->getAttribute('contracts_limited') ?? true);
             $existing = StaffContractAccess::query()->where('staff_id', $target->getKey())->orderBy('id')->get();
             $before = $existing->pluck('contract_id')->map(fn (mixed $id): int => (int) $id)->sort()->values()->all();
             $wanted = $limited ? collect($contractIds)->sort()->values()->all() : [];
