@@ -44,6 +44,7 @@ class StaffHomeTiles extends StatsOverviewWidget
                 ->url($desk.'?'.http_build_query(['tableFilters' => ['state' => ['value' => 'awaiting_approval']]]));
             $stats[] = Stat::make('Waiting for payment over 24 hours', $reader->awaitingPaymentOverDay(null))
                 ->url($desk.'?'.http_build_query(['tableFilters' => ['state' => ['value' => 'awaiting_payment']]]));
+            $stats[] = Stat::make('In transit (sent or part shipped)', $reader->inTransit(null))->url($desk);
             $stats[] = Stat::make('Failed refunds not repaid', $reader->failedRefundsNotRepaid(null))->url($desk);
             $stats[] = Stat::make('Orders today', $reader->ordersPlacedSince(null, $today))->url($desk);
             $stats[] = Stat::make('Orders this week', $reader->ordersPlacedSince(null, $today->copy()->startOfWeek()))->url($desk);

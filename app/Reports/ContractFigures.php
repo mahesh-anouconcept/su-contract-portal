@@ -55,7 +55,7 @@ final class ContractFigures
     }
 
     /**
-     * The ten items with the most units on orders going ahead this year.
+     * The ten items with the most units on orders going ahead this year (units cancelled after part of an order shipped are not counted).
      *
      * @return list<list<string>>
      */
@@ -65,8 +65,8 @@ final class ContractFigures
             ->where('created_at', '>=', $since->copy()->utc());
         $units = [];
 
-        foreach (OrderLine::query()->select(['id', 'description', 'quantity'])->where('line_type', 'product')->whereIn('order_id', $orders)->lazyById(1000) as $line) {
-            $units[(string) $line->description] = ($units[(string) $line->description] ?? 0) + $line->quantity;
+        foreach (OrderLine::query()->select(['id', 'description', 'quantity', 'cancelled'])->where('line_type', 'product')->whereIn('order_id', $orders)->lazyById(1000) as $line) {
+            $units[(string) $line->description] = ($units[(string) $line->description] ?? 0) + $line->quantity - $line->cancelled;
         }
 
         arsort($units);

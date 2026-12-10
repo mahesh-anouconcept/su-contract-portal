@@ -20,6 +20,7 @@ use App\Orders\PlacedLine;
 use App\Orders\PlacedLines;
 use App\Orders\StaffOrderReader;
 use App\Orders\StaffRefunds;
+use App\Shipping\OrderShipping;
 use App\Support\ContractContext;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
@@ -95,6 +96,7 @@ class OrderDeskRecord extends Page
             'summary' => app(OrderSummary::class)->for($this->orderId ?? 0),
             'contractName' => app(ContractContext::class)->contract()->name,
             'billable' => BillableFrom::of($this->located()),
+            'shipping' => app(OrderShipping::class)->for($order->order_id),
             'refunds' => RefundRequest::query()->where('order_id', $order->order_id)->orderBy('id')->get(),
             'order' => $order,
         ];
@@ -123,17 +125,26 @@ class OrderDeskRecord extends Page
     private function cancelAction(): Action
     {
         return Action::make('cancel')
-            ->label('Cancel order')
+            ->label(fn (): string => $this->partlyShipped() ? 'Cancel the rest' : 'Cancel order')
             ->icon('heroicon-m-x-circle')
             ->color('danger')
-            ->visible(fn (): bool => $this->detail()->state->canMoveTo(OrderState::Cancelled) && StaffActor::allows(Filament::auth()->user(), OrderExits::CANCEL_PERMISSION))
-            ->modalHeading(fn (): string => "Cancel order #{$this->orderId}?")
-            ->modalDescription('The allowance is given back and anything the person paid by card for unshipped items is refunded.')
+            ->visible(fn (): bool => ($this->detail()->state->canMoveTo(OrderState::Cancelled) || $this->partlyShipped()) && StaffActor::allows(Filament::auth()->user(), OrderExits::CANCEL_PERMISSION))
+            ->modalHeading(fn (): string => $this->partlyShipped() ? "Cancel the rest of order #{$this->orderId}?" : "Cancel order #{$this->orderId}?")
+            ->modalDescription(fn (): string => $this->partlyShipped()
+                ? 'What has shipped stays shipped and is still billed. Items not yet shipped are cancelled, their allowance is given back and anything the person paid by card for them is refunded.'
+                : 'The allowance is given back and anything the person paid by card for unshipped items is refunded.')
             ->schema([Textarea::make('reason')->label('Why')->required()->minLength(3)->maxLength(500)])
             ->action(fn (array $data) => Outcome::run(
-                fn () => app(OrderExits::class)->cancel((int) $this->orderId, self::actor(), (string) $data['reason']),
-                'Order cancelled',
+                fn () => $this->partlyShipped()
+                    ? app(OrderExits::class)->cancelRest((int) $this->orderId, self::actor(), (string) $data['reason'])
+                    : app(OrderExits::class)->cancel((int) $this->orderId, self::actor(), (string) $data['reason']),
+                $this->partlyShipped() ? 'The rest of the order is cancelled' : 'Order cancelled',
             ));
+    }
+
+    private function partlyShipped(): bool
+    {
+        return $this->detail()->state === OrderState::PartiallyShipped;
     }
 
     private function refundAction(): Action

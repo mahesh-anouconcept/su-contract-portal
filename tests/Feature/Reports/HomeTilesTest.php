@@ -86,6 +86,22 @@ describe('the counts', function () {
             ->and($reader->awaitingPaymentOverDay(limitedStaff([], [$this->a])))->toBe(1);
     });
 
+    it('counts orders in transit (sent to ShipStation or part shipped) in the contracts the person may see', function () {
+        forceState($this->w['orderA'], 'sent_to_shipstation');
+        forceState($this->w['orderB'], 'partially_shipped');
+        $reader = app(StaffReportReader::class);
+
+        expect($reader->inTransit(superAdmin()))->toBe(2)
+            ->and($reader->inTransit(limitedStaff([], [$this->a])))->toBe(1)
+            ->and($reader->inTransit(limitedStaff([])))->toBe(0);
+
+        forceState($this->w['orderB'], 'shipped');
+        expect($reader->inTransit(superAdmin()))->toBe(1);
+
+        signedIn(staffWith(['ViewAny:OrderDetail']));
+        Livewire::test(StaffHomeTiles::class)->assertSee('In transit');
+    });
+
     it('counts failed refunds that nobody has repaid', function () {
         refundOn($this->a, $this->w['orderA'], 100, RefundStatus::Failed);
         refundOn($this->b, $this->w['orderB'], 100, RefundStatus::Failed);

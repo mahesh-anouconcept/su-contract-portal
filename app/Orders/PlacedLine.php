@@ -25,21 +25,34 @@ final readonly class PlacedLine
         public int $lineTotalCents,
         public int $gstCents,
         public string $type = 'product',
+        public int $cancelled = 0,
     ) {}
+
+    /** The units neither shipped nor cancelled yet. */
+    public function openUnits(): int
+    {
+        return max(0, $this->quantity - $this->shipped - $this->cancelled);
+    }
 
     /** What the card paid for the units that did not ship, in cents (the whole line if none shipped). */
     public function unshippedCents(): int
     {
-        if ($this->shipped <= 0) {
-            return $this->lineTotalCents;
+        return self::unshippedValue($this->lineTotalCents, $this->quantity, $this->shipped);
+    }
+
+    /** The value of the units of a line that did not ship, rounded to whole cents so nothing is lost or invented. */
+    public static function unshippedValue(int $lineTotalCents, int $quantity, int $shipped): int
+    {
+        if ($shipped <= 0) {
+            return $lineTotalCents;
         }
 
-        if ($this->shipped >= $this->quantity) {
+        if ($shipped >= $quantity) {
             return 0;
         }
 
-        $shippedValue = intdiv(2 * $this->lineTotalCents * $this->shipped + $this->quantity, 2 * $this->quantity);
+        $shippedValue = intdiv(2 * $lineTotalCents * $shipped + $quantity, 2 * $quantity);
 
-        return $this->lineTotalCents - $shippedValue;
+        return $lineTotalCents - $shippedValue;
     }
 }

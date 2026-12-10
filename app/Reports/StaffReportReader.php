@@ -7,6 +7,7 @@ use App\Auth\StaffContracts;
 use App\Enums\ContractStatus;
 use App\Enums\OrderState;
 use App\Enums\RefundStatus;
+use App\Lunar\Models\OrderLine;
 use App\Models\AllowanceAccount;
 use App\Models\Membership;
 use App\Models\OrderApproval;
@@ -49,7 +50,7 @@ final class StaffReportReader
         $orders = $this->limit(OrderDetail::query()->withoutGlobalScope(ContractScope::class)->with(['wearer' => $lift, 'wearer.account' => $lift]), $staff, 'contract_id', $contractId);
         $refunds = $this->limit(RefundRequest::query()->withoutGlobalScope(ContractScope::class), $staff, 'contract_id', $contractId);
 
-        return SpendReport::rowsFrom($orders, $refunds, $from, $until, byContract: true);
+        return SpendReport::rowsFrom($orders, $refunds, $from, $until, byContract: true, lines: OrderLine::query()->withoutGlobalScope(ContractScope::class));
     }
 
     /**
@@ -136,6 +137,12 @@ final class StaffReportReader
     {
         return $this->limit(RefundRequest::query()->withoutGlobalScope(ContractScope::class), $staff, 'contract_id', null)
             ->where('status', RefundStatus::Failed->value)->whereNull('alternative_refund_recorded_at')->count();
+    }
+
+    /** Orders handed to ShipStation and not yet fully shipped (sent, or partly shipped). */
+    public function inTransit(?Staff $staff): int
+    {
+        return $this->orders($staff)->whereIn('state', [OrderState::SentToShipstation, OrderState::PartiallyShipped])->count();
     }
 
     /** Orders placed from $from up to now (Sydney day boundaries are the caller's). */
