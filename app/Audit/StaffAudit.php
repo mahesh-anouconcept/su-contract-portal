@@ -16,7 +16,7 @@ use Lunar\Admin\Models\Staff;
 final class StaffAudit
 {
     /** Attributes that may appear in a staff audit row. Secrets never do. */
-    private const SAFE_ATTRIBUTES = ['email', 'first_name', 'last_name', 'activated_at', 'deactivated_at', 'roles', 'permissions', 'holders', 'name'];
+    private const SAFE_ATTRIBUTES = ['email', 'first_name', 'last_name', 'activated_at', 'deactivated_at', 'roles', 'permissions', 'holders', 'name', 'contracts_limited', 'contracts'];
 
     /**
      * @param  array<string, mixed>  $old
