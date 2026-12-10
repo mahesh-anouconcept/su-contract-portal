@@ -64,7 +64,7 @@ describe('cancelling', function () {
             ->and(stateOf($id))->toBe('cancelled')
             ->and(($this->tops)())->toBe([2, 0, 0])
             ->and(releases())->toBe(2)
-            ->and(RefundRequest::query()->get()->map->only(['order_line_id', 'cause', 'amount_cents'])->all())->toBe([['order_line_id' => (int) DB::table('lunar_order_lines')->where('order_id', $id)->where('payer', 'employee')->value('id'), 'cause' => 'exit:cancelled', 'amount_cents' => 1100]])
+            ->and(RefundRequest::query()->get()->map->only(['order_line_id', 'cause', 'amount_cents'])->all())->toBe([['order_line_id' => 2, 'cause' => 'exit:cancelled', 'amount_cents' => 1100]])
             ->and(FakeSessions::$expired)->toBe([$id]);
 
         $before = orderData();
@@ -120,8 +120,8 @@ describe('cancelling', function () {
         $id = mixedOrder();
         forceState($id, 'partially_shipped');
         // One of the two funded tops shipped. The card line is 3 x $11.00 here: one shipped.
-        DB::table('lunar_order_lines')->where('order_id', $id)->where('payer', 'employer')->update(['shipped' => 1]);
-        DB::table('lunar_order_lines')->where('order_id', $id)->where('payer', 'employee')->update(['quantity' => 3, 'shipped' => 1, 'unit_price' => 1100, 'total' => 3300, 'sub_total' => 3000, 'tax_total' => 300]);
+        DB::table('stub_order_lines')->where('order_id', $id)->where('payer', 'employer')->update(['shipped' => 1]);
+        DB::table('stub_order_lines')->where('order_id', $id)->where('payer', 'employee')->update(['quantity' => 3, 'shipped' => 1, 'line_total_cents' => 3300, 'gst_cents' => 300]);
 
         app(OrderExits::class)->cancel($id, ($this->staff)(), 'Rest not needed');
 
@@ -143,7 +143,7 @@ describe('cancelling', function () {
 
     it('rolls everything back if a refund can’t be requested: state, releases and refunds all unchanged', function () {
         $id = mixedOrder();
-        DB::table('refund_requests')->insert(['contract_id' => $this->w['contract']->id, 'order_id' => $id, 'order_line_id' => DB::table('lunar_order_lines')->where('order_id', $id)->where('payer', 'employee')->value('id'), 'cause' => 'exit:cancelled', 'amount_cents' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('refund_requests')->insert(['contract_id' => $this->w['contract']->id, 'order_id' => $id, 'order_line_id' => 2, 'cause' => 'exit:cancelled', 'amount_cents' => 1, 'created_at' => now(), 'updated_at' => now()]);
         $staff = ($this->staff)();
         $before = orderData();
 
@@ -272,8 +272,9 @@ describe('refund requests', function () {
         $again = ($this->ask)('edit:2', 1100);
         expect($again->amount_cents)->toBe(1100);
 
-        // ...and repaying the failed one another way would refund the line twice, so it is refused
-        expect(fn () => app(RefundRequests::class)->recordAlternativeRefund($failed->id, 'BANK-1'))->toThrow(OrderRefused::class, 'more than was paid');
+        // ...but staff can then no longer record a bank transfer for the first one: the line would pass what the card paid
+        expect(fn () => app(RefundRequests::class)->recordAlternativeRefund($failed->id, 'BANK-1'))->toThrow(OrderRefused::class, 'more than was paid')
+            ->and(RefundRequest::query()->whereKey($failed->id)->value('alternative_refund_recorded_at'))->toBeNull();
     });
 
     it('counts a failed refund against the line again once staff record the bank transfer', function () {
@@ -282,7 +283,22 @@ describe('refund requests', function () {
 
         app(RefundRequests::class)->recordAlternativeRefund($failed->id, 'BANK-1');
 
-        expect(fn () => ($this->ask)('edit:3', 1))->toThrow(OrderRefused::class, 'more than was paid');
+        expect(fn () => ($this->ask)('edit:2', 1))->toThrow(OrderRefused::class, 'more than was paid');
+    });
+
+    it('locks the order before the refund request when recording a bank transfer (the sender locks in the same order)', function () {
+        $failed = ($this->ask)('edit:1', 1100);
+        DB::transaction(fn () => $failed->forceFill(['status' => RefundStatus::Failed])->save());
+        $locks = [];
+        DB::listen(function ($q) use (&$locks) {
+            if (str_contains($q->sql, 'for update')) {
+                $locks[] = str_contains($q->sql, 'order_details') ? 'order' : (str_contains($q->sql, 'refund_requests') ? 'refund' : 'other');
+            }
+        });
+
+        app(RefundRequests::class)->recordAlternativeRefund($failed->id, 'BANK-1');
+
+        expect(array_slice($locks, 0, 2))->toBe(['order', 'refund']);
     });
 
     it('refuses a retry of the same cause, but a different cause is a new refund', function () {
@@ -314,7 +330,7 @@ describe('refund requests', function () {
     });
 
     it('is also kept in step by the database: one refund per line and cause, and a positive amount', function () {
-        $row = ['contract_id' => $this->w['contract']->id, 'order_id' => $this->id, 'order_line_id' => DB::table('lunar_order_lines')->where('order_id', $this->id)->where('payer', 'employee')->value('id'), 'created_at' => now(), 'updated_at' => now()];
+        $row = ['contract_id' => $this->w['contract']->id, 'order_id' => $this->id, 'order_line_id' => 2, 'created_at' => now(), 'updated_at' => now()];
 
         expect(dbRefuses(fn () => DB::table('refund_requests')->insert([...$row, 'cause' => 'a', 'amount_cents' => 0])))->toBeTrue()
             ->and(dbRefuses(fn () => DB::table('refund_requests')->insert([...$row, 'cause' => 'a', 'amount_cents' => 5, 'status' => 'lost'])))->toBeTrue();

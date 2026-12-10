@@ -30,6 +30,8 @@ final class RefundSender
 {
     public const GIVE_UP_AFTER_HOURS = 20;
 
+    private const NO_INTENT_REASON = 'The order has no payment intent yet.';
+
     public const METADATA_KEY = 'refund_request_id';
 
     public function __construct(
@@ -61,6 +63,15 @@ final class RefundSender
     public function send(int $id): bool
     {
         return DB::transaction(function () use ($id): bool {
+            $orderId = RefundRequest::query()->whereKey($id)->where('status', RefundStatus::Pending->value)->value('order_id');
+
+            if ($orderId === null) {
+                return false;
+            }
+
+            // Lock order everywhere: the order first, then its refund request.
+            $order = $this->orders->lockForPayment($this->context->id(), (int) $orderId);
+
             // Re-read under the lock: a stale copy is never trusted.
             $request = RefundRequest::query()->whereKey($id)
                 ->where('status', RefundStatus::Pending->value)
@@ -73,8 +84,7 @@ final class RefundSender
             $attempt = ['attempts' => $request->attempts + 1];
 
             // 12B writes the request without the payment intent: it is read from the order, once, and kept.
-            $intentId = $request->payment_intent_id
-                ?? $this->orders->lockForPayment($request->contract_id, $request->order_id)?->paymentIntentId;
+            $intentId = $request->payment_intent_id ?? $order?->paymentIntentId;
 
             if ($intentId === null) {
                 if ($this->tooOld($request)) {
@@ -83,7 +93,10 @@ final class RefundSender
                     return true;
                 }
 
-                $request->forceFill($attempt + ['failure_reason' => 'The order has no payment intent yet.'])->save();
+                // Written once: the same reason every minute would flood the audit trail.
+                if ($request->failure_reason !== self::NO_INTENT_REASON) {
+                    $request->forceFill(['failure_reason' => self::NO_INTENT_REASON])->save();
+                }
 
                 return false;
             }

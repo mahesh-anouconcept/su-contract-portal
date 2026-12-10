@@ -6,6 +6,7 @@ use App\Enums\Payer;
 use App\Enums\RefundStatus;
 use App\Models\OrderDetail;
 use App\Models\RefundRequest;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -19,7 +20,7 @@ use Illuminate\Support\Facades\DB;
  */
 final class RefundRequests
 {
-    public function __construct(private readonly PlacedLines $lines) {}
+    public function __construct(private readonly PlacedLines $lines, private readonly OrderStates $states) {}
 
     public function request(OrderDetail $locked, PlacedLine $line, string $cause, int $cents): RefundRequest
     {
@@ -46,7 +47,7 @@ final class RefundRequests
         }
 
         // Pending, sent and done count. A failed one counts only once staff recorded how it was repaid instead.
-        $counted = $existing->filter(fn (RefundRequest $refund): bool => $refund->status !== RefundStatus::Failed || $refund->alternative_refund_recorded_at !== null);
+        $counted = $existing->filter(fn (RefundRequest $refund): bool => $this->counts($refund));
 
         if ($counted->sum('amount_cents') + $cents > $line->lineTotalCents) {
             throw new OrderRefused('That would refund more than was paid for this item.');
@@ -70,6 +71,13 @@ final class RefundRequests
     public function recordAlternativeRefund(int $refundRequestId, string $reference): RefundRequest
     {
         return DB::transaction(function () use ($refundRequestId, $reference): RefundRequest {
+            // Lock order everywhere: the order first, then its refund row; the sender does the same.
+            $orderId = RefundRequest::query()->whereKey($refundRequestId)->value('order_id');
+            if ($orderId === null) {
+                throw (new ModelNotFoundException)->setModel(RefundRequest::class, [$refundRequestId]);
+            }
+
+            $this->states->lock((int) $orderId);
             $request = RefundRequest::query()->whereKey($refundRequestId)->lockForUpdate()->firstOrFail();
 
             if ($request->status !== RefundStatus::Failed || $request->alternative_refund_recorded_at !== null) {
@@ -81,19 +89,14 @@ final class RefundRequests
                 throw new OrderRefused('Write the bank transfer reference, up to 120 characters.');
             }
 
-            // It counts against the line again: refuse in words, before the database's own cap does.
-            $others = (int) RefundRequest::query()->where('order_line_id', $request->order_line_id)->whereKeyNot($request->id)
-                ->where(fn ($counted) => $counted->where('status', '<>', RefundStatus::Failed)->orWhereNotNull('alternative_refund_recorded_at'))
-                ->sum('amount_cents');
-            $paid = 0;
+            // The line may have been asked for again while this one was failed: it must still fit what the card paid.
+            $line = collect($this->lines->ofOrder($request->order_id))->first(fn (PlacedLine $saved): bool => $saved->id === $request->order_line_id)
+                ?? throw new OrderRefused('That item isn’t part of this order.');
 
-            foreach ($this->lines->ofOrder($request->order_id) as $line) {
-                if ($line->id === $request->order_line_id) {
-                    $paid = $line->lineTotalCents;
-                }
-            }
+            $others = RefundRequest::query()->where('order_line_id', $request->order_line_id)->whereKeyNot($request->id)->get()
+                ->filter(fn (RefundRequest $refund): bool => $this->counts($refund));
 
-            if ($others + $request->amount_cents > $paid) {
+            if ($others->sum('amount_cents') + $request->amount_cents > $line->lineTotalCents) {
                 throw new OrderRefused('That would refund more than was paid for this item.');
             }
 
@@ -101,5 +104,11 @@ final class RefundRequests
 
             return $request;
         });
+    }
+
+    /** Pending, sent and done count. A failed one counts only once staff recorded how it was repaid instead. */
+    private function counts(RefundRequest $refund): bool
+    {
+        return $refund->status !== RefundStatus::Failed || $refund->alternative_refund_recorded_at !== null;
     }
 }

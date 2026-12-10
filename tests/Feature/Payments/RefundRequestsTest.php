@@ -1,10 +1,13 @@
 <?php
 
+use App\Enums\Payer;
 use App\Enums\RefundStatus;
 use App\Exceptions\ContractMismatch;
 use App\Models\Audit;
 use App\Models\RefundRequest;
 use App\Orders\OrderRefused;
+use App\Orders\PlacedLine;
+use App\Orders\PlacedLines;
 use App\Orders\RefundRequests;
 use App\Payments\Ports\PayableOrders;
 use App\Payments\Ports\PaymentAlerts;
@@ -33,6 +36,18 @@ beforeEach(function () {
 });
 
 describe('the table', function () {
+    it('is refused by the database for an amount of zero', function () {
+        ($this->ask)(101, 'a', 100);
+
+        DB::table('refund_requests')->where('order_line_id', 101)->update(['amount_cents' => 0]);
+    })->throws(QueryException::class);
+
+    it('is refused by the database for an unknown status', function () {
+        ($this->ask)(101, 'a', 100);
+
+        DB::table('refund_requests')->where('order_line_id', 101)->update(['status' => 'bogus']);
+    })->throws(QueryException::class);
+
     it('is refused by the database for a duplicate (line, cause)', function () {
         ($this->ask)(101, 'a', 100);
 
@@ -57,6 +72,13 @@ describe('the table', function () {
     })->throws(QueryException::class);
 
     it('records an alternative refund once, with a reference, on a failed request', function () {
+        app()->bind(PlacedLines::class, fn () => new class implements PlacedLines
+        {
+            public function ofOrder(int $orderId): array
+            {
+                return [new PlacedLine(101, 1, 1, 'Polo', 1, 0, Payer::Employee, null, 3000, 3000, 273)];
+            }
+        });
         $r = ($this->ask)(101, 'a', 100);
         inContract($this->contract, fn () => $r->forceFill(['status' => RefundStatus::Failed])->save());
         $record = fn (int $id, string $ref) => inContract($this->contract, fn () => app(RefundRequests::class)->recordAlternativeRefund($id, $ref));
@@ -97,6 +119,35 @@ describe('sending', function () {
 
         expect($this->stripe->callsTo('POST', '/v1/refunds')[0]['params']['payment_intent'])->toBe('pi_1')
             ->and(($this->reload)($r)->payment_intent_id)->toBe('pi_1')->and(($this->reload)($r)->status)->toBe(RefundStatus::Done);
+    });
+
+    it('locks the order before the refund request, the same order as every other path', function () {
+        $r = ($this->ask)(101, 'a', 100);
+        $events = [];
+        $this->orders->onLock = function () use (&$events) {
+            $events[] = 'order';
+        };
+        DB::listen(function ($q) use (&$events) {
+            if (str_contains($q->sql, 'refund_requests') && str_contains($q->sql, 'for update')) {
+                $events[] = 'refund';
+            }
+        });
+
+        ($this->send)();
+
+        expect(array_slice($events, 0, 2))->toBe(['order', 'refund']);
+    });
+
+    it('writes the missing-intent reason once, not every minute', function () {
+        $this->orders->orders[$this->orderId]['intent'] = null;
+        $r = inContract($this->contract, fn () => RefundRequest::factory()->create(['order_id' => $this->orderId, 'order_line_id' => 150, 'amount_cents' => 700, 'payment_intent_id' => null]));
+
+        ($this->send)();
+        ($this->send)();
+        ($this->send)();
+
+        $updates = inContract($this->contract, fn () => Audit::where('auditable_type', (new RefundRequest)->getMorphClass())->where('auditable_id', $r->id)->where('event', 'updated')->count());
+        expect($updates)->toBe(1)->and(($this->reload)($r)->attempts)->toBe(0);
     });
 
     it('waits, without failing, while the order has no payment intent yet', function () {

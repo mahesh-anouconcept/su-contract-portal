@@ -6,7 +6,6 @@ use App\Jobs\ExpireOrders;
 use App\Models\AllowanceEntry;
 use App\Models\OrderApproval;
 use App\Models\RefundRequest;
-use App\Orders\CheckoutSessions;
 use App\Orders\OrderApprovals;
 use App\Orders\OrderExits;
 use App\Orders\OrderPayments;
@@ -58,7 +57,7 @@ it('is scheduled hourly, and queues one job for each running contract', function
     Artisan::call('orders:expire');
 
     Queue::assertPushed(ExpireOrders::class, 2);
-    expect(fn () => (new ExpireOrders($this->w['contract']->id))->handle(app(OrderExits::class), app(OrderPayments::class), app(CheckoutSessions::class)))
+    expect(fn () => (new ExpireOrders($this->w['contract']->id))->handle(app(OrderExits::class)))
         ->toThrow(MissingContractContext::class);
 });
 
@@ -88,19 +87,12 @@ it('refunds the card of an order that expires while waiting for approval', funct
         ->and(RefundRequest::query()->get()->map->only(['cause', 'amount_cents'])->all())->toBe([['cause' => 'exit:approval_expired', 'amount_cents' => 2200]]);
 });
 
-it('checks orders waiting more than 70 minutes with Stripe: paid ones are recorded, the rest expire', function () {
-    $paid = stuckOrder(71);
-    $abandoned = stuckOrder(80);
-    $recent = stuckOrder(30);
-    FakeSessions::$status = [$paid => 'paid', $abandoned => 'expired'];
+it('leaves orders waiting for payment alone: task 14’s one-minute sweep owns them', function () {
+    $waiting = stuckOrder(200);
 
     runExpiry();
 
-    expect(stateOf($paid))->toBe('awaiting_approval')->and(orderOf($paid)->card_paid_at)->not->toBeNull()
-        ->and(stateOf($abandoned))->toBe('payment_expired')
-        ->and(stateOf($recent))->toBe('awaiting_payment')
-        ->and(RefundRequest::query()->count())->toBe(0)
-        ->and(FakeSessions::$expired)->toBe([$abandoned]);
+    expect(stateOf($waiting))->toBe('awaiting_payment')->and(FakeSessions::$expired)->toBe([]);
 });
 
 it('settles an approval racing the expiry whichever comes first: the second sees the new state', function () {

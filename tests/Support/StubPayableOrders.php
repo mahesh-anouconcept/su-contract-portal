@@ -30,8 +30,15 @@ class StubPayableOrders implements PayableOrders
         return $this->orders[$id]['position'];
     }
 
+    /** @var (callable(): void)|null */
+    public $onLock = null;
+
     public function lockForPayment(int $contractId, int $orderId): ?PayableOrder
     {
+        if ($this->onLock !== null) {
+            ($this->onLock)();
+        }
+
         $o = $this->orders[$orderId] ?? null;
 
         if ($o === null || $o['contract'] !== $contractId) {
