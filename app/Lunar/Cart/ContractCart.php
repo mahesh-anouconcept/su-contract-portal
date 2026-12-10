@@ -3,6 +3,7 @@
 namespace App\Lunar\Cart;
 
 use App\Auth\ClientAccess;
+use App\Exceptions\ContractMismatch;
 use App\Lunar\Catalogue;
 use App\Lunar\Models\Cart;
 use App\Lunar\Models\CartLine;
@@ -13,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Lunar\Models\Channel;
 use Lunar\Models\Currency;
+use Lunar\Models\Product;
 use Lunar\Models\ProductVariant;
 
 /**
@@ -24,14 +26,36 @@ use Lunar\Models\ProductVariant;
  */
 final class ContractCart
 {
+    private const UNAVAILABLE = 'This item is no longer available.';
+
     public function __construct(private readonly ClientAccess $access, private readonly Catalogue $catalogue) {}
 
-    /** The member's cart, freshly priced, or null if they have none yet. */
+    /**
+     * The member's cart, freshly priced, or null if they have none yet. Lines the contract no
+     * longer sells or prices are in $cart->unavailableLines with a reason, left out of the totals
+     * and never removed automatically.
+     */
     public function view(): ?Cart
     {
         $cart = $this->find($this->member());
 
         return $cart === null ? null : $this->calculate($cart);
+    }
+
+    /** The priced cart for checkout. Refused while it is empty or still holds an unavailable line. */
+    public function assertCheckoutReady(): Cart
+    {
+        $cart = $this->view();
+
+        if ($cart !== null && $cart->unavailableLines !== []) {
+            throw new CartRefused('Remove the unavailable items from your cart to continue.');
+        }
+
+        if ($cart === null || $cart->lines->isEmpty()) {
+            throw new CartRefused('Your cart is empty.');
+        }
+
+        return $cart;
     }
 
     public function add(int $variantId, int $quantity): Cart
@@ -56,8 +80,14 @@ final class ContractCart
             }
 
             $line->forceFill(['quantity' => $total])->save();
+            $priced = $this->calculate($cart);
+            $unavailable = collect($priced->unavailableLines)->firstWhere('id', $line->getKey());
 
-            return $this->calculate($cart);
+            if ($unavailable instanceof CartLine) {
+                throw new CartRefused((string) $unavailable->unavailableReason);
+            }
+
+            return $priced;
         });
     }
 
@@ -66,9 +96,10 @@ final class ContractCart
         return DB::transaction(function () use ($lineId, $quantity): Cart {
             [$cart, $line] = $this->lockedLine($lineId);
             $variant = $line->purchasable;
+            $reason = $this->unavailableReason($line);
 
-            if (! $variant instanceof ProductVariant) {
-                throw new CartRefused('This item is no longer available. Remove it to continue.');
+            if ($reason !== null || ! $variant instanceof ProductVariant) {
+                throw new CartRefused($reason ?? self::UNAVAILABLE);
             }
 
             $this->validate('update_cart_line', $cart, $variant, $quantity, $line->getKey());
@@ -160,15 +191,51 @@ final class ContractCart
         }
     }
 
-    /** Reloads the cart and every line, then prices them all again. */
+    /**
+     * Reloads the cart and every line, sets aside the lines the contract no longer sells or prices,
+     * then prices the rest again on the server.
+     */
     private function calculate(Cart $cart): Cart
     {
         $fresh = Cart::query()->with(config('lunar.cart.eager_load', []))->findOrFail($cart->getKey());
         $fresh->assertMemberOnly();
         self::assertAud($fresh);
 
+        foreach ($fresh->lines as $line) {
+            if (! $line instanceof CartLine) {
+                throw new ContractMismatch;
+            }
+
+            $line->unavailableReason = $this->unavailableReason($line);
+        }
+
+        $fresh->unavailableLines = $fresh->lines->whereNotNull('unavailableReason')->values()->all();
+        $fresh->setRelation('lines', $fresh->lines->whereNull('unavailableReason')->values());
         $fresh->recalculate();
 
         return $fresh;
+    }
+
+    /** Why a line cannot be priced for the contract now, or null if it can. */
+    private function unavailableReason(CartLine $line): ?string
+    {
+        $variant = $line->purchasable;
+        $product = $variant instanceof ProductVariant ? $variant->product : null;
+
+        if (! $variant instanceof ProductVariant || ! $product instanceof Product || $product->status !== 'published') {
+            return self::UNAVAILABLE;
+        }
+
+        try {
+            $price = $this->catalogue->price($variant->getKey());
+        } catch (ModelNotFoundException) {
+            return 'Your contract no longer offers this item.';
+        }
+
+        return match (true) {
+            $price === null => 'This item has no price for your contract.',
+            $variant->getUnitQuantity() !== 1 => GuardedUnitPrice::PACK_REFUSED,
+            default => null,
+        };
     }
 }

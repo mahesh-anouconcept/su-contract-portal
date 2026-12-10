@@ -23,6 +23,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Lunar\DataTypes\Price as PriceData;
+use Lunar\DataTypes\ShippingOption;
 use Lunar\Exceptions\Carts\CartException;
 use Lunar\Listeners\CartSessionAuthListener;
 use Lunar\Models\Channel;
@@ -217,8 +218,8 @@ it('reprices on every view and change after the contract price changes', functio
     asMember($this->worlds[1]['eastUser'], fn (ContractCart $carts) => expect($carts->add($this->shared->id, 1)->subTotal->value)->toBe(1999));
 });
 
-it('refuses a line whose catalogue link was removed at recalculation, and rolls back other changes', function () {
-    asMember($this->worlds[0]['eastUser'], function (ContractCart $carts) {
+it('marks a stale line unavailable with its reason, prices only the rest, and lets the member remove it', function (string $cause, string $reason) {
+    asMember($this->worlds[0]['eastUser'], function (ContractCart $carts) use ($cause, $reason) {
         $carts->add($this->shared->id, 1);
         $other = ProductVariant::factory()->for(Product::factory()->create(['status' => 'published']), 'product')
             ->create(['tax_class_id' => $this->shared->tax_class_id]);
@@ -227,28 +228,89 @@ it('refuses a line whose catalogue link was removed at recalculation, and rolls 
         $cart = $carts->add($other->id, 1);
         [$stale, $valid] = [$cart->lines->firstWhere('purchasable_id', $this->shared->id), $cart->lines->firstWhere('purchasable_id', $other->id)];
 
-        $this->prices[0]->delete();
-        ContractProductVariant::query()->where('product_variant_id', $this->shared->id)->sole()->delete();
+        match ($cause) {
+            'link' => $this->prices[0]->delete() && ContractProductVariant::query()->where('product_variant_id', $this->shared->id)->sole()->delete(),
+            'unpublished' => $this->product->update(['status' => 'draft']),
+            'price' => $this->prices[0]->delete(),
+            'pack' => $this->shared->update(['unit_quantity' => 3]),
+        };
         $before = cartData();
+        $viewed = $carts->view();
 
-        expect(fn () => $carts->view())->toThrow(ModelNotFoundException::class)
-            ->and(fn () => $carts->setQuantity($valid->id, 4))->toThrow(ModelNotFoundException::class)
-            ->and(fn () => $carts->setQuantity($stale->id, 4))->toThrow(CartException::class)
-            ->and(fn () => $carts->add($other->id, 1))->toThrow(ModelNotFoundException::class)
+        expect($viewed->lines->pluck('id')->all())->toBe([$valid->id])
+            ->and(collect($viewed->unavailableLines)->pluck('id')->all())->toBe([$stale->id])
+            ->and($viewed->unavailableLines[0]->unavailableReason)->toBe($reason)
+            ->and($viewed->unavailableLines[0]->total)->toBeNull()
+            ->and($viewed->subTotal->value)->toBe(300)
+            ->and($viewed->total->value)->toBe(300 + gst(300))
+            ->and(fn () => $carts->assertCheckoutReady())->toThrow(CartRefused::class)
+            ->and(fn () => $carts->setQuantity($stale->id, 4))->toThrow(Exception::class)
+            ->and(fn () => $carts->add($this->shared->id, 1))->toThrow(Exception::class)
             ->and(cartData())->toBe($before);
+
+        $changed = $carts->setQuantity($valid->id, 4);
+        expect($changed->subTotal->value)->toBe(1200)
+            ->and(collect($changed->unavailableLines)->pluck('id')->all())->toBe([$stale->id])
+            ->and(DB::table('lunar_cart_lines')->where('id', $stale->id)->exists())->toBeTrue();
 
         $cleaned = $carts->remove($stale->id);
         expect($cleaned->lines->pluck('id')->all())->toBe([$valid->id])
-            ->and($cleaned->total->value)->toBe(300 + gst(300));
+            ->and($cleaned->unavailableLines)->toBe([])
+            ->and($cleaned->total->value)->toBe(1200 + gst(1200))
+            ->and($carts->assertCheckoutReady()->id)->toBe($cleaned->id);
+    });
+})->with([
+    'removed catalogue link' => ['link', 'Your contract no longer offers this item.'],
+    'unpublished product' => ['unpublished', 'This item is no longer available.'],
+    'missing price' => ['price', 'This item has no price for your contract.'],
+    'pack variant' => ['pack', 'Pack pricing is not supported yet.'],
+]);
+
+it('keeps a stale line in one contract from affecting the other contract\'s cart', function () {
+    $theirs = asMember($this->worlds[1]['eastUser'], fn (ContractCart $carts) => $carts->add($this->shared->id, 1));
+    asMember($this->worlds[0]['eastUser'], fn (ContractCart $carts) => $carts->add($this->shared->id, 1));
+    inContract($this->worlds[0]['contract'], fn () => $this->prices[0]->delete());
+
+    $mine = asMember($this->worlds[0]['eastUser'], fn (ContractCart $carts) => $carts->view());
+    $staleId = $mine->unavailableLines[0]->id;
+    $viewed = asMember($this->worlds[1]['eastUser'], function (ContractCart $carts) use ($staleId) {
+        expect(fn () => $carts->remove($staleId))->toThrow(ModelNotFoundException::class);
+
+        return $carts->view();
+    });
+
+    expect($viewed->id)->toBe($theirs->id)
+        ->and($viewed->unavailableLines)->toBe([])
+        ->and($viewed->subTotal->value)->toBe(1999)
+        ->and(DB::table('lunar_cart_lines')->where('id', $staleId)->exists())->toBeTrue();
+});
+
+it('refuses checkout for an empty or missing cart', function () {
+    asMember($this->worlds[0]['eastUser'], function (ContractCart $carts) {
+        expect(fn () => $carts->assertCheckoutReady())->toThrow(CartRefused::class);
+        $line = $carts->add($this->shared->id, 1)->lines->sole();
+        $carts->remove($line->id);
+        expect(fn () => $carts->assertCheckoutReady())->toThrow(CartRefused::class);
     });
 });
 
-it('refuses an unpublished product at recalculation', function () {
-    asMember($this->worlds[0]['eastUser'], function (ContractCart $carts) {
-        $carts->add($this->shared->id, 1);
-        $this->product->update(['status' => 'draft']);
+it('refuses a pack variant when added, and prices nothing per pack', function () {
+    $this->shared->update(['unit_quantity' => 3]);
 
-        expect(fn () => $carts->view())->toThrow(ModelNotFoundException::class);
+    asMember($this->worlds[0]['eastUser'], function (ContractCart $carts) {
+        $before = cartData();
+        expect(fn () => $carts->add($this->shared->id, 1))->toThrow(CartRefused::class, 'Pack pricing is not supported yet.')
+            ->and(cartData())->toBe($before);
+    });
+});
+
+it('refuses a pack variant in the price pipeline itself', function () {
+    asMember($this->worlds[0]['eastUser'], function (ContractCart $carts) {
+        $id = $carts->add($this->shared->id, 1)->id;
+        $this->shared->update(['unit_quantity' => 3]);
+
+        expect(fn () => Cart::query()->with(config('lunar.cart.eager_load'))->findOrFail($id)->recalculate())
+            ->toThrow(CartRefused::class, 'Pack pricing is not supported yet.');
     });
 });
 
@@ -257,17 +319,24 @@ it('refuses a variant with no price for this contract\'s group while another gro
         $before = cartData();
         expect(fn () => $carts->add($this->extra->id, 1))->toThrow(CartException::class)
             ->and(cartData())->toBe($before);
-
-        $carts->add($this->shared->id, 1);
-        $this->prices[0]->delete();
-        $before = cartData();
-
-        expect(fn () => $carts->view())->toThrow(CartRefused::class)
-            ->and(fn () => $carts->add($this->shared->id, 1))->toThrow(CartException::class)
-            ->and(cartData())->toBe($before);
     });
 
     asMember($this->worlds[1]['eastUser'], fn (ContractCart $carts) => expect($carts->add($this->extra->id, 1)->subTotal->value)->toBe(800));
+});
+
+it('stores prices excluding GST whatever the environment says', function () {
+    $env = 'LUNAR_STORE_INCLUSIVE_OF_TAX';
+    putenv("{$env}=true");
+    $_ENV[$env] = $_SERVER[$env] = 'true';
+
+    try {
+        expect(config('lunar.pricing.stored_inclusive_of_tax'))->toBeFalse()
+            ->and((require config_path('lunar/pricing.php'))['stored_inclusive_of_tax'])->toBeFalse()
+            ->and((require base_path('vendor/lunarphp/core/config/pricing.php'))['stored_inclusive_of_tax'])->toBeTrue();
+    } finally {
+        putenv($env);
+        unset($_ENV[$env], $_SERVER[$env]);
+    }
 });
 
 it('keeps Lunar\'s quantity and stock validation and leaves data unchanged when it refuses', function () {
@@ -373,6 +442,27 @@ it('refuses Lunar\'s own cart actions, bulk writes and quiet writes', function (
             ->and(cartData())->toBe($before);
     });
 });
+
+it('refuses Lunar\'s address, shipping, tax zone and order writers on a contract cart', function (string $method) {
+    asMember($this->worlds[0]['eastUser'], function (ContractCart $carts) use ($method) {
+        $cart = $carts->add($this->shared->id, 1);
+        $before = cartData();
+        $address = ['first_name' => 'A', 'line_one' => '1 Street', 'city' => 'Sydney', 'postcode' => '2000', 'country_id' => 1];
+        $option = (new ReflectionClass(ShippingOption::class))->newInstanceWithoutConstructor();
+
+        $call = match ($method) {
+            'addAddress' => fn () => $cart->addAddress($address, 'shipping'),
+            'setShippingAddress' => fn () => $cart->setShippingAddress($address),
+            'setBillingAddress' => fn () => $cart->setBillingAddress($address),
+            'setShippingOption' => fn () => $cart->setShippingOption($option),
+            'setTaxZone' => fn () => $cart->setTaxZone(TaxZone::query()->first()),
+            'createOrder' => fn () => $cart->createOrder(),
+        };
+
+        expect($call)->toThrow(LogicException::class, 'Change contract carts through')
+            ->and(cartData())->toBe($before);
+    });
+})->with(['addAddress', 'setShippingAddress', 'setBillingAddress', 'setShippingOption', 'setTaxZone', 'createOrder']);
 
 it('never attaches or merges a session cart at sign-in', function () {
     foreach ([Login::class, Logout::class] as $event) {

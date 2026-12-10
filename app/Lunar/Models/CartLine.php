@@ -27,6 +27,9 @@ final class CartLine extends LunarCartLine implements AuditableContract, Contrac
     /** @var list<string> */
     protected $guarded = ['*'];
 
+    /** Why the line is left out of the cart's totals, or null while the contract still sells and prices it. */
+    public ?string $unavailableReason = null;
+
     public function initializeOwnedCatalogueRecord(): void
     {
         $this->disableLogging();

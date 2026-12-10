@@ -8,9 +8,12 @@ use App\Models\Membership;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Collection;
 use LogicException;
+use Lunar\Base\Addressable;
 use Lunar\Base\LunarUser;
 use Lunar\Base\Purchasable;
+use Lunar\DataTypes\ShippingOption;
 use Lunar\Models\Cart as LunarCart;
+use Lunar\Models\Contracts\TaxZone;
 use Lunar\Models\Customer;
 use OwenIt\Auditing\Auditable;
 use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
@@ -30,6 +33,14 @@ final class Cart extends LunarCart implements AuditableContract, ContractOwned
 
     /** @var list<string> */
     protected $guarded = ['*'];
+
+    /**
+     * Lines left out of the totals because the contract no longer sells or prices them, each with
+     * its unavailableReason. Set by App\Lunar\Cart\ContractCart on every calculation.
+     *
+     * @var list<CartLine>
+     */
+    public array $unavailableLines = [];
 
     public function initializeOwnedCatalogueRecord(): void
     {
@@ -54,8 +65,9 @@ final class Cart extends LunarCart implements AuditableContract, ContractOwned
     }
 
     /*
-     * Lunar's own cart actions skip the contract catalogue, write lines in bulk without audits, or
-     * attach users, customers and merges. Only App\Lunar\Cart\ContractCart changes a cart.
+     * Lunar's own cart actions skip the contract catalogue, write lines in bulk without audits,
+     * attach users, customers and merges, or write addresses, shipping, tax zones and orders that
+     * the checkout tasks have not built yet. Only App\Lunar\Cart\ContractCart changes a cart.
      */
 
     /** @param array<string, mixed> $meta */
@@ -98,6 +110,39 @@ final class Cart extends LunarCart implements AuditableContract, ContractOwned
     }
 
     public function setCustomer(Customer $customer): never
+    {
+        self::refuseLunarAction();
+    }
+
+    /** @param array<string, mixed>|Addressable $address */
+    public function addAddress(array|Addressable $address, string $type, bool $refresh = true): never
+    {
+        self::refuseLunarAction();
+    }
+
+    /** @param array<string, mixed>|Addressable $address */
+    public function setShippingAddress(array|Addressable $address, bool $clearTaxZone = true): never
+    {
+        self::refuseLunarAction();
+    }
+
+    /** @param array<string, mixed>|Addressable $address */
+    public function setBillingAddress(array|Addressable $address): never
+    {
+        self::refuseLunarAction();
+    }
+
+    public function setShippingOption(ShippingOption $option, bool $refresh = true): never
+    {
+        self::refuseLunarAction();
+    }
+
+    public function setTaxZone(?TaxZone $taxZone, bool $refresh = true): never
+    {
+        self::refuseLunarAction();
+    }
+
+    public function createOrder(bool $allowMultipleOrders = false, ?int $orderIdToUpdate = null): never
     {
         self::refuseLunarAction();
     }
