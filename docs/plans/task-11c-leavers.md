@@ -100,3 +100,34 @@ The service `app/People/Leavers.php` adds one locked, audited action: **Mark as 
 - [ ] Build
 - [ ] Interim review (Opus)
 - [ ] Final review (Fable), CI green, merge
+
+## Changes from the Fable plan review (11/12/2026)
+
+**Decisions by Fable, for the owner (the owner may override):**
+- **(a) Retention.**
+  - The address book is kept for 90 days.
+  - Name and email are kept for 2 years. They are never removed while the person has an open order, an unpaid invoice or a failed refund.
+  - Order, delivery and invoice records are kept for at least 5 years. This is an Australian tax record rule.
+- **(b) Audit rows.** Keeping unredactable audit rows is acceptable, provided the privacy notice says so. Client admins never see the before and after values (11B decision).
+- **(c) Cancelling orders.** "Mark as leaver" cancels the person's open orders under `people.deactivate`. The confirm step first lists the orders and amounts.
+- **For the owner or a lawyer:**
+  - the privacy notice wording
+  - whether the 7-year company-records rule applies instead of 5 years
+  - each client contract's privacy terms
+
+**Required changes:**
+1. **Lock order.** Lock the actor and target with `lockActorAndTarget` (ascending ids). Then lock all orders in ascending order, including the orders to re-route. Then lock the combined set of allowance accounts once. Do not let `OrderExits::leave` lock accounts per order, because that can deadlock across orders.
+2. **Re-routing.** Scan every pending client step in the contract, not only the leaver's orders. Reset `expires_at`, audit it, and notify through `StaffContracts::recipientsFor`. Plain Deactivate has the same gap: call re-route there too.
+3. **Undo.** Undo clears `left_on` only, so the person stays deactivated. It is refused gracefully when a new main admin now exists (`contract_user_one_main_admin`). Undo is **staff only**; there is no client button.
+4. **A leaver is refused for:** Reactivate, resending an invitation, and recycle-bin restore.
+5. **Purge.**
+   - Use scoped `withoutAuditing`, re-enabled in `finally`.
+   - The explicit `AuditRow` carries `contract_id` and field names only. The hash chain stays valid, because `Audit::create` links each row.
+   - Skip a user who has another live membership.
+6. **Personal data map** in the docs. List every place personal data is stored: Lunar order addresses, invitations, Stripe, ShipStation, backups and sent invoice PDFs. The purge never touches orders, the ledger, refunds or invoices.
+7. **"Remove personal data now".** A staff-only action with a step-up code. It frees the email for re-hire elsewhere and serves deletion requests. It is refused while there are open orders, unpaid invoices or failed refunds.
+8. **Partly shipped orders.** `PartiallyShipped` orders go on the staff list and are never passed to `leave`.
+9. **Extra tests:**
+   - two leavers marked at the same time
+   - a person marked during an approval
+   - running the purge again changes nothing
