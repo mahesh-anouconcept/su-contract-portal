@@ -29,6 +29,8 @@ final class StaffPermissions
             'description' => 'People in client contracts: who can sign in to each contract’s portal.',
             'permissions' => [
                 'Create:Membership' => 'Invite a contract’s main client admin',
+                'ViewAny:PersonAddress' => 'See people’s delivery addresses',
+                'Update:PersonAddress' => 'Add and change people’s delivery addresses',
             ],
         ],
         'Allowances' => [
@@ -71,7 +73,7 @@ final class StaffPermissions
      * Create:Membership moves to the people directory screen (task 11A), and Update:Contract to
      * the contract screen (task 8). Adjust:Allowance is an action permission.
      */
-    public const ACTION_ONLY = ['Create:Membership', 'Update:Contract', 'Adjust:Allowance', 'ViewAny:ContractVersion', 'Publish:Contract', 'ViewAny:Account', 'Update:Account', 'Approve:Order', 'Cancel:Order'];
+    public const ACTION_ONLY = ['Create:Membership', 'Update:Contract', 'Adjust:Allowance', 'ViewAny:ContractVersion', 'Publish:Contract', 'ViewAny:Account', 'Update:Account', 'Approve:Order', 'Cancel:Order', 'ViewAny:PersonAddress', 'Update:PersonAddress'];
 
     /** @return list<string> */
     public static function names(): array

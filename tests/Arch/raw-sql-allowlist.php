@@ -101,4 +101,11 @@ return [
         ["DB::unprepared(<<<'SQL'", 'Static DDL in up(): triggers that keep an order on its pinned version and refuse deletes and TRUNCATE. No user input.'],
         ["DB::unprepared(<<<'SQL'", 'Static DDL in down(): removes those triggers and functions. No user input.'],
     ],
+    'app/Support/AddressSuggestions.php' => [
+        ['DB::select("select set_config(\'statement_timeout\', ?, true)", [(string) self::TIME_BUDGET_MS]);', 'Static statement with a bound parameter: a transaction-local time budget for the public-data address search.'],
+    ],
+    'database/migrations/2026_12_10_140000_create_person_addresses_table.php' => [
+        ["DB::statement(\"alter table person_addresses add constraint person_addresses_valid check (state in ('ACT','NSW','NT','QLD','SA','TAS','VIC','WA') and postcode ~ '^[0-9]{4}\$' and country = 'AU')\");", 'Static PostgreSQL CHECK: a valid Australian state, four-digit postcode and country.'],
+        ["DB::statement('create unique index person_addresses_one_default on person_addresses (membership_id) where is_default');", 'Static PostgreSQL partial unique index: one default address per person. The schema builder has no partial indexes.'],
+    ],
 ];

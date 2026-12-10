@@ -246,9 +246,9 @@ final class ClientAccess
 
     /**
      * The signed-in person's membership, re-read under a row lock, active, with MFA, and holding
-     * the permission (or being the main admin).
+     * the permission (or being the main admin). For use inside a transaction.
      */
-    private function actor(Membership $by, ?string $permission = null, bool $mainAdminOnly = false): Membership
+    public function actor(Membership $by, ?string $permission = null, bool $mainAdminOnly = false): Membership
     {
         $fresh = $this->signedInIs($by) ? Membership::query()->whereKey($by->getKey())->lockForUpdate()->first() : null;
         $this->assertMayAct($fresh, $permission, $mainAdminOnly);

@@ -53,8 +53,8 @@ it('offers nothing for a destination the person has no address for', function ()
     publishVersion(contractParts(['sub_agent', 'person']));
     actAs($this->world['eastUser']);
 
-    // East is not under a sub-agent, and people's own addresses arrive with 12D.
-    expect($this->rules->choicesFor($this->world['eastUser']))->toBe([])
+    // East is not under a sub-agent, and the person has no address yet: only "needs address".
+    expect(choiceKeys($this->rules->choicesFor($this->world['eastUser'])))->toBe(['person:new'])
         ->and(fn () => $this->rules->resolve($this->world['eastUser'], 'branch:'.$this->world['east']->id))->toThrow(ContractRulesRefused::class);
 });
 

@@ -7,6 +7,7 @@ use App\Filament\Staff\Pages\AllowanceRequestsPage;
 use App\Filament\Staff\Pages\AllowanceSetup;
 use App\Filament\Staff\Pages\ContractVersionHistory;
 use App\Filament\Staff\Pages\OrderApprovalsPage;
+use App\Filament\Staff\Pages\PeopleAddresses;
 use App\Filament\Staff\Pages\PeopleAllowances;
 use App\Filament\Staff\Resources\Roles\RoleResource;
 use App\Filament\Staff\Resources\Staff\StaffResource;
@@ -104,6 +105,7 @@ return [
             ContractVersionHistory::class,
             AccountAddresses::class,
             OrderApprovalsPage::class,
+            PeopleAddresses::class,
         ],
     ],
 
