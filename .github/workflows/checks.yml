@@ -1,8 +1,9 @@
 name: Release checks
 
+# Runs once per change: on pull requests, and on main after a merge. Branch pushes without a PR do not run.
 on:
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
 
 permissions:
