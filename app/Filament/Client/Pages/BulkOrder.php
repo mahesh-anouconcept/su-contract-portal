@@ -112,7 +112,7 @@ class BulkOrder extends Page implements HasSchemas
                 ->id('bulk-order')
                 ->livewireSubmitHandler('place')
                 ->footer([Actions::make([Action::make('place')->label('Place the orders')->submit('place')])]),
-            View::make('filament.orders.bulk-results')->viewData(['results' => $this->results]),
+            View::make('filament.orders.bulk-results')->viewData(fn (): array => ['results' => $this->results]),
         ]);
     }
 
@@ -228,13 +228,14 @@ class BulkOrder extends Page implements HasSchemas
 
         foreach ($version === null ? [] : CheckoutFields::forOrderer($version) as $field) {
             $name = "fields.{$field['key']}";
-            $inputs[] = match (CheckoutFieldType::from($field['type'])) {
+            $input = match (CheckoutFieldType::from($field['type'])) {
                 CheckoutFieldType::Text => TextInput::make($name)->maxLength(CheckoutFields::MAX_LENGTH),
                 CheckoutFieldType::Number => TextInput::make($name)->numeric(),
                 CheckoutFieldType::Date => DatePicker::make($name)->format('Y-m-d'),
                 CheckoutFieldType::Choice => Select::make($name)->options(array_combine($field['choices'], $field['choices'])),
                 CheckoutFieldType::YesNo => Toggle::make($name),
-            }->label($field['label'])->required($field['required'] && $field['type'] !== CheckoutFieldType::YesNo->value);
+            };
+            $inputs[] = $input->label($field['label'])->required($field['required'] && $field['type'] !== CheckoutFieldType::YesNo->value);
         }
 
         return $inputs;
