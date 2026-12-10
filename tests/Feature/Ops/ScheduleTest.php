@@ -21,7 +21,7 @@ it('has every expected schedule entry', function () {
     expect(array_keys(scheduledEvents()))->toEqualCanonicalizing([
         'queue-work', 'health-heartbeat', 'health-check',
         'backup-run', 'backup-clean', 'backup-monitor',
-        'model-prune', 'prune-failed-jobs',
+        'model-prune', 'prune-failed-jobs', 'exports-prune',
         'allowances-reset', 'orders-expire', 'payments-send-refunds', 'payments-sweep',
     ]);
 });

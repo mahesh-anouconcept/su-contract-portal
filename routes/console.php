@@ -37,6 +37,9 @@ Schedule::command('backup:monitor')->name('backup-monitor')->dailyAt('03:00')->t
 Schedule::command('model:prune', ['--model' => [HealthCheckResultHistoryItem::class]])->name('model-prune')->dailyAt('03:30')->timezone('Australia/Sydney')->withoutOverlapping(60);
 Schedule::command('queue:prune-failed --hours=720')->name('prune-failed-jobs')->weeklyOn(0, '03:35')->timezone('Australia/Sydney')->withoutOverlapping(60);
 
+// Task F1: exported files hold people's names, so they are removed after a short retention (config ops.export_retention_hours).
+Schedule::command('exports:prune')->name('exports-prune')->hourly()->withoutOverlapping(30);
+
 // Task 12A: allowance resets. 03:30, because 02:00 doesn't exist on the daylight-saving change day.
 Schedule::command('allowances:reset')->name('allowances-reset')->dailyAt('03:30')->timezone('Australia/Sydney')->withoutOverlapping();
 

@@ -26,4 +26,9 @@ return [
     | The cron worker's per-job timeout in seconds. Must stay below the queue's retry_after.
     */
     'queue_job_timeout' => 60,
+
+    /*
+    | Exported files (CSV of people's names) are deleted, with their records, after this many hours.
+    */
+    'export_retention_hours' => (int) env('OPS_EXPORT_RETENTION_HOURS', 24),
 ];
