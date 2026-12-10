@@ -21,6 +21,7 @@ final readonly class PlannedLine
         public int $unitGstCents,
         public ?int $variantId = null,
         public string $type = 'product',
+        public ?float $taxPercent = null,
     ) {}
 
     public function lineTotalCents(): int

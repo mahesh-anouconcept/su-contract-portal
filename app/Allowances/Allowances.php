@@ -143,7 +143,7 @@ final class Allowances
                 $existing[$line->id] = AllowanceEntry::query()->where('order_line_id', $line->id)->where('type', AllowanceEntry::RESERVE)->orderBy('id')->get();
             }
 
-            $locked = $this->lockAccounts(array_values(array_map(fn (AllowanceAccount $account): int => $account->getKey(), $accounts)));
+            $locked = $this->lockCurrent(array_values(array_map(fn (AllowanceAccount $account): int => $account->getKey(), $accounts)));
             $needed = [];
 
             foreach ($requests as $request) {
@@ -306,7 +306,7 @@ final class Allowances
 
             $target = Membership::query()->whereKey($person->getKey())->firstOrFail();
             $account = $this->accountFor($target->getKey(), $groupId);
-            $locked = $this->lockAccounts([$account->getKey()])[$account->getKey()];
+            $locked = $this->lockCurrent([$account->getKey()])[$account->getKey()];
             $available = $this->available($locked->getKey());
 
             if ($available + $quantity < 0) {
@@ -368,7 +368,7 @@ final class Allowances
 
             $group = $this->rules->groupOfProduct($line->productId) ?? throw new AllowanceRefused('This item doesn’t count against an allowance.');
             $account = $this->accountFor($line->membershipId, $group);
-            $locked = $this->lockAccounts([$account->getKey()])[$account->getKey()];
+            $locked = $this->lockCurrent([$account->getKey()])[$account->getKey()];
             $covered = AllowanceEntry::query()->where('order_line_id', $line->id)->where('type', AllowanceEntry::COVER)->count();
             $coverable = $line->quantity - $line->returned - $covered;
 
@@ -401,6 +401,31 @@ final class Allowances
 
             return $posted;
         });
+    }
+
+    /**
+     * Locks the accounts, then rolls any whose period has ended to the current period, under the
+     * lock, so no spend or adjustment ever lands in (or draws on) an overdue period while the
+     * daily reset hasn't run yet. A reset is idempotent.
+     *
+     * @param  list<int>  $ids
+     * @return Collection<int, AllowanceAccount> keyed by id
+     */
+    private function lockCurrent(array $ids): Collection
+    {
+        $locked = $this->lockAccounts($ids);
+        $today = Periods::today();
+        $overdue = $locked->filter(fn (AllowanceAccount $account): bool => ! Periods::date($account->period_end)->greaterThan($today));
+
+        if ($overdue->isEmpty()) {
+            return $locked;
+        }
+
+        foreach ($overdue as $id => $account) {
+            $this->resetAccount($id, $today);
+        }
+
+        return $this->lockAccounts($ids);
     }
 
     /**

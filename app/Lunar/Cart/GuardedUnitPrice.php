@@ -55,6 +55,7 @@ final class GuardedUnitPrice
             throw new CartRefused(self::PACK_REFUSED);
         }
 
+        GstRate::require($purchasable, $taxZone instanceof TaxZone ? $taxZone : null);
         $price->setRelation('priceable', $purchasable);
         $line->unitPrice = new Price((int) $price->getRawOriginal('price'), $currency, 1);
         $line->unitPriceInclTax = new Price($price->priceIncTax($taxZone instanceof TaxZone ? $taxZone : null)->value, $currency, 1);

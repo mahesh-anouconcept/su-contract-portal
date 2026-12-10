@@ -16,5 +16,6 @@ final readonly class PricedItem
         public int $unitCents,
         public int $unitGstCents,
         public ?int $variantId = null,
+        public ?float $taxPercent = null,
     ) {}
 }

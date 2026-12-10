@@ -37,7 +37,7 @@
                                 <span>
                                     <strong>{{ $choice->name }}</strong>
                                     <span class="sf-badge sf-badge--ok" style="margin-left:.4rem">{{ str_replace('_', ' ', $choice->destination->value) }}</span><br>
-                                    <span class="sf-muted">{{ $choice->address['recipient'] !== '' ? $choice->address['recipient'].', ' : '' }}{{ $choice->address['line_one'] }}{{ $choice->address['line_two'] ? ', '.$choice->address['line_two'] : '' }}, {{ $choice->address['suburb'] }} {{ $choice->address['state'] }} {{ $choice->address['postcode'] }}</span>
+                                    <span class="sf-muted">{{ $choice->addressLabel() }}</span>
                                 </span>
                             </label>
                         @endif

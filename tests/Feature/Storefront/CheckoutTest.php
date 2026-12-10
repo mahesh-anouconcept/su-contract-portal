@@ -32,6 +32,10 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Lunar\Models\TaxClass;
+use Lunar\Models\TaxRateAmount;
+use Lunar\Models\TaxZone;
+use Spatie\LaravelBlink\BlinkFacade;
 use Tests\Support\StubOrderLines;
 
 const GST_PRICE = 1100; // $10.00 plus GST
@@ -385,5 +389,43 @@ describe('another contract', function () {
             ->and(fn () => app(Checkout::class)->place($this->theirs['eastUser']->id, ($this->branch)(), [], ($this->key)()))->toThrow(ModelNotFoundException::class)
             ->and(fn () => app(Checkout::class)->place($this->person->id, 'branch:'.$this->theirs['east']->id, [], ($this->key)()))->toThrow(ContractRulesRefused::class)
             ->and(checkoutData())->toBe($before);
+    });
+});
+
+describe('GST', function () {
+    it('writes the real rate in the tax breakdown', function () {
+        stockCart($this->person, $this->w['tops'], 2);
+        $order = ($this->place)();
+
+        expect(Order::query()->sole()->tax_breakdown[0])->toMatchArray(['description' => 'GST', 'percentage' => 10, 'total' => 200])
+            ->and(OrderLine::query()->sole()->tax_breakdown[0]['percentage'])->toEqual(10)
+            ->and($order->gst_total_cents)->toBe(200);
+    });
+
+    it('refuses an item when the store has no default tax zone', function () {
+        stockCart($this->person, $this->w['tops'], 1);
+        TaxZone::query()->update(['default' => false]);
+        $before = checkoutData();
+
+        expect(fn () => ($this->place)())->toThrow(CartRefused::class, 'GST rate')->and(checkoutData())->toBe($before);
+    });
+
+    it('refuses an item whose tax class has no rate', function () {
+        stockCart($this->person, $this->w['tops'], 1);
+        TaxRateAmount::query()->delete();
+        $before = checkoutData();
+
+        expect(fn () => ($this->place)())->toThrow(CartRefused::class, 'GST rate')->and(checkoutData())->toBe($before);
+    });
+
+    it('allows a tax class the config lists as GST-free, with a 0% breakdown', function () {
+        TaxRateAmount::query()->delete();
+        BlinkFacade::flush(); // Lunar remembers tax rates for the request
+        config(['tax.gst_free_tax_classes' => [TaxClass::query()->where('default', true)->value('name')]]);
+        stockCart($this->person, $this->w['tops'], 1);
+        $order = ($this->place)();
+
+        expect($order->gst_total_cents)->toBe(0)
+            ->and(Order::query()->sole()->tax_breakdown[0]['percentage'])->toEqual(0);
     });
 });
