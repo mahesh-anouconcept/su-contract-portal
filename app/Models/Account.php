@@ -6,6 +6,8 @@ use App\Enums\AustralianState;
 use App\Enums\WhoOrders;
 use App\Models\Concerns\BelongsToContract;
 use App\Models\Contracts\ContractOwned;
+use App\Restore\Recoverable;
+use App\Restore\RecycleBinRecord;
 use Database\Factories\AccountFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -32,13 +34,15 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property string|null $address_phone
  * @property string|null $address_instructions
  */
-class Account extends Model implements AuditableContract, ContractOwned
+class Account extends Model implements AuditableContract, ContractOwned, Recoverable
 {
     use Auditable;
     use BelongsToContract;
 
     /** @use HasFactory<AccountFactory> */
     use HasFactory;
+
+    use RecycleBinRecord;
 
     /** @var list<string> */
     protected $fillable = ['name', 'who_orders', 'parent_id'];
@@ -62,6 +66,39 @@ class Account extends Model implements AuditableContract, ContractOwned
     public function hasAddress(): bool
     {
         return $this->address_line_one !== null;
+    }
+
+    public static function recycleTypeLabel(): string
+    {
+        return 'Account';
+    }
+
+    public function recycleLabel(): string
+    {
+        return $this->name;
+    }
+
+    public static function clientMayRestore(): bool
+    {
+        return true;
+    }
+
+    /** @return list<string> */
+    public static function rebuildable(): array
+    {
+        return ['name'];
+    }
+
+    /** @return array<string, list<mixed>> */
+    public static function rebuildRules(): array
+    {
+        return ['name' => ['required', 'string', 'max:255']];
+    }
+
+    /** @return list<Model|null> */
+    public function restoreParents(): array
+    {
+        return [$this->parent_id === null ? null : $this->parent()->withTrashed()->first()];
     }
 
     /** @return BelongsTo<Account, $this> */

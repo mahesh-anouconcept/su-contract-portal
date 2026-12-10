@@ -117,6 +117,10 @@ final class StaffRoles
             return;
         }
 
+        if (RestoreGrants::holds($target) && ! PanelAccess::isActiveSuperAdmin($by)) {
+            throw new StaffRoleRefused('Only a super admin can change someone who is allowed to restore.');
+        }
+
         $held = $this->permissionsOf($by);
 
         foreach ($changed as $role) {

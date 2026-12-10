@@ -25,6 +25,7 @@ use App\Filament\Client\Pages\OrderApprovalsInbox;
 use App\Filament\Client\Pages\OrderConfirmationPage;
 use App\Filament\Client\Pages\PrivacyNotice;
 use App\Filament\Client\Pages\ProductPage;
+use App\Filament\Client\Pages\RecycleBinPage;
 use App\Filament\Client\Pages\Shop;
 use App\Filament\Client\Pages\SpendSummary;
 use App\Filament\Client\Pages\TeamAllowances;
@@ -106,7 +107,7 @@ class ClientPanelProvider extends PanelProvider
             ->favicon(fn (): string => asset('images/brand/icon.png'))
             ->colors(['primary' => '#242256'])
             ->login(Login::class)
-            ->pages([Shop::class, ProductPage::class, CartPage::class, CheckoutPage::class, OrderConfirmationPage::class, AcceptTerms::class, PrivacyNotice::class, MyAllowance::class, MyOrders::class, BulkOrder::class, TeamOrders::class, TeamAllowances::class, SpendSummary::class, OrderApprovalsInbox::class, MyDetails::class, EmailSettingsPage::class])
+            ->pages([Shop::class, ProductPage::class, CartPage::class, CheckoutPage::class, OrderConfirmationPage::class, AcceptTerms::class, PrivacyNotice::class, MyAllowance::class, MyOrders::class, BulkOrder::class, TeamOrders::class, TeamAllowances::class, SpendSummary::class, OrderApprovalsInbox::class, MyDetails::class, EmailSettingsPage::class, RecycleBinPage::class])
             ->authenticatedRoutes(function (): void {
                 Route::get('/shop/media/{productId}/{mediaId}/{size?}', ShopMediaController::class)
                     ->whereNumber(['productId', 'mediaId'])->whereIn('size', ['small', 'medium', 'original'])->name('shop-media');

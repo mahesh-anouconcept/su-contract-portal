@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
+use Lunar\Admin\Models\Staff;
 use Stripe\StripeClient;
 use Tests\Support\StubPayableOrders;
 
@@ -23,11 +24,21 @@ define('SK', fakeKey('sk_test', 'AbCdEf1234567890WXYZ'));
 define('PK', fakeKey('pk_test', 'AbCdEf1234567890'));
 define('WH', fakeKey('whsec', 'AbCdEf1234567890'));
 
+/** A code works once and only the current time step (plus one either side) is accepted, so a later code moves the test clock on one step. */
+function integrationCode(Staff $by, bool $nextStep = false): string
+{
+    if ($nextStep) {
+        test()->travel(30)->seconds();
+    }
+
+    return totp($by);
+}
+
 beforeEach(function () {
     usePanel('lunar');
     $this->admin = signedIn(superAdmin());
     $this->steps = 0;
-    $this->code = fn (): string => totp($this->admin, $this->steps++);
+    $this->code = fn (): string => integrationCode($this->admin, $this->steps++ > 0);
 });
 
 describe('access', function () {
@@ -74,7 +85,7 @@ describe('access', function () {
         }
 
         // $other is a real super admin, but the signed-in person is $this->admin.
-        expect(fn () => $manager->save('stripe', $input, totp($other), $other))->toThrow(AuthorizationException::class)
+        expect(fn () => $manager->save('stripe', $input, integrationCode($other), $other))->toThrow(AuthorizationException::class)
             ->and(IntegrationSetting::count())->toBe(0);
     });
 
@@ -82,8 +93,8 @@ describe('access', function () {
         $other = staffWith(StaffPermissions::names());
         $other = signedIn($other);
 
-        expect(fn () => app(ManageIntegrations::class)->save('stripe', ['secret_key' => SK], totp($other), $other))->toThrow(AuthorizationException::class)
-            ->and(fn () => app(ManageIntegrations::class)->clear('stripe', totp($other, 1), $other))->toThrow(AuthorizationException::class)
+        expect(fn () => app(ManageIntegrations::class)->save('stripe', ['secret_key' => SK], integrationCode($other), $other))->toThrow(AuthorizationException::class)
+            ->and(fn () => app(ManageIntegrations::class)->clear('stripe', integrationCode($other, true), $other))->toThrow(AuthorizationException::class)
             ->and(fn () => app(ManageIntegrations::class)->testStripe($other))->toThrow(AuthorizationException::class)
             ->and(IntegrationSetting::count())->toBe(0);
     });
@@ -114,7 +125,7 @@ describe('saving', function () {
         $manager = app(ManageIntegrations::class);
         expect(fn () => $manager->save('stripe', ['secret_key' => SK], null, $this->admin))->toThrow(ValidationException::class);
 
-        $code = totp($this->admin);
+        $code = integrationCode($this->admin);
         $manager->save('stripe', ['secret_key' => SK], $code, $this->admin);
         expect(fn () => $manager->save('stripe', ['secret_key' => fakeKey('sk_test', 'AnotherKey123456')], $code, $this->admin))->toThrow(ValidationException::class)
             ->and(fn () => $manager->clear('stripe', null, $this->admin))->toThrow(ValidationException::class)
@@ -123,13 +134,13 @@ describe('saving', function () {
 
     it('does not use a code confirmed for one group on another', function () {
         $manager = app(ManageIntegrations::class);
-        app(StepUp::class)->confirm('staff', ManageIntegrations::stepUpAction('save', 'shipstation'), 0, totp($this->admin));
+        app(StepUp::class)->confirm('staff', ManageIntegrations::stepUpAction('save', 'shipstation'), 0, integrationCode($this->admin));
 
         expect(fn () => $manager->save('stripe', ['secret_key' => SK], null, $this->admin))->toThrow(ValidationException::class);
     });
 
     it('checks formats', function (string $field, string $value) {
-        expect(fn () => app(ManageIntegrations::class)->save('stripe', ['mode' => 'test', $field => $value], totp($this->admin), $this->admin))->toThrow(ValidationException::class)
+        expect(fn () => app(ManageIntegrations::class)->save('stripe', ['mode' => 'test', $field => $value], integrationCode($this->admin), $this->admin))->toThrow(ValidationException::class)
             ->and(IntegrationSetting::count())->toBe(0);
     })->with([
         'publishable' => ['publishable_key', fakeKey('sk_test', 'AbCdEf1234567890')],
@@ -139,35 +150,35 @@ describe('saving', function () {
     ]);
 
     it('accepts a restricted key', function () {
-        app(ManageIntegrations::class)->save('stripe', ['mode' => 'test', 'secret_key' => fakeKey('rk_test', 'AbCdEf1234567890')], totp($this->admin), $this->admin);
+        app(ManageIntegrations::class)->save('stripe', ['mode' => 'test', 'secret_key' => fakeKey('rk_test', 'AbCdEf1234567890')], integrationCode($this->admin), $this->admin);
         expect(app(Integrations::class)->get('stripe.secret_key'))->toBe(fakeKey('rk_test', 'AbCdEf1234567890'));
     });
 
     it('refuses a key whose mode differs from the chosen mode, and a mode change that leaves a stored key behind', function () {
         $manager = app(ManageIntegrations::class);
-        expect(fn () => $manager->save('stripe', ['mode' => 'test', 'secret_key' => fakeKey('sk_live', 'AbCdEf1234567890')], totp($this->admin), $this->admin))->toThrow(ValidationException::class);
+        expect(fn () => $manager->save('stripe', ['mode' => 'test', 'secret_key' => fakeKey('sk_live', 'AbCdEf1234567890')], integrationCode($this->admin), $this->admin))->toThrow(ValidationException::class);
 
-        $manager->save('stripe', ['mode' => 'test', 'secret_key' => SK], totp($this->admin, 1), $this->admin);
+        $manager->save('stripe', ['mode' => 'test', 'secret_key' => SK], integrationCode($this->admin, true), $this->admin);
         app()->detectEnvironment(fn () => 'production');
-        expect(fn () => $manager->save('stripe', ['mode' => 'live'], totp($this->admin, 2), $this->admin))->toThrow(ValidationException::class, 'Replace it too');
+        expect(fn () => $manager->save('stripe', ['mode' => 'live'], integrationCode($this->admin, true), $this->admin))->toThrow(ValidationException::class, 'Replace it too');
     });
 
     it('refuses live keys and live mode outside production, and allows them in production', function () {
         $manager = app(ManageIntegrations::class);
         $live = ['mode' => 'live', 'publishable_key' => fakeKey('pk_live', 'AbCdEf1234567890'), 'secret_key' => fakeKey('sk_live', 'AbCdEf1234567890')];
 
-        expect(fn () => $manager->save('stripe', $live, totp($this->admin), $this->admin))->toThrow(ValidationException::class, 'production')
+        expect(fn () => $manager->save('stripe', $live, integrationCode($this->admin), $this->admin))->toThrow(ValidationException::class, 'production')
             ->and(IntegrationSetting::count())->toBe(0);
 
         app()->detectEnvironment(fn () => 'production');
-        $manager->save('stripe', $live, totp($this->admin, 1), $this->admin);
+        $manager->save('stripe', $live, integrationCode($this->admin, true), $this->admin);
         expect(app(Integrations::class)->stripeMode())->toBe('live');
     });
 });
 
 describe('secrets stay secret', function () {
     it('stores the secret encrypted, not as plain text', function () {
-        app(ManageIntegrations::class)->save('stripe', ['mode' => 'test', 'secret_key' => SK, 'publishable_key' => PK], totp($this->admin), $this->admin);
+        app(ManageIntegrations::class)->save('stripe', ['mode' => 'test', 'secret_key' => SK, 'publishable_key' => PK], integrationCode($this->admin), $this->admin);
 
         $raw = DB::table('integration_settings')->where('key', 'stripe.secret_key')->first();
 
@@ -178,7 +189,7 @@ describe('secrets stay secret', function () {
     });
 
     it('never puts a stored secret in the page HTML or the Livewire payload', function () {
-        app(ManageIntegrations::class)->save('stripe', ['mode' => 'test', 'secret_key' => SK, 'webhook_secret' => WH], totp($this->admin), $this->admin);
+        app(ManageIntegrations::class)->save('stripe', ['mode' => 'test', 'secret_key' => SK, 'webhook_secret' => WH], integrationCode($this->admin), $this->admin);
         $page = $this->get('/admin/integrations')->assertOk()->assertSee('set, ends …'.substr(SK, -4));
         $body = $page->getContent();
         $component = Livewire::test(IntegrationsPage::class)->mountAction('stripe');
@@ -192,9 +203,9 @@ describe('secrets stay secret', function () {
 
     it('writes audit rows that say a secret changed but never hold it', function () {
         $manager = app(ManageIntegrations::class);
-        $manager->save('stripe', ['mode' => 'test', 'secret_key' => SK], totp($this->admin), $this->admin);
-        $manager->save('stripe', ['secret_key' => fakeKey('sk_test', 'SecondSecret9999999')], totp($this->admin, 1), $this->admin);
-        $manager->clear('stripe', totp($this->admin, 2), $this->admin);
+        $manager->save('stripe', ['mode' => 'test', 'secret_key' => SK], integrationCode($this->admin), $this->admin);
+        $manager->save('stripe', ['secret_key' => fakeKey('sk_test', 'SecondSecret9999999')], integrationCode($this->admin, true), $this->admin);
+        $manager->clear('stripe', integrationCode($this->admin, true), $this->admin);
 
         $audits = DB::table('audits')->where('auditable_type', (new IntegrationSetting)->getMorphClass())->get();
         $text = $audits->toJson();
@@ -214,12 +225,12 @@ describe('the reader', function () {
         expect($reader->get('stripe.secret_key'))->toBe(fakeKey('sk_test', 'FromEnv1234567890'))
             ->and($reader->source('stripe.secret_key'))->toBe('server');
 
-        app(ManageIntegrations::class)->save('stripe', ['secret_key' => SK], totp($this->admin), $this->admin);
+        app(ManageIntegrations::class)->save('stripe', ['secret_key' => SK], integrationCode($this->admin), $this->admin);
 
         expect(app(Integrations::class)->get('stripe.secret_key'))->toBe(SK)
             ->and(app(Integrations::class)->source('stripe.secret_key'))->toBe('saved');
 
-        app(ManageIntegrations::class)->clear('stripe', totp($this->admin, 1), $this->admin);
+        app(ManageIntegrations::class)->clear('stripe', integrationCode($this->admin, true), $this->admin);
 
         expect(app(Integrations::class)->get('stripe.secret_key'))->toBe(fakeKey('sk_test', 'FromEnv1234567890'));
     });
@@ -234,11 +245,11 @@ describe('the reader', function () {
     });
 
     it('reads a changed key on the next request, for the Stripe client', function () {
-        app(ManageIntegrations::class)->save('stripe', ['secret_key' => SK], totp($this->admin), $this->admin);
+        app(ManageIntegrations::class)->save('stripe', ['secret_key' => SK], integrationCode($this->admin), $this->admin);
         $first = app(StripeClient::class);
         expect(app(StripeClient::class))->toBe($first);
 
-        app(ManageIntegrations::class)->save('stripe', ['secret_key' => fakeKey('sk_test', 'NextKey123456789')], totp($this->admin, 1), $this->admin);
+        app(ManageIntegrations::class)->save('stripe', ['secret_key' => fakeKey('sk_test', 'NextKey123456789')], integrationCode($this->admin, true), $this->admin);
 
         expect(app(StripeClient::class)->getApiKey())->toBe(fakeKey('sk_test', 'NextKey123456789'));
     });
@@ -253,7 +264,7 @@ describe('the reader', function () {
 
 describe('Stripe readers use the setting', function () {
     it('verifies webhooks with the saved signing secret', function () {
-        app(ManageIntegrations::class)->save('stripe', ['webhook_secret' => WH], totp($this->admin), $this->admin);
+        app(ManageIntegrations::class)->save('stripe', ['webhook_secret' => WH], integrationCode($this->admin), $this->admin);
         app()->forgetInstance(Integrations::class);
         config()->set('services.stripe.webhook_secret', fakeKey('whsec', 'fromenv'));
 
@@ -356,7 +367,7 @@ describe('Stripe client and events', function () {
 
     it('ignores a test event when the site is in live mode', function () {
         app()->detectEnvironment(fn () => 'production');
-        app(ManageIntegrations::class)->save('stripe', ['mode' => 'live', 'secret_key' => fakeKey('sk_live', 'AbCdEf1234567890')], totp($this->admin), $this->admin);
+        app(ManageIntegrations::class)->save('stripe', ['mode' => 'live', 'secret_key' => fakeKey('sk_live', 'AbCdEf1234567890')], integrationCode($this->admin), $this->admin);
         [$body, $headers] = signedStripeEvent('payment_intent.succeeded', ['id' => 'pi_9', 'metadata' => []], 'evt_t_9');
 
         test()->call('POST', '/stripe/webhook', [], [], [], ['HTTP_STRIPE_SIGNATURE' => $headers['Stripe-Signature'], 'CONTENT_TYPE' => 'application/json'], $body)->assertOk();
@@ -394,7 +405,7 @@ describe('after the app key changes', function () {
         DB::table('integration_settings')->insert(['key' => 'stripe.secret_key', 'secret' => $foreign, 'secret_set' => true, 'secret_version' => 1, 'created_at' => now(), 'updated_at' => now()]);
         $new = fakeKey('sk_test', 'ReplacementAfterKeyChange');
 
-        app(ManageIntegrations::class)->save('stripe', ['mode' => 'test', 'secret_key' => $new], totp($this->admin), $this->admin);
+        app(ManageIntegrations::class)->save('stripe', ['mode' => 'test', 'secret_key' => $new], integrationCode($this->admin), $this->admin);
 
         expect(app(Integrations::class)->get('stripe.secret_key'))->toBe($new)
             ->and(IntegrationSetting::query()->where('key', 'stripe.secret_key')->count())->toBe(1)
@@ -408,7 +419,7 @@ describe('after the app key changes', function () {
 
         expect(app(Integrations::class)->get('stripe.secret_key'))->toBeNull();
 
-        app(ManageIntegrations::class)->clear('stripe', totp($this->admin), $this->admin);
+        app(ManageIntegrations::class)->clear('stripe', integrationCode($this->admin), $this->admin);
 
         expect(IntegrationSetting::count())->toBe(0)
             ->and(DB::table('audits')->where('auditable_type', (new IntegrationSetting)->getMorphClass())->where('event', 'deleted')->count())->toBe(1);

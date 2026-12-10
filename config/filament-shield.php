@@ -14,6 +14,7 @@ use App\Filament\Staff\Pages\IntegrationsPage;
 use App\Filament\Staff\Pages\OrderApprovalsPage;
 use App\Filament\Staff\Pages\PeopleAddresses;
 use App\Filament\Staff\Pages\PeopleAllowances;
+use App\Filament\Staff\Pages\RecycleBinPage;
 use App\Filament\Staff\Resources\Products\ProductResource;
 use App\Filament\Staff\Resources\Roles\RoleResource;
 use App\Filament\Staff\Resources\Staff\StaffResource;
@@ -119,6 +120,7 @@ return [
             PeopleAddresses::class,
             IntegrationsPage::class, // Task 21: checks the super admin role itself
             ContractCatalogue::class, // checked by its own registry permissions (App\Auth\StaffPermissions::ACTION_ONLY)
+            RecycleBinPage::class, // gated by `restore.any`, which is never a stored permission
         ],
     ],
 

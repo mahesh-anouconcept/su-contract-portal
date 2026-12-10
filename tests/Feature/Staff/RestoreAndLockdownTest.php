@@ -1,11 +1,13 @@
 <?php
 
 use App\Auth\RestoreGrants;
+use App\Auth\StaffAccounts;
 use App\Auth\StaffPermissions;
 use App\Auth\StaffRoleRefused;
 use App\Auth\StaffRoles;
 use App\Lunar\LunarPanelServiceProvider;
 use App\Models\Permission;
+use App\Models\Role;
 use App\Models\StaffRestoreGrant;
 use App\Models\User;
 use App\Policies\RolePolicy;
@@ -151,4 +153,66 @@ it('retires Lunar\'s own staff screens: their routes no longer exist', function 
     $this->get('/admin/staff/access-control')->assertNotFound();
     $this->get('/admin/staff/create')->assertNotFound();
     $this->get('/admin/staff/1/edit')->assertNotFound();
+});
+
+/** A staff member holding an active restore grant, plus a non-super admin with every permission. */
+function grantHolder(): array
+{
+    $admin = superAdmin();
+    $holder = staffMember();
+    test()->actingAs($admin, 'staff');
+    stepUp($admin, RestoreGrants::STEP_UP_GRANT, $holder->id);
+    app(RestoreGrants::class)->grant($holder, $admin);
+
+    return [$admin, $holder, staffWith(StaffPermissions::names())];
+}
+
+it('refuses every change to a restore grant holder by anyone but an active super admin', function () {
+    [$admin, $holder, $manager] = grantHolder();
+    $roles = app(StaffRoles::class);
+    $accounts = app(StaffAccounts::class);
+    $this->actingAs($manager, 'staff');
+    $role = Role::query()->where('name', 'Order desk')->firstOrFail();
+    $other = Role::query()->where('name', '!=', 'Order desk')->where('name', '!=', 'super_admin')->firstOrFail();
+
+    expect(fn () => $roles->setRoles($holder, [], $manager))->toThrow(StaffRoleRefused::class, 'allowed to restore')
+        ->and(fn () => $roles->setRoles($holder, [$role->id, $other->id], $manager))->toThrow(StaffRoleRefused::class, 'allowed to restore')
+        ->and(fn () => $accounts->deactivate($holder, $manager))->toThrow(StaffRoleRefused::class, 'allowed to restore');
+
+    expect(rolesOf($holder))->toBe(['Order desk'])
+        ->and($holder->fresh()->deactivated_at)->toBeNull()
+        ->and(RestoreGrants::holds($holder))->toBeTrue();
+
+    $holder->forceFill(['deactivated_at' => now()])->save();
+    expect(fn () => $accounts->reactivate($holder->fresh(), $manager))->toThrow(StaffRoleRefused::class, 'allowed to restore');
+});
+
+it('lets a super admin change a grant holder, and revokes the grant, audited, when they are deactivated', function () {
+    [$admin, $holder, $manager] = grantHolder();
+    $this->actingAs($admin, 'staff');
+    $other = Role::query()->where('name', '!=', 'Order desk')->where('name', '!=', 'super_admin')->firstOrFail();
+    $roles = app(StaffRoles::class);
+
+    $roles->setRoles($holder, [$other->id], $admin);
+    expect(rolesOf($holder))->toBe([$other->name])->and(RestoreGrants::holds($holder))->toBeTrue();
+
+    app(StaffAccounts::class)->deactivate($holder, $admin);
+
+    $grant = StaffRestoreGrant::query()->where('staff_id', $holder->id)->firstOrFail();
+    expect(RestoreGrants::holds($holder))->toBeFalse()
+        ->and($grant->revoked_by)->toBe($admin->id)
+        ->and(DB::table('audits')->where('auditable_type', $grant->getMorphClass())->where('auditable_id', $grant->id)->where('event', 'updated')->count())->toBeGreaterThan(0);
+
+    app(StaffAccounts::class)->reactivate($holder->fresh(), $admin);
+    expect(Gate::forUser($holder->fresh())->allows('restore.any'))->toBeFalse();
+});
+
+it('still lets a non super admin change and deactivate staff who hold no grant', function () {
+    $manager = staffWith(StaffPermissions::names());
+    $plain = staffMember();
+    $this->actingAs($manager, 'staff');
+
+    app(StaffAccounts::class)->deactivate($plain, $manager);
+
+    expect($plain->fresh()->deactivated_at)->not->toBeNull();
 });

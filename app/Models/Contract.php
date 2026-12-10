@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\ContractStatus;
 use App\Models\Concerns\AuditedWrites;
+use App\Models\Concerns\RefusesDeletion;
 use Database\Factories\ContractFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -13,6 +14,8 @@ use OwenIt\Auditing\Auditable;
 use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
 /**
+ * Archived (Task 19), never deleted: orders, versions and audit rows depend on contracts.
+ *
  * @property int $id
  * @property string $name
  * @property string|null $client_name The client's name, kept from the Client details block (never mass-assigned)
@@ -26,6 +29,8 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property string|null $help_email
  * @property string|null $help_phone
  * @property string|null $entry_key The random key in the branded sign-in address (task 7B)
+ * @property string|null $archived_from The status before archiving; comes back on archive restore
+ * @property Carbon|null $archived_at
  */
 class Contract extends Model implements AuditableContract
 {
@@ -34,6 +39,8 @@ class Contract extends Model implements AuditableContract
 
     /** @use HasFactory<ContractFactory> */
     use HasFactory;
+
+    use RefusesDeletion;
 
     /** @var list<string> */
     protected $fillable = ['name', 'status', 'ends_on'];
@@ -44,6 +51,7 @@ class Contract extends Model implements AuditableContract
         return [
             'status' => ContractStatus::class,
             'ends_on' => 'date',
+            'archived_at' => 'datetime',
         ];
     }
 
