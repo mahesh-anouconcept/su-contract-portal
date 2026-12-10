@@ -83,7 +83,7 @@ Not built here. It is recorded for the tasks that build it.
 ## Rules for later tasks
 
 - **Contract ending (the task that ends contracts):** the Contract dates tab writes `contracts.ends_on` when the tab is saved, not when a version is published. That is a known gap. Dates and access must change at the moment of publish or at the version's start, never on a tab save. The ending task must decide where the end date is read from (the live version) and stop treating the column as authoritative.
-- **Concurrent edits:** each tab and the publish dialog carry a fingerprint of what they loaded (`ContractParts::token()`, `stateToken()`). A save or publish is refused if the parts changed since. Any new writer of parts must pass the fingerprint.
+- **Concurrent edits:** each tab and the publish dialog carry a fingerprint of what they loaded (`ContractParts::token()`, `stateToken()`). A save or publish is refused if the parts changed since. Any new writer of parts must lock the contract row before it writes, and must pass the fingerprint.
 
 ## Open points
 
