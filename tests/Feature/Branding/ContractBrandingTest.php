@@ -10,11 +10,13 @@ use App\Models\ClientRole;
 use App\Models\Contract;
 use App\Support\ContractContext;
 use Filament\Facades\Filament;
+use Filament\Support\Colors\Color;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
@@ -200,6 +202,24 @@ describe('audit', function () {
     });
 });
 
+describe('temporary uploads', function () {
+    it('refuses an SVG and an oversized temporary upload at the Livewire upload endpoint', function () {
+        $rules = config('livewire.temporary_file_upload.rules');
+
+        expect(Validator::make(['file' => UploadedFile::fake()->createWithContent('x.svg', '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>')], ['file' => $rules])->fails())->toBeTrue()
+            ->and(Validator::make(['file' => UploadedFile::fake()->image('big.png', 10, 10)->size(1025)], ['file' => $rules])->fails())->toBeTrue()
+            ->and(Validator::make(['file' => UploadedFile::fake()->image('ok.png', 10, 10)], ['file' => $rules])->passes())->toBeTrue()
+            ->and(config('livewire.temporary_file_upload.preview_mimes'))->not->toContain('svg');
+    });
+
+    it('refuses an SVG sent through Livewire’s own upload on the branding form', function () {
+        Livewire::withQueryParams(['contract' => $this->a->id])->test(ContractBrandPage::class)
+            ->mountAction('editBrand')
+            ->set('mountedActions.0.data.logo', [UploadedFile::fake()->createWithContent('x.svg', '<svg xmlns="http://www.w3.org/2000/svg"></svg>')])
+            ->assertHasErrors();
+    });
+});
+
 describe('the client panel', function () {
     function openPortalAs($membership): void
     {
@@ -222,12 +242,14 @@ describe('the client panel', function () {
         $page = $this->get('/my-details');
         $page->assertOk()->assertSee('Alpha Uniforms')->assertDontSee('Bravo Uniforms')->assertSee('Supplied by Southern Uniforms')
             ->assertSee(route('brand.logo', absolute: false), false);
-        $alphaCss = $page->getContent();
+        $alphaPrimary = Color::hex('#1F3A8A')[600];
+        $bravoPrimary = Color::hex('#7F1D1D')[600];
+        expect($page->getContent())->toContain($alphaPrimary)->not->toContain($bravoPrimary);
 
         openPortalAs($bravoMember);
         $page = $this->get('/my-details');
         $page->assertOk()->assertSee('Bravo Uniforms')->assertDontSee('Alpha Uniforms')->assertDontSee('/brand/logo?', false);
-        expect($page->getContent())->not->toBe($alphaCss);
+        expect($page->getContent())->toContain($bravoPrimary)->not->toContain($alphaPrimary);
     });
 
     it('shows the help contact escaped, and the Southern Uniforms brand when nothing is set', function () {

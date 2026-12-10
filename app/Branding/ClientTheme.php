@@ -3,6 +3,7 @@
 namespace App\Branding;
 
 use App\Models\Contract;
+use Filament\Support\Colors\ColorManager;
 use Filament\Support\Facades\FilamentColor;
 
 /**
@@ -21,7 +22,13 @@ final class ClientTheme
             $colours['info'] = $brand->accent;
         }
 
-        FilamentColor::register($colours);
+        // Filament caches its palette on first use and ignores later registrations, and keeps
+        // every FilamentColor::register() for later requests. A fresh manager (it re-runs the
+        // panel's own registrations) with this contract's colours added directly makes the
+        // colours exactly this contract's, whatever was rendered before.
+        app()->forgetInstance(ColorManager::class);
+        FilamentColor::clearResolvedInstance(ColorManager::class);
+        app(ColorManager::class)->register($colours);
 
         return $brand;
     }
