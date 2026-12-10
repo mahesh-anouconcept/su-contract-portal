@@ -72,7 +72,7 @@ final class CheckoutFields
     {
         $fields = self::forOrderer($version);
         $known = array_map(
-            fn (mixed $value): mixed => is_string($value) ? (ContractSnapshot::plain($value) ?: null) : $value,
+            fn (mixed $value): mixed => is_string($value) ? (ContractSnapshot::plain($value) === '' ? null : ContractSnapshot::plain($value)) : $value,
             array_intersect_key($input, array_flip(array_column($fields, 'key'))),
         );
         $names = [];
