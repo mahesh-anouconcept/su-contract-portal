@@ -76,3 +76,5 @@ Every task gets a short plan (what, who, what could go wrong, tests) and a Claud
   - push.
 - **Nobody waits for an absent agent (owner, 10 December).** If Codex is out, Claude builds and reviews (interim review) and work goes on in stacked pull requests. Codex reviews the waiting pull requests when it is back, oldest first, then they merge in order.
 - **Slipping:** if a day slips, the owner hears that day, with what moves and why. The freeze date (3 January) does not move.
+
+- **Acceptance (task A1):** every existing contract is rebuilt on staging and passes its journeys before go-live. Rule sheets are written as soon as read-only Aeralife access exists.

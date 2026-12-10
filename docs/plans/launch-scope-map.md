@@ -146,8 +146,39 @@ Each gap is assigned to an existing task, so its builder covers it. Rows marked 
 | Application error tracking | **20** | Free option only: Laravel's log, mailed by health checks; no paid service |
 | eParcel labels and daily manifest | **16** | Through ShipStation |
 | Stale docs: task 15 header still lists Xero; the design's host says Laravel Cloud | Lead fixes now | AGENTS.md (cPanel) wins |
-| Moving off the Aeralife portal (data migration, opening allowance balances, running both, redirects) | **owner** | The design says existing contracts aren't migrated; the brief says replace. Needs one answer |
+| Moving off the Aeralife portal | **Decided (owner, 10 Dec 2026): no migration** | Existing contracts are not moved. Instead, task A1 rebuilds and tests every one of them |
 
 **Can wait until after launch:** size guide tool, an accessibility audit, overdue-invoice reminders, low-allowance emails, Xero, and holding stock while items sit in a cart.
 
 **Cuts suggested by the review (not taken):** the owner requires every module working at launch, so nothing is cut. If the 27 December checkpoint slips, these would be considered first: point-in-time screens in 19, extra dashboards in 11B, the k6 load test, bulk approve in 13B, exchanges in 16, and global search in 11A.
+
+## Task A1: Acceptance testing with every existing contract (owner, 10 December 2026)
+
+**Owner's words:** "we are not going to migrate existing contracts to this portal but we will extensively test it in real time with all existing contracts and it has to satisfy everything."
+
+- **What:** in staging, rebuild **every current contract** with the contract builder:
+  - its products and prices;
+  - who pays;
+  - allowances and resets;
+  - approvals;
+  - delivery and checkout fields;
+  - roles, branches and sub-agents.
+
+  Then run its real journeys end to end:
+  - invite;
+  - order: allowance, card, mixed, ordering for others;
+  - approve or reject;
+  - pay;
+  - ship (ShipStation sandbox);
+  - return, exchange or cover;
+  - refund (Stripe test mode);
+  - invoice;
+  - reports;
+  - contract end.
+
+  Use synthetic people only. No real customer data goes into staging.
+- **Pass rule:** every rule each contract has today works in the new portal, or is written down as a gap and fixed before go-live. Nothing is left as "close enough".
+- **Source of the rules:** the current Aeralife portal, **read-only** (rulebook rule 9). An agent records each contract's settings in `docs/acceptance/<contract>.md` (no personal data) before rebuilding it.
+- **Automation:** each contract's rule sheet becomes an automated end-to-end acceptance test, so it is checked again on every release.
+- **When:** contract sheets are written as soon as read-only access exists. Rebuilds start once 13A, 14, 15 and 16 are on staging. **All contracts pass before go-live.**
+- **Owner action:** read-only Aeralife admin access, or an export of each contract's settings. This is needed now, because it is on the critical path.
