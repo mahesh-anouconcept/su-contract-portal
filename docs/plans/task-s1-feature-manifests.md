@@ -91,5 +91,5 @@ Fable approved the approach and the `app/Features` folder. It rejected `config/f
 
 - [x] Plan reviewed (Fable: CHANGES, all folded in above)
 - [x] Steps 1–11 (built 11/12/2026, one commit per step)
-- [ ] Interim review (Claude subagent)
+- [x] Interim review (Opus subagent: APPROVE; Lows fixed in 9166686)
 - [ ] Final review (Fable for Codex), CI green, merge
