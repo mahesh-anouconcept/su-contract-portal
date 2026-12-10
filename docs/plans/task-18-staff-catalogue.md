@@ -60,3 +60,19 @@ Each step ships when its tests pass. Money is integer cents, AUD, GST included.
 
 - **Link writes are audited explicitly,** as 4A does for role links: product-to-collection, `contract_products` attach and sync, and variant option values. The audit row (before and after sets) is written in the same transaction.
 - **Images:** an audited media subclass. Reordering loops through the models (no query-builder bulk write), and deletes are audited. Tests cover each.
+
+## Owner decision (10 December 2026): GST pricing mode is a super-admin setting
+
+Nothing is fixed in code. On the staff **Business details** screen (task 15), the super admin chooses **"Prices are entered including GST"** or **"excluding GST"**.
+
+- **Storage:** the choice lives in the audited settings record. At boot, the app copies it into Lunar's `pricing.stored_inclusive_of_tax`, replacing the fixed `false` that 6B set in `config/lunar/pricing.php`.
+- **Changing the mode:** super admin only, with a fresh one-time code (`StepUp`, action `gst-mode`).
+  1. **Preview first:** how many prices will change, and every price whose cents round differently.
+  2. **Convert:** one locked transaction, with every price row recalculated (×1.1 or ÷1.1, rounded to the cent) through audited model writes. If any row fails, nothing changes.
+- **Orders already placed** keep their stored totals. Only prices from now on are affected.
+- **Price screens** show both figures (incl. and excl. GST) whichever mode is chosen, so staff always see what the customer pays.
+- **Tests:**
+  - both modes give totals exact to the cent;
+  - the conversion is all-or-nothing and audited;
+  - anyone other than the super admin is refused, and so is the super admin without a fresh code;
+  - old orders are unchanged.
