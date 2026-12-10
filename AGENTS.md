@@ -149,7 +149,7 @@ Work must never depend on one agent being available. All state lives in the repo
   - Exception: when Codex is unavailable, step 9 applies. A fresh Fable review is the cross-review.
   - Work continues on new branches based on the unmerged branch (stacked pull requests), so nobody waits.
   - When the missing agent is back, it reviews the pending pull requests oldest first. Then they merge in order.
-  - **When a parent pull request merges, the child is rebased onto `main`.** The owner may give one written OK for a named list of pull requests. Record it on each pull request. The Fable approval and green CI must be on each final rebased head.
+  - **When a parent pull request merges, the child is rebased onto `main`.** The owner may give one written OK for a named list of pull requests. Record it on each pull request. The cross-review approval and green CI must be on each final rebased head.
 - **Running Codex non-interactively from Claude:**
   - Pass `< /dev/null`, wrap it in `timeout`, and use `--sandbox read-only` for reviews.
   - For builds in a worktree, use `--sandbox workspace-write -c sandbox_workspace_write.network_access=true`.
