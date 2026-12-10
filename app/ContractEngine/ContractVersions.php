@@ -1,0 +1,167 @@
+<?php
+
+namespace App\ContractEngine;
+
+use App\Auth\ClientAccess;
+use App\Auth\ClientPermissions;
+use App\Enums\AllowanceMode;
+use App\Enums\ContractStatus;
+use App\Models\Contract;
+use App\Models\ContractVersion;
+use App\Models\OrderDetail;
+use App\Support\ContractContext;
+use Carbon\CarbonImmutable;
+use DateTimeInterface;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+use Lunar\Admin\Models\Staff;
+use Lunar\Models\Order;
+
+/**
+ * Contract versions in the current contract: publishing (freezing the contract's parts), the live
+ * version, and pinning each order to the version it was placed under.
+ *
+ * - Versions are numbered 1, 2, 3 per contract and never change once written.
+ * - A version starts at the beginning of its effective date in Australia/Sydney (today or later).
+ * - The live version is the highest-numbered one that has started. So a newer version replaces
+ *   an older one, even one still scheduled for a later date.
+ * - Every reader of an order's rules (approval, back orders, returns, invoices) takes the order's
+ *   own version through forOrder(), never the live one.
+ */
+final class ContractVersions
+{
+    public const PUBLISH_PERMISSION = 'Publish:Contract';
+
+    public const VIEW_PERMISSION = 'ViewAny:ContractVersion';
+
+    public function __construct(private readonly ContractContext $context, private readonly ClientAccess $access) {}
+
+    /**
+     * Freezes the given parts as the contract's next version.
+     *
+     * @param  array<mixed>  $parts  part => blocks, as task 8's contract parts hold them
+     * @param  array<mixed>  $windows  time window settings; missing ones take the defaults
+     * @param  string  $effectiveOn  a date (Y-m-d) in Australia/Sydney, today or later
+     */
+    public function publish(array $parts, array $windows, string $effectiveOn, AllowanceMode $allowanceMode, Staff $by): ContractVersion
+    {
+        return DB::transaction(function () use ($parts, $windows, $effectiveOn, $allowanceMode, $by): ContractVersion {
+            $actor = StaffActor::require($by, self::PUBLISH_PERMISSION);
+            // The contract row lock makes publishes in one contract run one after the other, so numbers never clash.
+            $contract = Contract::query()->whereKey($this->context->id())->lockForUpdate()->firstOrFail();
+
+            if (in_array($contract->status, [ContractStatus::Ended, ContractStatus::Archived], true)) {
+                throw new ContractRulesRefused('This contract has ended, so it can’t get a new version.');
+            }
+
+            $effectiveFrom = $this->startOfSydneyDay($effectiveOn);
+            $snapshot = ContractSnapshot::make($parts, $windows);
+
+            $version = new ContractVersion;
+            $version->forceFill([
+                'number' => (int) ContractVersion::query()->max('number') + 1,
+                'effective_from' => $effectiveFrom,
+                'allowance_mode' => $allowanceMode,
+                'published_by' => $actor->getKey(),
+                'published_at' => now(),
+                'snapshot' => $snapshot,
+            ])->save();
+
+            DB::afterCommit(fn () => $this->access->forgetCeilings());
+
+            return $version;
+        });
+    }
+
+    /** The version in force at the given time (now by default), or null before the first starts. */
+    public function live(?DateTimeInterface $at = null): ?ContractVersion
+    {
+        return ContractVersion::query()
+            ->where('effective_from', '<=', $at ?? now())
+            ->orderByDesc('number')
+            ->first();
+    }
+
+    /**
+     * The live version if it asks for its allowance changes to apply now; 12A's daily job posts
+     * them once, keyed by the version, when it goes live. A future-dated version waits until then.
+     */
+    public function allowanceChangesDueNow(): ?ContractVersion
+    {
+        $live = $this->live();
+
+        return $live?->allowance_mode === AllowanceMode::ApplyNow ? $live : null;
+    }
+
+    /**
+     * Pins a newly placed order to the live version, with the checkout field values checked
+     * against that version. Called by checkout (13A) inside its order transaction, for the
+     * signed-in person placing the order.
+     *
+     * The order must be in the current contract (Lunar's order model is contract-scoped, and
+     * order_details has a same-contract foreign key to it). $checkoutKey is the idempotency key of
+     * the checkout, unique per contract. $version is the version checkout priced the lines under;
+     * when null the live one is read.
+     *
+     * @param  array<mixed>  $checkoutFields  field key => value, as sent by the browser
+     */
+    public function pinOrder(int $orderId, array $checkoutFields, ?string $checkoutKey = null, ?ContractVersion $version = null): OrderDetail
+    {
+        $orderer = $this->access->current();
+
+        if ($orderer === null || ! ($this->access->can($orderer, ClientPermissions::ORDER_OWN) || $this->access->can($orderer, ClientPermissions::ORDER_FOR_OTHERS))) {
+            throw new AuthorizationException('You don’t have permission to do that.');
+        }
+
+        return DB::transaction(function () use ($orderId, $checkoutFields, $checkoutKey, $version): OrderDetail {
+            $version ??= $this->live() ?? throw new ContractRulesRefused('Your contract isn’t ready for orders yet.');
+            $values = CheckoutFields::validate($version, $checkoutFields);
+
+            if (! Order::query()->whereKey($orderId)->exists() || OrderDetail::query()->where('order_id', $orderId)->exists()) {
+                throw new ContractRulesRefused('This order already has its contract terms.');
+            }
+
+            $detail = new OrderDetail;
+            $detail->forceFill([
+                'order_id' => $orderId,
+                'contract_version_id' => $version->getKey(),
+                'checkout_fields' => $values,
+                'checkout_key' => $checkoutKey,
+            ]);
+
+            try {
+                $detail->save();
+            } catch (UniqueConstraintViolationException $failed) {
+                throw new ContractRulesRefused('This order already has its contract terms.', previous: $failed);
+            }
+
+            return $detail;
+        });
+    }
+
+    /** The version an order was placed under. Another contract's order reads as not found. */
+    public function forOrder(int $orderId): ContractVersion
+    {
+        $detail = OrderDetail::query()->with('version')->where('order_id', $orderId)->firstOrFail();
+
+        return $detail->version;
+    }
+
+    private function startOfSydneyDay(string $date): CarbonImmutable
+    {
+        $day = preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) === 1
+            ? CarbonImmutable::createFromFormat('!Y-m-d', $date, TimeWindows::ZONE)
+            : false;
+
+        if ($day === false || $day->format('Y-m-d') !== $date) {
+            throw new ContractRulesRefused('Choose the date this version starts.');
+        }
+
+        if ($day->lt(CarbonImmutable::now(TimeWindows::ZONE)->startOfDay())) {
+            throw new ContractRulesRefused('A new version can start today or later, not in the past.');
+        }
+
+        return $day->utc();
+    }
+}

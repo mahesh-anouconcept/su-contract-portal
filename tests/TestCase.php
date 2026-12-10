@@ -3,7 +3,9 @@
 namespace Tests;
 
 use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 abstract class TestCase extends BaseTestCase
@@ -38,5 +40,20 @@ abstract class TestCase extends BaseTestCase
         }
 
         return $app;
+    }
+
+    /**
+     * The migrations provision the catalogue reference data (language, AUD, product type, GST). Tests
+     * start without it and create what they need; the provisioning tests run it themselves.
+     */
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        if (in_array(RefreshDatabase::class, class_uses_recursive($this), true)) {
+            foreach (['tax_rate_amounts', 'tax_rates', 'tax_zone_countries', 'tax_zones', 'countries', 'tax_classes', 'product_types', 'currencies', 'languages'] as $table) {
+                DB::table('lunar_'.$table)->delete();
+            }
+        }
     }
 }

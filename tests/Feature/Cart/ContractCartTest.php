@@ -8,6 +8,8 @@ use App\Lunar\Models\Cart;
 use App\Lunar\Models\CartLine;
 use App\Lunar\Models\ContractProductVariant;
 use App\Lunar\Models\CustomerGroup;
+use App\Lunar\Models\Product;
+use App\Lunar\Models\ProductVariant;
 use App\Models\Audit;
 use App\Models\ClientRole;
 use App\Models\Membership;
@@ -29,8 +31,6 @@ use Lunar\Listeners\CartSessionAuthListener;
 use Lunar\Models\Channel;
 use Lunar\Models\Currency;
 use Lunar\Models\Language;
-use Lunar\Models\Product;
-use Lunar\Models\ProductVariant;
 use Lunar\Models\TaxClass;
 use Lunar\Models\TaxRate;
 use Lunar\Models\TaxRateAmount;
@@ -340,7 +340,7 @@ it('stores prices excluding GST whatever the environment says', function () {
 });
 
 it('keeps Lunar\'s quantity and stock validation and leaves data unchanged when it refuses', function () {
-    $this->shared->update(['purchasable' => 'in_stock', 'stock' => 3]);
+    $this->shared->refresh()->update(['purchasable' => 'in_stock', 'stock' => 3]);
 
     asMember($this->worlds[0]['eastUser'], function (ContractCart $carts) {
         $line = $carts->add($this->shared->id, 2)->lines->sole();
@@ -390,7 +390,7 @@ it('allows members who may order and refuses everyone else on every cart action'
     $refusedEach(null);
 
     // The contract's ceiling no longer allows ordering: the cart's own member and the main admin are refused.
-    inContract($world['contract'], fn () => $world['contract']->forceFill(['client_ceiling' => [P::VIEW_PEOPLE]])->save());
+    setCeiling($world['contract'], [P::VIEW_PEOPLE]);
     $refusedEach($world['eastUser']);
     $refusedEach($world['owner']);
 

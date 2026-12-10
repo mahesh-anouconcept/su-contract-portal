@@ -403,8 +403,7 @@ it('refuses a client restoring a person whose role is not below their level or o
     $person = trash($w, $w['eastAdmin']);
 
     // Lower the contract's ceiling below the role's permissions: the role no longer fits.
-    inContract($w['contract'], fn () => $w['contract']->forceFill(['client_ceiling' => ['order.own']])->save());
-    $w['contract']->refresh();
+    setCeiling($w['contract'], ['order.own']);
     actAs($owner);
 
     inContract($w['contract']->fresh(), function () use ($owner, $person) {

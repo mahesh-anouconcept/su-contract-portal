@@ -18,11 +18,19 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  *
  * @property int $id
  * @property string $name
+ * @property string|null $client_name The client's name, kept from the Client details block (never mass-assigned)
  * @property ContractStatus $status
  * @property Carbon|null $ends_on
+ * @property string|null $brand_name
+ * @property string|null $brand_primary
+ * @property string|null $brand_accent
+ * @property string|null $brand_logo_path
+ * @property string|null $help_name
+ * @property string|null $help_email
+ * @property string|null $help_phone
+ * @property string|null $entry_key The random key in the branded sign-in address (task 7B)
  * @property string|null $archived_from The status before archiving; comes back on archive restore
  * @property Carbon|null $archived_at
- * @property list<string>|null $client_ceiling The published client permission ceiling (task 8 sets it; never mass-assigned)
  */
 class Contract extends Model implements AuditableContract
 {
@@ -44,7 +52,6 @@ class Contract extends Model implements AuditableContract
             'status' => ContractStatus::class,
             'ends_on' => 'date',
             'archived_at' => 'datetime',
-            'client_ceiling' => 'array',
         ];
     }
 

@@ -25,6 +25,8 @@ final class ClientPermissions
 
     public const DEACTIVATE_PEOPLE = 'people.deactivate';
 
+    public const MANAGE_ADDRESSES = 'people.manage-addresses';
+
     public const VIEW_ALLOWANCES = 'allowances.view';
 
     public const REQUEST_ALLOWANCES = 'allowances.request';
@@ -43,6 +45,7 @@ final class ClientPermissions
         self::INVITE_PEOPLE => 'Invite people and resend invitations',
         self::ASSIGN_ROLES => 'Change people’s roles',
         self::DEACTIVATE_PEOPLE => 'Deactivate and reactivate people',
+        self::MANAGE_ADDRESSES => 'Add and change their team’s delivery addresses',
         self::VIEW_ALLOWANCES => 'See their team’s allowances',
         self::REQUEST_ALLOWANCES => 'Request allowance changes',
         self::VIEW_REPORTS => 'See reports',
