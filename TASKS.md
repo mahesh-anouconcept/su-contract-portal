@@ -58,7 +58,7 @@ Paths per task are listed in each task's pull request plan.
 | `claude/delivery-build` | #23 | 12C | done |
 | `claude/addresses-build` | #25 | 12D | done |
 | `claude/payer-build` | #27 | 12B | done |
-| `claude/payments-merge` | #34 | 12B + 14, one refund model | see the status table below |
+| `claude/payments-merge` | #34 | 12B + 14, one refund model | done (783/783, verified by the lead) |
 | `claude/storefront-build` | (to open) | 13A | see the status table below |
 | `claude/stripe-build` | #30 | 14 | merged into #34 |
 | `claude/emails-build` | #29 | 17 | done |
@@ -82,7 +82,7 @@ Paths per task are listed in each task's pull request plan.
   - The decoration artwork is a text reference until 18's media is wired in.
 - 7 (`su-brand`): **done**. Review fixes are in, and the fix also caught a real bug: Filament cached a stale palette, so `ClientTheme` now resets it on each request.
 - 7B: **built, PR #36** (593 tests). Open item: the membership check is tested only at the password step. Add tests for the one-time code step and the final sign-in step.
-- 12B+14 merge (`su-pay`): fixing the review findings on #34.
+- 12B+14 merge (`su-pay`): **done.** Review fixes are in: a bank-transfer cap, a single lock order (order first, then refund), a single stale-payment sweep (14's), and the database tests restored. The full suite passes 783/783, checked by the lead.
 
 **Next steps for the new session, in order:**
 1. **Opus interim review** of every PR above that hasn't had one yet (13A, 8, 7B), then Sonnet fixes.
