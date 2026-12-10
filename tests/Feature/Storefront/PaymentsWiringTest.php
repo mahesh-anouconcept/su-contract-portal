@@ -11,7 +11,9 @@ use App\Lunar\Models\Transaction;
 use App\Models\OrderDetail;
 use App\Models\RefundRequest;
 use App\Orders\Checkout;
+use App\Orders\CheckoutSessions;
 use App\Orders\OrderExits;
+use App\Payments\CancelsPaymentIntent;
 use App\Payments\Ports\PayableOrders;
 use App\Payments\SavedPayableOrders;
 use App\Payments\StalePaymentSweep;
@@ -107,6 +109,35 @@ describe('the card form', function () {
 
         actAs($this->w['eastAdmin']);
         Livewire::test(OrderConfirmationPage::class, ['orderId' => $order->order_id])->assertSee('Pay now')->call('preparePayment')->assertNotSet('clientSecret', null)->assertSee('sf-payment-element', false);
+    });
+
+    it('hands the one-time secret to the browser in an event, so the card form can mount', function () {
+        config()->set('services.stripe.key', 'pk_test_fake');
+        $order = ($this->mixed)();
+        actAs($this->person);
+
+        $page = Livewire::test(OrderConfirmationPage::class, ['orderId' => $order->order_id]);
+        $effects = \Livewire\invade($page)->lastState->getEffects();
+        $assets = \Livewire\invade($page)->lastState->getSnapshot()['memo']['assets'] ?? [];
+        $page->call('preparePayment');
+
+        $page->assertDispatched('card-form-ready', secret: $page->get('clientSecret'));
+        expect($page->get('clientSecret'))->not->toBeNull()
+            ->and(implode('', $effects['scripts'] ?? []))->toContain('card-form-ready')->not->toContain($page->get('clientSecret'))
+            ->and($assets)->not->toBeEmpty();
+    });
+
+    it('says the payment was received, and opens no new payment, when Stripe already has it', function () {
+        config()->set('services.stripe.key', 'pk_test_fake');
+        $order = ($this->mixed)();
+        $this->stripe->intents[$order->refresh()->payment_intent_id]['status'] = 'succeeded';
+        $before = count($this->stripe->callsTo('POST', '/v1/payment_intents'));
+        actAs($this->person);
+
+        Livewire::test(OrderConfirmationPage::class, ['orderId' => $order->order_id])->call('preparePayment')
+            ->assertSet('clientSecret', null)->assertSee('Payment received, confirming')->assertDontSee('Pay now')->assertNotDispatched('card-form-ready');
+
+        expect($this->stripe->callsTo('POST', '/v1/payment_intents'))->toHaveCount($before);
     });
 
     it('refuses to open the card form for an order that no longer waits for payment', function () {
@@ -285,5 +316,35 @@ describe('database guards for payments', function () {
             'contract_id' => $order->contract_id, 'order_id' => StubOrderLines::order($order->contract_id), 'contract_version_id' => $order->contract_version_id,
             'payment_intent_id' => $order->payment_intent_id, 'created_at' => now(), 'updated_at' => now(),
         ])))->toBeTrue();
+    });
+});
+
+describe('cancelling an order', function () {
+    beforeEach(function () {
+        actAs($this->person);
+        $this->order = ($this->mixed)();
+        $this->intentId = $this->order->refresh()->payment_intent_id;
+    });
+
+    it('cancels the open payment intent once, with a stable key', function () {
+        app(CheckoutSessions::class)->expire($this->order->order_id);
+        app(CheckoutSessions::class)->expire($this->order->order_id);
+
+        $cancels = $this->stripe->callsTo('POST', "/v1/payment_intents/{$this->intentId}/cancel");
+        expect($this->stripe->intents[$this->intentId]['status'])->toBe('canceled')
+            ->and($cancels)->toHaveCount(1)->and($cancels[0]['key'])->toEndWith("cancel-{$this->intentId}");
+    });
+
+    it('never cancels an intent that has already succeeded', function () {
+        $this->stripe->intents[$this->intentId]['status'] = 'succeeded';
+
+        app(CheckoutSessions::class)->expire($this->order->order_id);
+
+        expect($this->stripe->callsTo('POST', "/v1/payment_intents/{$this->intentId}/cancel"))->toBe([])
+            ->and($this->stripe->intents[$this->intentId]['status'])->toBe('succeeded');
+    });
+
+    it('is wired to the order exits', function () {
+        expect(app(CheckoutSessions::class))->toBeInstanceOf(CancelsPaymentIntent::class);
     });
 });

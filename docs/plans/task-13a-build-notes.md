@@ -36,7 +36,7 @@ Task 8 plan revision 2, point 3. Every order line already has a type, its payer,
 - **No Lunar `CreateOrder` and no Lunar shipping option or validation.** A cart line the allowance covers in part must become two order lines with different payers, which Lunar's pipeline cannot do. The writer builds the same rows Lunar would.
 - **Route parameters are `productId`, `orderId`, `mediaId`.** Lunar registers `Route::model('product')` and `('order')`. A route parameter with those names loads the record in `SubstituteBindings`, before the contract is known, and fails with a 500.
 - **Product foreign key is restrictive.** A product that was ordered cannot be deleted. Withdraw it from the contract instead.
-- **Billing address:** the wearer's default address when there are card lines, otherwise the delivery address.
+- **Billing address:** the buyer's default address and name when there are card lines, because only the buyer can pay by card; otherwise (no card lines, or the buyer has no address) the delivery address. A wearer's home address is never put on another person's order (Australian Privacy Principle 3). Decided by Fable for the owner, 10/12/2026.
 - **Terms and privacy wording is a draft for legal review.** The retention period needs the owner's sign-off.
 - **`RequireTermsAccepted` skips Livewire calls.** Checkout enforces the terms on the server.
 - **Shop replaces the Dashboard** as the home page of the client panel.
@@ -44,3 +44,7 @@ Task 8 plan revision 2, point 3. Every order line already has a type, its payer,
 - **A Stripe outage at checkout does not lose the order.** The intent is opened after commit, errors are reported, and the confirmation page retries.
 - **Every feature test installs `FakeStripe`** (`tests/Pest.php`), so no test can reach Stripe even with real keys in `.env`.
 - **Not covered by automated tests:** the Stripe.js form in a real browser, and two PHP processes racing for one order (the tests prove the locks and the unique keys).
+- **Card form mounting (interim review fix).** Livewire 3 does not run plain `<script>` tags that arrive in a morph update. Stripe.js now loads through `@assets`. The mount code is in a `@script` block that is on the page from the first render. `preparePayment()` dispatches `card-form-ready` with the one-time secret, and the script mounts Stripe Elements on that event. `clientSecret` stays `#[Locked]`. **A manual Stripe test-mode browser check is still required** before release: no automated test runs Stripe.js. The tests prove the event, the script and the asset are present.
+- **Payment already made.** If Stripe's intent is `succeeded` or `processing` when the buyer clicks Pay now (webhook not yet arrived), `PaymentIntentService` throws `PaymentAlreadyMade`. The page shows "Payment received, confirming…", hides Pay now and creates no new intent.
+- **Cancelling an order cancels its intent.** `CheckoutSessions` is now bound to `App\Payments\CancelsPaymentIntent` (key `cancel-{intent}`). It skips an intent that is already cancelled, and never cancels a succeeded one: the late-payment path refunds it. Item 6 above (retire `CheckoutSessions`) is still open for the lead.
+- **Removed dead code:** `UnwiredPayableOrders`, `PaymentsNotWired`, `NoCheckoutSessions` and the `PaymentsNotWired` catches in the sweep and refund commands.

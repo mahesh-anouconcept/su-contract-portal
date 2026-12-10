@@ -119,7 +119,7 @@ final class Checkout
             $wearer = Membership::query()->findOrFail($wearerId);
             $choice = $this->delivery->resolve($wearer, $deliveryKey, $version);
             $plan = $this->split->plan($wearer, $this->items($cart), $version);
-            $order = $this->writer->write($wearer, $plan, $version, $choice, $this->billingAddress($wearer, $choice, PayerSplit::totals($plan)['card_cents'] > 0));
+            $order = $this->writer->write($wearer, $plan, $version, $choice, $this->billingAddress($buyer, $choice, PayerSplit::totals($plan)['card_cents'] > 0));
             $this->versions->pinOrder($order->getKey(), $fields, $checkoutKey);
             $this->submission->submit($order->getKey(), $wearer);
             $this->complete($cart);
@@ -174,18 +174,19 @@ final class Checkout
     }
 
     /**
-     * The card payer's address when there are card lines and the wearer has one; otherwise the
-     * delivery address.
+     * The card payer's address when there are card lines: the buyer's default address and name,
+     * because only the buyer can pay by card. A wearer's home address is never put on someone else's
+     * order. With no card lines, or no address for the buyer, it is the delivery address.
      *
      * @return array<string, string|null>
      */
-    private function billingAddress(Membership $wearer, DeliveryChoice $delivery, bool $hasCardLines): array
+    private function billingAddress(Membership $buyer, DeliveryChoice $delivery, bool $hasCardLines): array
     {
         $home = $hasCardLines
-            ? PersonAddress::query()->where('membership_id', $wearer->getKey())->orderByDesc('is_default')->orderBy('id')->first()
+            ? PersonAddress::query()->where('membership_id', $buyer->getKey())->orderByDesc('is_default')->orderBy('id')->first()
             : null;
 
-        return ($home === null ? $delivery : DeliveryChoice::forPerson($home, (string) $wearer->user?->name))->toOrderAddress();
+        return ($home === null ? $delivery : DeliveryChoice::forPerson($home, (string) $buyer->user?->name))->toOrderAddress();
     }
 
     /**

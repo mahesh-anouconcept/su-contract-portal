@@ -8,6 +8,7 @@ use App\Filament\Client\Pages\Concerns\ChecksShopAccess;
 use App\Lunar\Models\OrderAddress;
 use App\Models\OrderDetail;
 use App\Orders\OrderSummary;
+use App\Payments\PaymentAlreadyMade;
 use App\Payments\PaymentIntentService;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -40,6 +41,10 @@ class OrderConfirmationPage extends Page
     #[Locked]
     public ?string $clientSecret = null;
 
+    /** True once Stripe says the payment went through or is processing, before our webhook has moved the order on. */
+    #[Locked]
+    public bool $paymentReceived = false;
+
     public static function getRoutePath(Panel $panel): string
     {
         return '/orders/{orderId}';
@@ -66,6 +71,9 @@ class OrderConfirmationPage extends Page
 
         try {
             $this->clientSecret = app(PaymentIntentService::class)->forOrder($detail->order_id)->clientSecret;
+            $this->dispatch('card-form-ready', secret: $this->clientSecret);
+        } catch (PaymentAlreadyMade) {
+            $this->paymentReceived = true;
         } catch (Throwable $failure) {
             Log::warning('Card form could not be opened.', ['order_id' => $detail->order_id, 'error' => $failure->getMessage()]);
             Notification::make()->danger()->title('Card payment isn’t available right now')->body('Nothing was charged. Please try again in a moment.')->send();
@@ -88,6 +96,7 @@ class OrderConfirmationPage extends Page
             'canPay' => $detail->state === OrderState::AwaitingPayment && $detail->buyer_membership_id === self::me()?->getKey()
                 && is_string(config('services.stripe.key')) && config('services.stripe.key') !== '',
             'clientSecret' => $detail->state === OrderState::AwaitingPayment ? $this->clientSecret : null,
+            'paymentReceived' => $this->paymentReceived,
             'publishableKey' => (string) config('services.stripe.key'),
             'returnUrl' => self::getUrl(['orderId' => $detail->order_id]),
             'shopUrl' => Shop::getUrl(),

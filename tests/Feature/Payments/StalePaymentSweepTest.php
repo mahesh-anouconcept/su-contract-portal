@@ -5,7 +5,6 @@ use App\Models\Contract;
 use App\Payments\Ports\PayableOrders;
 use App\Payments\Ports\PaymentAlerts;
 use App\Payments\StalePaymentSweep;
-use App\Payments\UnwiredPayableOrders;
 use Carbon\CarbonImmutable;
 use Tests\Support\RecordingAlerts;
 use Tests\Support\StubPayableOrders;
@@ -126,11 +125,4 @@ it('sweeps orders of every contract inside their own contract', function () {
 it('is scheduled every minute from cron, with the refund sender', function () {
     $this->artisan('schedule:list')->expectsOutputToContain('payments:sweep')->assertSuccessful();
     $this->artisan('schedule:list')->expectsOutputToContain('payments:send-refunds')->assertSuccessful();
-});
-
-it('skips quietly while orders are not connected yet', function () {
-    app()->forgetInstance(PayableOrders::class);
-    app()->bind(PayableOrders::class, UnwiredPayableOrders::class);
-
-    $this->artisan('payments:sweep')->assertSuccessful();
 });

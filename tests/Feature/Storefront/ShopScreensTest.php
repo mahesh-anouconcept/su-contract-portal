@@ -319,6 +319,15 @@ describe('both directions of every permission', function () {
     });
 });
 
+describe('shop media route', function () {
+    it('answers 404 for a non-numeric product or media id', function () {
+        ($this->openAs)($this->person, http: true);
+
+        $this->get('/shop/media/abc/1')->assertNotFound();
+        $this->get('/shop/media/1/abc')->assertNotFound();
+    });
+});
+
 describe('terms and privacy', function () {
     it('sends a person who has not accepted to the terms page, and lets them into the portal after they accept', function () {
         User::query()->findOrFail($this->person->user_id)->forceFill(['terms_accepted_at' => null, 'terms_version' => null])->save();
