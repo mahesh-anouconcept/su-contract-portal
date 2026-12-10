@@ -1,0 +1,88 @@
+# Operations runbook
+
+Hosting is cPanel. Cron runs the schedule. No long-running workers exist.
+
+## 1. cPanel cron
+
+Add one cron line. Run it every minute.
+
+```
+* * * * * /opt/cpanel/ea-php83/root/usr/bin/php /home/USER/portal/artisan schedule:run >> /dev/null 2>&1
+```
+
+- Replace the PHP path and project path with the host's real values.
+- The schedule (`routes/console.php`) runs the queue, the heartbeat, health checks, backups and pruning.
+- Queue: `queue:work --stop-when-empty --max-time=50 --timeout=60`, no overlap. The job timeout (60 s) stays below `retry_after` (90 s).
+- Times are Australia/Sydney.
+
+## 2. Release
+
+1. Put the new code on the server (git pull or upload).
+2. Run `bash scripts/release.sh` over SSH.
+3. Set `PHP=` and `COMPOSER=` if the host needs full paths.
+
+The script does these steps in order:
+1. Back up (stops on failure).
+2. `artisan down`.
+3. Clear `bootstrap/cache`.
+4. `composer install --no-dev --optimize-autoloader`.
+5. `migrate --force`.
+6. `config:cache route:cache view:cache event:cache`.
+7. `ops:check-production`.
+8. `queue:restart`.
+9. `artisan up`.
+
+If a step fails, the site stays in maintenance mode. Fix the cause. Run the script again.
+
+Production `.env` must hold `APP_ENV=production`, `APP_DEBUG=false`, `BOOST_ENABLED=false`. The domain points at `public/`. `.env` and `storage/` stay outside the web root.
+
+### Rollback
+
+1. Run `php artisan down`.
+2. Restore the previous code.
+3. Run `composer install --no-dev --optimize-autoloader`.
+4. Restore the database from the pre-release backup or Neon branch if the migration changed data.
+5. Rebuild the caches. Run `queue:restart`. Run `php artisan up`.
+
+## 3. Backups
+
+- Nightly 02:00: `backup:run`. Files: media (`storage/app/public`) and invoices (`storage/app/private/invoices`) only. `.env` and the code are never included.
+- Database: dumped when `BACKUP_DATABASE_CONNECTION` is set and `pg_dump` matches Neon's major version. Otherwise Neon branches and point-in-time restore are the database backup.
+- Archives are encrypted with `BACKUP_ARCHIVE_PASSWORD`. Keep that password outside the server too.
+- Copies go to the local disk and to Cloudflare R2 (`BACKUP_DISKS=local,r2`).
+- R2 keys are write-only, with bucket versioning or object lock. The server cannot list or delete in R2.
+  - So `backup:clean` runs on the local disk only (`--config=backup-local`).
+  - R2 copies expire through an R2 lifecycle rule (keep 30 daily, 12 monthly).
+- Retention locally: 30 daily, 12 monthly.
+- 02:45 `backup:clean`. 03:00 `backup:monitor` (local copy, max age 1 day).
+- Failure and success emails go to every active super admin, sent at once.
+
+## 4. Health and alerts
+
+- `health:check` runs every five minutes. Checks: cron heartbeat, queue backlog, failed jobs, disk, database, debug mode.
+- A failed check emails every active super admin immediately (not queued). Repeat alerts wait 30 minutes.
+- If no active super admin exists, mail goes to `OPS_ALERT_EMAIL`.
+- Also add an external uptime ping (free service, the owner chooses one).
+
+## 5. Restore drill
+
+Run once before go-live, then monthly. Who: the lead and the super admin. Time it.
+
+1. Make a locked-down scratch environment (private, no public URL, no Boost).
+2. Copy the latest backup archive there. Decrypt it with the archive password.
+3. Restore the files. Restore the database from the dump or a Neon branch.
+4. Run `php artisan migrate:status` and open the portal. Check an order and a logo.
+5. Record the time taken and any problem.
+6. Destroy the scratch environment and every copy of the data. Never point Boost at it.
+
+## 6. Load test
+
+- Script outline: `tests/load/checkout.k6.js`. k6 runs on the owner's Mac.
+- Run it against staging only. Staging uses Stripe test mode and synthetic data.
+- Set pass bars before the run (95th percentile under 2 s, errors under 1%).
+
+## 7. Owner actions
+
+- By 20 December: cPanel details (PHP 8.3+, cron, SSH, shared or own server), `pg_dump` availability matching Neon's version, Neon plan (branch and restore window).
+- By 28 December: mail settings, Cloudflare R2 account, bucket and write-only keys (`R2_*`), `BACKUP_ARCHIVE_PASSWORD`.
+- 9 January: live Stripe keys.

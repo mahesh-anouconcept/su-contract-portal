@@ -47,6 +47,25 @@ return [
             'report' => false,
         ],
 
+        /*
+         * Cloudflare R2 (S3-compatible), the off-site backup copy. Private bucket.
+         * The key is write-only (no list, no delete), with bucket versioning or object lock, so a
+         * server takeover cannot erase the backups. Old copies expire through an R2 lifecycle rule.
+         * Needs league/flysystem-aws-s3-v3 (owner approval pending) before it can be used.
+         */
+        'r2' => [
+            'driver' => 's3',
+            'key' => env('R2_ACCESS_KEY_ID'),
+            'secret' => env('R2_SECRET_ACCESS_KEY'),
+            'region' => env('R2_REGION', 'auto'),
+            'bucket' => env('R2_BUCKET'),
+            'endpoint' => env('R2_ENDPOINT'),
+            'use_path_style_endpoint' => true,
+            'visibility' => 'private',
+            'throw' => true,
+            'report' => true,
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),
