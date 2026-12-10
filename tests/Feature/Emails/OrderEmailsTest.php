@@ -33,7 +33,7 @@ beforeEach(function () {
 /** Runs every queued job, then returns (and forgets) the messages delivered since the last call as "address | subject" strings. @return list<string> */
 function drainOrderEmails(): array
 {
-    test()->artisan('queue:work', ['--stop-when-empty' => true, '--tries' => 1])->assertSuccessful();
+    test()->artisan('queue:work', ['--stop-when-empty' => true, '--tries' => 1, '--memory' => 4096])->assertSuccessful();
     expect(DB::table('failed_jobs')->count())->toBe(0);
     // The worker clears the contract context when a job ends, as it must. The test goes on in its own contract.
     app(ContractContext::class)->set(test()->w['contract']);
@@ -356,7 +356,7 @@ describe('through the real checkout', function () {
 
         expect(DB::table('jobs')->count())->toBe(1);
 
-        $this->artisan('queue:work', ['--stop-when-empty' => true, '--tries' => 1])->assertSuccessful();
+        $this->artisan('queue:work', ['--stop-when-empty' => true, '--tries' => 1, '--memory' => 4096])->assertSuccessful();
         $messages = app('mail.manager')->mailer('array')->getSymfonyTransport()->messages()->all();
         $html = $messages[0]->getOriginalMessage()->getHtmlBody();
 
@@ -371,5 +371,33 @@ describe('through the real checkout', function () {
 
         expect(fn () => ($this->place)((string) Str::uuid()))->toThrow(CartRefused::class)
             ->and(DB::table('jobs')->count())->toBe(0);
+    });
+});
+
+describe('after the commit', function () {
+    /** With the sync queue a job runs the moment it is dispatched, so it shows exactly when the email is released. */
+    it('releases an order email only when the surrounding transaction commits', function () {
+        config(['queue.default' => 'sync']);
+        $this->w = orderWorld(approvals: ['mode' => 'none']);
+        $delivered = fn (): int => count(app('mail.manager')->mailer('array')->getSymfonyTransport()->messages()->all());
+
+        try {
+            DB::transaction(function () use ($delivered) {
+                fundedOrder();
+                expect($delivered())->toBe(0);
+
+                throw new RuntimeException('rolled back');
+            });
+        } catch (RuntimeException) {
+        }
+
+        expect($delivered())->toBe(0);
+
+        DB::transaction(function () use ($delivered) {
+            fundedOrder();
+            expect($delivered())->toBe(0);
+        });
+
+        expect($delivered())->toBe(1);
     });
 });

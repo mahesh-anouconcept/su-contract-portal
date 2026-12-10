@@ -28,7 +28,7 @@ Every email the portal sends is branded, carries its contract, uses signed links
 
 ## Order emails wired in Task F1
 
-Each trigger queues the email inside its own transaction. The email is sent after the commit (`QueuedPortalNotification` is a `ShouldQueueAfterCommit`), so a rolled-back change sends nothing. The trigger reads every value while the contract is set and passes plain values on (`App\Emails\OrderEmails`). The queued email then goes through the same checks as every portal email: active membership in the contract, the contract's on/off switch, the contract's brand, an audit entry. Every link is signed and expires after 30 days.
+Each trigger queues the email inside its own transaction. The email is released after the commit (`QueuedPortalNotification::AFTER_COMMIT`, true for every queued email except the staff invitation, which keeps its old rule that a failed send rolls the invitation back), so a rolled-back change sends nothing. The trigger reads every value while the contract is set and passes plain values on (`App\Emails\OrderEmails`). The queued email then goes through the same checks as every portal email: active membership in the contract, the contract's on/off switch, the contract's brand, an audit entry. Every link is signed and expires after 30 days.
 
 | Email | Sent when | To | Not sent when | How it is tested |
 | --- | --- | --- | --- | --- |

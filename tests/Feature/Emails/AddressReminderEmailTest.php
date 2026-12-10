@@ -23,7 +23,7 @@ beforeEach(function () {
 
 function drainReminders(): array
 {
-    test()->artisan('queue:work', ['--stop-when-empty' => true, '--tries' => 1])->assertSuccessful();
+    test()->artisan('queue:work', ['--stop-when-empty' => true, '--tries' => 1, '--memory' => 4096])->assertSuccessful();
     expect(DB::table('failed_jobs')->count())->toBe(0);
     app(ContractContext::class)->set(test()->w['contract']);
 

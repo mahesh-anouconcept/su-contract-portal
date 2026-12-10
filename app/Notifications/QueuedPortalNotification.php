@@ -5,19 +5,31 @@ namespace App\Notifications;
 use App\Emails\EmailAudit;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
-use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * A portal email sent from the queue, encrypted (so personal data never sits readable in jobs or failed_jobs), with retries and back-off. It is queued after the commit, so an email for a rolled-back change is never sent. When it finally fails, the
- * failure is audited and the super admin is alerted at once (the alert is never queued).
+ * A portal email sent from the queue, encrypted (so personal data never sits readable in jobs or failed_jobs), with retries and back-off.
+ * It is queued after the commit (AFTER_COMMIT). When it finally fails, the failure is audited and the super admin is alerted at once (the alert is never queued).
  */
-abstract class QueuedPortalNotification extends PortalNotification implements ShouldBeEncrypted, ShouldQueueAfterCommit
+abstract class QueuedPortalNotification extends PortalNotification implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 
+    /**
+     * Queue after the surrounding transaction commits, so an email for a rolled-back change is never sent.
+     * A class sets this to false only when a test pins the old behaviour (see StaffInvited).
+     */
+    protected const AFTER_COMMIT = true;
+
     public int $tries = 5;
+
+    public function __construct(?int $contractId = null, bool $isTest = false)
+    {
+        parent::__construct($contractId, $isTest);
+        $this->afterCommit = static::AFTER_COMMIT;
+    }
 
     /** @return list<int> */
     public function backoff(): array
