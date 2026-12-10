@@ -17,7 +17,7 @@ Only edit files inside your task's paths. Shared files (`composer.json`, `routes
 | 4B | Client memberships, client roles, invitations, client panel access | Claude | Codex | Built (PR #17); Claude interim review APPROVE (round 2); 333 tests green. Waiting for one Codex review | One Codex read-only review when back, then owner OK. Next task: 6A (Lunar adoption), per milestones |
 | 12A | Allowance ledger and funding rules | Claude | Codex | Building on `claude/allowances-build` (stacked on `claude/cart-pricing`) | Build, then interim review |
 | 12B | Who pays each line, order states, approvals | Claude | Codex | Plan reviewed (revisions 1–2), PR #16 | Build after 12A |
-| 12C | Delivery rules, checkout fields, contract versions | Claude | Codex | Building on `claude/delivery-build` (stacked on `claude/cart-pricing`) | Build, then interim review |
+| 12C | Delivery rules, checkout fields, contract versions | Claude | Codex | Built (`claude/delivery-build`, PR #23); interim review running | Fix interim findings; Codex review when back |
 | 12D | People's addresses, add-your-address prompt, G-NAF address suggestions | Claude | Codex | Plan written (launch-scope PR #14) | Build per milestones (week 3); check Neon storage for G-NAF first |
 | 13A, 13B, 14 | Storefront and checkout; my orders, ordering for others, approvals inbox; Stripe (stripe/stripe-php) and refunds | Claude | Codex | Plans reviewed (PR #19) | Build per milestones (weeks 2–3) |
 | 11A, 11B, 15, 16 | Orders desk and people; dashboards, reports, activity log; invoices and receipts (Xero in version 2); order changes and ShipStation | Claude | Codex | Plans reviewed (PR #20) | Build per milestones (weeks 2–4) |
