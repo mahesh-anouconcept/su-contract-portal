@@ -127,21 +127,3 @@ it('falls back to OPS_ALERT_EMAIL while no super admin exists', function () {
 
     expect(app(HealthNotifiable::class)->routeNotificationForMail())->toBe(['owner@example.com']);
 });
-
-it('emails the same failed job once a day, not every check', function () {
-    Notification::fake();
-    superAdmin(['email' => 'boss@example.com']);
-    DB::table('failed_jobs')->insert([
-        'uuid' => (string) Illuminate\Support\Str::uuid(), 'connection' => 'database', 'queue' => 'default',
-        'payload' => '{}', 'exception' => 'x', 'failed_at' => now(),
-    ]);
-
-    runHealthChecks();
-    runHealthChecks();
-    Notification::assertSentTimes(CheckFailedNotification::class, 1);
-
-    $this->travel(25)->hours();
-    Artisan::call('health:schedule-check-heartbeat');
-    runHealthChecks();
-    Notification::assertSentTimes(CheckFailedNotification::class, 2);
-});

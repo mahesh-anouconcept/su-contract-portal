@@ -58,7 +58,7 @@ Production `.env` must hold `APP_ENV=production`, `APP_DEBUG=false`, `BOOST_ENAB
 - R2 token: **Object Read & Write, limited to the one bucket**. R2 has no write-only token, and backups need to list.
   - Protect against deletion with an R2 **bucket lock rule** (retention of at least 30 days).
   - `backup:clean` and `backup:monitor` use the same disks as `backup:run`.
-- Retention: all backups for 7 days, daily for 30 days, then monthly for 12 months. Age rules only.
+- Retention: all backups for 30 days (the R2 lock period, so cleanup never tries to delete a locked object), then monthly for 12 months. Age rules only.
 - **No size cap.** `delete_oldest_backups_when_using_more_megabytes_than` is `null`. A size cap could delete archives younger than the 30-day R2 lock. With the age rules, `backup:clean` never touches an archive younger than 30 days.
 - Sizing: expect about 30 daily plus 12 monthly archives. Multiply one archive's size by 42. `backup:monitor` warns above 10000 MB (`MaximumStorageInMegabytes` in `config/backup.php`). Raise it if the media grows.
 - 01:30 `backup:clean`. 03:00 `backup:monitor` (max age 1 day). Backup and clean run at 01:00 and 01:30, before the 02:00-03:00 daylight-saving change in Sydney, so no run falls in the skipped hour.
@@ -69,7 +69,6 @@ Production `.env` must hold `APP_ENV=production`, `APP_DEBUG=false`, `BOOST_ENAB
 - `health:check` runs every five minutes. Checks: cron heartbeat, queue backlog, failed jobs, disk, database, debug mode.
 - A failed check emails every active super admin immediately (not queued). Repeat alerts wait 30 minutes.
 - If no active super admin exists, mail goes to `OPS_ALERT_EMAIL`.
-- A failed job emails once, then again after 24 hours if the same newest failed job is still there.
 - **If cron stops, the app cannot email.** Point `SCHEDULE_HEARTBEAT_URL` in `.env` at a dead-man's-switch (heartbeat monitoring) service. Choose any free one. The app pings the URL each time the cron heartbeat check passes. The service emails the owner when pings stop. Set the service's grace period to about 10 minutes.
 - Also add an external uptime ping (free service, the owner chooses one).
 

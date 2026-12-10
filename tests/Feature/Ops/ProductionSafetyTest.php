@@ -78,5 +78,5 @@ it('does not refuse a real mail driver for the mail check', function () {
 
 it('keeps old backups by age only, so nothing younger than the 30-day R2 lock is deleted', function () {
     expect(config('backup.cleanup.default_strategy.delete_oldest_backups_when_using_more_megabytes_than'))->toBeNull()
-        ->and(config('backup.cleanup.default_strategy.keep_daily_backups_for_days'))->toBeGreaterThanOrEqual(30);
+        ->and(config('backup.cleanup.default_strategy.keep_all_backups_for_days'))->toBeGreaterThanOrEqual(30);
 });
