@@ -26,6 +26,10 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property bool $is_main_admin
  * @property bool $can_restore
  * @property Carbon|null $deactivated_at
+ * @property Carbon|null $started_on the start date anniversary allowance periods count from
+ * @property string|null $department
+ * @property string|null $employment_type
+ * @property string|null $job_role
  * @property Carbon|null $address_reminder_sent_at
  * @property bool|null $addresses_exists only when loaded with withExists('addresses')
  */
@@ -49,6 +53,7 @@ class Membership extends Model implements AuditableContract, ContractOwned
             'is_main_admin' => 'boolean',
             'can_restore' => 'boolean',
             'deactivated_at' => 'datetime',
+            'started_on' => 'date',
             'address_reminder_sent_at' => 'datetime',
         ];
     }
@@ -69,6 +74,12 @@ class Membership extends Model implements AuditableContract, ContractOwned
     public function role(): BelongsTo
     {
         return $this->belongsTo(ClientRole::class, 'client_role_id');
+    }
+
+    /** @return HasMany<AllowanceAccount, $this> */
+    public function allowanceAccounts(): HasMany
+    {
+        return $this->hasMany(AllowanceAccount::class);
     }
 
     /** @return HasMany<PersonAddress, $this> */

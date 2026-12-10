@@ -44,6 +44,13 @@ final class StaffPermissions
                 'Update:ContractBranding' => 'Change a contract’s logo, colours, name and help contact',
             ],
         ],
+        'Allowances' => [
+            'description' => 'Uniform allowances in client contracts: how many items people get, and changes to one person’s allowance.',
+            'permissions' => [
+                'Update:Contract' => 'Set up allowance groups, rules and resets',
+                'Adjust:Allowance' => 'Adjust a person’s allowance, approve requests and cover paid items',
+            ],
+        ],
         'Roles' => [
             'description' => 'The roles staff can hold, and what each role allows.',
             'permissions' => [
@@ -57,10 +64,11 @@ final class StaffPermissions
 
     /**
      * Permissions used by actions that have no staff screen of their own yet, so Shield doesn't
-     * generate them. The Contracts permissions belong to staff pages (task 12C), not resources.
-     * Create:Membership moves to the people directory screen (task 11A).
+     * generate them. Create:Membership moves to the people directory screen (task 11A), Update:Contract to
+     * the contract screen (task 8), and the Contracts permissions belong to staff pages (task 12C).
+     * Adjust:Allowance is an action permission.
      */
-    public const ACTION_ONLY = ['Create:Membership', 'ViewAny:ContractVersion', 'Publish:Contract', 'ViewAny:Account', 'Update:Account', 'ViewAny:ContractBranding', 'Update:ContractBranding', 'ViewAny:PersonAddress', 'Update:PersonAddress'];
+    public const ACTION_ONLY = ['Create:Membership', 'Update:Contract', 'Adjust:Allowance', 'ViewAny:ContractVersion', 'Publish:Contract', 'ViewAny:Account', 'Update:Account', 'ViewAny:ContractBranding', 'Update:ContractBranding', 'ViewAny:PersonAddress', 'Update:PersonAddress'];
 
     /** @return list<string> */
     public static function names(): array
