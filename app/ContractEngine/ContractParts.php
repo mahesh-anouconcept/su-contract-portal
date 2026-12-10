@@ -17,7 +17,9 @@ use Lunar\Admin\Models\Staff;
  * - runs in one transaction with the contract row locked, so a part and the contract columns it
  *   feeds (client name, end date) change together or not at all;
  * - is checked by the block registry (in ContractPart itself) and audited before and after;
- * - clears the cached settings only once the transaction has committed.
+ * - refused when the part changed since the screen loaded it (a stale token), so two people
+ *   editing one tab never overwrite each other silently.
+ * The cached settings are cleared by ContractPart's own saved hook, after commit.
  */
 final class ContractParts
 {
@@ -36,31 +38,54 @@ final class ContractParts
     }
 
     /**
+     * What a part holds right now, as a short fingerprint. The builder keeps it from the moment it
+     * fills a tab, and save() refuses if it has changed since.
+     */
+    public function token(ContractPartName $name): string
+    {
+        return self::tokenOf(ContractPart::query()->where('part', $name->value)->first());
+    }
+
+    /** One fingerprint for every part: what the publish dialog showed. */
+    public function stateToken(): string
+    {
+        return sha1(implode('|', array_map(fn (ContractPartName $name): string => $this->token($name), ContractPartName::cases())));
+    }
+
+    private static function tokenOf(?ContractPart $part): string
+    {
+        return sha1((string) json_encode($part === null ? [] : $part->blocks));
+    }
+
+    /**
      * @param  mixed  $blocks  list of `{type, key?, data}`; keys the part doesn't hold are refused
+     * @param  string  $loaded  token() of the part when the person's screen loaded it
      *
      * @throws ContractRulesRefused
      * @throws ValidationException
      */
-    public function save(ContractPartName $name, mixed $blocks, Staff $by): ContractPart
+    public function save(ContractPartName $name, mixed $blocks, Staff $by, string $loaded): ContractPart
     {
-        $contractId = $this->context->id();
-
-        return DB::transaction(function () use ($name, $blocks, $by, $contractId): ContractPart {
+        return DB::transaction(function () use ($name, $blocks, $by, $loaded): ContractPart {
             StaffActor::require($by, self::UPDATE_PERMISSION);
-            $contract = Contract::query()->whereKey($contractId)->lockForUpdate()->firstOrFail();
+            $contract = Contract::query()->whereKey($this->context->id())->lockForUpdate()->firstOrFail();
 
             if (in_array($contract->status, [ContractStatus::Ended, ContractStatus::Archived], true)) {
                 throw new ContractRulesRefused('This contract has ended, so it can’t be changed.');
             }
 
-            $part = ContractPart::query()->where('part', $name->value)->lockForUpdate()->first() ?? new ContractPart;
+            $part = ContractPart::query()->where('part', $name->value)->lockForUpdate()->first();
+
+            if (! hash_equals(self::tokenOf($part), $loaded)) {
+                throw new ContractRulesRefused('Someone else changed this tab. Reload to see their changes.');
+            }
+
+            $part ??= new ContractPart;
             $part->forceFill(['part' => $name, 'blocks' => $blocks])->save();
 
             if ($name === ContractPartName::BasicInfo) {
                 $this->syncContract($contract, $part->blocks);
             }
-
-            DB::afterCommit(fn () => ContractSettings::forget($contractId));
 
             return $part;
         });

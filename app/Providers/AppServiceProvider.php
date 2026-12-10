@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Auth\ClientAccess;
 use App\Support\ContractContext;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
@@ -14,6 +15,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->scoped(ContractContext::class);
+        $this->app->scoped(ClientAccess::class);
     }
 
     /**

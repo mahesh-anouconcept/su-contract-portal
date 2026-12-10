@@ -1,7 +1,10 @@
 <?php
 
+use App\Auth\ClientAccess;
+use App\ContractEngine\ContractParts;
 use App\ContractEngine\ContractPublisher;
 use App\ContractEngine\ContractRulesRefused;
+use App\ContractEngine\ContractSnapshot;
 use App\ContractEngine\ContractVersions;
 use App\Enums\AllowanceMode;
 use App\Enums\ContractPartName;
@@ -26,7 +29,7 @@ function publishContract(?Staff $by = null, ?string $on = null): ContractVersion
 {
     $by ??= test()->by;
 
-    return asStaff($by, fn () => app(ContractPublisher::class)->publish($on ?? now('Australia/Sydney')->toDateString(), AllowanceMode::NextReset, $by));
+    return asStaff($by, fn () => app(ContractPublisher::class)->publish($on ?? now('Australia/Sydney')->toDateString(), AllowanceMode::NextReset, $by, app(ContractParts::class)->stateToken()));
 }
 
 it('lists every part as missing while nothing is set up, in reading order, with a reason each', function () {
@@ -81,11 +84,23 @@ it('publishes once every part is complete: a 12C version, the contract goes live
     expect($field['label'])->toBe('PO number')->and($field['key'])->toHaveLength(26);
 });
 
-it('publishes the access ceiling, and clears nothing else', function () {
+it('puts the access ceiling in the version, where the client checks read it', function () {
     completeContract($this->by);
-    publishContract();
+    $version = publishContract();
 
-    expect($this->contract->fresh()->client_ceiling)->toBe(['orders.place-own', 'people.view']);
+    expect(ContractSnapshot::ceiling($version->snapshot))->toBe(['orders.place-own', 'people.view'])
+        ->and(app(ClientAccess::class)->ceiling())->toBe(['orders.place-own', 'people.view']);
+});
+
+it('refuses to publish when a part changed after the dialog opened, and publishes nothing', function () {
+    completeContract($this->by);
+    $seen = app(ContractParts::class)->stateToken();
+    saveBuilderPart('returns', [['type' => 'returns', 'data' => ['return_days' => 7, 'reasons' => ['Faulty']]]], $this->by);
+
+    expect(fn () => asStaff($this->by, fn () => $this->publisher->publish($this->today, AllowanceMode::NextReset, $this->by, $seen)))
+        ->toThrow(ContractRulesRefused::class, 'Someone changed this contract')
+        ->and(ContractVersion::query()->count())->toBe(0)
+        ->and($this->contract->fresh()->status)->toBe(ContractStatus::Draft);
 });
 
 it('audits the change from Draft to Live with before and after values', function () {

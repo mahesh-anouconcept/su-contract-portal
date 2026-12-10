@@ -4,12 +4,14 @@ namespace App\Models;
 
 use App\ContractEngine\Blocks\BlockRegistry;
 use App\ContractEngine\ContractRulesRefused;
+use App\ContractEngine\ContractSettings;
 use App\Enums\ContractPartName;
 use App\Enums\ContractStatus;
 use App\Models\Concerns\BelongsToContract;
 use App\Models\Contracts\ContractOwned;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use OwenIt\Auditing\Auditable;
 use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
@@ -17,7 +19,8 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * One part of a contract (Basic info, Delivery, ...) with its ordered blocks. Only
  * App\ContractEngine\ContractParts writes it. Whatever path saves it, its blocks are checked by
  * the block registry first, and a live contract never loses a required block. Every save is
- * audited with the blocks before and after.
+ * audited with the blocks before and after. Once a save or delete commits, the contract's cached
+ * settings are cleared (ContractSettings::forget), so no path can leave them stale.
  *
  * @property int $id
  * @property int $contract_id
@@ -51,6 +54,15 @@ class ContractPart extends Model implements AuditableContract, ContractOwned
                 }
             }
         });
+
+        $forget = function (self $part): void {
+            $contractId = (int) $part->contract_id;
+
+            DB::afterCommit(fn () => ContractSettings::forget($contractId));
+        };
+
+        static::saved($forget);
+        static::deleted($forget);
     }
 
     /** @return array<string, string> */

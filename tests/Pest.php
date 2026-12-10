@@ -209,12 +209,18 @@ function rolesOf(Staff $staff): array
  * Contract with a main account and two branches. Roles: Branch admin (50) and User (10).
  * People: main admin, a branch admin and a user in each branch.
  *
+ * The ceiling is published as version 1 (clients hold nothing without a live version). Pass
+ * `published: false` for a test that publishes its own versions; the world then has none.
+ *
  * @return array<string, mixed>
  */
-function clientWorld(?array $ceiling = null): array
+function clientWorld(?array $ceiling = null, bool $published = true): array
 {
-    $contract = Contract::factory()->create(['client_ceiling' => $ceiling ?? P::all()]);
+    $contract = Contract::factory()->create();
     app(ContractContext::class)->set($contract);
+    if ($published) {
+        setCeiling($contract, $ceiling ?? P::all());
+    }
 
     $main = Account::factory()->create(['name' => 'Head office']);
     $east = Account::factory()->create(['name' => 'East', 'parent_id' => $main->id]);
@@ -314,7 +320,8 @@ function catalogueSelection(ProductVariant $variant): ContractProductVariant
 }
 
 /**
- * A contract's parts with a Delivery block and, optionally, one custom fields block in Ordering.
+ * A contract's parts with a Delivery block, the widest Access ceiling (every client permission, as a
+ * version always carries one) and, optionally, one custom fields block in Ordering.
  *
  * @param  list<string>  $destinations
  * @param  list<array<string, mixed>>  $fields
@@ -322,7 +329,10 @@ function catalogueSelection(ProductVariant $variant): ContractProductVariant
  */
 function contractParts(array $destinations = ['branch'], array $fields = []): array
 {
-    $parts = ['delivery' => [['type' => 'delivery', 'data' => ['destinations' => $destinations]]]];
+    $parts = [
+        'client_access' => [['type' => 'access_ceiling', 'data' => ['permissions' => P::all()]]],
+        'delivery' => [['type' => 'delivery', 'data' => ['destinations' => $destinations]]],
+    ];
 
     if ($fields !== []) {
         $parts['ordering'] = [['type' => 'custom_fields', 'data' => ['fields' => $fields]]];
@@ -351,6 +361,25 @@ function publishVersion(?array $parts = null, array $windows = [], ?string $on =
     return asStaff($by, fn () => app(ContractVersions::class)->publish(
         $parts ?? contractParts(), $windows, $on ?? now('Australia/Sydney')->toDateString(), $mode, $by,
     ));
+}
+
+/**
+ * Publishes a version (starting today) whose Access ceiling is these permissions; null or an empty
+ * list publishes no ceiling at all. The ceiling is read from the live version, so this is how a
+ * test changes what a contract's clients may do.
+ *
+ * @param  list<string>|null  $permissions
+ */
+function setCeiling(Contract $contract, ?array $permissions): ContractVersion
+{
+    $parts = contractParts();
+    unset($parts['client_access']);
+
+    if ($permissions !== null) {
+        $parts['client_access'] = [['type' => 'access_ceiling', 'data' => ['permissions' => $permissions]]];
+    }
+
+    return inContract($contract, fn () => publishVersion($parts));
 }
 
 /** A Lunar order to attach order details to (13A gives orders their contract). */
@@ -422,9 +451,11 @@ function builderStaff(array $extra = []): Staff
  *
  * @param  array<mixed>  $blocks
  */
-function saveBuilderPart(string $part, array $blocks, Staff $by): ContractPart
+function saveBuilderPart(string $part, array $blocks, Staff $by, ?string $loaded = null): ContractPart
 {
-    return asStaff($by, fn () => app(ContractParts::class)->save(ContractPartName::from($part), $blocks, $by));
+    return asStaff($by, fn () => app(ContractParts::class)->save(
+        ContractPartName::from($part), $blocks, $by, $loaded ?? app(ContractParts::class)->token(ContractPartName::from($part)),
+    ));
 }
 
 /** Fills every part of the current contract, as the given staff member. */

@@ -18,7 +18,8 @@ use Lunar\Admin\Models\Staff;
  *
  * Publishing freezes the parts as the contract's next version (ContractVersions::publish). The
  * first publish also moves the contract from Draft to Live, in the same transaction: the contract
- * row is locked, the change is audited, and the client permission ceiling is published with it.
+ * row is locked and the change is audited. The client permission ceiling travels inside the
+ * version and applies when the version starts (ClientAccess reads it from ContractVersions::live).
  * Later publishes add a version and leave the status alone.
  *
  * @phpstan-import-type Blocks from ContractSettings
@@ -29,6 +30,7 @@ final class ContractPublisher
         private readonly ContractContext $context,
         private readonly ContractVersions $versions,
         private readonly BlockRegistry $registry,
+        private readonly ContractParts $contractParts,
     ) {}
 
     /**
@@ -54,17 +56,22 @@ final class ContractPublisher
 
     /**
      * @param  string  $effectiveOn  a Sydney date (Y-m-d), today or later
+     * @param  string  $seen  ContractParts::stateToken() when the person's publish dialog opened
      *
      * @throws ContractRulesRefused
      */
-    public function publish(string $effectiveOn, AllowanceMode $allowanceMode, Staff $by): ContractVersion
+    public function publish(string $effectiveOn, AllowanceMode $allowanceMode, Staff $by, string $seen): ContractVersion
     {
-        return DB::transaction(function () use ($effectiveOn, $allowanceMode, $by): ContractVersion {
+        return DB::transaction(function () use ($effectiveOn, $allowanceMode, $by, $seen): ContractVersion {
             StaffActor::require($by, ContractVersions::PUBLISH_PERMISSION);
             $contract = Contract::query()->whereKey($this->context->id())->lockForUpdate()->firstOrFail();
 
             if (in_array($contract->status, [ContractStatus::Ended, ContractStatus::Archived], true)) {
                 throw new ContractRulesRefused('This contract has ended, so it can’t be published.');
+            }
+
+            if (! hash_equals($this->contractParts->stateToken(), $seen)) {
+                throw new ContractRulesRefused('Someone changed this contract after you opened the dialog. Reload, check it again, then publish.');
             }
 
             if ($this->missing() !== []) {
@@ -73,8 +80,6 @@ final class ContractPublisher
 
             $parts = ContractPart::query()->get()->mapWithKeys(fn (ContractPart $part): array => [$part->part->value => $part->blocks])->all();
             $version = $this->versions->publish($parts, $this->windows($parts), $effectiveOn, $allowanceMode, $by);
-
-            $contract->forceFill(['client_ceiling' => $this->ceiling($parts)]);
 
             if ($contract->status === ContractStatus::Draft) {
                 $contract->forceFill(['status' => ContractStatus::Live]);
@@ -102,15 +107,6 @@ final class ContractPublisher
             'approval_expiry_days' => $data['approval']['expiry_days'] ?? null,
             'cover_days' => $data['allowance']['cover_days'] ?? null,
         ], fn (?int $days): bool => $days !== null);
-    }
-
-    /**
-     * @param  array<string, Blocks>  $parts
-     * @return list<string>
-     */
-    private function ceiling(array $parts): array
-    {
-        return $this->dataByType($parts)['access_ceiling']['permissions'] ?? [];
     }
 
     /**

@@ -6,7 +6,6 @@ use App\Auth\PanelAccess;
 use App\Models\Contract;
 use App\Support\ContractContext;
 use Filament\Actions\Action;
-use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
 use Livewire\Attributes\Locked;
 
@@ -39,9 +38,7 @@ trait WorksInOneContract
 
     public static function permits(string $permission): bool
     {
-        $user = Filament::auth()->user();
-
-        return PanelAccess::isActiveStaffWithMfa($user) && $user->can($permission);
+        return PanelAccess::staffCan($permission);
     }
 
     public function contractName(): string

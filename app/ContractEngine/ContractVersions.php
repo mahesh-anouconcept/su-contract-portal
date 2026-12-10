@@ -68,6 +68,9 @@ final class ContractVersions
                 'snapshot' => $snapshot,
             ])->save();
 
+            $this->access->forgetCeilings();
+            DB::afterCommit(fn () => $this->access->forgetCeilings());
+
             return $version;
         });
     }

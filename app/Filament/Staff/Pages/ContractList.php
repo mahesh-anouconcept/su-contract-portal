@@ -7,7 +7,6 @@ use App\Enums\ContractStatus;
 use App\Models\Contract;
 use BackedEnum;
 use Filament\Actions\Action;
-use Filament\Facades\Filament;
 use Filament\Forms\Components\TextInput;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\EmbeddedTable;
@@ -48,9 +47,7 @@ class ContractList extends Page implements HasTable
 
     public static function permits(string $permission): bool
     {
-        $user = Filament::auth()->user();
-
-        return PanelAccess::isActiveStaffWithMfa($user) && $user->can($permission);
+        return PanelAccess::staffCan($permission);
     }
 
     public function getSubheading(): ?string

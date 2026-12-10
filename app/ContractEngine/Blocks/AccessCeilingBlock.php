@@ -9,8 +9,8 @@ use Illuminate\Validation\Rule;
 
 /**
  * The most the client's own admins can do. Only task 4's client permission list is accepted, so
- * no catalogue, price or restore permission can ever be offered. Published into
- * `contracts.client_ceiling`, which the client access checks read.
+ * no catalogue, price or restore permission can ever be offered. It travels inside the
+ * published version and applies when that version starts (ClientAccess reads it from the live version).
  */
 final class AccessCeilingBlock extends Block
 {

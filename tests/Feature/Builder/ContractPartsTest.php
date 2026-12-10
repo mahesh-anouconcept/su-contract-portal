@@ -60,7 +60,7 @@ describe('storage and audit', function () {
     });
 
     it('refuses an unknown part name before anything is written', function () {
-        expect(fn () => app(ContractParts::class)->save(ContractPartName::from('nonsense'), [], $this->by))->toThrow(ValueError::class)
+        expect(fn () => app(ContractParts::class)->save(ContractPartName::from('nonsense'), [], $this->by, ''))->toThrow(ValueError::class)
             ->and(ContractPart::query()->count())->toBe(0);
     });
 
@@ -224,4 +224,26 @@ describe('the settings reader', function () {
         DB::enableQueryLog();
         expect($settings->block('returns')['return_days'])->toBe(30)->and(DB::getQueryLog())->toBe([]);
     });
+});
+
+it('refuses a save from a screen that loaded the tab before someone else changed it, and keeps their edit', function () {
+    $loaded = app(ContractParts::class)->token(ContractPartName::Returns);
+
+    saveBuilderPart('returns', [['type' => 'returns', 'data' => ['return_days' => 10, 'reasons' => ['Faulty']]]], $this->by, $loaded);
+
+    expect(fn () => saveBuilderPart('returns', [['type' => 'returns', 'data' => ['return_days' => 99, 'reasons' => ['Late']]]], $this->by, $loaded))
+        ->toThrow(ContractRulesRefused::class, 'Someone else changed this tab. Reload to see their changes.')
+        ->and(ContractPart::query()->where('part', 'returns')->sole()->blocks[0]['data']['return_days'])->toBe(10);
+});
+
+it('clears the cached settings whenever a part is saved or deleted, not only through ContractParts', function () {
+    saveBuilderPart('returns', [['type' => 'returns', 'data' => ['return_days' => 10, 'reasons' => ['Faulty']]]], $this->by);
+    expect(app(ContractSettings::class)->block('returns')['return_days'])->toBe(10);
+
+    $part = ContractPart::query()->where('part', 'returns')->sole();
+    $part->forceFill(['blocks' => [['type' => 'returns', 'key' => $part->blocks[0]['key'], 'data' => ['return_days' => 11, 'reasons' => ['Faulty']]]]])->save();
+    expect(app(ContractSettings::class)->block('returns')['return_days'])->toBe(11);
+
+    ContractPart::query()->where('part', 'returns')->sole()->delete();
+    expect(app(ContractSettings::class)->block('returns'))->toBeNull();
 });

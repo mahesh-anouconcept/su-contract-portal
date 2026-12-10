@@ -189,6 +189,21 @@ describe('saving a tab', function () {
             ->and($freight['free_over_cents'])->toBe(20000);
     });
 
+    it('refuses a save when someone else changed the tab after this screen loaded it', function () {
+        $by = builderStaff();
+        signedIn($by);
+        $page = builderPage($this->a);
+
+        app(ContractContext::class)->set($this->a);
+        saveBuilderPart('returns', [['type' => 'returns', 'data' => ['return_days' => 10, 'reasons' => ['Faulty']]]], $by);
+
+        $page->set('data.returns', formBlocks([['type' => 'returns', 'data' => ['return_days' => 21, 'reasons' => ['Late']]]]))
+            ->call('savePart', 'returns')
+            ->assertNotified('Not changed');
+
+        expect(inContract($this->a, fn () => ContractPart::query()->where('part', 'returns')->sole()->blocks[0]['data']['return_days']))->toBe(10);
+    });
+
     it('tells the person why a save was refused and saves nothing', function () {
         signedIn(builderStaff());
 
@@ -344,6 +359,24 @@ describe('check and publish', function () {
 
         $version = inContract($this->a, fn () => ContractVersion::query()->sole());
         expect($version->number)->toBe(1)->and($this->a->fresh()->status)->toBe(ContractStatus::Live);
+    });
+
+    it('refuses to publish when a part changed after the modal opened', function () {
+        $by = builderStaff();
+        signedIn($by);
+        app(ContractContext::class)->set($this->a);
+        completeContract($by);
+
+        $page = builderPage($this->a)->mountAction('publish');
+
+        app(ContractContext::class)->set($this->a);
+        saveBuilderPart('returns', [['type' => 'returns', 'data' => ['return_days' => 7, 'reasons' => ['Faulty']]]], $by);
+
+        $page->setActionData(['effective_on' => now('Australia/Sydney')->toDateString(), 'allowance_mode' => 'next_reset'])
+            ->callMountedAction()
+            ->assertNotified('Not changed');
+
+        expect(inContract($this->a, fn () => ContractVersion::query()->count()))->toBe(0);
     });
 
     it('needs the publish permission, shown and enforced', function () {

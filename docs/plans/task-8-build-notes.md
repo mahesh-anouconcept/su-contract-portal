@@ -9,7 +9,7 @@ Built on `claude/builder-build`, stacked on `claude/addresses-build` (12C versio
 - **Block registry:** `App\ContractEngine\Blocks\BlockRegistry` and one class per block (`Blocks\*Block`). Each class has a type, label, plain description, part, Filament form, server-side `rules()` and `isComplete()`. Only keys named in `rules()` survive; integers and booleans are cast; strings lose control characters.
 - **Writes:** `ContractParts::save()` is the only writer. It re-checks the permission (active staff with MFA, `Update:Contract`), locks the contract row, saves the part and, for Basic info, the contract columns it feeds, in one transaction. The block registry runs inside `ContractPart`'s `saving` event, so every path that saves the model is covered.
 - **Reader:** `ContractSettings` (cached per contract, cleared after commit).
-- **Publish:** `ContractPublisher::missing()` and `publish()`. `publish()` calls `ContractVersions::publish`, moves Draft to Live under the locked row (audited), and publishes the access ceiling into `contracts.client_ceiling`. 12C's temporary publish form is removed; the Contract versions page links to the builder.
+- **Publish:** `ContractPublisher::missing()` and `publish()`. `publish()` calls `ContractVersions::publish`, moves Draft to Live under the locked row (audited), and leaves the access ceiling inside the version's snapshot (see deviation 6). 12C's temporary publish form is removed; the Contract versions page links to the builder.
 - **Permissions:** `ViewAny:Contract`, `Create:Contract`, `Update:Contract` (new) and `Publish:Contract` (12C). Run `php artisan staff:seed-roles` after deploying so `super_admin` holds them.
 
 ## Blocks
@@ -36,10 +36,10 @@ Every block except Add your own fields is one-only per part. Custom fields may r
 3. **Freight sits in the Delivery part** beside the Delivery block. The Delivery block gained a **default destination** field, because the first destination is the default and a tick list has no order. The block stores `destinations` with the default first, exactly as 12C reads it.
 4. **Every part is required**, and each has at least one required block (listed above). "Complete" means: at least one block, every required block present, every block's `isComplete()` true. The plan did not say which blocks are required; these are the simplest rule.
 5. **Time windows come from blocks.** `order_edit_hours` (Who can order), `return_days` (Returns), `approval_expiry_days` (Approval, `expiry_days`) and `cover_days` (Allowance). A missing block takes 12C's default. There is no windows form any more.
-6. **Where blocks write other tables:** Client details writes `contracts.client_name` and Contract dates writes `contracts.ends_on` (empty means the contract continues), both on the tab save, in the same transaction. The Access ceiling is written to `contracts.client_ceiling` **at publish**, not on save, so a live contract's ceiling changes with its published version. Branches and Products are settings only: accounts and products stay in their own tables and are shown as counts.
+6. **Where blocks write other tables:** Client details writes `contracts.client_name` and Contract dates writes `contracts.ends_on` (empty means the contract continues), both on the tab save, in the same transaction. The Access ceiling is **not** written to the contract row at all. It lives in the version's snapshot, and `ClientAccess::ceiling()` reads it from `ContractVersions::live()` (memoised per request and contract). A new ceiling therefore applies when its version **starts**, not when it is published: a version with a future start date leaves the old ceiling in force until then. With no version in force the ceiling is empty (deny by default). The `contracts.client_ceiling` column is dropped by a new migration. Branches and Products are settings only: accounts and products stay in their own tables and are shown as counts.
 7. **Unknown settings are stripped; unknown stable keys are refused.** The plan said both "unknown key refused" (task brief) and "extra keys stripped" (Revision 1). Extra data keys are dropped; a block or field `key` the part doesn't hold is refused.
 8. **No `pg_trgm` index.** A `lower(name)` index and a status index are enough for a staff list of contracts; `pg_trgm` needs an extension the cPanel host may not allow.
-9. **`ContractSettings` is the working copy,** as the builder shows it. Engines that judge an order read that order's version (`ContractVersions::forOrder()->snapshot`), never `ContractSettings`.
+9. **`ContractSettings` is the working copy,** as the builder shows it, including edits nobody has published. It is for the builder and staff screens only. Anything that decides money or access for clients reads a published version: `ContractVersions::live()->snapshot` for new carts and orders, `ContractVersions::forOrder()->snapshot` for an order already placed. Never `ContractSettings`.
 10. **A save validates the whole form.** Filament validates every tab's fields before a tab saves, so an unfinished new block on another tab blocks the save (an error says so). The server validates the saved tab on its own.
 11. **Restore.** Saving a part snapshot back (a restore) goes through the model, so it is re-validated by the current block classes and refused if a live contract would lose a required block. The restore action and its step-up code belong to the restore task.
 12. **The browser check** (each tab at laptop and narrow width) was not done in this build: the worktree has no served site. Do it on the owner's Mac before merging.
@@ -47,7 +47,9 @@ Every block except Add your own fields is one-only per part. Custom fields may r
 
 ## Engines must read
 
-How to read: for a placed order use `ContractVersions::forOrder($orderId)->snapshot['parts'][<part>]` (blocks `{type, key, data}`) and `snapshot['windows']`. For anything not tied to an order use `ContractSettings::block('<type>')`. All money is integer cents (excluding GST).
+How to read: for a placed order use `ContractVersions::forOrder($orderId)->snapshot['parts'][<part>]` (blocks `{type, key, data}`) and `snapshot['windows']`. For anything not tied to an order yet (a cart, a price shown to a client, checkout) use `ContractVersions::live()->snapshot` the same way. **Never read `ContractSettings` for money or access:** it is the unpublished working copy and may hold edits that are not live. All money is integer cents (excluding GST).
+
+Every row below reads the **published version's snapshot**, never the working copy (13A freight, decoration and price display included).
 
 | Engine | Block (type) | Keys it must read |
 | --- | --- | --- |
@@ -65,7 +67,7 @@ How to read: for a placed order use `ContractVersions::forOrder($orderId)->snaps
 | Returns (task 16 or 17) | `returns` | `return_days` (also `windows.return_days`), `reasons`. Plus `decoration.no_change_of_mind_returns` (default true: decorated items can't be returned for a change of mind; faulty items always can) |
 | 15 invoices | `invoice_schedule` | `frequency` (`per_order`, `weekly`, `fortnightly`, `monthly`), `recipient_name`, `recipient_email`, `payment_terms_days`. Also `custom_fields` with `shows_on` containing `invoice` |
 | 16 ShipStation | `freight`, `delivery`, `custom_fields` | weight bands for freight, delivery destinations, fields that show on `packing_slip`, and `decoration.lead_time_days` for dispatch dates |
-| Client access (task 4) | `access_ceiling` | Published into `contracts.client_ceiling` (`permissions`) at publish; `ClientAccess` already reads that column |
+| Client access (task 4) | `access_ceiling` | `permissions`, inside the version snapshot. `ClientAccess::ceiling()` already reads it from `ContractVersions::live()`; it applies from the version's start date |
 
 ## Revision 2 money-line rule: for 12B, 13A, 15 and 16
 
@@ -77,6 +79,11 @@ Not built here. It is recorded for the tasks that build it.
 - **15:** the nightly reconciliation report lists every order, invoice or payment that doesn't balance to the cent (order total equals the sum of its lines; employer invoices plus card payments equal paid order totals; refunds and credits equal what they reverse) and alerts staff. Accounting codes per line type are set on Business details and carried in exports.
 - **16:** ShipStation exports use the typed lines, so freight and decoration reconcile with what was charged.
 - **Tests for those tasks:** every money line is linked, and reconciles to the cent.
+
+## Rules for later tasks
+
+- **Contract ending (the task that ends contracts):** the Contract dates tab writes `contracts.ends_on` when the tab is saved, not when a version is published. That is a known gap. Dates and access must change at the moment of publish or at the version's start, never on a tab save. The ending task must decide where the end date is read from (the live version) and stop treating the column as authoritative.
+- **Concurrent edits:** each tab and the publish dialog carry a fingerprint of what they loaded (`ContractParts::token()`, `stateToken()`). A save or publish is refused if the parts changed since. Any new writer of parts must pass the fingerprint.
 
 ## Open points
 

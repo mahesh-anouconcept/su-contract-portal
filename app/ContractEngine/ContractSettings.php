@@ -8,12 +8,13 @@ use App\Support\ContractContext;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * The one way engines read the contract's settings from the builder: the blocks of each part in
- * the current contract, cached per contract and cleared after every save commits.
+ * The builder's working copy: the blocks of each part in the current contract, cached per
+ * contract and cleared after any save or delete of a part commits (a ContractPart model hook).
  *
- * This is the contract's working copy, as the builder shows it. Rules that must stay fixed for an
- * order already placed come from that order's published version (ContractVersions::forOrder)
- * instead.
+ * For the builder and staff screens ONLY. It holds unpublished edits, so anything that decides
+ * money or access for clients (prices, freight, decoration, who may do what, checkout fields,
+ * time windows) must read the published version instead: ContractVersions::live()->snapshot for
+ * new carts and orders, ContractVersions::forOrder()->snapshot for an order already placed.
  *
  * @phpstan-type Blocks list<array{type: string, key: string, data: array<string, mixed>}>
  */

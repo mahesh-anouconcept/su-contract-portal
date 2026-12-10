@@ -19,7 +19,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 beforeEach(function () {
-    $this->world = clientWorld();
+    $this->world = clientWorld(published: false);
     $this->versions = app(ContractVersions::class);
 });
 
@@ -227,8 +227,9 @@ describe('orders keep their version', function () {
     });
 
     it('refuses pinning before any version is live, for a missing order, or for someone who can’t order', function () {
+        // With no version in force, clients hold no permissions at all (deny by default).
         actAs($this->world['eastUser']);
-        expect(fn () => $this->versions->pinOrder(lunarOrder()->id, []))->toThrow(ContractRulesRefused::class, 'isn’t ready');
+        expect(fn () => $this->versions->pinOrder(lunarOrder()->id, []))->toThrow(AuthorizationException::class);
 
         publishVersion();
         expect(fn () => $this->versions->pinOrder(999999, []))->toThrow(ContractRulesRefused::class);

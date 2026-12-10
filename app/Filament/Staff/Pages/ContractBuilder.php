@@ -63,6 +63,19 @@ class ContractBuilder extends Page
     /** @var array<string, mixed>|null */
     public ?array $data = [];
 
+    /**
+     * What each part held when this screen loaded it (ContractParts::token). A save is refused if
+     * the part has changed since, so nobody overwrites someone else's edit.
+     *
+     * @var array<string, string>
+     */
+    #[Locked]
+    public array $loaded = [];
+
+    /** What every part held when the publish dialog opened (ContractParts::stateToken). */
+    #[Locked]
+    public string $publishSeen = '';
+
     /** @var array<string, list<string>>|null */
     private ?array $missing = null;
 
@@ -89,9 +102,7 @@ class ContractBuilder extends Page
 
     public static function permits(string $permission): bool
     {
-        $user = Filament::auth()->user();
-
-        return PanelAccess::isActiveStaffWithMfa($user) && $user->can($permission);
+        return PanelAccess::staffCan($permission);
     }
 
     public function mount(string $contract): void
@@ -102,6 +113,7 @@ class ContractBuilder extends Page
         $this->contractId = $found->id;
         $this->enterContract();
         $this->formSchema()->fill($this->stateFrom(app(ContractParts::class)->all()));
+        $this->loaded = $this->tokens();
     }
 
     public function hydrate(): void
@@ -178,11 +190,20 @@ class ContractBuilder extends Page
             $blocks[] = ['type' => $item['type'] ?? null, 'key' => $key, 'data' => self::relist($data)];
         }
 
-        if (Outcome::run(fn () => $parts->save($name, $blocks, $by), "{$name->label()} saved")) {
+        if (Outcome::run(fn () => $parts->save($name, $blocks, $by, $this->loaded[$name->value] ?? ''), "{$name->label()} saved")) {
             $this->missing = null;
             $this->enterContract();
             $this->formSchema()->fill([...(array) $this->data, ...$this->stateFrom($parts->all(), $name)]);
+            $this->loaded[$name->value] = $parts->token($name);
         }
+    }
+
+    /** @return array<string, string> */
+    private function tokens(): array
+    {
+        $parts = app(ContractParts::class);
+
+        return array_combine(ContractPartName::values(), array_map(fn (ContractPartName $name): string => $parts->token($name), ContractPartName::cases()));
     }
 
     private function formSchema(): Schema
@@ -280,6 +301,11 @@ class ContractBuilder extends Page
             ->icon('heroicon-m-rocket-launch')
             ->visible(fn (): bool => self::permits(ContractVersions::PUBLISH_PERMISSION) && ! in_array($this->contract()->status, [ContractStatus::Ended, ContractStatus::Archived], true))
             ->authorize(fn (): bool => self::permits(ContractVersions::PUBLISH_PERMISSION))
+            ->mountUsing(function (?Schema $schema = null): void {
+                $this->enterContract();
+                $this->publishSeen = app(ContractParts::class)->stateToken();
+                $schema?->fill();
+            })
             ->modalHeading('Check and publish')
             ->modalDescription(fn (): string => $ready() ? 'Check the summary, then choose when this version starts.' : 'Publishing needs every part to be complete.')
             ->modalContent(fn () => view('filament.staff.contract-publish', $this->publishSummary()))
@@ -296,7 +322,7 @@ class ContractBuilder extends Page
                 $this->enterContract();
 
                 if ($by instanceof Staff) {
-                    Outcome::run(fn () => app(ContractPublisher::class)->publish((string) $data['effective_on'], AllowanceMode::from((string) $data['allowance_mode']), $by), 'Contract published');
+                    Outcome::run(fn () => app(ContractPublisher::class)->publish((string) $data['effective_on'], AllowanceMode::from((string) $data['allowance_mode']), $by, $this->publishSeen), 'Contract published');
                     $this->missing = null;
                     $this->enterContract();
                 }
