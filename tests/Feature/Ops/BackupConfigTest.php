@@ -9,10 +9,11 @@ use Spatie\Backup\Events\BackupHasFailed;
 use Spatie\Backup\Notifications\Notifications\BackupHasFailedNotification;
 use Spatie\Backup\Tasks\Backup\FileSelection;
 
-it('backs up only the media and invoice folders', function () {
+it('backs up only the media, invoice and contract logo folders', function () {
     expect(config('backup.backup.source.files.include'))->toEqualCanonicalizing([
         storage_path('app/public'),
         storage_path('app/private/invoices'),
+        storage_path('app/private/brand'),
     ]);
 });
 

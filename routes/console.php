@@ -28,7 +28,7 @@ Schedule::command('health:schedule-check-heartbeat')->name('health-heartbeat')->
 Schedule::command('health:check')->name('health-check')->everyFiveMinutes()->withoutOverlapping(10);
 
 // Nightly backup (01:00 and 01:30 Sydney, clear of the 02:00-03:00 daylight-saving change; files plus, if configured, the database), then trim old local copies, then verify.
-Schedule::command('backup:run')->name('backup-run')->dailyAt('01:00')->timezone('Australia/Sydney')->withoutOverlapping(120);
+Schedule::command('backup:run')->name('backup-run')->dailyAt('01:00')->timezone('Australia/Sydney')->withoutOverlapping(120)->runInBackground();
 Schedule::command('backup:clean')->name('backup-clean')->dailyAt('01:30')->timezone('Australia/Sydney')->withoutOverlapping(60);
 Schedule::command('backup:monitor')->name('backup-monitor')->dailyAt('03:00')->timezone('Australia/Sydney')->withoutOverlapping(60);
 

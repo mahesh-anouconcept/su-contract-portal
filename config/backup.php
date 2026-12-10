@@ -26,6 +26,7 @@ return [
                 'include' => [
                     storage_path('app/public'),
                     storage_path('app/private/invoices'),
+                    storage_path('app/private/brand'),
                 ],
                 // Belt and braces: even if an include is widened later, secrets and code stay out.
                 'exclude' => [

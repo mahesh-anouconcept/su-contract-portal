@@ -51,7 +51,7 @@ Production `.env` must hold `APP_ENV=production`, `APP_DEBUG=false`, `BOOST_ENAB
 
 ## 3. Backups
 
-- Nightly 01:00: `backup:run`. Files: media (`storage/app/public`) and invoices (`storage/app/private/invoices`) only. `.env` and the code are never included.
+- Nightly 01:00: `backup:run`. Files: media (`storage/app/public`), invoices (`storage/app/private/invoices`) and contract logos (`storage/app/private/brand`) only. `.env` and the code are never included.
 - Database: dumped when `BACKUP_DATABASE_CONNECTION` is set and `pg_dump` matches Neon's major version. Otherwise Neon branches and point-in-time restore are the database backup.
 - Archives are encrypted with `BACKUP_ARCHIVE_PASSWORD`. Keep that password outside the server too.
 - Copies go to the local disk. Set `BACKUP_DISKS=local,r2` once `league/flysystem-aws-s3-v3` is installed, to add Cloudflare R2.
@@ -82,7 +82,7 @@ Run once before go-live, then monthly. Who: the lead and the super admin. Time i
    7z x -p"$BACKUP_ARCHIVE_PASSWORD" -o./restore-scratch su-portal-backup.zip
    ```
    Type the password at the prompt (`7z x archive.zip`) if you do not want it in shell history.
-3. Restore the files. Copy `restore-scratch/**/storage/app/public` and `.../private/invoices` into the scratch project's `storage/app/`.
+3. Restore the files. Copy `restore-scratch/**/storage/app/public` and `.../private/invoices` and `.../private/brand` into the scratch project's `storage/app/`.
 4. Restore the database. The dump is in `restore-scratch/db-dumps/`. A plain-SQL dump (the one file in that folder) restores with `psql`. If the file is a custom-format dump, use `pg_restore`. Check with `file`.
    - Use Neon's **direct** host (no `-pooler` in the name), from Neon's connection details with "Connection pooling" turned off. The pooler breaks `pg_dump` and restore.
    - Use the owner role that created the schema, not a read-only role. Restore into a new scratch branch or an empty database, never production.
