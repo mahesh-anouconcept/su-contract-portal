@@ -36,6 +36,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Lunar\Admin\Models\Staff;
@@ -508,6 +509,8 @@ function giveAddress(Account $account, array $overrides = [], bool $subAgent = f
 /** The stub order lines for allowances (12A) and the same lines as 12B reads them (13A builds the real ones). */
 function useStubOrders(): void
 {
+    Schema::dropIfExists('stub_order_lines');
+    Schema::dropIfExists('stub_orders');
     useStubOrderLines();
     app()->bind(PlacedLines::class, StubPlacedLines::class);
 }
@@ -625,4 +628,16 @@ function approverIn(Account $account, int $level = 50): Membership
     $role = ClientRole::factory()->create(['name' => 'Approver '.Str::random(5), 'level' => $level, 'permissions' => [P::ORDER_OWN, P::APPROVE_ORDERS, P::VIEW_PEOPLE]]);
 
     return clientMember($account, $role);
+}
+
+/** Whether the database refuses $statement (run in its own savepoint, so the test transaction survives). */
+function dbRefuses(Closure $statement): bool
+{
+    try {
+        DB::transaction($statement);
+    } catch (Throwable) {
+        return true;
+    }
+
+    return false;
 }
