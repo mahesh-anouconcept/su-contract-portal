@@ -135,10 +135,9 @@ final class BulkOrders
         $wearer = Membership::query()->with('user')->findOrFail($row['wearer_id']);
         $name = (string) $wearer->user?->name;
         $key = Uuid::uuid5(Uuid::NAMESPACE_URL, "bulk-order:{$batchKey}:{$wearer->getKey()}")->toString();
-        $existing = OrderDetail::query()->where('checkout_key', $key)->where('buyer_membership_id', $me->getKey())->first();
 
-        if ($existing !== null) {
-            return ['wearer' => $name, 'ok' => true, 'order_id' => $existing->order_id, 'message' => 'Already placed', 'needs_payment' => false];
+        if (($existing = $this->placedAlready($me, $key)) !== null) {
+            return $this->alreadyPlaced($name, $existing);
         }
 
         try {
@@ -149,8 +148,13 @@ final class BulkOrders
             // One transaction per person, holding the buyer's lock (the one ContractCart takes): no cart
             // write from another tab can slip in between this person's lines and their checkout. A refusal
             // or failure rolls back the lines added here; Checkout::place nests as a savepoint.
-            $order = DB::transaction(function () use ($me, $row, $wearer, $choice, $fields, $key): OrderDetail {
+            [$order, $again] = DB::transaction(function () use ($me, $row, $wearer, $choice, $fields, $key): array {
                 Membership::query()->whereKey($me->getKey())->lockForUpdate()->firstOrFail();
+
+                // A repeated submit that waited on the lock finds the first one's order here.
+                if (($existing = $this->placedAlready($me, $key)) !== null) {
+                    return [$existing, true];
+                }
 
                 if (($this->cart->view()?->lines->count() ?? 0) > 0) {
                     throw new OrderRefused('Your cart changed while the bulk order ran, so this order was not placed. Empty your cart and try again.');
@@ -160,8 +164,12 @@ final class BulkOrders
                     $this->cart->add($item['variant_id'], $item['quantity']);
                 }
 
-                return $this->checkout->place($wearer->getKey(), $choice->key, $fields, $key);
+                return [$this->checkout->place($wearer->getKey(), $choice->key, $fields, $key), false];
             });
+
+            if ($again) {
+                return $this->alreadyPlaced($name, $order);
+            }
 
             $awaitingPayment = $order->state === OrderState::AwaitingPayment;
 
@@ -188,5 +196,21 @@ final class BulkOrders
     private function failed(string $name, string $reason): array
     {
         return ['wearer' => $name, 'ok' => false, 'order_id' => null, 'message' => $reason, 'needs_payment' => false];
+    }
+
+    private function placedAlready(Membership $me, string $key): ?OrderDetail
+    {
+        return OrderDetail::query()->where('checkout_key', $key)->where('buyer_membership_id', $me->getKey())->first();
+    }
+
+    /**
+     * @return Result
+     */
+    private function alreadyPlaced(string $name, OrderDetail $order): array
+    {
+        return [
+            'wearer' => $name, 'ok' => true, 'order_id' => $order->order_id, 'message' => 'Already placed',
+            'needs_payment' => $order->state === OrderState::AwaitingPayment,
+        ];
     }
 }

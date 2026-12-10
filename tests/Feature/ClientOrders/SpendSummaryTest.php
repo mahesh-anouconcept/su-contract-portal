@@ -45,6 +45,12 @@ describe('the spend summary', function () {
             ->not->toContain($this->west->order_id);
     });
 
+    it('ignores a date that is not a real date instead of failing', function () {
+        actAs($this->w['owner']);
+
+        Livewire::test(SpendSummary::class)->set('data.from', 'not-a-date')->set('data.until', '2026-02-31x')->assertOk();
+    });
+
     it('groups by month in Sydney time and filters by date', function () {
         DB::table('order_details')->where('order_id', $this->west->order_id)->update(['created_at' => '2026-10-31 14:30:00']); // 1 Nov, Sydney
         actAs($this->w['owner']);

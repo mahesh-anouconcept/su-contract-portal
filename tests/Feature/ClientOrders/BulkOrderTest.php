@@ -141,6 +141,32 @@ describe('paying for a bulk order', function () {
     });
 });
 
+describe('payment during a bulk order', function () {
+    it('still places every order when Stripe is down, and opens payment after the commit', function () {
+        Exceptions::fake();
+        $stripe = fakeStripe();
+        $stripe->failTimes['POST /v1/payment_intents'] = 10;
+        actAs($this->w['eastAdmin']);
+
+        $results = app(BulkOrders::class)->place(($this->rows)([$this->w['eastUser'], $this->eastTwo], $this->w['tops']->id, 5), [], $this->batch);
+
+        expect(collect($results)->pluck('ok')->all())->toBe([true, true])
+            ->and(OrderDetail::query()->count())->toBe(2);
+        expect($stripe->callsTo('POST', '/v1/payment_intents'))->not->toBeEmpty();
+    });
+
+    it('keeps the payment link when the same page is submitted again', function () {
+        actAs($this->w['eastAdmin']);
+        $rows = ($this->rows)([$this->w['eastUser']], $this->w['tops']->id, 5);
+
+        app(BulkOrders::class)->place($rows, [], $this->batch);
+        $again = app(BulkOrders::class)->place($rows, [], $this->batch);
+
+        expect($again[0]['message'])->toBe('Already placed')->and($again[0]['needs_payment'])->toBeTrue()
+            ->and(OrderDetail::query()->count())->toBe(1);
+    });
+});
+
 describe('what a bulk order refuses', function () {
     it('refuses people the buyer may not see: a peer branch, a higher level, themselves’ superior, another contract', function () {
         $theirs = shopWorld();

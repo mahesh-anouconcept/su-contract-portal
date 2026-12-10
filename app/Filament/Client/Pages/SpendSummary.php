@@ -7,6 +7,7 @@ use App\Auth\ClientPermissions;
 use App\Orders\OrderSummary;
 use App\Orders\SpendReport;
 use BackedEnum;
+use Carbon\Exceptions\InvalidFormatException;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Pages\Page;
@@ -57,8 +58,8 @@ class SpendSummary extends Page implements HasSchemas
     public function form(Schema $schema): Schema
     {
         return $schema->statePath('data')->columns(2)->components([
-            DatePicker::make('from')->label('From')->live()->native(false)->displayFormat('d/m/Y')->maxDate(fn (): ?string => $this->data['until'] ?? null),
-            DatePicker::make('until')->label('Until')->live()->native(false)->displayFormat('d/m/Y')->minDate(fn (): ?string => $this->data['from'] ?? null),
+            DatePicker::make('from')->label('From')->live()->native(false)->displayFormat('d/m/Y')->maxDate(fn (): ?string => $this->date('until')?->toDateString()),
+            DatePicker::make('until')->label('Until')->live()->native(false)->displayFormat('d/m/Y')->minDate(fn (): ?string => $this->date('from')?->toDateString()),
         ]);
     }
 
@@ -92,10 +93,23 @@ class SpendSummary extends Page implements HasSchemas
     /** @return list<array{month: string, branch: string, orders: int, employer_cents: int, card_cents: int, refunded_cents: int}> */
     private function rows(): array
     {
-        $from = filled($this->data['from'] ?? null) ? Carbon::parse($this->data['from'], 'Australia/Sydney') : null;
-        $until = filled($this->data['until'] ?? null) ? Carbon::parse($this->data['until'], 'Australia/Sydney') : null;
+        return app(SpendReport::class)->rows(app(ClientAccess::class)->current(), $this->date('from'), $this->date('until'));
+    }
 
-        return app(SpendReport::class)->rows(app(ClientAccess::class)->current(), $from, $until);
+    /** A date the form holds, or null when it is empty or not a real date (never an error page). */
+    private function date(string $field): ?Carbon
+    {
+        $value = $this->data[$field] ?? null;
+
+        if (! is_string($value) || $value === '') {
+            return null;
+        }
+
+        try {
+            return Carbon::createFromFormat('Y-m-d', $value, 'Australia/Sydney')->startOfDay();
+        } catch (InvalidFormatException) {
+            return null;
+        }
     }
 
     /** @return list<array{month: string, branch: string, orders: int, employer: string, card: string, total: string}> */

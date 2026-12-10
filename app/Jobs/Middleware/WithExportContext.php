@@ -3,7 +3,6 @@
 namespace App\Jobs\Middleware;
 
 use App\Auth\ClientAccess;
-use App\Auth\ClientPermissions;
 use App\Enums\ContractStatus;
 use App\Exceptions\MissingContractContext;
 use App\Models\Contract;

@@ -10,7 +10,6 @@ use App\Filament\Exports\TeamOrderExporter;
 use App\Filament\OrderScreens;
 use App\Models\Account;
 use App\Models\Membership;
-use App\Models\OrderDetail;
 use App\Orders\OrderSummary;
 use App\Orders\OrderViews;
 use App\Support\ContractContext;

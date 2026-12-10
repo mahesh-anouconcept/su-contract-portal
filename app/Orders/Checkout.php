@@ -128,14 +128,14 @@ final class Checkout
         });
 
         $placed = OrderDetail::query()->where('order_id', $orderId)->firstOrFail();
-        $this->openPayment($placed);
+        DB::afterCommit(fn () => $this->openPayment($placed));
 
         return $placed->refresh();
     }
 
     /**
      * Creates (or reuses) Stripe's payment intent for the card total once the order is saved.
-     * It runs after the order's transaction on purpose: a Stripe outage must not lose the order,
+     * It runs after the commit (DB::afterCommit: at once with no transaction, after the outer one in a bulk order, outside its locks) on purpose: a Stripe outage must not lose the order,
      * and the confirmation page opens the intent again when the person pays.
      */
     private function openPayment(OrderDetail $placed): void

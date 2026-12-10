@@ -1,10 +1,11 @@
 <?php
 
 use App\Filament\Client\Pages\OrderApprovalsInbox;
+use App\Orders\OrderApprovals;
 use App\Support\ContractContext;
-use Illuminate\Support\Facades\Notification;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Livewire\Livewire;
 
 beforeEach(function () {
@@ -48,7 +49,7 @@ describe('the approvals inbox, bulk approve and badge', function () {
     it('reports an order that cannot be approved and still approves the rest', function () {
         actAs($this->w['eastAdmin']);
         $page = Livewire::test(OrderApprovalsInbox::class)->selectTableRecords([orderOf($this->a)->getKey(), orderOf($this->b)->getKey()]);
-        app(App\Orders\OrderApprovals::class)->reject($this->a, $this->w['eastAdmin'], 'Changed my mind');
+        app(OrderApprovals::class)->reject($this->a, $this->w['eastAdmin'], 'Changed my mind');
         actAs($this->w['eastAdmin']);
 
         $page->callAction(TestAction::make('approveSelected')->table()->bulk())->assertNotified('1 order approved');
