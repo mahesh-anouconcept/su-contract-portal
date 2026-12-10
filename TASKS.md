@@ -67,7 +67,7 @@ Paths per task are listed in each task's pull request plan.
 | `claude/ops-build` | #28 | 20 | done |
 | `claude/brand-build` | #33 | 7 | see the status table below |
 | `claude/brand-signin` | (to open) | 7B | see the status table below |
-| `claude/builder-build` | (to open) | 8 | see the status table below |
+| `claude/builder-build` | #35 | 8 | built (628 tests); needs Opus review |
 
 - "Done" means built, reviewed by Opus, and every finding fixed.
 - Earlier, still waiting for Codex: 4A (#11), 4B (#17), 6A (#6), 3 (#8), AGENTS review order (#13), AGENTS Fable rule (#26).
@@ -75,7 +75,11 @@ Paths per task are listed in each task's pull request plan.
 
 **Status of the agents still running when this was written** (the lead updates this when each one finishes):
 - 13A (`su-shop`): building. Must merge the latest `claude/payments-merge` before opening its PR, then wire Stripe: PaymentIntent at submit, the `PayableOrders` binding, the refund cap trigger and foreign keys, and typed money lines.
-- 8 (`su-builder`): building. It wires "Check and publish" to the 12C `ContractVersions::publish`.
+- 8 (`su-builder`): **built, PR #35** (628 tests, all checks pass). The 12C temporary publish form is gone. Open items:
+  - The product lock with a reason (rev 1 item 5) is not built. It needs `audits.reason` in the hash chain plus 6A catalogue guards. Ask Fable where it belongs.
+  - The browser check (laptop and narrow widths) is not done.
+  - Every part is currently required. Confirm this with Fable.
+  - The decoration artwork is a text reference until 18's media is wired in.
 - 7 and 7B (`su-brand`): fixing the review findings on #33, then building the branded sign-in page.
 - 12B+14 merge (`su-pay`): fixing the review findings on #34.
 
