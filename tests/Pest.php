@@ -29,6 +29,7 @@ use App\Models\Membership;
 use App\Models\OrderDetail;
 use App\Models\Role;
 use App\Models\User;
+use App\Orders\Checkout;
 use App\Orders\OrderSubmission;
 use App\Orders\PlannedLine;
 use App\Support\ContractContext;
@@ -802,4 +803,23 @@ function pinOrderIn(Contract $contract): int
 
         return $order->id;
     });
+}
+
+/*
+ * Client order screens (Task 13B).
+ */
+
+/** Places an order through the real checkout: $buyer fills their cart and orders for $wearer, sent to the wearer's branch. */
+function placeShopOrder(Membership $buyer, Membership $wearer, ProductVariant $variant, int $quantity = 1): OrderDetail
+{
+    stockCart($buyer, $variant, $quantity);
+    actAs($buyer);
+
+    return app(Checkout::class)->place($wearer->id, 'branch:'.$wearer->account_id, [], (string) Str::uuid());
+}
+
+/** Lets the roles in $roles order for others, see team orders and allowances and read reports. */
+function grantClientPermissions(ClientRole $role, array $permissions): void
+{
+    $role->forceFill(['permissions' => array_values(array_unique([...$role->permissions, ...$permissions]))])->save();
 }

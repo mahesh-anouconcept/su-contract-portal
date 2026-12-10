@@ -18,6 +18,7 @@ use Filament\Pages\Page;
 use Filament\Panel;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\Locked;
 use Override;
@@ -33,7 +34,14 @@ class OrderConfirmationPage extends Page
 {
     use ChecksShopAccess;
 
-    protected static ?string $title = 'Order placed';
+    protected static ?string $title = 'Order';
+
+    /** The page also opens from My orders later, so the title is the order number, not "placed". */
+    #[Override]
+    public function getTitle(): string|Htmlable
+    {
+        return "Order #{$this->order}";
+    }
 
     protected static bool $shouldRegisterNavigation = false;
 

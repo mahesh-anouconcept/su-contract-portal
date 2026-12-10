@@ -6,6 +6,7 @@ use App\Enums\ApprovalMode;
 use App\Enums\FieldShowsOn;
 use App\Enums\OrderState;
 use App\Exceptions\ContractMismatch;
+use App\Lunar\Models\OrderLine;
 use App\Models\Concerns\BelongsToContract;
 use App\Models\Contracts\ContractOwned;
 use Illuminate\Database\Eloquent\Model;
@@ -101,6 +102,12 @@ class OrderDetail extends Model implements AuditableContract, ContractOwned
     public function approvals(): HasMany
     {
         return $this->hasMany(OrderApproval::class, 'order_id', 'order_id');
+    }
+
+    /** @return HasMany<OrderLine, $this> */
+    public function lines(): HasMany
+    {
+        return $this->hasMany(OrderLine::class, 'order_id', 'order_id');
     }
 
     public function delete(): never
