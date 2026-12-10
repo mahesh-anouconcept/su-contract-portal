@@ -1,15 +1,20 @@
 <?php
 
+use App\Allowances\Allowances;
 use App\Auth\ClientPermissions as P;
+use App\ContractEngine\ContractRulesRefused;
+use App\Enums\Payer;
 use App\Models\Account;
 use App\Models\Audit;
 use App\Models\ClientRole;
+use App\Models\Membership;
 use App\Models\OrderApproval;
 use App\Models\OrderStateChange;
 use App\Models\RefundRequest;
 use App\Orders\OrderApprovals;
 use App\Orders\OrderPayments;
 use App\Orders\OrderRefused;
+use App\Orders\OrderRules;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -108,7 +113,7 @@ describe('each approval mode', function () {
         $inside = eastOrder(2);
         expect(stateOf($inside))->toBe('approved')->and(approvalSteps($inside))->toBe([]);
 
-        $over = submitOrder($this->w['eastUser'], $this->w['eastUser'], [plannedLine($this->w['product'], 1, \App\Enums\Payer::Employee)]);
+        $over = submitOrder($this->w['eastUser'], $this->w['eastUser'], [plannedLine($this->w['product'], 1, Payer::Employee)]);
         expect(stateOf($over))->toBe('awaiting_payment');
         app(OrderPayments::class)->received($over);
 
@@ -117,7 +122,7 @@ describe('each approval mode', function () {
 
     it('over_allocation_only: the contract can name the client admin as the approver', function () {
         $this->w = orderWorld(approvals: ['mode' => 'over_allocation_only', 'over_allocation_approver' => 'client_admin']);
-        $over = submitOrder($this->w['eastUser'], $this->w['eastUser'], [plannedLine($this->w['product'], 1, \App\Enums\Payer::Employee)]);
+        $over = submitOrder($this->w['eastUser'], $this->w['eastUser'], [plannedLine($this->w['product'], 1, Payer::Employee)]);
         app(OrderPayments::class)->received($over);
 
         expect(approvalSteps($over))->toBe(['1:client_admin:pending']);
@@ -125,7 +130,7 @@ describe('each approval mode', function () {
 
     it('starts the approval window when payment arrives, not when the order is placed', function () {
         $this->w = orderWorld(approvals: ['mode' => 'su']);
-        $id = submitOrder($this->w['eastUser'], $this->w['eastUser'], [plannedLine($this->w['product'], 1, \App\Enums\Payer::Employee)]);
+        $id = submitOrder($this->w['eastUser'], $this->w['eastUser'], [plannedLine($this->w['product'], 1, Payer::Employee)]);
         expect(approvalSteps($id))->toBe([]);
 
         $this->travelTo(CarbonImmutable::parse('2026-12-10 10:30', 'Australia/Sydney'));
@@ -140,7 +145,7 @@ describe('which mode applies', function () {
         $this->w = orderWorld(approvals: ['mode' => 'su']);
         $user = $this->w['eastUser'];
         $user->forceFill(['department' => 'Nursing', 'job_role' => 'Nurse'])->save();
-        $mode = fn (array $approvals): string => app()->make(\App\Orders\OrderRules::class)::approvalMode(publishVersion(orderParts(approvals: $approvals)), $user->fresh())->value;
+        $mode = fn (array $approvals): string => app()->make(OrderRules::class)::approvalMode(publishVersion(orderParts(approvals: $approvals)), $user->fresh())->value;
 
         expect($mode(['mode' => 'su']))->toBe('su')
             ->and($mode(['mode' => 'su', 'rules' => [['mode' => 'none', 'department' => 'Nursing']]]))->toBe('none')
@@ -157,16 +162,16 @@ describe('which mode applies', function () {
         $user->forceFill(['department' => 'Nursing', 'job_role' => 'Nurse'])->save();
         $version = publishVersion(orderParts(approvals: ['mode' => 'none', 'rules' => [['mode' => 'client_admin', 'department' => 'Nursing'], ['mode' => 'su', 'job_role' => 'Nurse']]]));
 
-        expect(\App\Orders\OrderRules::approvalMode($version, $user->fresh())->value)->toBe('su');
+        expect(OrderRules::approvalMode($version, $user->fresh())->value)->toBe('su');
     });
 
     it('requires Southern Uniforms approval when the contract has no approval settings, and refuses a mode it doesn’t know', function () {
         $this->w = orderWorld();
         $user = $this->w['eastUser'];
 
-        expect(\App\Orders\OrderRules::approvalMode(publishVersion(contractParts()), $user)->value)->toBe('su')
-            ->and(fn () => \App\Orders\OrderRules::approvalMode(publishVersion(orderParts(approvals: ['mode' => 'whenever'])), $user))
-            ->toThrow(\App\ContractEngine\ContractRulesRefused::class);
+        expect(OrderRules::approvalMode(publishVersion(contractParts()), $user)->value)->toBe('su')
+            ->and(fn () => OrderRules::approvalMode(publishVersion(orderParts(approvals: ['mode' => 'whenever'])), $user))
+            ->toThrow(ContractRulesRefused::class);
     });
 
     it('uses the version the order was placed under, not a newer one', function () {
@@ -198,7 +203,7 @@ describe('when no client approver is eligible', function () {
         publishVersion(orderParts(approvals: ['mode' => 'client_admin']));
         $this->w['product'] = contractProduct();
         $this->w['tops'] = allowanceGroup('Tops', [$this->w['product']]);
-        app(\App\Allowances\Allowances::class)->start($this->w['eastUser']);
+        app(Allowances::class)->start($this->w['eastUser']);
         $id = submitOrder($this->w['eastUser'], $this->w['eastUser'], [plannedLine($this->w['product'], 1, group: $this->w['tops']->id)]);
 
         expect(approvalSteps($id))->toBe(['1:su:pending']);
@@ -223,7 +228,7 @@ describe('who may decide a client step', function () {
     beforeEach(function () {
         $this->w = orderWorld(approvals: ['mode' => 'client_admin']);
         $this->id = eastOrder();
-        $this->try = function (\App\Models\Membership $by, bool $approve = true) {
+        $this->try = function (Membership $by, bool $approve = true) {
             actAs($by);
 
             return $approve ? app(OrderApprovals::class)->approve($this->id, $by) : app(OrderApprovals::class)->reject($this->id, $by, 'Not needed');
@@ -359,7 +364,7 @@ describe('deciding twice, and out of order', function () {
 
     it('can’t approve an order that isn’t waiting (a draft, or one waiting for payment)', function () {
         $draft = placeOrder($this->w['eastUser'], $this->w['eastUser'], [plannedLine($this->w['product'])]);
-        $paying = submitOrder($this->w['eastUser'], $this->w['eastUser'], [plannedLine($this->w['product'], 1, \App\Enums\Payer::Employee)]);
+        $paying = submitOrder($this->w['eastUser'], $this->w['eastUser'], [plannedLine($this->w['product'], 1, Payer::Employee)]);
         $staff = signedIn(staffWith(['Approve:Order']));
 
         expect(fn () => app(OrderApprovals::class)->approve($draft, $staff))->toThrow(OrderRefused::class)
@@ -399,7 +404,7 @@ it('rejects an order paid by card: releases the allowance and requests a full re
     $this->w = orderWorld(approvals: ['mode' => 'su']);
     $id = submitOrder($this->w['eastUser'], $this->w['eastUser'], [
         plannedLine($this->w['product'], 2, group: $this->w['tops']->id),
-        plannedLine($this->w['product'], 1, \App\Enums\Payer::Employee),
+        plannedLine($this->w['product'], 1, Payer::Employee),
     ]);
     app(OrderPayments::class)->received($id);
     expect(figures($this->w['eastUser'], $this->w['tops']))->toBe([0, 2, 0]);
