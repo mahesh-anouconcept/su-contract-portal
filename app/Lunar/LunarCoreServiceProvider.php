@@ -5,10 +5,13 @@ namespace App\Lunar;
 use App\Lunar\Models\Cart;
 use App\Lunar\Models\CartLine;
 use App\Lunar\Models\CustomerGroup;
+use App\Lunar\Models\Media;
 use App\Lunar\Models\Order;
 use App\Lunar\Models\OrderAddress;
 use App\Lunar\Models\OrderLine;
 use App\Lunar\Models\Price;
+use App\Lunar\Models\Product as AuditedProduct;
+use App\Lunar\Models\ProductVariant as AuditedVariant;
 use App\Lunar\Models\Transaction;
 use App\Models\Contract;
 use App\Models\Scopes\ContractScope;
@@ -18,6 +21,7 @@ use Illuminate\Auth\Events\Logout;
 use Illuminate\Events\Dispatcher;
 use Illuminate\Support\Facades\Schema;
 use LogicException;
+use Lunar\Base\Traits\HasChannels;
 use Lunar\Base\Traits\HasCustomerGroups;
 use Lunar\Console\InstallLunar;
 use Lunar\Facades\ModelManifest;
@@ -33,6 +37,8 @@ use Lunar\Models\Contracts\Order as OrderContract;
 use Lunar\Models\Contracts\OrderAddress as OrderAddressContract;
 use Lunar\Models\Contracts\OrderLine as OrderLineContract;
 use Lunar\Models\Contracts\Price as PriceContract;
+use Lunar\Models\Contracts\Product as ProductContract;
+use Lunar\Models\Contracts\ProductVariant as ProductVariantContract;
 use Lunar\Models\Contracts\Transaction as TransactionContract;
 use Lunar\Models\Currency;
 use Lunar\Models\CustomerGroup as LunarCustomerGroup;
@@ -42,18 +48,32 @@ use Lunar\Models\OrderAddress as LunarOrderAddress;
 use Lunar\Models\OrderLine as LunarOrderLine;
 use Lunar\Models\Price as LunarPrice;
 use Lunar\Models\Product;
+use Lunar\Models\ProductVariant;
 use Lunar\Models\Transaction as LunarTransaction;
 use Lunar\Observers\CurrencyObserver;
 use Lunar\Observers\MediaObserver;
 use Lunar\Observers\PriceObserver;
+use Lunar\Observers\ProductObserver;
 use ReflectionClass;
 use ReflectionFunction;
+use Spatie\MediaLibrary\MediaCollections\Models\Media as SpatieMedia;
 
 final class LunarCoreServiceProvider extends LunarServiceProvider
 {
+    public function register(): void
+    {
+        parent::register();
+
+        // Set before any provider boots, so Spatie's observer (which deletes the files) attaches to our audited class.
+        config(['media-library.media_model' => Media::class]);
+    }
+
     public function boot(): void
     {
         config(['scout.driver' => 'null']);
+
+        // Lunar's URL generator inserts unaudited lunar_urls rows (and fails with no default language). The portal has no storefront URLs.
+        config(['lunar.urls.generator' => null]);
 
         ModelManifest::replace(CustomerGroupContract::class, CustomerGroup::class);
         ModelManifest::replace(PriceContract::class, Price::class);
@@ -63,6 +83,8 @@ final class LunarCoreServiceProvider extends LunarServiceProvider
         ModelManifest::replace(OrderLineContract::class, OrderLine::class);
         ModelManifest::replace(OrderAddressContract::class, OrderAddress::class);
         ModelManifest::replace(TransactionContract::class, Transaction::class);
+        ModelManifest::replace(ProductContract::class, AuditedProduct::class);
+        ModelManifest::replace(ProductVariantContract::class, AuditedVariant::class);
 
         parent::boot();
 
@@ -80,6 +102,8 @@ final class LunarCoreServiceProvider extends LunarServiceProvider
             LunarCart::class => Cart::class, LunarCartLine::class => CartLine::class,
             LunarOrder::class => Order::class, LunarOrderLine::class => OrderLine::class, LunarOrderAddress::class => OrderAddress::class,
             LunarTransaction::class => Transaction::class,
+            Product::class => AuditedProduct::class, ProductVariant::class => AuditedVariant::class,
+            SpatieMedia::class => Media::class,
         ]);
 
         // Carts belong to a contract member, never to a session: no guest cart is attached or merged at sign-in.
@@ -93,9 +117,18 @@ final class LunarCoreServiceProvider extends LunarServiceProvider
         });
 
         $trait = new ReflectionClass(HasCustomerGroups::class);
-        foreach ([Product::class, Collection::class, Discount::class] as $model) {
+        foreach ([Product::class, AuditedProduct::class, Collection::class, Discount::class] as $model) {
             $this->removeListener('eloquent.created: '.$model, fn (mixed $listener): bool => $listener instanceof Closure
                 && (new ReflectionFunction($listener))->getFileName() === $trait->getFileName());
+        }
+
+        // New products are not attached to channels (unaudited pivot rows); the portal sells through contracts, not channels.
+        // Lunar's product observer also bulk-deletes associations when a product is archived. Neither is used here.
+        $channels = new ReflectionClass(HasChannels::class);
+        foreach ([Product::class, AuditedProduct::class] as $model) {
+            $this->removeListener('eloquent.created: '.$model, fn (mixed $listener): bool => $listener instanceof Closure
+                && (new ReflectionFunction($listener))->getFileName() === $channels->getFileName());
+            $this->removeListener('eloquent.deleting: '.$model, fn (mixed $listener): bool => $listener === ProductObserver::class.'@deleting');
         }
 
         // Lunar's currency-sync observer can queue writes after the contract context has ended.

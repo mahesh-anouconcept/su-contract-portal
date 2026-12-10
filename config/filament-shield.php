@@ -7,12 +7,14 @@ use App\Filament\Staff\Pages\AllowanceRequestsPage;
 use App\Filament\Staff\Pages\AllowanceSetup;
 use App\Filament\Staff\Pages\ContractBrandPage;
 use App\Filament\Staff\Pages\ContractBuilder;
+use App\Filament\Staff\Pages\ContractCatalogue;
 use App\Filament\Staff\Pages\ContractList;
 use App\Filament\Staff\Pages\ContractVersionHistory;
 use App\Filament\Staff\Pages\IntegrationsPage;
 use App\Filament\Staff\Pages\OrderApprovalsPage;
 use App\Filament\Staff\Pages\PeopleAddresses;
 use App\Filament\Staff\Pages\PeopleAllowances;
+use App\Filament\Staff\Resources\Products\ProductResource;
 use App\Filament\Staff\Resources\Roles\RoleResource;
 use App\Filament\Staff\Resources\Staff\StaffResource;
 use Filament\Pages\Dashboard;
@@ -88,6 +90,7 @@ return [
         'manage' => [
             // "Update" covers changing roles and deactivating; there is no hard delete of staff.
             StaffResource::class => ['viewAny', 'create', 'update'],
+            ProductResource::class => ['viewAny', 'create', 'update', 'delete'],
             RoleResource::class => ['viewAny', 'create', 'update', 'delete'],
         ],
         // Lunar's resources stay closed until a later task audits their writes and opens them.
@@ -115,6 +118,7 @@ return [
             OrderApprovalsPage::class,
             PeopleAddresses::class,
             IntegrationsPage::class, // Task 21: checks the super admin role itself
+            ContractCatalogue::class, // checked by its own registry permissions (App\Auth\StaffPermissions::ACTION_ONLY)
         ],
     ],
 

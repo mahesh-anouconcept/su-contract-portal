@@ -99,7 +99,7 @@ it('keeps the permission registry equal to the permissions Shield generates, so 
 it('grants nothing through Gate::before or Gate::after that a stored permission does not name', function () {
     $admin = superAdmin();
 
-    foreach (['anything-at-all', 'Restore:Staff', 'ForceDelete:Role', 'write-lunar-catalogue', 'catalog:manage-products', 'ViewAny:Product'] as $ability) {
+    foreach (['anything-at-all', 'Restore:Staff', 'ForceDelete:Role', 'write-lunar-catalogue', 'catalog:manage-products', 'ViewAny:Order'] as $ability) {
         expect(Gate::forUser($admin)->allows($ability))->toBeFalse();
     }
 

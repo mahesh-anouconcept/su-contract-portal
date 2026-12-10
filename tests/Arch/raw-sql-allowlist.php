@@ -24,6 +24,9 @@ return [
         ["DB::unprepared(<<<'SQL'", 'Static DDL in up(): CHECK constraints and the allowance line-unit trigger. No user input.'],
         ["DB::unprepared(<<<'SQL'", 'Static DDL in down(): removes them. No user input.'],
     ],
+    'database/migrations/2026_12_10_090000_create_stock_movements.php' => [
+        ['DB::unprepared("revoke update, delete, truncate on stock_movements from {$quoted}");', 'Revokes UPDATE, DELETE and TRUNCATE on stock movements from the app role. Role name comes from config, quoted by the query grammar.'],
+    ],
     'database/migrations/2026_12_09_080200_create_audits_table.php' => [
         ["DB::connection(\$connection)->table('audit_chain_head')->insert(['id' => 1, 'hash' => '']);", 'Query builder insert of the single chain head row. No raw SQL.'],
     ],
