@@ -8,6 +8,8 @@ use App\Notifications\SystemAlert;
 use App\Orders\OrderExits;
 use App\Orders\OrderRefused;
 use App\Orders\SpendReport;
+use App\Reports\ContractFigures;
+use App\Reports\StaffReportReader;
 use App\Shipping\DeliveredSweep;
 use App\Shipping\ShipmentSync;
 use App\Support\ContractContext;
@@ -145,4 +147,20 @@ describe('the button on the order page', function () {
         Livewire::withQueryParams(['order' => $this->id])->test(OrderDeskRecord::class)->assertActionHidden('cancel');
         assertHeaderActionRefused(OrderDeskRecord::class, 'cancel', ['reason' => 'Sneaky']);
     });
+});
+
+it('leaves cancelled units out of the staff and client spend reports and the top items, in two contracts, to the cent', function () {
+    ($this->partlyShip)();
+    app(OrderExits::class)->cancelRest($this->id, ($this->staff)(), 'Rest not needed');
+    [$other, $otherId] = shippingOrder();   // contract B: 2 funded tops ($22.00), nothing cancelled
+
+    $client = inContract($this->w['contract'], fn () => collect(app(SpendReport::class)->rows($this->w['owner']))->sum('employer_cents'));
+    $staffRows = collect(app(StaffReportReader::class)->spend(signedIn(superAdmin()), null))->groupBy('contract_id')->map(fn ($rows) => $rows->sum('employer_cents'));
+    $items = inContract($this->w['contract'], fn () => (new ReflectionMethod(ContractFigures::class, 'topItems'))->invoke(app(ContractFigures::class), now()->subYear()));
+
+    // Contract A: two funded tops at $11.00 and 3 card items; one top shipped, one cancelled.
+    expect($client)->toBe(1100)
+        ->and($staffRows[$this->w['contract']->id])->toBe(1100)
+        ->and($staffRows[$other['contract']->id])->toBe(2200)
+        ->and(collect($items)->firstWhere(0, 'Polo shirt'))->toBe(['Polo shirt', '2']);   // 5 ordered, 3 cancelled, 2 shipped
 });

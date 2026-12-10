@@ -23,7 +23,7 @@ return [
     ],
     'permissions' => [
         'Invoices' => [
-            'sort' => 45,
+            'sort' => 46,
             'description' => 'Employer invoices: review and send drafts, record payments, void, download PDFs, and our business details.',
             'labels' => [
                 'ViewAny:Invoice' => 'See invoices, drafts and overdue invoices in the contracts you may see',

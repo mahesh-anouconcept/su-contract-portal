@@ -1,5 +1,6 @@
 <?php
 
+use App\Filament\Staff\Widgets\StaffHomeTiles;
 use App\Lunar\Http\StaffPanelAccess;
 use App\Lunar\LunarPanelServiceProvider;
 use App\Models\Permission;
@@ -111,7 +112,8 @@ it('keeps every Lunar resource route locked and hidden, even for a super admin h
     $this->get('/admin/activities')->assertForbidden();
     lunarLivewireUpdate(ListProducts::class, '/admin/products')->assertForbidden();
 
-    expect((new Dashboard)->getWidgets())->toBe([]);
+    // Task 11B: the only widget is our own home tiles, which read through the staff contract limit.
+    expect((new Dashboard)->getWidgets())->toBe([StaffHomeTiles::class]);
 });
 
 it('denies the panel gate to anyone but active staff holding a role', function () {
@@ -152,6 +154,6 @@ it('offers no global search or database notifications that could read records fr
         $components = array_map(fn (string $snapshot): string => json_decode(html_entity_decode($snapshot), true)['memo']['name'], $matches[1]);
 
         // Flash notifications, the sidebar (menu labels only), the user menu (sign-out) and the page itself; nothing that searches records.
-        expect(array_diff($components, ['filament.livewire.notifications', 'filament.livewire.sidebar', 'filament.livewire.simple-user-menu', 'lunar.admin.filament.pages.dashboard', 'app.filament.auth.set-up-required-multi-factor-authentication', 'filament.auth.multi-factor.pages.set-up-required-multi-factor-authentication']))->toBe([]);
+        expect(array_diff($components, ['filament.livewire.notifications', 'filament.livewire.sidebar', 'filament.livewire.simple-user-menu', 'lunar.admin.filament.pages.dashboard', 'app.filament.staff.widgets.staff-home-tiles', 'app.filament.auth.set-up-required-multi-factor-authentication', 'filament.auth.multi-factor.pages.set-up-required-multi-factor-authentication']))->toBe([]);
     }
 });
