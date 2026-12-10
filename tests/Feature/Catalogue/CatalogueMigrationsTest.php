@@ -15,6 +15,7 @@ it('installs the Lunar staff schema and only the expected roles and permissions'
     expect(Schema::getColumnListing('lunar_staff'))->toEqualCanonicalizing([
         'id', 'admin', 'first_name', 'last_name', 'email', 'email_verified_at', 'password', 'remember_token',
         'created_at', 'updated_at', 'deleted_at', 'app_authentication_secret', 'app_authentication_recovery_codes',
+        'activated_at',
     ])->and(Role::query()->where('guard_name', 'staff')->pluck('name')->all())->toEqualCanonicalizing(['admin', 'staff'])
         ->and(Permission::query()->where('guard_name', 'staff')->pluck('name')->all())->toEqualCanonicalizing([
             'settings', 'settings:core', 'settings:manage-staff', 'settings:manage-attributes',

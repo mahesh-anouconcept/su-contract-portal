@@ -99,6 +99,14 @@ return [
             'expire' => 60,
             'throttle' => 60,
         ],
+
+        // Southern Uniforms staff (Lunar panel). Lunar registers the `staff` guard and provider.
+        'staff' => [
+            'provider' => 'staff',
+            'table' => 'staff_password_reset_tokens',
+            'expire' => 60,
+            'throttle' => 60,
+        ],
     ],
 
     /*
@@ -113,5 +121,18 @@ return [
     */
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Timebox (microseconds)
+    |--------------------------------------------------------------------------
+    |
+    | Failed sign-ins and every reset-link request are padded to at least this
+    | long, so response times do not reveal whether an account exists or is
+    | allowed in (a password hash or a sent email takes longer than a miss).
+    |
+    */
+
+    'timebox_duration' => 1_000_000,
 
 ];

@@ -1,10 +1,10 @@
 <?php
 
+use App\Audit\EntryPointUserResolver;
+use App\Audit\SafeUrlResolver;
 use App\Models\Audit;
 use OwenIt\Auditing\Resolvers\IpAddressResolver;
-use OwenIt\Auditing\Resolvers\UrlResolver;
 use OwenIt\Auditing\Resolvers\UserAgentResolver;
-use OwenIt\Auditing\Resolvers\UserResolver;
 
 return [
 
@@ -36,7 +36,8 @@ return [
             'web',
             'api',
         ],
-        'resolver' => UserResolver::class,
+        // The actor is the user of the guard the entry point uses (see EntryPointUserResolver).
+        'resolver' => EntryPointUserResolver::class,
     ],
 
     /*
@@ -50,7 +51,7 @@ return [
     'resolvers' => [
         'ip_address' => IpAddressResolver::class,
         'user_agent' => UserAgentResolver::class,
-        'url' => UrlResolver::class,
+        'url' => SafeUrlResolver::class,
     ],
 
     /*

@@ -35,6 +35,9 @@ return [
         ["DB::statement('alter table lunar_prices drop constraint lunar_prices_catalogue_check');", 'Drops the single-unit variant pricing CHECK on rollback.'],
         ["DB::statement('alter table lunar_customer_groups drop constraint lunar_groups_no_default_check');", 'Drops the default-group CHECK on rollback.'],
     ],
+    'database/migrations/2026_12_09_120100_create_staff_invitations_table.php' => [
+        ["DB::statement('create unique index staff_invitations_one_active on staff_invitations (staff_id) where used_at is null and revoked_at is null');", 'Static PostgreSQL partial unique index: at most one active (unused, unrevoked) invitation per invitee. The schema builder has no partial indexes.'],
+    ],
     'tests/Feature/Catalogue/CatalogueMigrationsTest.php' => [
         ["DB::statement('create schema catalogue_upgrade');", 'Creates a synthetic schema in the isolated test database inside a transaction that rolls back.'],
     ],

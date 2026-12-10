@@ -2,7 +2,12 @@
 
 use App\Models\Contract;
 use App\Support\ContractContext;
+use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthentication;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Lunar\Admin\Models\Staff;
+use PragmaRX\Google2FAQRCode\Google2FA;
 use Tests\TestCase;
 
 pest()->extend(TestCase::class)
@@ -33,6 +38,44 @@ function projectPhpFiles(array $dirs): array
     }
 
     return $files;
+}
+
+/**
+ * An activated staff member. Admin by default, with app MFA enrolled unless $mfa is false.
+ *
+ * @param  array<string, mixed>  $attributes
+ */
+function staffMember(array $attributes = [], bool $mfa = true): Staff
+{
+    $staff = Staff::factory()->make(['password' => 'correct horse battery staple']);
+    $staff->forceFill([
+        'admin' => true,
+        'activated_at' => now(),
+        'remember_token' => null, // remember-me is off, so no staff record holds one
+        'app_authentication_secret' => $mfa ? app(Google2FA::class)->generateSecretKey(16) : null,
+        ...$attributes,
+    ])->save();
+
+    return $staff;
+}
+
+/** A TOTP code for the principal's secret, $steps time steps ahead (each step is 30 seconds). */
+function totp(HasAppAuthentication $principal, int $steps = 0): string
+{
+    $google2fa = app(Google2FA::class);
+
+    return $google2fa->oathTotp((string) $principal->getAppAuthenticationSecret(), $google2fa->getTimestamp() + $steps);
+}
+
+function usePanel(string $id): void
+{
+    Filament::setCurrentPanel(Filament::getPanel($id));
+}
+
+/** The breach check is a network call: answer "not found in any breach" for every password. */
+function fakeBreachCheck(): void
+{
+    Http::fake(['api.pwnedpasswords.com/*' => Http::response('')]);
 }
 
 /**

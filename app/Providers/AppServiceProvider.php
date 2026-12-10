@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Support\ContractContext;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\Rules\Password;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -20,6 +21,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        // NIST 800-63B: length and a breach check, no composition rules. The breach check sends only
+        // the first 5 characters of the password's SHA-1 hash (k-anonymity), never the password.
+        Password::defaults(fn (): Password => Password::min(12)->uncompromised());
     }
 }
