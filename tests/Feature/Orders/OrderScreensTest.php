@@ -113,12 +113,12 @@ describe('the staff inbox', function () {
 
     it('opens only for staff with Approve:Order, and asks for a contract first', function () {
         signedIn(staffWith(['Approve:Order']));
-        $this->get('/admin/orders/approvals?contract='.$this->contract->id)->assertOk()->assertSee($this->w['eastUser']->user->name);
-        $this->get('/admin/orders/approvals')->assertOk()->assertSee('Choose a contract to start.');
+        $this->get('/admin/order-approvals?contract='.$this->contract->id)->assertOk()->assertSee($this->w['eastUser']->user->name);
+        $this->get('/admin/order-approvals')->assertOk()->assertSee('Choose a contract to start.');
 
         $this->flushSession();
         signedIn(staffWith(['Adjust:Allowance', 'Cancel:Order']));
-        $this->get('/admin/orders/approvals?contract='.$this->contract->id)->assertForbidden();
+        $this->get('/admin/order-approvals?contract='.$this->contract->id)->assertForbidden();
     });
 
     it('approves an order, and records who', function () {

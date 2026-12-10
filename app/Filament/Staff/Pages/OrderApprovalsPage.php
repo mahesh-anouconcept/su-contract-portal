@@ -31,7 +31,7 @@ class OrderApprovalsPage extends Page implements HasTable
     use InteractsWithTable;
     use StaffAllowanceActor;
 
-    protected static ?string $slug = 'orders/approvals';
+    protected static ?string $slug = 'order-approvals';
 
     protected static ?string $title = 'Order approvals';
 
