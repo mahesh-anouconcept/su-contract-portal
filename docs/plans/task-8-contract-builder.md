@@ -135,3 +135,36 @@ Adding a new premade block means adding one class: reuse without changing the en
 ## Build notes from the plan review (round 2, approved)
 - The `ContractSettings` cache is cleared only after commit (`DB::afterCommit`). Tested with a save that rolls back.
 - A tab save that writes the jsonb and other tables (`contracts`, `accounts`, `contract_products`) runs in one transaction. Tested with a forced failure in one table.
+
+## Revision 2: owner additions (10 December 2026)
+
+**1. Embroidery and decoration block** (a new **Decoration** part, or inside the Products part, whichever reads more simply):
+- Lists the contract's logos and decorations: name, position (left chest, back, sleeve), method (embroidery or print), and an artwork reference. The artwork is an uploaded file, stored through task 18's audited media.
+- **Per product:** which decorations apply, whether each is mandatory or optional, and the price per item in **integer cents** (0 if included).
+- **Lead time:** extra time added to decorated items, in business days on the Sydney calendar.
+- **Returns:** decorated items can't be returned for a change of mind. This is on by default, and staff can override it per contract. Faulty items are always returnable.
+- **Who pays for decoration:** follows the "Who pays" block, unless the decoration block says "employer always pays decoration".
+
+**2. Freight block** (Delivery part), decided at setup:
+- **Mode:** free, employer pays, employee pays, or **included in the item price**. In that last mode the SKU price already carries the shipping, so no freight line is added.
+- **Charge:** flat per order, flat per delivery address, or by weight band, all in integer cents. A free-freight threshold is optional.
+- **Per-product override:** a product can be marked "price includes shipping", which removes its share of the freight.
+- **Delivery destinations:** keep 12C's choices: branch, sub-agent, or the person's own address from 12D. This replaces the old "never a home address" rule: the owner later decided that person addresses are allowed when this block lists them.
+
+**3. Clean, linked accounts for everything.** This rule covers 12B, 13A, 14, 15 and 16.
+- **Every charge is its own typed order line:** `product`, `decoration`, `freight` or `adjustment`. Each line carries its payer (employer or employee), integer cents excluding GST, GST cents, and the contract version.
+- **Every line links forward** to exactly one employer invoice line or one card receipt line. **Every refund, cover or credit links back** to the line it reverses. No money moves without a link.
+- **Totals reconcile:**
+  - an order's total equals the sum of its lines;
+  - employer invoices plus card payments equal the paid order totals;
+  - refunds and credits equal what they reverse.
+
+  A **nightly reconciliation report** (task 15) lists every order, invoice or payment that doesn't balance to the cent, and alerts staff.
+- **Accounting codes:** optional per line type, for example a sales account for products and a freight income account. They are set on Business details (task 15) and carried in exports, so the accounts team can post cleanly now and Xero can map them in version 2.
+
+**Tests:**
+- each block's validation;
+- freight in every mode, including "included in item price";
+- decoration price and lead time;
+- the no-return rule;
+- every money line is linked, and reconciles to the cent.
