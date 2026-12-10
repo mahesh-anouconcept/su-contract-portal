@@ -4,10 +4,10 @@ namespace App\Lunar\Models;
 
 use App\Exceptions\ContractMismatch;
 use App\Models\Contracts\ContractOwned;
-use Illuminate\Database\Eloquent\Model;
-use Lunar\Models\ProductVariant;
 use App\Restore\Recoverable;
 use App\Restore\RecycleBinRecord;
+use Illuminate\Database\Eloquent\Model;
+use Lunar\Models\ProductVariant;
 use OwenIt\Auditing\Auditable;
 use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
@@ -31,7 +31,9 @@ final class ContractProductVariant extends Model implements AuditableContract, C
 
     public function recycleLabel(): string
     {
-        return 'Variant '.(ProductVariant::withTrashed()->find($this->product_variant_id)?->sku ?? "#{$this->product_variant_id}");
+        $sku = ProductVariant::withTrashed()->whereKey($this->product_variant_id)->value('sku');
+
+        return 'Variant '.(filled($sku) ? $sku : "#{$this->product_variant_id}");
     }
 
     /** @return list<Model|null> */

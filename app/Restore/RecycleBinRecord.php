@@ -3,6 +3,7 @@
 namespace App\Restore;
 
 use App\Models\Membership;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
@@ -30,7 +31,7 @@ trait RecycleBinRecord
         return [];
     }
 
-    /** @return list<\Illuminate\Database\Eloquent\Model|null> */
+    /** @return list<Model|null> */
     public function restoreParents(): array
     {
         return [];

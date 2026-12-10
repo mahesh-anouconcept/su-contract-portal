@@ -8,6 +8,11 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * A client-owned record that goes to the recycle bin instead of being removed, and can be
  * restored by RecycleBin. Models use the RecycleBinRecord trait and override what they need.
+ *
+ * @method static \Illuminate\Database\Eloquent\Builder<\Illuminate\Database\Eloquent\Model> onlyTrashed()
+ * @method static \Illuminate\Database\Eloquent\Builder<\Illuminate\Database\Eloquent\Model> withTrashed()
+ * @method bool|null restore()
+ * @method bool trashed()
  */
 interface Recoverable
 {

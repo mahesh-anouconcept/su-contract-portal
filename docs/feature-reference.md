@@ -111,3 +111,35 @@ Each client person has one cart in their contract. Phase B provides the internal
   - Lines hold product variants with a quantity of at least 1.
   - A cart never holds a Lunar user, customer, merge or coupon.
 - **Tests:** `ContractCartTest` covers all of these.
+
+## Recycle bin and restore (Task 19)
+
+Nothing a person deletes is lost. Deleting a client-owned record hides it (a soft delete) and writes an audit row. Staff reach the recycle bin at `/admin/recycle-bin`. A client main admin allowed to restore reaches it at `/recycle-bin`. Every restore, rebuild and archive asks for a **fresh one-time code that works once, for one action on one record**: the code is bound to the action and to `type:id`, so a code for Account 7 can't restore Membership 7, and a restore code can't archive a contract. Nothing here deletes a row for good, and there is no purge job.
+
+Soft deletes cover accounts, client roles, people (memberships), invitations, and the contract's catalogue selections (products and variants). Money and ledger rows (orders, payments, allowance entries, invoices) can never be deleted, soft or hard; they are corrected by new entries.
+
+| Button or rule | What it does | Why | Who | How to reverse | How it is tested |
+| --- | --- | --- | --- | --- | --- |
+| Delete (existing buttons, for example Delete role) | Hides the record and keeps the row. A deleted record drops out of every list, search and sign-in | Mistakes are never permanent | As before | Restore | `RecycleBinTest` (each type kept, hidden, audited; a deleted person can't sign in) |
+| Recycle bin list | Shows deleted records of one kind in one contract, with who deleted each and when (Sydney time). Filter by contract and kind | Find what to bring back | Staff: super admins, and staff with an audited restore grant. Client: the contract's active main admin with the restore flag, own contract only | n/a | `RecycleBinScreensTest` (each role in both directions; contract A never shows contract B) |
+| Restore | Brings one record back, with a fresh code for that record. Refused if its parent (an account, role, person or product) is still deleted: restore the parent first, with its own code. Refused if it would clash with a live record, such as a role with the same name | Restoring a child under a deleted parent would break the organisation tree | As the list | Delete it again | `RecycleBinTest` (no, wrong, used, stale, other-type, other-record and other-action codes; every refusal in both directions; parent deleted; clashes) |
+| A person comes back deactivated | A restored person has their restore flag cleared, their role re-checked against the contract's ceiling (and, for a client restorer, below the restorer's level), and open invitations revoked. A client can never restore a main admin; staff can | A restore must never give access back by itself | As Restore | Reactivate the person (existing button), or delete again | `RecycleBinTest` |
+| Rebuild from audit (staff) | Shows the record as it was at a chosen time, built from its own audit rows, and on confirm writes the fields that can be safely rebuilt as a new audited change. It never edits history. Only a list of safe fields is rebuilt: accounts (name, who orders) and roles (name). Never the contract, credentials, MFA, tokens, access flags, levels, permissions, relations or money. Old values must still pass the record's rules | Undo a wrong edit without touching the audit log | Staff passing the restore gate, with a fresh code | Rebuild again to another time | `RecycleBinTest` (forged audit rows can't change forbidden fields; invalid old values refused; a new audit row is written) |
+| Archive a contract ("delete contract") | Hides the contract and all its data: its people can no longer sign in. Removes nothing. A contract is never hard-deleted | Contracts carry versions, orders and history | Staff passing the restore gate, with a fresh code (action `delete-contract`) | Restore an archived contract | `RecycleBinTest`, `RecycleBinScreensTest` |
+| Restore an archived contract | Brings the contract back in the status it had before archiving | Reverse of archive | Staff passing the restore gate, with a fresh code (action `restore-archive`) | Archive again | `RecycleBinTest`, `RecycleBinScreensTest` |
+| Client restore (staff) | Allows or stops a contract's main admin restoring records in that contract. Never delegable | Restore is serious | Super admins only, with a fresh code | Use the same button to stop it | `RecycleBinScreensTest` |
+
+**Rules:**
+
+- **Who may restore (staff):** the `restore.any` gate, re-read under the staff-access lock for every action.
+- **Who may restore (client):** the active main admin with `can_restore`, re-read under a row lock, in their own contract, in a contract that is open. The client restores accounts, roles, people and invitations only. Catalogue records are staff only.
+- **Contract context:** staff reach another contract only by setting the context from the record's stored contract and then reading the record again under lock inside the contract scope. A client's context comes from their membership, so another contract's record reads as not found.
+- **Soft deletes and unique values:** role names, one membership per person, the one main admin and the one open invitation are unique only among live rows. Catalogue selections keep a full unique key, because other records point at it.
+- **Archive:** archiving records the previous status and sets the status to Archived. An architecture test bans permanent deletes in code, and every contract-owned model must be recoverable, a money record, or named in a reviewed list.
+
+**Required in later tasks:** each model another task adds with `contract_id` must use `RecycleBinRecord`, implement `Recoverable` and join `RecycleBin::TYPES`, with its own parent checks and rebuild allow-list. An architecture test fails until it does, or until the model is a `MoneyRecord` (which uses `RefusesDeletion`). Known cases:
+
+- **Addresses, branches' delivery data and checkout fields** (Task 12, 13): recoverable.
+- **Allowances, orders, payments, invoices, refunds** (Tasks 12A, 14, 17): money records, never deleted.
+- **Contract versions and builder blocks** (Task 8): recoverable, with the archive rules above.
+- **Carts and cart lines, prices, customer groups:** named in the architecture test as not in the recycle bin yet.

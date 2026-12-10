@@ -29,10 +29,10 @@ class Account extends Model implements AuditableContract, ContractOwned, Recover
 {
     use Auditable;
     use BelongsToContract;
-    use RecycleBinRecord;
-
     /** @use HasFactory<AccountFactory> */
     use HasFactory;
+
+    use RecycleBinRecord;
 
     /** @var list<string> */
     protected $fillable = ['name', 'who_orders', 'parent_id'];

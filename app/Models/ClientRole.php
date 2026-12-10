@@ -26,10 +26,10 @@ class ClientRole extends Model implements AuditableContract, ContractOwned, Reco
 {
     use Auditable;
     use BelongsToContract;
-    use RecycleBinRecord;
-
     /** @use HasFactory<ClientRoleFactory> */
     use HasFactory;
+
+    use RecycleBinRecord;
 
     /** The main admin's level: above every role, which ranges 1-99. */
     public const MAIN_ADMIN_LEVEL = 100;

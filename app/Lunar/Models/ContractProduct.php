@@ -4,9 +4,9 @@ namespace App\Lunar\Models;
 
 use App\Exceptions\ContractMismatch;
 use App\Models\Contracts\ContractOwned;
-use Illuminate\Database\Eloquent\Model;
 use App\Restore\Recoverable;
 use App\Restore\RecycleBinRecord;
+use Illuminate\Database\Eloquent\Model;
 use Lunar\Models\Product;
 use OwenIt\Auditing\Auditable;
 use OwenIt\Auditing\Contracts\Auditable as AuditableContract;

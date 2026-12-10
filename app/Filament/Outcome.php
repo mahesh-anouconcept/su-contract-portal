@@ -50,9 +50,9 @@ final class Outcome
     /**
      * Checks a one-time code for a step-up action. False (with a notification) if it is wrong.
      */
-    public static function confirmCode(string $action, int $target, #[SensitiveParameter] ?string $code): bool
+    public static function confirmCode(string $action, int|string $target, #[SensitiveParameter] ?string $code, string $guard = StaffRoles::GUARD): bool
     {
-        if (filled($code) && app(StepUp::class)->confirm(StaffRoles::GUARD, $action, $target, (string) $code)) {
+        if (filled($code) && app(StepUp::class)->confirm($guard, $action, $target, (string) $code)) {
             return true;
         }
 

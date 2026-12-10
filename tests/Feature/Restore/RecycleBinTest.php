@@ -1,5 +1,6 @@
 <?php
 
+use App\Auth\ClientMembership;
 use App\Auth\RestoreGrants;
 use App\Auth\StaffPermissions;
 use App\Auth\StepUp;
@@ -9,7 +10,9 @@ use App\Lunar\Models\ContractProductVariant;
 use App\Models\Account;
 use App\Models\Audit;
 use App\Models\ClientRole;
+use App\Models\Concerns\RefusesDeletion;
 use App\Models\Contract;
+use App\Models\Contracts\MoneyRecord;
 use App\Models\Membership;
 use App\Models\User;
 use App\Models\UserInvitation;
@@ -75,8 +78,7 @@ it('soft deletes each client-owned record, keeps the row and audits the delete',
     foreach ($records as $record) {
         trash($w, $record);
         expect(inContract($w['contract'], fn () => $record::query()->find($record->id)))->toBeNull()
-            ->and(inContract($w['contract'], fn () => $record::onlyTrashed()->find($record->id)))->not->toBeNull()
-            ;
+            ->and(inContract($w['contract'], fn () => $record::onlyTrashed()->find($record->id)))->not->toBeNull();
 
         inContract($w['contract'], function () use ($record) {
             expect($record->audits()->where('event', 'deleted')->count())->toBe(1);
@@ -84,7 +86,7 @@ it('soft deletes each client-owned record, keeps the row and audits the delete',
     }
 
     // A deleted person can no longer sign in.
-    expect(App\Auth\ClientMembership::of(User::query()->findOrFail($w['eastUser']->user_id)))->toBeNull();
+    expect(ClientMembership::of(User::query()->findOrFail($w['eastUser']->user_id)))->toBeNull();
 });
 
 it('lets a super admin restore any contract’s record with a code for that record, and audits it', function (string $who) {
@@ -488,7 +490,7 @@ it('archives a contract with a fresh code, ends client access, and restores its 
 
     $archived = Contract::query()->findOrFail($contract->id);
     expect($archived->status)->toBe(ContractStatus::Archived)->and($archived->archived_from)->toBe('live')
-        ->and(App\Auth\ClientMembership::openContractOf(User::query()->findOrFail($this->a['eastUser']->user_id)))->toBeNull()
+        ->and(ClientMembership::openContractOf(User::query()->findOrFail($this->a['eastUser']->user_id)))->toBeNull()
         ->and(Contract::query()->findOrFail($this->b['contract']->id)->status)->toBe(ContractStatus::Live)
         ->and(fn () => $this->bin->archiveContract($contract, $this->admin))->toThrow(RestoreRefused::class, 'already archived');
 
@@ -516,6 +518,19 @@ it('lets only people who may restore archive or un-archive a contract', function
 });
 
 it('never hard-deletes a contract', function () {
-    expect(fn () => $this->a['contract']->delete())->toThrow(LogicException::class, 'archived, never deleted')
+    expect(fn () => $this->a['contract']->delete())->toThrow(LogicException::class, 'never deleted')
         ->and(Contract::query()->whereKey($this->a['contract']->id)->exists())->toBeTrue();
+});
+
+it('refuses to delete money and ledger rows, soft or hard', function () {
+    $ledgerRow = new class extends Model implements MoneyRecord
+    {
+        use RefusesDeletion;
+
+        protected $table = 'accounts';
+    };
+    $ledgerRow->exists = true;
+    $ledgerRow->id = 1;
+
+    expect(fn () => $ledgerRow->delete())->toThrow(LogicException::class, 'never deleted');
 });

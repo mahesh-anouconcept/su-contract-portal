@@ -128,7 +128,7 @@ final class RecycleBin
     private function performRestore(Model $record, string $guard, ?Membership $by): void
     {
         foreach ($record->restoreParents() as $parent) {
-            if ($parent?->trashed()) {
+            if ($parent !== null && method_exists($parent, 'trashed') && $parent->trashed()) {
                 throw new RestoreRefused('This belongs to something that is still deleted. Restore that first, with its own code.');
             }
         }
@@ -262,7 +262,7 @@ final class RecycleBin
         $signedIn = $user instanceof User && $by->user_id === $user->getKey() && $by->contract_id === $this->context->id();
         $fresh = $signedIn ? Membership::query()->whereKey($by->getKey())->lockForUpdate()->first() : null;
 
-        $allowed = $fresh !== null && $user instanceof User
+        $allowed = $fresh !== null
             && $fresh->isActive() && $fresh->is_main_admin && $fresh->can_restore
             && filled($user->getAppAuthenticationSecret())
             && ClientMembership::openContractOf($user)?->getKey() === $fresh->contract_id;
@@ -299,27 +299,29 @@ final class RecycleBin
     }
 
     /**
-     * @template T of Model&ContractOwned&Recoverable
-     *
-     * @param  class-string<T>  $class
-     * @return T
+     * @param  class-string<Model&ContractOwned&Recoverable>  $class
+     * @return Model&ContractOwned&Recoverable
      */
     private function lockTrashed(string $class, int $id): Model
     {
-        return $class::onlyTrashed()->whereKey($id)->lockForUpdate()->first()
-            ?? throw new RestoreRefused('That record isn’t in the recycle bin.');
+        $record = $class::onlyTrashed()->whereKey($id)->lockForUpdate()->first();
+
+        return $record instanceof ContractOwned && $record instanceof Recoverable
+            ? $record
+            : throw new RestoreRefused('That record isn’t in the recycle bin.');
     }
 
     /**
-     * @template T of Model&ContractOwned&Recoverable
-     *
-     * @param  class-string<T>  $class
-     * @return T
+     * @param  class-string<Model&ContractOwned&Recoverable>  $class
+     * @return Model&ContractOwned&Recoverable
      */
     private function lockAny(string $class, int $id): Model
     {
-        return $class::withTrashed()->whereKey($id)->lockForUpdate()->first()
-            ?? throw new RestoreRefused('That record isn’t here.');
+        $record = $class::withTrashed()->whereKey($id)->lockForUpdate()->first();
+
+        return $record instanceof ContractOwned && $record instanceof Recoverable
+            ? $record
+            : throw new RestoreRefused('That record isn’t here.');
     }
 
     private function consume(string $guard, string $action, string $target, string $verb): void

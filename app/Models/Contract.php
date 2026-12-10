@@ -3,8 +3,8 @@
 namespace App\Models;
 
 use App\Enums\ContractStatus;
-use LogicException;
 use App\Models\Concerns\AuditedWrites;
+use App\Models\Concerns\RefusesDeletion;
 use Database\Factories\ContractFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -26,15 +26,11 @@ class Contract extends Model implements AuditableContract
 {
     use Auditable;
     use AuditedWrites;
+    // archived (Task 19), never deleted: orders, versions and audit rows depend on contracts
 
     /** @use HasFactory<ContractFactory> */
     use HasFactory;
-
-    /** Contracts are archived (Task 19), never deleted: orders, versions and audit rows depend on them. */
-    protected static function booted(): void
-    {
-        static::deleting(fn () => throw new LogicException('Contracts are archived, never deleted.'));
-    }
+    use RefusesDeletion;
 
     /** @var list<string> */
     protected $fillable = ['name', 'status', 'ends_on'];

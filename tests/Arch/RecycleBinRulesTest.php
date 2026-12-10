@@ -1,0 +1,84 @@
+<?php
+
+use App\Models\Concerns\RefusesDeletion;
+use App\Models\Contracts\ContractOwned;
+use App\Models\Contracts\MoneyRecord;
+use App\Restore\Recoverable;
+use App\Restore\RecycleBin;
+use Illuminate\Database\Eloquent\SoftDeletes;
+
+/** @return list<class-string> every class in app/ */
+function appClasses(): array
+{
+    $classes = [];
+    foreach (array_keys(projectPhpFiles(['app'])) as $path) {
+        $class = 'App\\'.str_replace('/', '\\', substr($path, 4, -4));
+        if (class_exists($class)) {
+            $classes[] = $class;
+        }
+    }
+
+    return $classes;
+}
+
+/**
+ * Contract-owned models that are deliberately not in the recycle bin yet, and why. A model another
+ * task adds must be Recoverable (and listed in RecycleBin::TYPES) or a MoneyRecord, or be named here.
+ */
+const NOT_IN_RECYCLE_BIN = [
+    'App\Models\Audit' => 'Append-only history: never deleted.',
+    'App\Lunar\Models\Cart' => 'Scratch data; Lunar already soft deletes it. Decided by the checkout task.',
+    'App\Lunar\Models\CartLine' => 'Belongs to a cart: decided with the cart.',
+    'App\Lunar\Models\Price' => 'Money: corrected by a new price, never restored from here (pricing task).',
+    'App\Lunar\Models\CustomerGroup' => 'Contract plumbing created with the contract: never deleted on its own.',
+];
+
+it('forces every contract-owned model to be recoverable, a money record, or named as not yet handled', function () {
+    $undecided = [];
+
+    foreach (appClasses() as $class) {
+        if (! is_subclass_of($class, ContractOwned::class) || (new ReflectionClass($class))->isAbstract()) {
+            continue;
+        }
+
+        $handled = is_subclass_of($class, Recoverable::class) || is_subclass_of($class, MoneyRecord::class) || isset(NOT_IN_RECYCLE_BIN[$class]);
+
+        if (! $handled) {
+            $undecided[] = $class;
+        }
+    }
+
+    expect($undecided)->toBe([]);
+});
+
+it('lists every recoverable model in the recycle bin, soft deleting and never a money record', function () {
+    $recoverable = array_values(array_filter(appClasses(), fn (string $class): bool => is_subclass_of($class, Recoverable::class)));
+
+    expect($recoverable)->toEqualCanonicalizing(RecycleBin::TYPES);
+
+    foreach (RecycleBin::TYPES as $class) {
+        expect(class_uses_recursive($class))->toContain(SoftDeletes::class)
+            ->and(is_subclass_of($class, MoneyRecord::class))->toBeFalse();
+    }
+});
+
+it('makes every money record refuse deletes and keeps it out of soft deletes', function () {
+    $broken = array_values(array_filter(
+        array_filter(appClasses(), fn (string $class): bool => is_subclass_of($class, MoneyRecord::class)),
+        fn (string $class): bool => ! in_array(RefusesDeletion::class, class_uses_recursive($class), true)
+            || in_array(SoftDeletes::class, class_uses_recursive($class), true),
+    ));
+
+    expect($broken)->toBe([]);
+});
+
+it('bans permanent deletes in app/', function () {
+    // The catalogue builder only guards the one call a model's own delete may make.
+    $found = array_keys(array_filter(
+        projectPhpFiles(['app']),
+        fn (string $code, string $path): bool => $path !== 'app/Lunar/Models/CatalogueBuilder.php' && preg_match('/forceDelete\w*\s*\(/', $code) === 1,
+        ARRAY_FILTER_USE_BOTH,
+    ));
+
+    expect($found)->toBe([]);
+});

@@ -2,9 +2,9 @@
 
 namespace App\Models;
 
+use App\Auth\ClientAccess;
 use App\Models\Concerns\BelongsToContract;
 use App\Models\Contracts\ContractOwned;
-use App\Auth\ClientAccess;
 use App\Restore\Recoverable;
 use App\Restore\RecycleBinRecord;
 use App\Restore\RestoreRefused;
@@ -34,10 +34,10 @@ class Membership extends Model implements AuditableContract, ContractOwned, Reco
 {
     use Auditable;
     use BelongsToContract;
-    use RecycleBinRecord;
-
     /** @use HasFactory<MembershipFactory> */
     use HasFactory;
+
+    use RecycleBinRecord;
 
     protected $table = 'contract_user';
 
