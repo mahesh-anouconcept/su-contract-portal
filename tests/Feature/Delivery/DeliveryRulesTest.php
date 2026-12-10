@@ -50,10 +50,10 @@ it('offers the sub-agent’s own address, and the contract’s order decides the
 });
 
 it('offers nothing for a destination the person has no address for', function () {
-    publishVersion(contractParts(['sub_agent', 'person']));
+    publishVersion(contractParts(['sub_agent']));
     actAs($this->world['eastUser']);
 
-    // East is not under a sub-agent, and people's own addresses arrive with 12D.
+    // East is not under a sub-agent.
     expect($this->rules->choicesFor($this->world['eastUser']))->toBe([])
         ->and(fn () => $this->rules->resolve($this->world['eastUser'], 'branch:'.$this->world['east']->id))->toThrow(ContractRulesRefused::class);
 });

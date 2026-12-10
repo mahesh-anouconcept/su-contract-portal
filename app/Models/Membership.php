@@ -27,6 +27,7 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property bool $can_restore
  * @property Carbon|null $deactivated_at
  * @property Carbon|null $address_reminder_sent_at
+ * @property bool|null $addresses_exists only when loaded with withExists('addresses')
  */
 class Membership extends Model implements AuditableContract, ContractOwned
 {

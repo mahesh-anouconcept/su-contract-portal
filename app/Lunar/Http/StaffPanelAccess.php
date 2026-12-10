@@ -37,6 +37,7 @@ final class StaffPanelAccess
         'resources.roles.edit',
         'pages.contract-versions',
         'pages.delivery-addresses',
+        'pages.people-addresses',
         ...self::BEFORE_MFA,
     ];
 

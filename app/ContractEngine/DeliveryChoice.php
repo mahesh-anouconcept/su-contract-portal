@@ -4,6 +4,7 @@ namespace App\ContractEngine;
 
 use App\Enums\DeliveryDestination;
 use App\Models\Account;
+use App\Models\PersonAddress;
 
 /** One place an order may be sent, worked out on the server by DeliveryRules. */
 final readonly class DeliveryChoice
@@ -30,6 +31,20 @@ final readonly class DeliveryChoice
             'postcode' => (string) $account->address_postcode,
             'phone' => $account->address_phone,
             'instructions' => $account->address_instructions,
+        ]);
+    }
+
+    public static function forPerson(PersonAddress $address, string $personName): self
+    {
+        return new self("person:{$address->id}", DeliveryDestination::Person, $personName, [
+            'recipient' => $address->recipient,
+            'line_one' => $address->line_one,
+            'line_two' => $address->line_two,
+            'suburb' => $address->suburb,
+            'state' => $address->state->value,
+            'postcode' => $address->postcode,
+            'phone' => $address->phone,
+            'instructions' => $address->instructions,
         ]);
     }
 

@@ -6,6 +6,7 @@ use App\Auth\ClientAccess;
 use App\Auth\ClientPermissions;
 use App\Auth\Notifications\AddDeliveryAddress;
 use App\Enums\AustralianState;
+use App\Enums\DeliveryDestination;
 use App\Models\Contract;
 use App\Models\Membership;
 use App\Models\PersonAddress;
@@ -46,6 +47,7 @@ final class PersonAddresses
         private readonly ClientAccess $access,
         private readonly AddressSuggestions $suggestions,
         private readonly ContractContext $context,
+        private readonly ContractVersions $versions,
     ) {}
 
     /**
@@ -125,6 +127,19 @@ final class PersonAddresses
         }
 
         return PersonAddress::query()->where('membership_id', $person->id)->orderByDesc('is_default')->orderBy('id')->get();
+    }
+
+    /**
+     * Should this person be asked for an address? Yes while the live contract version delivers to
+     * people's own addresses and they have none. (Ordering is blocked in DeliveryRules too.)
+     */
+    public function needsAddress(Membership $person): bool
+    {
+        $version = $this->versions->live();
+
+        return $version !== null
+            && in_array(DeliveryDestination::Person, ContractSnapshot::deliveryDestinations($version->snapshot), true)
+            && ! $this->hasAddress($person);
     }
 
     public function hasAddress(Membership $person): bool
