@@ -113,7 +113,45 @@ The staff-contract check must also be applied in:
 
 ## Checklist
 
-- [ ] Plan reviewed (Fable)
+- [x] Plan reviewed (Fable: CHANGES, folded in above)
 - [ ] Steps 1 to 11
 - [ ] Interim review (Opus; money commits included)
 - [ ] Final review (Fable), CI green, merge
+
+## Changes from the Fable plan review (11/12/2026)
+
+**Decisions (Fable, acting for the owner)**
+- **The contract limit is set per staff member.** A role says what a person may do; the contract list says where. Account managers share one role but hold different contracts. `contracts_limited` defaults to **true** (deny by default). Only the super admin role is exempt.
+- **`InvoiceScheduleBlock` owns the billing cycle.** It gains `billing_cycle_days`, which is required and must be 14 or 30. `frequency` is retired:
+  - it is removed from the form
+  - its rule becomes `sometimes`, with the same values
+  - nothing reads it
+  - it is never mapped to 14 or 30
+
+  Old versions show "Cycle not set". A new cycle applies only to new orders, because each order is pinned to its contract version.
+
+**Required changes**
+1. **Leak paths.** Add `ContractBuilder` (its own `Contract::query()->find()`) and `app/Filament/Concerns/ListsRecycleBin.php` to the check and to the lead's file list. Add an arch test that bans `Contract::query()` in `app/Filament/Staff` outside `StaffContracts`.
+2. **Access is re-checked on every Livewire request**, not only at mount, so that access revoked mid-session takes effect.
+3. **Refund cause:** `staff:<server-minted token>`, held in a locked Livewire property, so a retry is idempotent through the unique `(order_line_id, cause)`.
+4. **Staff refunds are capped at the shipped value of the line.** A refund on unshipped goods would block a later cancel.
+5. **Refund mechanics.** Everything runs in one transaction, in this order:
+   1. `Allowances\StaffActor::assert`
+   2. `OrderStates::lock` (inside the order's `ContractContext`)
+   3. the refund request
+
+   `recordAlternativeRefund` follows the same pattern and needs `Refund:Order`.
+6. **Refund audit.** `AuditRow::write` records staff, reason, line and cents, in the same transaction.
+7. **Delivery date.** It is the **earliest** delivered row, plus the cycle in days, in Australia/Sydney time. The screen labels it as the time the portal recorded delivery, not the carrier's time.
+8. **Export.**
+   - Read lazily (`lazyById`).
+   - **Refuse** above 5,000 rows, rather than truncating.
+   - Escape formula cells (`= + - @`).
+   - Write the audit row before streaming.
+   - Rate-limit.
+9. **Leavers are deferred to Task 11C** (recorded in TASKS.md). 11A does not handle leavers.
+
+**Notes for other tasks**
+- **Tasks 15 and 16:** an order that goes from `PartiallyShipped` to `Cancelled` never reaches delivered, so its shipped employer goods never become billable. Tasks 15 and 16 must handle this.
+- **The person page links to** the existing `PeopleAddresses` and `PeopleAllowances` pages. It does not rebuild them.
+- **Staff approval emails** go only to staff who can see the contract. Test this.
