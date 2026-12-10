@@ -17,7 +17,7 @@ class ClientRoleFactory extends Factory
     public function definition(): array
     {
         return [
-            'name' => fake()->unique()->jobTitle(),
+            'name' => mb_substr(fake()->unique()->jobTitle(), 0, 60), // the model allows 60 characters
             'level' => 10,
             'permissions' => [ClientPermissions::ORDER_OWN],
         ];
