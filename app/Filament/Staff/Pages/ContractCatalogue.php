@@ -254,7 +254,7 @@ class ContractCatalogue extends Page implements HasTable
                     return $productTitles[$record->product_id] = new HtmlString(view('filament.staff.pages.contract-catalogue-product', [
                         'productId' => $record->product_id,
                         'name' => $this->productName($product, $record->product_id),
-                        'imageUrl' => $image === null ? null : $this->productImageUrl($image),
+                        'imageUrl' => $image instanceof Media ? $this->productImageUrl($image) : null,
                     ])->render());
                 }))
             ->groupingSettingsHidden()

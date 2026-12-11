@@ -103,7 +103,7 @@ it('rejects a direct Livewire update to locked pending rows', function () {
     inContract($contract, fn () => expect(app(Catalogue::class)->unitPrice($variant->id))->toBe(1200));
 });
 
-it('returns 404 without rendering foreign rows when the Livewire contract ID is changed', function () {
+it('leaves the page empty without rendering foreign rows when the Livewire contract ID is changed', function () {
     [$own, $other] = Contract::factory()->count(2)->create()->all();
     $ownVariant = gridVariant('VISIBLE-SKU');
     $foreign = gridVariant('FOREIGN-SKU');
