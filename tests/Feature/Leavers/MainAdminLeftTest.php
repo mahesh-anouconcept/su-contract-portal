@@ -120,8 +120,10 @@ it('does not alert when deactivating someone who is not a main admin through set
 
 describe('the guards under setActive, through its public entry', function () {
     // The tree never shows a main admin to a client person, so setActive's guards are defence in depth. To reach
-    // them, the locked row is read as a main admin in memory only (the visibility query reads the database, which
-    // still says no), as if the row had changed under the lock. setActive must still hold the line.
+    // them, the locked row is read as a main admin through a `retrieved` listener (the visibility query reads the
+    // database, which still says no), as if the row had changed under the lock. The listener leaves is_main_admin
+    // dirty on the model, so a save() could write it to the database. These tests only reach guards that refuse
+    // before any save, and they rely on that. setActive must still hold the line.
     $readAsMainAdmin = function (int $id): void {
         Event::listen('eloquent.retrieved: '.Membership::class, function (Membership $model) use ($id): void {
             if ($model->getKey() === $id) {

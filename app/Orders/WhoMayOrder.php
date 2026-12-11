@@ -63,6 +63,22 @@ final class WhoMayOrder
     }
 
     /**
+     * The kinds of order this person is offered: what the block allows, narrowed to the permission each
+     * kind needs. For screens only: the server still refuses through assertMayOrder.
+     *
+     * @return array{own: bool, others: bool}
+     */
+    public function kindsOpenTo(Membership $person, ?ContractVersion $version): array
+    {
+        $allowed = $this->kindsAllowedBy($version);
+
+        return [
+            'own' => $allowed['own'] && $this->access->can($person, ClientPermissions::ORDER_OWN),
+            'others' => $allowed['others'] && $this->access->can($person, ClientPermissions::ORDER_FOR_OTHERS),
+        ];
+    }
+
+    /**
      * @throws OrderRefused when the contract does not allow this kind of order, or the block is damaged
      * @throws AuthorizationException when the person's role (or reach) does not allow it
      */

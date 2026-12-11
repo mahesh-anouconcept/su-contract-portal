@@ -127,6 +127,16 @@ function onlyOrdersForOthers(array $w): void
     $w['branchAdminRole']->forceFill(['permissions' => [P::ORDER_FOR_OTHERS, P::VIEW_ORDERS]])->save();
 }
 
+describe('an admin who only holds “order for others” cannot order for themselves', function () {
+    it('is refused under others and under both', function (string $who) {
+        $w = whoWorld($who);
+        onlyOrdersForOthers($w);
+
+        expect(tryCheckout($w, $w['eastAdmin'], $w['eastAdmin']))->toBeInstanceOf(Throwable::class)
+            ->and(OrderDetail::query()->count())->toBe(0);
+    })->with(['others', 'both']);
+});
+
 describe('the cart follows the block and the matching permission', function () {
     $bulk = fn ($w) => app(BulkOrders::class)->place([['wearer_id' => $w['eastUser']->id, 'items' => [['variant_id' => $w['tops']->id, 'quantity' => 1]]]], [], (string) Str::uuid());
 
@@ -280,6 +290,14 @@ describe('the screens offer only what the block allows', function () {
 
     it('offers only other people under others, and starts on the first of them, not on “Me”', function () {
         $w = whoWorld('others');
+        stockCart($w['eastAdmin'], $w['tops'], 1);
+
+        Livewire::test(CheckoutPage::class)->assertSet('wearerId', $w['eastUser']->id)->assertDontSee('Me (');
+    });
+
+    it('offers no “Me” to an admin who only holds “order for others” under both, and starts on a person', function () {
+        $w = whoWorld('both');
+        onlyOrdersForOthers($w);
         stockCart($w['eastAdmin'], $w['tops'], 1);
 
         Livewire::test(CheckoutPage::class)->assertSet('wearerId', $w['eastUser']->id)->assertDontSee('Me (');

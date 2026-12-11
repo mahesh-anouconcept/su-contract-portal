@@ -3,7 +3,6 @@
 namespace App\Filament\Client\Pages;
 
 use App\Auth\ClientAccess;
-use App\Auth\ClientPermissions;
 use App\ContractEngine\ContractRulesRefused;
 use App\ContractEngine\ContractVersions;
 use App\ContractEngine\DeliveryRules;
@@ -61,7 +60,7 @@ class CheckoutPage extends Page
     public function mount(): void
     {
         $this->checkoutKey = (string) Str::uuid();
-        // Under "others only" the first person they may order for, not themselves.
+        // The first choice they may use: under "others only", or without the own-order permission, a person.
         $this->wearerId = ($this->people()[0]['id'] ?? null) ?? self::me()?->getKey();
     }
 
@@ -80,14 +79,14 @@ class CheckoutPage extends Page
         }
 
         $access = app(ClientAccess::class);
-        $allowed = app(WhoMayOrder::class)->kindsAllowedBy(app(ContractVersions::class)->live());
+        $allowed = app(WhoMayOrder::class)->kindsOpenTo($me, app(ContractVersions::class)->live());
         $people = [];
 
         if ($allowed['own']) {
             $people[] = ['id' => $me->getKey(), 'name' => 'Me ('.$me->user?->name.')'];
         }
 
-        if ($allowed['others'] && $access->can($me, ClientPermissions::ORDER_FOR_OTHERS)) {
+        if ($allowed['others']) {
             foreach ($access->visibleTo($me) as $person) {
                 $people[] = ['id' => $person->getKey(), 'name' => (string) $person->user?->name];
             }
