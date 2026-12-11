@@ -287,5 +287,16 @@ Each item is a later fix task. It is not a merge condition, unless it is marked 
 ## B4b review (PR #57) follow-ups (11/12/2026)
 - **Route `demoWorld` setup through real services.** Today `demoWorld` and `shopWorld` write the setup rows directly (catalogue, prices, allowance groups and rules, addresses, accounts, memberships). Only the onboarding journey uses real services for setup.
 
+## B4b final review (PR #57) follow-ups (11/12/2026)
+- **Two billing-date rules:** `app/Orders/BillableFrom.php:68` repeats the date rule in `app/Invoicing/DueOrder.php:22`. An off-by-one in `BillableFrom` survived every journey, so the "Billable from" label on the orders desk can drift from the invoice run. Use one shared calculation, or assert the label in a journey.
+- **Lock race test tidy-ups:**
+  - `tests/Support/lock_race_worker.php:60` rounds the commit time to 4 decimals. Use 6.
+  - The worker's 5-second wait for a waiter can flake on a stalled runner. It fails safe. Raising it to about 15 seconds is optional.
+  - A killed test process leaves its `su_portal_race_*` database behind. Add a sweep for stale ones.
+- **Journeys not yet covered end to end:**
+  - A client admin ordering for others, and for several people at once. Today only the rules are tested (`WhoMayOrderTest`).
+  - An invoice marked paid, and the client's invoice and spend screens.
+  - A super admin restore with the one-time-code step-up.
+
 ## Demo (PR #58)
 - **Staff role walk:** `DemoSeeder` creates only one staff user (the super admin), so `DemoScreensTest` walks the staff panel as the super admin alone. When the seeder adds a non-super-admin staff user (for example a catalogue or support role), add a walk for that role with an explicit expected refused list, as the client roles have.
