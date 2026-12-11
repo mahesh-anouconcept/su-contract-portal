@@ -34,7 +34,7 @@ Only edit files inside your task's paths. Shared files (`composer.json`, `routes
 | B1, B2 | Journey gaps: shipping and later changes on checkout orders; builder and engine share contract keys | Claude | Codex | Merged (PR #52, #54) 11/12/2026 | Codex reviews merged work after the fact when back |
 | B4a, B4b | Engine rules and data safety (who may order, allowance single source, row locks); real-path journeys and race test | Claude | Codex | Merged (PR #56, #57) 11/12/2026 | Follow-ups in `docs/plans/review-follow-ups.md` |
 | B4c | Flat freight per order, mandatory decoration per line, `staff_details` pick lists | Claude | Codex | Not started. Plan: `docs/plans/task-b4-engine-gaps.md` | After the demo, before launch. Owner question: do real contracts charge freight or decoration? |
-| D1 | Demo data and owner testing guide | Claude | Codex | Merged (PR #50, #58) 12/12/2026. Loaded on local `su_portal` | Owner tests with `docs/demo/testing-guide.md` |
+| D1 | Demo data and owner testing guide | Claude | Codex | Merged (PR #50) 11/12/2026 and (PR #58) 12/12/2026. Loaded on local `su_portal` | Owner tests with `docs/demo/testing-guide.md` |
 | 11 | Back office for Southern Uniforms staff (scope: launch scope map, PR #14) | Claude | Codex | Split into 11A and 11B (see above) | See 11A, 11B |
 | 6B | Cart pricing stage and cart guards | Claude | Codex | Merged (PR #22) 10/12/2026 | GST mode becomes a super-admin setting with audited price conversion (Task 15) |
 
@@ -262,7 +262,7 @@ Paths per task are listed in each task's pull request plan.
 - **CI time limit:** raised from 30 to 45 minutes on 11/12/2026. The suite has about 2,000 tests and takes 21 to 23 minutes, and runs on other branches went past 30. Speed it up before it reaches 40 minutes, for example by splitting it into parallel CI jobs.
 - **Branch updates:** AGENTS.md says to rebase onto `main`. This session's permission settings block force-push, so on 11/12/2026 branches were brought up to date by merging `origin/main` into them instead. Squash-merge keeps main linear. Merging `main` in is acceptable when force-push is not available.
 
-### Progress, 12/12/2026: B4 and the demo merged
+### Progress, 11/12/2026 to 12/12/2026: B4 and the demo merged
 
 - **Merged to main:** CI runs in 4 parallel processes (#55), B2 (#54), B4a (#56), B4b (#57), the demo (#50) and the demo real-run fix (#58).
   - Each went through an Opus interim review and a fresh Fable final review, with re-checks after every fix round. Each had green CI on its final head. Owner OK: blanket approval.
