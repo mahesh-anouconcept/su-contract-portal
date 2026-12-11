@@ -7,8 +7,27 @@
             <div><dt class="text-gray-500 dark:text-gray-400">Contract</dt><dd class="font-medium">{{ $person->contract->name }}</dd></div>
             <div><dt class="text-gray-500 dark:text-gray-400">Branch</dt><dd class="font-medium">{{ $person->account->name }}</dd></div>
             <div><dt class="text-gray-500 dark:text-gray-400">Role</dt><dd class="font-medium">{{ $person->role?->name ?? 'Main admin' }}</dd></div>
-            <div><dt class="text-gray-500 dark:text-gray-400">Status</dt><dd class="font-medium">{{ $person->isActive() ? 'Active' : 'Deactivated' }}</dd></div>
+            <div><dt class="text-gray-500 dark:text-gray-400">Status</dt><dd class="font-medium">{{ $status }}</dd></div>
         </dl>
+
+        @if ($warehouseOrders->isNotEmpty())
+            <div class="rounded-lg border border-warning-300 p-3">
+                <p class="font-semibold">Orders already with the warehouse</p>
+                <p class="text-gray-500 dark:text-gray-400">This person has left. These orders were not cancelled. Decide for each whether to let it ship or cancel it.</p>
+                <ul class="mt-1 space-y-1">
+                    @foreach ($warehouseOrders as $order)
+                        <li>
+                            @if ($orderUrl($order->order_id) !== null)
+                                <a href="{{ $orderUrl($order->order_id) }}" class="font-medium text-primary-600 hover:underline">Order #{{ $order->order_id }}</a>
+                            @else
+                                Order #{{ $order->order_id }}
+                            @endif
+                            : {{ $order->state->label() }}
+                        </li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
 
         @if ($addressesUrl !== null || $allowancesUrl !== null)
             <div class="flex gap-4">

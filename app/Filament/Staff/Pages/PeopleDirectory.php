@@ -14,6 +14,7 @@ use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -72,13 +73,19 @@ class PeopleDirectory extends Page implements HasTable
                 TextColumn::make('account.name')->label('Branch'),
                 TextColumn::make('role.name')->label('Role')->placeholder('Main admin'),
                 TextColumn::make('status')->label('Status')->badge()
-                    ->state(fn (Membership $record): string => $record->isActive() ? 'Active' : 'Deactivated')
+                    ->state(fn (Membership $record): string => match (true) {
+                        $record->left_on !== null => 'Left '.$record->left_on->format('d/m/Y'),
+                        $record->isActive() => 'Active',
+                        default => 'Deactivated',
+                    })
                     ->color(fn (string $state): string => $state === 'Active' ? 'success' : 'gray'),
             ])
             ->filters([
                 SelectFilter::make('contract')->label('Contract')
                     ->options(fn (): array => StaffContracts::query()->orderBy('name')->pluck('name', 'id')->all())
                     ->query(fn (Builder $query, array $data): Builder => is_numeric($data['value'] ?? null) ? $query->where('contract_user.contract_id', (int) $data['value']) : $query),
+                Filter::make('left')->label('Leavers only')
+                    ->query(fn (Builder $query): Builder => $query->whereNotNull('contract_user.left_on')),
             ])
             ->recordUrl(fn (Membership $record): string => PersonRecord::getUrl(['membership' => $record->id]))
             ->emptyStateHeading('Nobody to show')

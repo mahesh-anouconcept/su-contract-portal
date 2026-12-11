@@ -57,3 +57,5 @@ Schedule::command('invoices:bill')->name('invoices-bill')->dailyAt('04:00')->tim
 Schedule::command('shipstation:push')->name('shipstation-push')->everyMinute()->withoutOverlapping(5);
 Schedule::command('shipstation:sync')->name('shipstation-sync')->everyFiveMinutes()->withoutOverlapping(10);
 Schedule::command('orders:mark-delivered')->name('orders-mark-delivered')->dailyAt('04:30')->timezone('Australia/Sydney')->withoutOverlapping(60);
+// Task 11C: leavers' saved addresses go after 90 days, their names and emails after 2 years. 03:45 Sydney, clear of the daylight-saving gap.
+Schedule::command('leavers:purge')->name('leavers-purge')->dailyAt('03:45')->timezone('Australia/Sydney')->withoutOverlapping();

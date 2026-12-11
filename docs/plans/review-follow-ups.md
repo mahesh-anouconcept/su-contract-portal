@@ -194,3 +194,6 @@ Each item is a later fix task. It is not a merge condition, unless it is marked 
 - The adjustment-note email is not built yet. Notes show on the client Invoices page only.
 - Decoration lines are billed in full once the order is delivered, even for cancelled units. Order lines have no link from a decoration line to the product line it decorates (decoration lines carry no `product_id`, and none are written yet), so billing them by shipped minus returned needs a link added when the decoration lines are written (task 8's blocks). Do this with the Task 16A cancellation rule.
 - A return credited after an invoice is fully paid leaves a negative balance (an overpayment). There is no refund or credit-balance flow yet.
+
+## 11C (PR #47) follow-ups (11/12/2026)
+- Done (`LeaversShipStationTest`): the leaver against ShipStation push race. Both lock the order row first.
