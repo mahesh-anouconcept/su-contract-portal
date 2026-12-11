@@ -286,3 +286,6 @@ Each item is a later fix task. It is not a merge condition, unless it is marked 
 
 ## B4b review (PR #57) follow-ups (11/12/2026)
 - **Route `demoWorld` setup through real services.** Today `demoWorld` and `shopWorld` write the setup rows directly (catalogue, prices, allowance groups and rules, addresses, accounts, memberships). Only the onboarding journey uses real services for setup.
+
+## Demo (PR #58)
+- **Staff role walk:** `DemoSeeder` creates only one staff user (the super admin), so `DemoScreensTest` walks the staff panel as the super admin alone. When the seeder adds a non-super-admin staff user (for example a catalogue or support role), add a walk for that role with an explicit expected refused list, as the client roles have.

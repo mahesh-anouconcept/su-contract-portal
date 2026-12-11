@@ -395,9 +395,11 @@ final class DemoSeeder extends Seeder
             return;
         }
 
-        $channel = new Channel;
-        $channel->forceFill(['name' => 'Webstore', 'handle' => 'webstore', 'default' => true, 'url' => null])->save();
-        AuditRow::write($channel, 'created', null, [], $channel->fresh()?->getRawOriginal() ?? []);
+        DB::transaction(function (): void {
+            $channel = new Channel;
+            $channel->forceFill(['name' => 'Webstore', 'handle' => 'webstore', 'default' => true, 'url' => null])->save();
+            AuditRow::write($channel, 'created', null, [], $channel->fresh()?->getRawOriginal() ?? []);
+        });
         Blink::forget('lunar_default_'.Str::snake(Channel::class)); // Lunar remembered "no default channel" for this process
     }
 
