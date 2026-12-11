@@ -59,15 +59,16 @@ final class SpendReport
      * @param  Builder<RefundRequest>  $refunds
      * @param  Builder<OrderLine>|null  $lines  saved payer split, with the same scope as the orders
      * @param  Builder<AllowanceEntry>|null  $allowanceEntries  allowance reversals, with the same scope as the orders
+     * @param  string  $bucket  the date format of the row's `month` key: 'Y-m' for months (the default), 'Y-m-d' for days
      * @return list<Row>
      */
-    public static function rowsFrom(Builder $orders, Builder $refunds, ?Carbon $from = null, ?Carbon $until = null, bool $byContract = false, ?Builder $lines = null, ?Builder $allowanceEntries = null): array
+    public static function rowsFrom(Builder $orders, Builder $refunds, ?Carbon $from = null, ?Carbon $until = null, bool $byContract = false, ?Builder $lines = null, ?Builder $allowanceEntries = null, string $bucket = 'Y-m'): array
     {
         $totals = [];
         $orders->whereIn('state', self::COUNTED)
             ->when($from !== null, fn ($query) => $query->where('created_at', '>=', $from?->copy()->shiftTimezone('Australia/Sydney')->startOfDay()->utc()))
             ->when($until !== null, fn ($query) => $query->where('created_at', '<=', $until?->copy()->shiftTimezone('Australia/Sydney')->endOfDay()->utc()))
-            ->chunkById(500, function ($orders) use (&$totals, $refunds, $byContract, $lines, $allowanceEntries): void {
+            ->chunkById(500, function ($orders) use (&$totals, $refunds, $byContract, $lines, $allowanceEntries, $bucket): void {
                 $orderIds = $orders->pluck('order_id');
                 $repaid = (clone $refunds)->whereIn('order_id', $orderIds)
                     ->where(fn ($query) => $query->where('status', RefundStatus::Done->value)->orWhereNotNull('alternative_refund_recorded_at'))
@@ -87,7 +88,7 @@ final class SpendReport
 
                 foreach ($orders as $order) {
                     /** @var OrderDetail $order */
-                    $month = $order->created_at->timezone('Australia/Sydney')->format('Y-m');
+                    $month = $order->created_at->timezone('Australia/Sydney')->format($bucket);
                     $branch = (string) $order->wearer?->account?->name;
                     $group = $byContract ? $order->contract_id.'|'.$branch : $branch;
                     $totals[$month][$group] ??= ['month' => $month, 'branch' => $branch, 'orders' => 0, 'company_cents' => 0, 'allowance_cents' => 0, 'employer_cents' => 0, 'card_cents' => 0, 'refunded_cents' => 0]

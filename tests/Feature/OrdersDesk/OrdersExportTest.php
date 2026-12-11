@@ -146,7 +146,7 @@ describe('limits', function () {
         $response = app(OrdersExport::class)->download($admin, $this->a->id, 'awaiting_approval', 'Zq-no-such-person');
 
         $row = DB::table('audits')->where('event', 'orders_exported')->first(); // before the response is sent
-        expect($row->user_id)->toBe($admin->id)->and(json_decode($row->new_values, true))->toBe(['rows' => 0, 'contract_id' => $this->a->id, 'state' => 'awaiting_approval', 'search' => 'Zq-no-such-person']) // a search no faker name can match
+        expect($row->user_id)->toBe($admin->id)->and(json_decode($row->new_values, true))->toBe(['rows' => 0, 'contract_id' => $this->a->id, 'state' => 'awaiting_approval', 'tab' => 'all', 'search' => 'Zq-no-such-person']) // a search no faker name can match
             ->and($response)->not->toBeNull();
     });
 });

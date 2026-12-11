@@ -5,6 +5,7 @@ use App\Auth\RestoreGrants;
 use App\Auth\StaffContractGrants;
 use App\Auth\StaffContracts;
 use App\ContractEngine\StaffActor as EngineStaffActor;
+use App\Filament\Staff\Pages\AllowanceRequestsPage;
 use App\Filament\Staff\Pages\ContractBuilder;
 use App\Filament\Staff\Pages\ContractCatalogue;
 use App\Filament\Staff\Pages\ContractEmailsPage;
@@ -15,6 +16,8 @@ use App\Filament\Staff\Pages\RecycleBinPage;
 use App\Models\Account;
 use App\Models\Audit;
 use App\Models\Contract;
+use App\Models\OrderDetail;
+use App\Models\Scopes\ContractScope;
 use App\Models\StaffContractAccess;
 use App\Orders\OrderApprovals;
 use App\Orders\OrderExits;
@@ -96,39 +99,40 @@ describe('contract lists, pickers and links', function () {
     it('treats a ?contract= link to B as no contract on the in-contract pages, and 404s the work-in-one pages', function () {
         signedIn(leakStaff());
 
-        $this->get("/admin/allowances/requests?contract={$this->b->id}")->assertOk()->assertSee('Choose a contract to start.');
         $this->get("/admin/allowances/people?contract={$this->b->id}")->assertOk()->assertSee('Choose a contract to start.')
             ->assertDontSee($this->w['b']['eastUser']->user->name);
-        $this->get("/admin/order-approvals?contract={$this->a->id}")->assertOk()->assertSee($this->w['a']['eastUser']->user->name);
+        $this->get('/admin/order-approvals')->assertOk()->assertSee($this->w['a']['eastUser']->user->name)->assertDontSee($this->w['b']['eastUser']->user->name);
+        $this->get("/admin/order-approvals?contract={$this->b->id}")->assertOk()->assertDontSee($this->w['b']['eastUser']->user->name);
     });
 
-    it('never errors on the approvals page: no contract chosen shows the picker prompt, contract B shows nothing of B', function () {
+    it('never errors on the approvals page, and shows nothing of B however it is opened', function () {
         signedIn(leakStaff());
 
-        $this->get('/admin/order-approvals')->assertOk()->assertSee('Choose a contract to start.');
-        $this->get("/admin/order-approvals?contract={$this->b->id}")->assertOk()->assertSee('Choose a contract to start.')
-            ->assertDontSee($this->w['b']['eastUser']->user->name);
-        Livewire::test(OrderApprovalsPage::class)->assertOk()->call('$refresh')->assertOk();
-        Livewire::withQueryParams(['contract' => $this->b->id])->test(OrderApprovalsPage::class)->assertOk()->call('$refresh')->assertOk();
+        $this->get('/admin/order-approvals')->assertOk()->assertDontSee($this->w['b']['eastUser']->user->name);
+        Livewire::test(OrderApprovalsPage::class)->assertOk()->call('$refresh')->assertOk()->filterTable('contract', $this->b->id)->assertCountTableRecords(0);
+        Livewire::withQueryParams(['contract' => $this->b->id])->test(OrderApprovalsPage::class)->assertOk()->call('$refresh')->assertOk()->assertDontSee($this->w['b']['eastUser']->user->name);
     });
 
-    it('offers only contract A in the contract pickers of the in-contract pages', function () {
+    it('offers only contract A in the contract filter of the inboxes and the picker of the in-contract pages', function () {
         signedIn(leakStaff());
-        Livewire::withQueryParams(['contract' => $this->a->id])->test(OrderApprovalsPage::class)
-            ->mountAction('chooseContract')->assertActionDataSet([])
-            ->assertSee($this->a->name)->assertDontSee($this->b->name);
+        Livewire::test(OrderApprovalsPage::class)->assertSee($this->a->name)->assertDontSee($this->b->name);
         Livewire::withQueryParams(['contract' => $this->a->id])->test(PeopleAllowances::class)
             ->mountAction('chooseContract')->assertSee($this->a->name)->assertDontSee($this->b->name);
     });
 
-    it('ends an in-contract page when access is taken away mid-session', function () {
+    it('empties an inbox when access is taken away mid-session', function () {
         $staff = leakStaff();
         signedIn($staff);
-        $page = Livewire::withQueryParams(['contract' => $this->a->id])->test(OrderApprovalsPage::class);
+        $page = Livewire::test(OrderApprovalsPage::class)->assertSee($this->w['a']['eastUser']->user->name);
         StaffContractAccess::query()->where('staff_id', $staff->id)->get()->each->delete();
         signedIn($staff->fresh());
 
-        $page->call('$refresh')->assertNotFound();
+        $page->call('$refresh')->assertDontSee($this->w['a']['eastUser']->user->name);
+
+        // A crafted action on the record they could see a moment ago is refused, and the order does not change.
+        $before = DB::table('order_details')->where('order_id', $this->w['orderA'])->value('state');
+        assertTableActionRefused(OrderApprovalsPage::class, 'approve', OrderDetail::query()->withoutGlobalScope(ContractScope::class)->where('order_id', $this->w['orderA'])->firstOrFail(), ['note' => 'x']);
+        expect(DB::table('order_details')->where('order_id', $this->w['orderA'])->value('state'))->toBe($before);
     });
 
     it('leaves a super admin and an all-contracts person able to open both contracts', function () {
@@ -145,7 +149,7 @@ describe('contract lists, pickers and links', function () {
 
         Livewire::test(ContractList::class)->assertCanNotSeeTableRecords([$this->a, $this->b]);
         $this->get("/admin/contracts/{$this->a->id}")->assertNotFound();
-        $this->get("/admin/allowances/requests?contract={$this->a->id}")->assertOk()->assertSee('Choose a contract to start.');
+        Livewire::test(AllowanceRequestsPage::class)->assertCountTableRecords(0);
     });
 });
 

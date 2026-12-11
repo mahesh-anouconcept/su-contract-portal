@@ -112,12 +112,13 @@ describe('what staff see, and nothing of another contract', function () {
         $sent = Invoice::query()->withoutGlobalScopes()->whereKey($this->aSent->id)->firstOrFail();
         $theirs = Invoice::query()->withoutGlobalScopes()->whereKey($this->bSentId)->firstOrFail();
 
-        Livewire::withQueryParams(['contract' => $this->aContract->id])->test(InvoicesPage::class)
+        Livewire::test(InvoicesPage::class)
             ->assertCanSeeTableRecords([$draft, $sent])->assertCanNotSeeTableRecords([$theirs])
-            ->filterTable('view', 'drafts')->assertCanSeeTableRecords([$draft])->assertCanNotSeeTableRecords([$sent])
-            ->filterTable('view', 'sent')->assertCanSeeTableRecords([$sent])->assertCanNotSeeTableRecords([$draft]);
+            ->call('setInboxTab', 'draft')->assertCanSeeTableRecords([$draft])->assertCanNotSeeTableRecords([$sent, $theirs])
+            ->call('setInboxTab', 'issued')->assertCanSeeTableRecords([$sent])->assertCanNotSeeTableRecords([$draft, $theirs])
+            ->call('setInboxTab', 'all')->filterTable('contract', $this->bContract->id)->assertCanNotSeeTableRecords([$theirs]);
 
-        $this->get(invoiceUrl('invoices', ['contract' => $this->bContract->id]))->assertNotFound();
+        $this->get(invoiceUrl('invoices', ['contract' => $this->bContract->id]))->assertOk()->assertDontSee($theirs->number);
         $this->get(invoiceUrl('invoices/record', ['contract' => $this->bContract->id, 'invoice' => $this->bSentId]))->assertNotFound();
         $this->get(invoiceUrl('invoices/record', ['contract' => $this->aContract->id, 'invoice' => $this->bSentId]))->assertNotFound();
         $this->get(invoiceUrl('invoices/record', ['contract' => $this->aContract->id, 'invoice' => 999999]))->assertNotFound();
@@ -126,14 +127,13 @@ describe('what staff see, and nothing of another contract', function () {
 
     it('lists nothing for limited staff with no contracts, and shows overdue ones in the overdue filter', function () {
         signedIn(limitedStaff([InvoicesPage::PERMISSION]));
-        $this->get(invoiceUrl('invoices', ['contract' => $this->aContract->id]))->assertNotFound();
+        Livewire::test(InvoicesPage::class)->assertCountTableRecords(0);
 
         signedIn(superAdmin());
         $sent = Invoice::query()->withoutGlobalScopes()->whereKey($this->aSent->id)->firstOrFail();
         $this->travelTo(now()->addDays(40));
 
-        Livewire::withQueryParams(['contract' => $this->aContract->id])->test(InvoicesPage::class)
-            ->filterTable('view', 'overdue')->assertCanSeeTableRecords([$sent]);
+        Livewire::withQueryParams(['tab' => 'overdue'])->test(InvoicesPage::class)->assertCanSeeTableRecords([$sent]);
     });
 
     it('lists orders delivered under a version with no billing cycle', function () {
@@ -141,7 +141,7 @@ describe('what staff see, and nothing of another contract', function () {
         signedIn(superAdmin());
         app(ContractContext::class)->clear();
 
-        Livewire::withQueryParams(['contract' => $none['contract']->id])->test(InvoicesPage::class)
+        Livewire::withQueryParams(['tab' => 'not_invoiced'])->test(InvoicesPage::class)
             ->assertSee('Orders with no billing cycle set')->assertSee('Order #'.$none['orderId']);
     });
 
