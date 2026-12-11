@@ -3,6 +3,7 @@
 use App\Auth\ClientAccess;
 use App\Auth\ClientAccessRefused;
 use App\Auth\ClientInvitations;
+use App\Auth\ClientPermissions;
 use App\Models\Membership;
 use App\Notifications\SystemAlert;
 use App\People\Leavers;
@@ -93,4 +94,25 @@ it('refuses to reactivate a person whose account is deactivated', function () {
     expect($guard)->not->toThrow(ClientAccessRefused::class);
     app(ClientAccess::class)->setActive($this->w['eastUser'], true, $this->w['owner']);
     expect(Membership::query()->find($this->w['eastUser']->id)->isActive())->toBeTrue();
+});
+
+it('can’t deactivate a main admin through setActive at all (so the alert under it is only a safety net), and sends no alert', function () {
+    // visibleTo never lists a main admin, so lockActorAndTarget refuses before setActive reaches MainAdminAlert.
+    grantClientPermissions($this->w['branchAdminRole'], [ClientPermissions::DEACTIVATE_PEOPLE]);
+    DB::table('contract_user')->where('id', $this->w['owner']->id)->update(['is_main_admin' => false, 'client_role_id' => $this->w['branchAdminRole']->id]);
+    DB::table('contract_user')->where('id', $this->w['eastAdmin']->id)->update(['is_main_admin' => true]);
+    actAs($this->w['owner']);
+
+    expect(fn () => app(ClientAccess::class)->setActive($this->w['eastAdmin']->fresh(), false, $this->w['owner']->fresh()))->toThrow(AuthorizationException::class)
+        ->and(($this->activeMainAdmins)($this->w['contract']->id))->toBe(1);
+    Notification::assertSentOnDemandTimes(SystemAlert::class, 0);
+});
+
+it('does not alert when deactivating someone who is not a main admin through setActive', function () {
+    grantClientPermissions($this->w['branchAdminRole'], [ClientPermissions::DEACTIVATE_PEOPLE]);
+    actAs($this->w['eastAdmin']);
+
+    app(ClientAccess::class)->setActive($this->w['eastUser']->fresh(), false, $this->w['eastAdmin']->fresh());
+
+    Notification::assertSentOnDemandTimes(SystemAlert::class, 0);
 });
