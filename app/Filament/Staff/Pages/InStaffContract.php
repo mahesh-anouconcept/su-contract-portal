@@ -8,6 +8,7 @@ use App\Models\Contract;
 use App\Support\ContractContext;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
+use Filament\Schemas\Components\View;
 use Livewire\Attributes\Locked;
 
 /**
@@ -52,6 +53,17 @@ trait InStaffContract
                     ->options(fn (): array => StaffContracts::query()->where('status', '!=', ContractStatus::Archived)->orderBy('name')->pluck('name', 'id')->all()),
             ])
             ->action(fn (array $data) => $this->redirect(static::getUrl(['contract' => (int) $data['contract']])));
+    }
+
+    /**
+     * Page content while no contract is chosen. Table pages get no action modals from Filament unless
+     * their table renders, so the "Choose contract" modal is rendered here.
+     *
+     * @return list<View>
+     */
+    protected function noContractContent(): array
+    {
+        return [View::make('filament.staff.choose-contract-modals')];
     }
 
     private function enterContract(): void

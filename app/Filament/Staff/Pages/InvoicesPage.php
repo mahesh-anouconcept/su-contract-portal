@@ -65,7 +65,7 @@ class InvoicesPage extends Page implements HasTable
         abort_if($this->contractId === null && request()->query('contract') !== null, 404);
 
         if ($this->contractId === null) {
-            return $schema->components([]);
+            return $schema->components($this->noContractContent());
         }
 
         $noCycle = app(Billables::class)->withoutCycle();
