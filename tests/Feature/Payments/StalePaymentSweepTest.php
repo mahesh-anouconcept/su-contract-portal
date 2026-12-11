@@ -6,6 +6,7 @@ use App\Payments\Ports\PayableOrders;
 use App\Payments\Ports\PaymentAlerts;
 use App\Payments\StalePaymentSweep;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Log;
 use Tests\Support\RecordingAlerts;
 use Tests\Support\StubPayableOrders;
 
@@ -81,15 +82,44 @@ it('refunds, rather than confirms, a success webhook that arrives after the swee
 });
 
 it('carries on with the other orders when Stripe fails for one, and alerts', function () {
-    $this->orders->add(10, $this->contract->id, 5000, intent: 'pi_missing', since: $this->old);
+    $this->orders->add(10, $this->contract->id, 5000, intent: 'pi_1', since: $this->old);
     $this->orders->add(11, $this->contract->id, 5000, intent: 'pi_2', since: $this->old);
+    $this->stripe->intent('pi_1', 5000, 'requires_payment_method');
     $this->stripe->intent('pi_2', 5000, 'requires_payment_method');
+    $this->stripe->failTimes['GET /v1/payment_intents/pi_1'] = 1;
 
     app(StalePaymentSweep::class)->run();
 
     expect($this->orders->position(11))->toBe(OrderPaymentPosition::Exited)
         ->and($this->orders->position(10))->toBe(OrderPaymentPosition::AwaitingPayment)
         ->and($this->alerts->kinds)->toBe(['sweep_stripe_error']);
+});
+
+it('skips an order whose payment number Stripe does not know, and alerts once a day for it', function () {
+    Log::spy();
+    $this->orders->add(10, $this->contract->id, 5000, intent: 'pi_unknown', since: $this->old);
+    $this->orders->add(11, $this->contract->id, 5000, intent: 'pi_2', since: $this->old);
+    $this->stripe->intent('pi_2', 5000, 'requires_payment_method');
+
+    app(StalePaymentSweep::class)->run();
+    app(StalePaymentSweep::class)->run();
+
+    expect($this->orders->position(11))->toBe(OrderPaymentPosition::Exited)
+        ->and($this->orders->position(10))->toBe(OrderPaymentPosition::AwaitingPayment)
+        ->and($this->alerts->kinds)->toBe(['sweep_unknown_payment_intent'])
+        ->and($this->alerts->contexts[0])->toMatchArray(['order_id' => 10, 'contract_id' => $this->contract->id]);
+    Log::shouldHaveReceived('warning')->once();
+});
+
+it('still raises sweep_stripe_error for a Stripe 400 that is not resource_missing', function () {
+    $this->orders->add(10, $this->contract->id, 5000, intent: 'pi_1', since: $this->old);
+    $this->stripe->intent('pi_1', 5000, 'requires_payment_method');
+    $this->stripe->badParameterTimes['GET /v1/payment_intents/pi_1'] = 1;
+
+    app(StalePaymentSweep::class)->run();
+
+    expect($this->alerts->kinds)->toBe(['sweep_stripe_error'])
+        ->and($this->orders->position(10))->toBe(OrderPaymentPosition::AwaitingPayment);
 });
 
 it('alerts a payment amount mismatch once, not every minute', function () {

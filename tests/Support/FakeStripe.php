@@ -25,7 +25,8 @@ class FakeStripe implements ClientInterface
     /** @var array<string, array{0: string, 1: int}> */
     private array $idempotent = [];
 
-    private int $sequence = 0;
+    /** The number the next fake id (payment intent or refund) is made from. A caller that keeps ids between runs may raise it. */
+    public int $sequence = 0;
 
     /** Called after a refund is stored and before the answer is returned: throw here to simulate a crash after Stripe accepted it. */
     public ?Closure $afterRefundCreated = null;
@@ -35,6 +36,9 @@ class FakeStripe implements ClientInterface
 
     /** @var array<string, int> "POST /v1/refunds" => how many times to answer with a Stripe 400 (a refusal that retrying cannot fix) */
     public array $rejectTimes = [];
+
+    /** @var array<string, int> "GET /v1/payment_intents/pi_1" => how many times to answer 400 parameter_invalid (not resource_missing) */
+    public array $badParameterTimes = [];
 
     /** @var array<string, int> "POST /v1/refunds" => how many times to answer 429 */
     public array $rateLimitTimes = [];
@@ -94,6 +98,12 @@ class FakeStripe implements ClientInterface
             $this->failTimes["{$method} {$path}"]--;
 
             return $this->error(500, 'api_error', 'Stripe is down.');
+        }
+
+        if (($this->badParameterTimes["{$method} {$path}"] ?? 0) > 0) {
+            $this->badParameterTimes["{$method} {$path}"]--;
+
+            return [json_encode(['error' => ['type' => 'invalid_request_error', 'code' => 'parameter_invalid_empty', 'message' => 'Invalid parameter.']]), 400, []];
         }
 
         if (($this->rateLimitTimes["{$method} {$path}"] ?? 0) > 0) {
@@ -189,7 +199,12 @@ class FakeStripe implements ClientInterface
     /** @return array{0: string, 1: int} */
     private function errorBody(int $code, string $type, string $message): array
     {
-        return [json_encode(['error' => ['type' => $type, 'message' => $message]]), $code];
+        $error = ['type' => $type, 'message' => $message];
+        if ($code === 404) {
+            $error['code'] = 'resource_missing'; // as Stripe does for an id it does not know
+        }
+
+        return [json_encode(['error' => $error]), $code];
     }
 
     /** @return array{0: string, 1: int, 2: array<string, string>} */
