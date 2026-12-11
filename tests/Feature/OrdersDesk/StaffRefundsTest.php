@@ -1,6 +1,8 @@
 <?php
 
 use App\Enums\RefundStatus;
+use App\Filament\Staff\Pages\OrderDeskRecord;
+use App\Filament\Staff\Pages\OrdersDesk;
 use App\Models\RefundRequest;
 use App\Orders\OrderRefused;
 use App\Orders\StaffRefunds;
@@ -8,6 +10,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Livewire\Livewire;
 
 /*
  * Task 11A: staff refunds. They move money, so every refusal is tested: the permission, the person's
@@ -143,7 +146,7 @@ describe('who may refund (both directions)', function () {
         }
 
         // A staff member who is not the one signed in cannot be passed in their place.
-        signedIn($this->staff);
+        $this->staff = signedIn(limitedStaff([OrdersDesk::PERMISSION, 'Refund:Order'], [$this->a]));
         $other = staffWith(['Refund:Order']);
         expect(fn () => $this->refunds->refund($this->order, $this->line, 100, 'Because', StaffRefunds::newToken(), $other))->toThrow(ModelNotFoundException::class)
             ->and(refundRows($this->order))->toBe([]);
@@ -213,5 +216,21 @@ describe('a refund that failed', function () {
         $b = signedIn(limitedStaff(['Refund:Order'], [$this->b]));
         expect(fn () => $this->refunds->recordAlternative($this->order, $this->refund->id, 'X', $b))->toThrow(ModelNotFoundException::class)
             ->and(DB::table('refund_requests')->where('id', $this->refund->id)->value('alternative_refund_reference'))->toBeNull();
+    });
+});
+
+describe('the "Refund an item" button on the order record', function () {
+    it('is shown while something is still refundable, and hidden once it is all refunded', function () {
+        usePanel('lunar');
+        $this->staff = signedIn(limitedStaff([OrdersDesk::PERMISSION, 'Refund:Order'], [$this->a]));
+        $page = fn () => Livewire::withQueryParams(['order' => $this->order])->test(OrderDeskRecord::class);
+
+        $page()->assertActionVisible('refund');
+
+        $this->refunds->refund($this->order, $this->line, 1500, 'Part refund', StaffRefunds::newToken(), $this->staff);
+        $page()->assertActionVisible('refund');
+
+        $this->refunds->refund($this->order, $this->line, 700, 'Rest of the shipped value', StaffRefunds::newToken(), $this->staff);
+        $page()->assertActionHidden('refund');
     });
 });

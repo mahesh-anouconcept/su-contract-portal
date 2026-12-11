@@ -110,6 +110,8 @@ describe('the person page', function () {
             ->assertSee($this->personA->user->name)->assertSee($this->a->name)->assertSee('Order #'.$this->w['orderA'])->assertSee('Allowance');
         expect(app(ContractContext::class)->id())->toBe($this->a->id);
         $page->assertDontSee('Order #'.$this->w['orderB']);
+        expect(preg_replace('/\s+/', ' ', strip_tags($page->getContent())))
+            ->toContain('Order #'.$this->w['orderA'].':')->not->toContain('Order #'.$this->w['orderA'].' :');
     });
 
     it('hides the links the person may not open', function () {

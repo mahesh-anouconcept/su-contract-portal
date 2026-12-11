@@ -80,6 +80,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Lunar\Admin\Models\Staff;
+use Lunar\FieldTypes\Number;
 use Lunar\Models\Channel;
 use Lunar\Models\ProductOption;
 use Lunar\Models\ProductOptionValue;
@@ -172,12 +173,12 @@ final class DemoSeeder extends Seeder
         ],
     ];
 
-    /** Global demo products: key => [name, option values, base SKU]. */
+    /** Global demo products: key => [name, option values, base SKU, base price in cents]. */
     private const PRODUCTS = [
-        'polo' => ['Demo Polo shirt', ['S', 'M', 'L', 'XL'], 'DEMO-POLO'],
-        'trousers' => ['Demo Work trousers', ['32', '34', '36'], 'DEMO-TROU'],
-        'vest' => ['Demo Hi-vis vest', ['M', 'L', 'XL'], 'DEMO-VEST'],
-        'cap' => ['Demo Cap', ['One size'], 'DEMO-CAP'],
+        'polo' => ['Demo Polo shirt', ['S', 'M', 'L', 'XL'], 'DEMO-POLO', 3200],
+        'trousers' => ['Demo Work trousers', ['32', '34', '36'], 'DEMO-TROU', 5000],
+        'vest' => ['Demo Hi-vis vest', ['M', 'L', 'XL'], 'DEMO-VEST', 2500],
+        'cap' => ['Demo Cap', ['One size'], 'DEMO-CAP', 1800],
     ];
 
     private string $password = '';
@@ -464,7 +465,7 @@ final class DemoSeeder extends Seeder
         $type = ProductType::query()->orderBy('id')->firstOrFail();
         $catalogue = [];
 
-        foreach (self::PRODUCTS as $key => [$name, $sizes, $sku]) {
+        foreach (self::PRODUCTS as $key => [$name, $sizes, $sku, $basePrice]) {
             $product = Product::query()->get()->first(fn (Product $existing): bool => $existing->translateAttribute('name') === $name)
                 ?? app(ProductWrites::class)->create(['name' => $name, 'description' => 'Demo product for hand testing.', 'status' => 'published', 'product_type_id' => $type->getKey()]);
             $variants = [];
@@ -482,6 +483,12 @@ final class DemoSeeder extends Seeder
                 if ($variant === null) {
                     $variant = app(VariantWrites::class)->create($product, ['sku' => $code, 'option_value_ids' => [$value->getKey()]]);
                     app(StockWrites::class)->set($variant, 500, 'Demo stock');
+                }
+
+                if ($variant->basePriceCents() === null) {
+                    $attributes = $variant->attribute_data ?? collect();
+                    $variant->attribute_data = $attributes->put('base_price_cents', new Number($basePrice));
+                    $variant->save();
                 }
 
                 $variants[$size] = $variant;

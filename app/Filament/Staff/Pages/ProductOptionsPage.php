@@ -34,11 +34,11 @@ class ProductOptionsPage extends Page implements HasTable
 
     protected static ?string $title = 'Sizes and options';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Catalogue';
+    protected static string|UnitEnum|null $navigationGroup = 'Manage';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-adjustments-horizontal';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 5;
 
     public static function canAccess(): bool
     {

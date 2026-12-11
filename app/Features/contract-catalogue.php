@@ -13,11 +13,11 @@ return [
     'permissions' => [
         'Contract catalogue' => [
             'sort' => 80,
-            'description' => 'Which products each contract sells, and at what price. Prices are what the client pays.',
+            'description' => 'Manage the variants a contract sells and its AUD price list.',
             'labels' => [
-                'ViewAny:ContractCatalogue' => 'Open a contract’s catalogue',
+                'ViewAny:ContractCatalogue' => 'Open and export a contract’s catalogue',
                 'Update:ContractProduct' => 'Choose the products and variants a contract sells',
-                'Update:ContractPrice' => 'Change a contract’s prices (a reason is required)',
+                'Update:ContractPrice' => 'Edit and import a contract’s prices',
             ],
         ],
     ],

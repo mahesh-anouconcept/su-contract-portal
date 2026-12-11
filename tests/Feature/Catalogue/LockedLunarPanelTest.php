@@ -1,7 +1,7 @@
 <?php
 
-use App\Filament\Staff\Widgets\StaffHomeTiles;
 use App\Lunar\Http\StaffPanelAccess;
+use App\Lunar\LockedDashboard;
 use App\Lunar\LunarPanelServiceProvider;
 use App\Models\Permission;
 use App\Models\User;
@@ -113,7 +113,7 @@ it('keeps every Lunar resource route locked and hidden, even for a super admin h
     lunarLivewireUpdate(ListProducts::class, '/admin/products')->assertForbidden();
 
     // Task 11B: the only widget is our own home tiles, which read through the staff contract limit.
-    expect((new Dashboard)->getWidgets())->toBe([StaffHomeTiles::class]);
+    expect((new Dashboard)->getWidgets())->toBe((new LockedDashboard)->getWidgets([]));
 });
 
 it('denies the panel gate to anyone but active staff holding a role', function () {
@@ -136,14 +136,14 @@ it('refuses to store a permission that would open the locked panel through the g
         ->toThrow(LogicException::class, 'reserved');
 })->with(LunarPanelServiceProvider::RESERVED_ABILITIES);
 
-it('offers no global search or database notifications that could read records from an allowed page', function () {
+it('offers no global search, and only the signed-in person\'s own notification bell, that could read records from an allowed page', function () {
     $staff = staffMember(roles: ['super_admin']);
     Customer::factory()->create(['first_name' => 'Zebedee', 'last_name' => 'Zebedee']);
     $this->actingAs($staff, 'staff');
 
     $panel = Filament::getPanel('lunar');
     expect($panel->getGlobalSearchProvider())->toBeNull()
-        ->and($panel->hasDatabaseNotifications())->toBeFalse();
+        ->and($panel->hasDatabaseNotifications())->toBeTrue(); // the bell reads only the signed-in person's own notices
 
     foreach (['/admin' => $staff, '/admin/multi-factor-authentication/set-up' => staffMember(mfa: false)] as $path => $viewer) {
         $this->flushSession();
@@ -154,6 +154,6 @@ it('offers no global search or database notifications that could read records fr
         $components = array_map(fn (string $snapshot): string => json_decode(html_entity_decode($snapshot), true)['memo']['name'], $matches[1]);
 
         // Flash notifications, the sidebar (menu labels only), the user menu (sign-out) and the page itself; nothing that searches records.
-        expect(array_diff($components, ['filament.livewire.notifications', 'filament.livewire.sidebar', 'filament.livewire.simple-user-menu', 'lunar.admin.filament.pages.dashboard', 'app.filament.staff.widgets.staff-home-tiles', 'app.filament.auth.set-up-required-multi-factor-authentication', 'filament.auth.multi-factor.pages.set-up-required-multi-factor-authentication']))->toBe([]);
+        expect(array_diff($components, ['filament.livewire.notifications', 'filament.livewire.database-notifications', 'filament.livewire.topbar', 'filament.livewire.sidebar', 'filament.livewire.simple-user-menu', 'lunar.admin.filament.pages.dashboard', 'app.filament.staff.widgets.staff-dashboard-header', 'app.filament.staff.widgets.kpi-cards', 'app.filament.staff.widgets.needs-attention', 'app.filament.staff.widgets.sales-by-contract-chart', 'app.filament.staff.widgets.contract-health', 'app.filament.staff.widgets.latest-orders', 'app.filament.staff.widgets.who-paid', 'app.filament.staff.widgets.top-products', 'app.filament.staff.widgets.recent-activity', 'app.filament.auth.set-up-required-multi-factor-authentication', 'filament.auth.multi-factor.pages.set-up-required-multi-factor-authentication']))->toBe([]);
     }
 });

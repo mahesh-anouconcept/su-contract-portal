@@ -43,13 +43,13 @@ class AllowanceSetup extends Page implements HasTable
 
     protected static ?string $title = 'Allowance set-up';
 
-    protected static ?string $navigationLabel = 'Set-up';
+    protected static ?string $navigationLabel = 'Allowance set-up';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Allowances';
+    protected static string|UnitEnum|null $navigationGroup = 'Manage';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-adjustments-horizontal';
 
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 12;
 
     public static function canAccess(): bool
     {
@@ -59,7 +59,7 @@ class AllowanceSetup extends Page implements HasTable
     #[Override]
     public function content(Schema $schema): Schema
     {
-        return $schema->components($this->contractId === null ? [] : [EmbeddedTable::make()]);
+        return $schema->components($this->contractId === null ? $this->noContractContent() : [EmbeddedTable::make()]);
     }
 
     /** @return list<Action> */

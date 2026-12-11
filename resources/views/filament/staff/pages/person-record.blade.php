@@ -17,12 +17,7 @@
                 <ul class="mt-1 space-y-1">
                     @foreach ($warehouseOrders as $order)
                         <li>
-                            @if ($orderUrl($order->order_id) !== null)
-                                <a href="{{ $orderUrl($order->order_id) }}" class="font-medium text-primary-600 hover:underline">Order #{{ $order->order_id }}</a>
-                            @else
-                                Order #{{ $order->order_id }}
-                            @endif
-                            : {{ $order->state->label() }}
+                            @if ($orderUrl($order->order_id) !== null)<a href="{{ $orderUrl($order->order_id) }}" class="font-medium text-primary-600 hover:underline">Order #{{ $order->order_id }}</a>@else{{ 'Order #'.$order->order_id }}@endif: {{ $order->state->label() }}
                         </li>
                     @endforeach
                 </ul>
@@ -48,12 +43,7 @@
                 <ul class="space-y-1">
                     @foreach ($orders as $order)
                         <li>
-                            @if ($orderUrl($order->order_id) !== null)
-                                <a href="{{ $orderUrl($order->order_id) }}" class="font-medium text-primary-600 hover:underline">Order #{{ $order->order_id }}</a>
-                            @else
-                                Order #{{ $order->order_id }}
-                            @endif
-                            : {{ $order->state->label() }}, employer pays {{ $dollars($order->employer_total_cents) }}, card {{ $dollars($order->card_total_cents) }}
+                            @if ($orderUrl($order->order_id) !== null)<a href="{{ $orderUrl($order->order_id) }}" class="font-medium text-primary-600 hover:underline">Order #{{ $order->order_id }}</a>@else{{ 'Order #'.$order->order_id }}@endif: {{ $order->state->label() }}, employer pays {{ $dollars($order->employer_total_cents) }}, card {{ $dollars($order->card_total_cents) }}
                         </li>
                     @endforeach
                 </ul>

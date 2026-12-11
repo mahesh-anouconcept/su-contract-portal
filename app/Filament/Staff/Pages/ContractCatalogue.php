@@ -6,53 +6,56 @@ use App\Auth\PanelAccess;
 use App\Auth\StaffContracts;
 use App\Enums\ContractStatus;
 use App\Filament\Outcome;
+use App\Lunar\Models\Media;
 use App\Lunar\Models\Product;
 use App\Lunar\Models\ProductVariant;
 use App\Lunar\Staff\Cents;
 use App\Lunar\Staff\ContractCatalogueWrites;
+use App\Lunar\Staff\ContractPriceCsv;
+use App\Lunar\Staff\ContractPriceGridInput;
 use App\Models\Contract;
 use BackedEnum;
 use Filament\Actions\Action;
-use Filament\Facades\Filament;
-use Filament\Forms\Components\CheckboxList;
+use Filament\Actions\BulkAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\ViewField;
+use Filament\Notifications\Notification;
 use Filament\Pages\Page;
-use Filament\Schemas\Concerns\InteractsWithSchemas;
-use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Schemas\Schema;
-use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Columns\ViewColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Filters\Filter;
+use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\HtmlString;
+use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use UnitEnum;
 
-/**
- * @property-read Schema $form
- *
- * What one contract sells, and at what price: choose its products, choose its variants, set each
- * price. Every change goes through ContractCatalogueWrites (permission, same-contract checks,
- * audit). Prices are shown as stored, in AUD; the GST figures arrive with the business-details
- * setting (task 15).
- */
-class ContractCatalogue extends Page implements HasSchemas, HasTable
+/** @property-read Schema $form */
+class ContractCatalogue extends Page implements HasTable
 {
-    use InteractsWithSchemas;
     use InteractsWithTable;
 
     protected static ?string $slug = 'contract-catalogue';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Catalogue';
+    protected static string|UnitEnum|null $navigationGroup = 'Manage';
 
     protected static ?string $navigationLabel = 'Contract catalogue';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-currency-dollar';
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $title = 'Contract catalogue';
 
@@ -64,15 +67,21 @@ class ContractCatalogue extends Page implements HasSchemas, HasTable
     #[Url]
     public ?int $contractId = null;
 
-    /** @var list<int> The product set this screen loaded; a save is refused if the stored set has changed since. */
-    public array $loadedProductIds = [];
+    #[Locked]
+    public ?int $pendingContractId = null;
+
+    /** @var array<int, array{wasSold: bool, before: ?int, sell: bool, price: ?int}> */
+    #[Locked]
+    public array $pendingRows = [];
 
     /** @var array{products: list<int>, variants: array<int, int>, prices: array<int, int>}|null */
     private ?array $overviewCache = null;
 
+    private ?Contract $contractCache = null;
+
     public static function canAccess(): bool
     {
-        $staff = Filament::auth()->user();
+        $staff = StaffContracts::signedIn();
 
         return PanelAccess::isActiveStaffWithMfa($staff) && $staff->can('ViewAny:ContractCatalogue');
     }
@@ -80,29 +89,48 @@ class ContractCatalogue extends Page implements HasSchemas, HasTable
     public function mount(): void
     {
         abort_unless(static::canAccess(), 403);
-        $this->loadedProductIds = $this->contract() === null ? [] : $this->overview()['products'];
-        $this->form->fill(['contractId' => $this->contractId, 'productIds' => $this->loadedProductIds]);
+        $this->contractId ??= $this->contractQuery()->orderBy('name')->orderBy('id')->value('id');
+        $this->form->fill(['contractId' => $this->contract()?->id]);
+    }
+
+    public function updatedContractId(): void
+    {
+        abort_unless(static::canAccess(), 403);
+        // A contract this person may not use (another contract, archived, or a rewritten
+        // id) leaves the page empty, as on the other contract pages: nothing of it loads.
+        if ($this->contractId !== null && $this->contract() === null) {
+            $this->contractId = null;
+        }
+
+        if ($this->pendingRows !== []) {
+            Notification::make()->warning()->title('Unsaved catalogue changes discarded')->send();
+        }
+
+        $this->clearPreview();
+        $this->form->fill(['contractId' => $this->contractId]);
+        $this->resetTable();
     }
 
     public function form(Schema $schema): Schema
     {
         return $schema->statePath('data')->components([
-            Select::make('contractId')->label('Contract')->required()->searchable()->live()
-                ->getSearchResultsUsing(fn (string $search): array => StaffContracts::query()->where('status', '!=', ContractStatus::Archived->value)
-                    ->whereLike('name', '%'.addcslashes($search, '%_\\').'%')->orderBy('name')->limit(50)->pluck('name', 'id')->all())
-                ->getOptionLabelUsing(fn (mixed $value): ?string => StaffContracts::query()->where('status', '!=', ContractStatus::Archived->value)->whereKey($value)->value('name'))
-                ->afterStateUpdated(function (?string $state, $set): void {
-                    $this->contractId = $state === null ? null : (int) $state;
-                    $this->overviewCache = null;
-                    $this->loadedProductIds = $this->contract() === null ? [] : $this->overview()['products'];
-                    $set('productIds', $this->loadedProductIds);
-                    $this->resetTable();
+            Select::make('contractId')->label('Contract')->searchable()->live()
+                ->placeholder('Choose a contract')
+                ->getSearchResultsUsing(function (string $search): array {
+                    abort_unless(static::canAccess(), 403);
+
+                    return $this->contractQuery()
+                        ->whereLike('name', '%'.addcslashes($search, '%_\\').'%')->orderBy('name')->limit(50)->pluck('name', 'id')->all();
+                })
+                ->getOptionLabelUsing(function (mixed $value): ?string {
+                    abort_unless(static::canAccess(), 403);
+
+                    return $this->contractQuery()->whereKey($value)->value('name');
+                })
+                ->afterStateUpdated(function (mixed $state): void {
+                    $this->contractId = is_numeric($state) ? (int) $state : null;
+                    $this->updatedContractId();
                 }),
-            CheckboxList::make('productIds')->label('Products this contract sells')->bulkToggleable()->searchable()->columns(['md' => 2])
-                ->visible(fn (): bool => $this->contract() !== null)
-                ->disabled(fn (): bool => ! Gate::allows('Update:ContractProduct'))
-                ->options(fn (): array => Product::query()->orderByDesc('id')->get()
-                    ->mapWithKeys(fn (Product $product): array => [$product->getKey() => (string) ($product->translateAttribute('name') ?? "Product {$product->getKey()}")])->all()),
         ]);
     }
 
@@ -110,95 +138,378 @@ class ContractCatalogue extends Page implements HasSchemas, HasTable
     protected function getHeaderActions(): array
     {
         return [
-            Action::make('saveProducts')->label('Save products')
-                ->visible(fn (): bool => $this->contract() !== null && Gate::allows('Update:ContractProduct'))
+            $this->addProductsAction(),
+            Action::make('exportCsv')->label('Export CSV')->color('gray')->icon('heroicon-o-arrow-down-tray')
+                ->visible(fn (): bool => $this->contract() !== null)
+                ->action(fn (): StreamedResponse => $this->exportCsv()),
+            Action::make('importCsv')->label('Import CSV')->color('gray')->icon('heroicon-o-arrow-up-tray')
+                ->visible(fn (): bool => $this->contract() !== null && $this->can('Update:ContractPrice'))
+                ->modalHeading('Preview CSV prices')
+                ->modalDescription('Use the exported CSV, keep the contract ID and SKU, and edit the contract price in AUD. A blank price leaves the saved price as it is.')
+                ->modalSubmitActionLabel('Preview prices')
+                ->schema([
+                    ViewField::make('csv')->label('Price CSV')->required()
+                        ->view('filament.staff.pages.contract-catalogue-csv'),
+                ])
+                ->action(fn (array $data) => $this->previewCsv($data['csv'] ?? null)),
+            Action::make('discardChanges')->label('Discard changes')->color('gray')
+                ->visible(fn (): bool => $this->previewRows() !== [])
                 ->requiresConfirmation()
-                ->modalDescription('Products you untick are removed from this contract, with their variants and prices.')
                 ->action(function (): void {
-                    $contract = $this->contract() ?? abort(404);
-                    $saved = Outcome::run(fn () => app(ContractCatalogueWrites::class)->setProducts($contract, array_map('intval', (array) ($this->data['productIds'] ?? [])), $this->loadedProductIds), 'Products saved');
-                    $this->overviewCache = null;
-
-                    // After a refusal the loaded set stays the old one, so the person must reload before saving again.
-                    if ($saved) {
-                        $this->loadedProductIds = $this->overview()['products'];
-                    }
-
+                    $this->selectedContract();
+                    $this->clearPreview();
                     $this->resetTable();
+                }),
+            Action::make('saveChanges')->label('Save')->icon('heroicon-o-check')
+                ->visible(fn (): bool => $this->contract() !== null && ($this->can('Update:ContractPrice') || $this->can('Update:ContractProduct')))
+                ->disabled(fn (): bool => $this->previewRows() === [] || $this->getErrorBag()->has('price.*'))
+                ->modalHeading('Save catalogue changes')
+                ->modalDescription(fn (): string => trans_choice('Apply the pending change to :count variant.|Apply the pending changes to :count variants.', count($this->previewRows())))
+                ->modalSubmitActionLabel('Save changes')
+                ->schema([TextInput::make('reason')->label('Reason')->required()->rule('string')->minLength(3)->maxLength(200)])
+                ->action(function (array $data): void {
+                    $contract = $this->selectedContract();
+                    abort_unless($this->can('Update:ContractPrice') || $this->can('Update:ContractProduct'), 403);
+                    Outcome::saving(function () use ($contract, $data): void {
+                        if ($this->getErrorBag()->has('price.*')) {
+                            throw ValidationException::withMessages(['price' => 'Correct the highlighted prices before saving.']);
+                        }
+                        app(ContractCatalogueWrites::class)->saveGrid($contract, $this->previewRows(), (string) $data['reason']);
+                    }, 'Catalogue changes could not be saved');
+                    $this->clearPreview();
+                    $this->resetTable();
+                    Notification::make()->success()->title('Catalogue changes saved')->send();
                 }),
         ];
     }
 
+    private function addProductsAction(): Action
+    {
+        return Action::make('addProducts')->label('Add products')->icon('heroicon-o-plus')->color('gray')
+            ->visible(fn (): bool => $this->contract() !== null && $this->can('Update:ContractProduct'))
+            ->modalDescription('Select products to add their catalogue variants to the grid. Set contract prices as needed, then save.')
+            ->modalSubmitActionLabel('Add to grid')
+            ->schema([
+                Select::make('products')->label('Products')->multiple()->searchable()->required()
+                    ->getSearchResultsUsing(function (string $search): array {
+                        $this->selectedContract('Update:ContractProduct');
+
+                        $pattern = '%'.addcslashes($search, '%_\\').'%';
+
+                        return Product::query()->where(fn (Builder $query): Builder => $query
+                            ->whereLike('attribute_data->name->value->'.app()->getLocale(), $pattern)
+                            ->orWhereHas('variants', fn (Builder $variants): Builder => $variants->whereLike('sku', $pattern)))
+                            ->orderBy('id')->limit(50)->get()->mapWithKeys(fn (Product $product): array => [$product->id => $this->productName($product, $product->id)])->all();
+                    })
+                    ->getOptionLabelsUsing(function (array $values): array {
+                        $this->selectedContract('Update:ContractProduct');
+
+                        return Product::query()->whereKey($values)->get()->mapWithKeys(fn (Product $product): array => [$product->id => $this->productName($product, $product->id)])->all();
+                    }),
+            ])
+            ->action(function (array $data): void {
+                $this->selectedContract('Update:ContractProduct');
+                Outcome::saving(function () use ($data): void {
+                    $valid = Validator::make($data, [
+                        'products' => ['required', 'array', 'max:50'],
+                        'products.*' => ['required', 'integer', 'min:1', 'distinct'],
+                    ])->validate();
+                    $ids = array_map('intval', (array) $valid['products']);
+                    $variants = ProductVariant::query()->whereIn('product_id', $ids)->whereHas('product')->get();
+                    if ($variants->pluck('product_id')->unique()->count() !== count($ids)) {
+                        throw ValidationException::withMessages(['products' => 'Each selected product must still exist and have at least one catalogue variant.']);
+                    }
+
+                    $changes = [];
+                    foreach ($variants as $variant) {
+                        $row = $this->row($variant->id);
+                        if (! $row['sell']) {
+                            $row['sell'] = true;
+                            $row['price'] = $row['before'];
+                            $changes[$variant->id] = $row;
+                        }
+                    }
+                    $this->stage($changes);
+                    $this->resetPage();
+                }, 'Products could not be added');
+            });
+    }
+
     public function table(Table $table): Table
     {
+        $productTitles = [];
+
         return $table
-            ->query(fn (): Builder => ProductVariant::query()->with('product')
-                ->whereIn('product_id', $this->contract() === null ? [] : $this->overview()['products'])->orderBy('product_id')->orderBy('id'))
+            ->query(fn (): Builder => $this->variants(array_keys($this->overview()['variants'] + $this->previewRows()))->with(['product.media', 'values']))
+            ->defaultGroup(Group::make('product_id')->label('Product')->titlePrefixedWithLabel(false)
+                ->getTitleFromRecordUsing(function (ProductVariant $record) use (&$productTitles): HtmlString {
+                    if (isset($productTitles[$record->product_id])) {
+                        return $productTitles[$record->product_id];
+                    }
+
+                    $product = $record->product instanceof Product ? $record->product : null;
+                    $image = $product?->getFirstMedia((string) config('lunar.media.collection'),
+                        fn (Media $media): bool => str_starts_with((string) $media->mime_type, 'image/'));
+
+                    return $productTitles[$record->product_id] = new HtmlString(view('filament.staff.pages.contract-catalogue-product', [
+                        'productId' => $record->product_id,
+                        'name' => $this->productName($product, $record->product_id),
+                        'imageUrl' => $image instanceof Media ? $this->productImageUrl($image) : null,
+                    ])->render());
+                }))
+            ->groupingSettingsHidden()
+            ->paginated([25, 50, 100])->defaultPaginationPageOption(25)
             ->columns([
-                TextColumn::make('product')->label('Product')
-                    ->state(fn (ProductVariant $record): string => (string) ($this->productOf($record)->translateAttribute('name') ?? "Product {$record->product_id}")),
-                TextColumn::make('sku')->label('SKU')->searchable(),
-                IconColumn::make('sold')->label('Sold')->boolean()
-                    ->state(fn (ProductVariant $record): bool => $this->isSold($record)),
-                TextColumn::make('price')->label('Price (AUD, as stored)')
-                    ->state(fn (ProductVariant $record): ?string => ($cents = $this->overview()['prices'][$record->getKey()] ?? null) === null ? null : Cents::format($cents))
-                    ->placeholder('No price'),
-            ])
-            ->emptyStateHeading('No variants to show')
-            ->emptyStateDescription('Choose and save products above to list their variants here.')
-            ->recordActions([
-                Action::make('toggleSold')
-                    ->label(fn (ProductVariant $record): string => $this->isSold($record) ? 'Stop selling' : 'Sell on this contract')
-                    ->visible(fn (): bool => Gate::allows('Update:ContractProduct'))
-                    ->requiresConfirmation()
-                    ->action(function (ProductVariant $record): void {
-                        $contract = $this->contract() ?? abort(404);
-                        $sold = $this->isSold($record);
-                        Outcome::run(fn () => app(ContractCatalogueWrites::class)->changeVariant($contract, $record, ! $sold), $sold ? 'Variant removed' : 'Variant added');
-                        $this->overviewCache = null;
+                TextColumn::make('sku')->label('Variant / SKU')->searchable()->placeholder('No SKU')
+                    ->description(fn (ProductVariant $record): string => $record->getOption()),
+                TextColumn::make('base_price')->label('Base price')
+                    ->state(fn (ProductVariant $record): ?string => $this->priceLabel($record->basePriceCents()))
+                    ->placeholder('—'),
+                ViewColumn::make('contract_price')->label('Contract price (AUD)')
+                    ->view('filament.staff.pages.contract-catalogue-price'),
+                TextColumn::make('change')->label('Changes')->badge()->color('warning')
+                    ->state(function (ProductVariant $record): ?string {
+                        $row = $this->previewRows()[$record->id] ?? null;
+
+                        return match (true) {
+                            $row === null => null,
+                            ! $row['wasSold'] => 'Pending addition',
+                            ! $row['sell'] => 'Pending removal',
+                            default => 'Pending price',
+                        };
                     }),
-                Action::make('setPrice')->label('Set price')
-                    ->visible(fn (ProductVariant $record): bool => Gate::allows('Update:ContractPrice') && $this->isSold($record))
-                    ->modalHeading(fn (ProductVariant $record): string => "Price for {$record->sku}")
-                    ->modalDescription(fn (ProductVariant $record): string => 'Current price: '.(($cents = $this->overview()['prices'][$record->getKey()] ?? null) === null ? 'none' : Cents::format($cents)).' (AUD, as stored). Your reason is kept with the change.')
+            ])
+            ->filters([Filter::make('pending')->label('Pending changes only')
+                ->query(fn (Builder $query): Builder => $query->whereKey(array_keys($this->previewRows())))])
+            ->emptyStateHeading('No variants to show')
+            ->emptyStateDescription('Use Add products to choose variants from the catalogue.')
+            ->checkIfRecordIsSelectableUsing(fn (ProductVariant $record): bool => $this->canEditPrice($record->id))
+            ->toolbarActions([
+                BulkAction::make('adjustPrices')->label('Adjust selected prices')
+                    ->visible(fn (): bool => $this->can('Update:ContractPrice'))
+                    ->modalDescription('Enter a positive amount to increase prices or a negative amount to decrease them. The grid previews the changes before you save.')
+                    ->modalSubmitActionLabel('Preview prices')
                     ->schema([
-                        TextInput::make('price')->label('New price in dollars')->required()->maxLength(11)->regex('/^\d{1,7}(\.\d{1,2})?$/')->placeholder('12.50'),
-                        TextInput::make('reason')->label('Reason')->required()->minLength(3)->maxLength(200),
+                        Select::make('unit')->label('Adjust by')->options(['percent' => 'Percentage (%)', 'dollars' => 'Dollars (AUD)'])->required(),
+                        TextInput::make('amount')->label('Amount')->required()->inputMode('decimal')->placeholder('-5.50')
+                            ->regex(ContractPriceGridInput::ADJUSTMENT_PATTERN),
                     ])
-                    ->action(function (ProductVariant $record, array $data): void {
-                        $contract = $this->contract() ?? abort(404);
-                        $before = $this->overview()['prices'][$record->getKey()] ?? null;
-                        $after = Cents::fromDollars((string) $data['price']);
-                        Outcome::run(
-                            fn () => app(ContractCatalogueWrites::class)->setPrice($contract, $record, $after, (string) $data['reason']),
-                            'Price changed from '.($before === null ? 'none' : Cents::format($before)).' to '.Cents::format($after),
-                        );
-                        $this->overviewCache = null;
+                    ->action(fn (Collection $records, array $data) => $this->previewBulk($records, $data))
+                    ->deselectRecordsAfterCompletion(),
+            ])
+            ->recordActions([
+                Action::make('stopSelling')->label('Stop selling')->color('danger')->icon('heroicon-o-minus-circle')
+                    ->visible(fn (ProductVariant $record): bool => $this->can('Update:ContractProduct') && $this->row($record->id)['sell'])
+                    ->requiresConfirmation()->modalDescription('Save to remove this variant and its price from the contract.')
+                    ->modalSubmitActionLabel('Mark to stop selling')
+                    ->action(function (ProductVariant $record): void {
+                        $this->selectedContract('Update:ContractProduct');
+                        $row = $this->row($record->id);
+                        $row['sell'] = false;
+                        $row['price'] = null;
+                        $this->resetValidation('price.'.$record->id);
+                        $this->stage([$record->id => $row]);
+                    }),
+                Action::make('undoChange')->label('Undo')->color('gray')
+                    ->visible(fn (ProductVariant $record): bool => isset($this->previewRows()[$record->id]))
+                    ->action(function (ProductVariant $record): void {
+                        $this->selectedContract();
+                        unset($this->pendingRows[$record->id]);
+                        $this->resetValidation('price.'.$record->id);
                     }),
             ]);
     }
 
+    public function stagePrice(int $variantId, mixed $price): void
+    {
+        $this->selectedContract('Update:ContractPrice');
+        abort_unless($this->row($variantId)['sell'] && $this->variants([$variantId])->exists(), 404);
+        $field = 'price.'.$variantId;
+        $this->resetValidation($field);
+        $row = $this->row($variantId);
+        try {
+            $row['price'] = ContractPriceGridInput::price($price);
+        } catch (ValidationException $invalid) {
+            $this->addError($field, $invalid->getMessage());
+
+            return;
+        }
+
+        $this->stage([$variantId => $row]);
+    }
+
+    public function exportCsv(): StreamedResponse
+    {
+        $contract = $this->selectedContract();
+        $overview = $this->overview();
+
+        return app(ContractPriceCsv::class)->download($contract, $this->variants(array_keys($overview['variants']))
+            ->reorder('id')->cursor(), $overview['prices']);
+    }
+
     public function contract(): ?Contract
     {
-        return $this->contractId === null ? null : StaffContracts::query()->where('status', '!=', ContractStatus::Archived->value)->find($this->contractId);
+        abort_unless(static::canAccess(), 403);
+
+        if ($this->contractId === null) {
+            return null;
+        }
+
+        if ($this->contractCache?->id !== $this->contractId) {
+            $this->contractCache = $this->contractQuery()->find($this->contractId);
+        }
+
+        return $this->contractCache;
     }
 
-    private function productOf(ProductVariant $variant): Product
+    /** @return Builder<Contract> */
+    private function contractQuery(): Builder
     {
-        $product = $variant->product;
-        abort_unless($product instanceof Product, 404);
-
-        return $product;
+        return StaffContracts::query()->where('status', '!=', ContractStatus::Archived->value);
     }
 
-    private function isSold(ProductVariant $variant): bool
+    public function canEditPrice(int $variantId): bool
     {
-        return array_key_exists((int) $variant->getKey(), $this->overview()['variants']);
+        return $this->can('Update:ContractPrice') && $this->row($variantId)['sell'];
+    }
+
+    /** @return array{wasSold: bool, before: ?int, sell: bool, price: ?int} */
+    public function row(int $variantId): array
+    {
+        $overview = $this->overview();
+        $sold = isset($overview['variants'][$variantId]);
+        $price = $sold ? ($overview['prices'][$variantId] ?? null) : null;
+
+        return $this->previewRows()[$variantId] ?? ['wasSold' => $sold, 'before' => $price, 'sell' => $sold, 'price' => $price];
+    }
+
+    /** @return array<int, array{wasSold: bool, before: ?int, sell: bool, price: ?int}> */
+    public function previewRows(): array
+    {
+        return $this->contract() !== null && $this->pendingContractId === $this->contractId ? $this->pendingRows : [];
+    }
+
+    /** @param Collection<int, ProductVariant> $records
+     * @param  array<string, mixed>  $data
+     */
+    private function previewBulk(Collection $records, array $data): void
+    {
+        $this->selectedContract('Update:ContractPrice');
+        Outcome::saving(function () use ($records, $data): void {
+            $adjustment = ContractPriceGridInput::adjustment($data);
+            $changes = [];
+            foreach ($records as $record) {
+                $row = $this->row($record->id);
+                abort_unless($row['sell'], 404);
+                $row['price'] = ContractPriceGridInput::adjustedPrice($row['price'], $adjustment);
+                $changes[$record->id] = $row;
+            }
+            $this->stage($changes);
+        }, 'Prices could not be previewed');
+    }
+
+    private function previewCsv(mixed $csv): void
+    {
+        $contract = $this->selectedContract('Update:ContractPrice');
+        Outcome::saving(function () use ($contract, $csv): void {
+            $rows = app(ContractPriceCsv::class)->read($contract, $csv);
+            $variants = $this->variants(array_keys($this->overview()['variants']))
+                ->whereIn('sku', array_column($rows, 'sku'))->get()->groupBy('sku', preserveKeys: true);
+
+            $changes = [];
+            foreach ($rows as $line => $entry) {
+                $matches = $variants->get($entry['sku']);
+                if ($matches === null || $matches->count() !== 1) {
+                    throw ValidationException::withMessages(['file' => "CSV row {$line} must identify one SKU sold by the selected contract."]);
+                }
+
+                $variant = $matches->firstOrFail();
+                $row = $this->row($variant->id);
+                if (! $row['sell']) {
+                    throw ValidationException::withMessages(['file' => "CSV row {$line} is pending removal. Undo the removal before importing a price."]);
+                }
+                if ($entry['price'] !== null) {
+                    $row['price'] = $entry['price'];
+                    $changes[$variant->id] = $row;
+                }
+            }
+            $this->stage($changes);
+            $this->resetPage();
+            Notification::make()->success()->title('CSV preview ready')->body('Review pending prices in the grid before saving.')->send();
+        }, 'CSV could not be previewed');
+    }
+
+    /** @param array<int, array{wasSold: bool, before: ?int, sell: bool, price: ?int}> $changes */
+    private function stage(array $changes): void
+    {
+        foreach (array_keys($changes) as $variantId) {
+            $this->resetValidation('price.'.$variantId);
+        }
+
+        $this->pendingRows = array_filter(array_replace($this->previewRows(), $changes),
+            fn (array $row): bool => $row['wasSold'] !== $row['sell'] || $row['before'] !== $row['price']);
+        $this->pendingContractId = $this->contractId;
+    }
+
+    private function clearPreview(): void
+    {
+        $this->pendingRows = [];
+        $this->pendingContractId = null;
+        $this->overviewCache = null;
+        $this->resetValidation();
+    }
+
+    /** @param list<int> $ids
+     * @return Builder<ProductVariant>
+     */
+    private function variants(array $ids): Builder
+    {
+        return ProductVariant::query()->whereHas('product')->whereKey($ids);
+    }
+
+    private function selectedContract(?string $permission = null): Contract
+    {
+        abort_unless(static::canAccess() && ($permission === null || $this->can($permission)), 403);
+
+        return $this->contract() ?? abort(404);
+    }
+
+    private function can(string $permission): bool
+    {
+        $staff = StaffContracts::signedIn();
+
+        return $staff !== null && static::canAccess() && Gate::forUser($staff)->allows($permission);
     }
 
     /** @return array{products: list<int>, variants: array<int, int>, prices: array<int, int>} */
     private function overview(): array
     {
-        return $this->overviewCache ??= app(ContractCatalogueWrites::class)->overview($this->contract() ?? abort(404));
+        $contract = $this->contract();
+
+        return $this->overviewCache ??= $contract === null
+            ? ['products' => [], 'variants' => [], 'prices' => []]
+            : app(ContractCatalogueWrites::class)->overview($contract);
+    }
+
+    private function priceLabel(?int $cents): ?string
+    {
+        return $cents === null ? null : Cents::format($cents);
+    }
+
+    private function productImageUrl(Media $image): ?string
+    {
+        $conversion = $image->hasGeneratedConversion('small') ? 'small' : '';
+        $disk = $conversion === '' ? $image->disk : $image->conversions_disk;
+
+        if ($disk === 'public') {
+            return $image->getUrl($conversion);
+        }
+
+        return Storage::disk($disk)->providesTemporaryUrls() ? $image->getTemporaryUrl(now()->addMinutes(10), $conversion) : null;
+    }
+
+    private function productName(?Product $product, int $id): string
+    {
+        return (string) ($product?->translateAttribute('name') ?? "Product {$id}");
     }
 }

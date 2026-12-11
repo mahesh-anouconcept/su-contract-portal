@@ -19,6 +19,7 @@ use App\Orders\OrderExits;
 use App\Orders\OrderSummary;
 use App\Orders\PlacedLine;
 use App\Orders\PlacedLines;
+use App\Orders\RefundCap;
 use App\Orders\StaffOrderReader;
 use App\Orders\StaffRefunds;
 use App\Returns\ReturnRequests;
@@ -221,7 +222,7 @@ class OrderDeskRecord extends Page
         foreach (app(PlacedLines::class)->ofOrder((int) $this->orderId) as $line) {
             $shipped = $line->lineTotalCents - $line->unshippedCents();
 
-            if ($line->payer === Payer::Employee && $shipped > 0) {
+            if ($line->payer === Payer::Employee && RefundCap::left($line) > 0) {
                 $options[$line->id] = $this->lineLabel($line, $shipped);
             }
         }

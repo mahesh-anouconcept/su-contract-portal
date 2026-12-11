@@ -45,13 +45,13 @@ class PeopleAllowances extends Page implements HasTable
 
     protected static ?string $title = 'People’s allowances';
 
-    protected static ?string $navigationLabel = 'People';
+    protected static ?string $navigationLabel = 'Allowance people';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Allowances';
+    protected static string|UnitEnum|null $navigationGroup = 'Manage';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-users';
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 13;
 
     /** @var array<int, list<string>>|null */
     private ?array $summaries = null;
@@ -64,7 +64,7 @@ class PeopleAllowances extends Page implements HasTable
     #[Override]
     public function content(Schema $schema): Schema
     {
-        return $schema->components($this->contractId === null ? [] : [EmbeddedTable::make()]);
+        return $schema->components($this->contractId === null ? $this->noContractContent() : [EmbeddedTable::make()]);
     }
 
     /** @return list<Action> */

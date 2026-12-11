@@ -7,6 +7,7 @@ use App\ContractEngine\ContractVersions;
 use App\Enums\AllowanceMode;
 use App\Enums\OrderState;
 use App\Invoicing\BusinessDetailsStore;
+use App\Lunar\Models\ProductVariant;
 use App\Lunar\Models\Transaction;
 use App\Models\Account;
 use App\Models\AllowanceEntry;
@@ -33,6 +34,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Lunar\Admin\Models\Staff;
+use Lunar\FieldTypes\Number;
 
 /** Runs the seeder the way the owner does and returns what it printed. */
 function seedDemo(): string
@@ -61,11 +63,34 @@ it('refuses to run outside local and testing', function (string $environment) {
 it('creates nothing new when it runs a second time', function () {
     $first = seedDemo();
     $before = demoCounts();
+    $basePrices = fn (): array => ProductVariant::query()->orderBy('sku')->get()
+        ->map(fn (ProductVariant $variant): ?int => $variant->basePriceCents())->all();
+    $expectedPrices = [1800, 3200, 3200, 3200, 3200, 5000, 5000, 5000, 2500, 2500, 2500];
+    expect($basePrices())->toBe($expectedPrices);
+
     $second = seedDemo();
 
     expect($first)->toContain('Password: ')
         ->and($second)->not->toContain('Password: ')
-        ->and(demoCounts())->toBe($before);
+        ->and(demoCounts())->toBe($before)
+        ->and($basePrices())->toBe($expectedPrices);
+});
+
+it('backfills a missing demo base price and preserves an existing one on reseed', function () {
+    seedDemo();
+    $missing = ProductVariant::query()->where('sku', 'DEMO-POLO-M')->sole();
+    $existing = ProductVariant::query()->where('sku', 'DEMO-POLO-L')->sole();
+    $missing->attribute_data = ['example' => new Number(42)];
+    $missing->save();
+    $existing->attribute_data = ['base_price_cents' => new Number(3500)];
+    $existing->save();
+
+    seedDemo();
+
+    $missing->refresh();
+    expect($missing->basePriceCents())->toBe(3200)
+        ->and($missing->attribute_data->get('example')->getValue())->toBe(42)
+        ->and($existing->refresh()->basePriceCents())->toBe(3500);
 });
 
 it('creates exactly the listed people, contracts and orders', function () {

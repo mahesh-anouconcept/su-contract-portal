@@ -65,7 +65,7 @@ class MyOrders extends Page implements HasTable
             ->columns([
                 TextColumn::make('order_id')->label('Order')->prefix('#')->sortable(),
                 TextColumn::make('created_at')->label('Date')->dateTime('j M Y', 'Australia/Sydney')->sortable(),
-                TextColumn::make('state')->label('Status')->badge()->formatStateUsing(fn (OrderState $state): string => $state->label()),
+                TextColumn::make('state')->label('Status')->badge()->color(fn (OrderState $state): string => $state->color())->formatStateUsing(fn (OrderState $state): string => $state->label()),
                 TextColumn::make('wearer.user.name')->label('For'),
                 TextColumn::make('items')->label('Items')->numeric(),
                 TextColumn::make('card_total_cents')->label('I pay by card')->formatStateUsing(fn (int $state): string => OrderSummary::dollars($state)),

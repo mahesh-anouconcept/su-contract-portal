@@ -3,32 +3,39 @@
 namespace App\Filament\Staff\Pages;
 
 use App\Allowances\StaffActor;
-use App\Enums\OrderState;
-use App\Filament\OrderScreens;
+use App\Auth\StaffContracts;
+use App\Filament\Staff\StaffOrderActions;
 use App\Models\OrderApproval;
 use App\Models\OrderDetail;
 use App\Orders\OrderApprovals;
+use App\Orders\OrderSummary;
+use App\Reports\StaffInboxReader;
 use BackedEnum;
-use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Schema;
+use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Override;
 use UnitEnum;
 
 /**
- * Orders waiting for Southern Uniforms approval in one contract. Staff with `Approve:Order`
- * approve or reject; OrderApprovals checks the person again under a lock. A client step is
- * never decided here.
+ * Orders that wait for a decision, across every contract the signed-in staff member may see (one list,
+ * with a contract column and filter). "Waiting for us" are the Southern Uniforms steps staff with
+ * `Approve:Order` decide; "Waiting for client approvers" are the client's own steps, shown so staff can see
+ * what is stuck and chase it, and never decided here. Each order is decided inside its own contract
+ * (StaffOrderActions), and OrderApprovals checks the person again under a lock. A rejection needs a reason.
  */
 class OrderApprovalsPage extends Page implements HasTable
 {
-    use InStaffContract;
+    use HasInboxTabs;
     use InteractsWithTable;
+    use RunsInRecordContract;
     use StaffAllowanceActor;
 
     protected static ?string $slug = 'order-approvals';
@@ -37,11 +44,11 @@ class OrderApprovalsPage extends Page implements HasTable
 
     protected static ?string $navigationLabel = 'Approvals';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Orders';
+    protected static string|UnitEnum|null $navigationGroup = 'Work';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-clipboard-document-check';
 
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 2;
 
     public static function canAccess(): bool
     {
@@ -51,32 +58,59 @@ class OrderApprovalsPage extends Page implements HasTable
     #[Override]
     public function content(Schema $schema): Schema
     {
-        return $schema->components($this->contractId === null ? [] : [EmbeddedTable::make()]);
+        return $schema->components([$this->inboxTabsView(), EmbeddedTable::make()]);
     }
 
-    /** @return list<Action> */
-    protected function getHeaderActions(): array
+    /** @return array<string, string> */
+    protected function inboxTabs(): array
     {
-        return [$this->chooseContractAction()];
+        return StaffInboxReader::APPROVAL_TABS;
+    }
+
+    protected function inboxTabCount(string $tab): ?int
+    {
+        return app(StaffInboxReader::class)->approvals($tab, $this->chosenContract())->count();
+    }
+
+    /** @return array<string, array{label: string, url: string}> */
+    protected function inboxLinkTabs(): array
+    {
+        return AllowanceRequestsPage::canAccess() ? ['allowances' => ['label' => 'Allowance requests', 'url' => AllowanceRequestsPage::getUrl()]] : [];
     }
 
     public function table(Table $table): Table
     {
         return $table
-            // With no contract chosen the table is never shown; the bare query keeps Filament's setup from
-            // touching contract-scoped relations (which need a contract context) and never runs.
-            ->query(fn () => $this->contractId === null
-                ? OrderDetail::query()
-                : OrderDetail::query()->with(['buyer.user', 'wearer.user'])
-                    ->where('state', OrderState::AwaitingApproval)
-                    ->whereHas('approvals', fn ($steps) => $steps->where('kind', OrderApproval::SU)->where('decision', OrderApproval::PENDING)))
-            ->defaultSort('id')
-            ->columns(OrderScreens::columns())
+            ->query(fn (): Builder => app(StaffInboxReader::class)->approvals($this->currentTab()))
+            ->persistFiltersInSession()
+            ->persistSortInSession()
+            ->defaultSort('order_details.order_id')
+            ->paginated([20])
+            ->defaultPaginationPageOption(20)
+            ->columns([
+                TextColumn::make('contract.name')->label('Contract'),
+                TextColumn::make('order_id')->label('Order')->prefix('#')->sortable(),
+                TextColumn::make('buyer.user.name')->label('Placed by'),
+                TextColumn::make('wearer.user.name')->label('For'),
+                TextColumn::make('employer_total_cents')->label('Employer pays')->formatStateUsing(fn (int $state): string => OrderSummary::dollars($state)),
+                TextColumn::make('card_total_cents')->label('Paid by card')->formatStateUsing(fn (int $state): string => OrderSummary::dollars($state)),
+                TextColumn::make('waiting_for')->label('Waiting for')
+                    ->state(fn (OrderDetail $record): string => $record->getAttribute('pending_kind') === OrderApproval::SU ? 'Southern Uniforms' : 'Client approver'),
+                TextColumn::make('pending_expires_at')->label('Decide by')->dateTime('j M Y g:ia', 'Australia/Sydney'),
+            ])
+            ->filters([
+                SelectFilter::make('contract')->label('Contract')
+                    ->options(fn (): array => StaffContracts::query()->orderBy('name')->pluck('name', 'id')->all())
+                    ->query(fn (Builder $query, array $data): Builder => is_numeric($data['value'] ?? null) ? $query->where('order_details.contract_id', (int) $data['value']) : $query),
+            ])
             ->emptyStateHeading('Nothing to approve')
+            ->toolbarActions($this->currentTab() === 'us' ? [
+                StaffOrderActions::bulkApprove(fn () => self::actor()),
+                StaffOrderActions::bulkReject(fn () => self::actor()),
+            ] : [])
             ->recordActions([
-                OrderScreens::viewAction(),
-                OrderScreens::approveAction(fn () => self::actor()),
-                OrderScreens::rejectAction(fn () => self::actor()),
+                StaffOrderActions::view(),
+                ...($this->currentTab() === 'us' ? [StaffOrderActions::approve(fn () => self::actor()), StaffOrderActions::reject(fn () => self::actor())] : []),
             ]);
     }
 }

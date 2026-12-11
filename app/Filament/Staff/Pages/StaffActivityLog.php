@@ -42,11 +42,11 @@ class StaffActivityLog extends Page implements HasTable
 
     protected static ?string $navigationLabel = 'Activity log';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Reports and activity';
+    protected static string|UnitEnum|null $navigationGroup = 'Admin';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-clock';
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 1;
 
     /** @var array<int, string>|null */
     private ?array $contractNames = null;

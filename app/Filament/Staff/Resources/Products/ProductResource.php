@@ -41,13 +41,13 @@ class ProductResource extends Resource
 
     protected static ?string $modelLabel = 'product';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Catalogue';
+    protected static string|UnitEnum|null $navigationGroup = 'Manage';
 
     protected static ?string $navigationLabel = 'Products';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-shopping-bag';
 
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 3;
 
     protected static bool $isGloballySearchable = false;
 

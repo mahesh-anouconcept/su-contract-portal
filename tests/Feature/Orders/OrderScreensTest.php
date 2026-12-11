@@ -9,7 +9,6 @@ use App\Orders\OrderPayments;
 use App\Orders\OrderSummary;
 use App\Support\ContractContext;
 use Illuminate\Support\Facades\Notification;
-use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 
 /*
@@ -111,10 +110,10 @@ describe('the staff inbox', function () {
         usePanel('lunar');
     });
 
-    it('opens only for staff with Approve:Order, and asks for a contract first', function () {
+    it('opens only for staff with Approve:Order, and lists every contract with no picker', function () {
         signedIn(staffWith(['Approve:Order']));
         $this->get('/admin/order-approvals?contract='.$this->contract->id)->assertOk()->assertSee($this->w['eastUser']->user->name);
-        $this->get('/admin/order-approvals')->assertOk()->assertSee('Choose a contract to start.');
+        $this->get('/admin/order-approvals')->assertOk()->assertDontSee('Choose a contract to start.')->assertSee($this->w['eastUser']->user->name);
 
         $this->flushSession();
         signedIn(staffWith(['Adjust:Allowance', 'Cancel:Order']));
@@ -140,13 +139,6 @@ describe('the staff inbox', function () {
             ->callTableAction('reject', orderOf($this->west), data: ['reason' => 'Over budget'])->assertNotified('Order rejected');
 
         expect(stateOf($this->west))->toBe('rejected');
-    });
-
-    it('can’t be switched to another contract mid-page', function () {
-        signedIn(staffWith(['Approve:Order']));
-        $other = clientWorld()['contract'];
-        expect(fn () => Livewire::withQueryParams(['contract' => $this->contract->id])->test(OrderApprovalsPage::class)->set('contractId', $other->id))
-            ->toThrow(CannotUpdateLockedPropertyException::class);
     });
 
     it('does not list orders still waiting for the client step', function () {
