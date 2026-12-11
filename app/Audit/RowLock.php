@@ -3,6 +3,7 @@
 namespace App\Audit;
 
 use Illuminate\Database\Query\Builder;
+use Illuminate\Database\Query\Grammars\PostgresGrammar;
 
 /**
  * The one way to lock a row for writing: `->lockForWrite()` on any query.
@@ -21,7 +22,7 @@ class RowLock
     {
         Builder::macro('lockForWrite', function (): Builder {
             /** @var Builder $this */
-            return $this->getConnection()->getDriverName() === 'pgsql'
+            return $this->getGrammar() instanceof PostgresGrammar
                 ? $this->lock('for no key update')
                 : $this->lock(true);
         });

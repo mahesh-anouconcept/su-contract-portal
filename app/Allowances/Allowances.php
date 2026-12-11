@@ -633,7 +633,9 @@ final class Allowances
      */
     private function pinnedVersion(int $orderId): ?ContractVersion
     {
-        return OrderDetail::query()->where('order_id', $orderId)->first()?->version ?? app(ContractVersions::class)->live();
+        $detail = OrderDetail::query()->where('order_id', $orderId)->first();
+
+        return $detail !== null ? $detail->version : app(ContractVersions::class)->live();
     }
 
     /** The cover window in days, from that version (the default when there is none). */
