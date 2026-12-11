@@ -88,3 +88,15 @@ The two laravel/framework entries (PKSA-4hy6-m98j-dz9f and PKSA-8qx3-n5y5-vvnd) 
 | Date | 11/12/2026 |
 | Verdict | approved by Fable for the owner (task 15, invoice PDFs) |
 | Conditions | The same as `barryvdh/laravel-dompdf`. |
+
+### stechstudio/filament-impersonate (not adopted)
+
+| Field | Value |
+| --- | --- |
+| Package | `stechstudio/filament-impersonate` |
+| Version reviewed | v5.7.1 (MIT, requires Filament ^4\|^5) |
+| Packagist URL | https://packagist.org/packages/stechstudio/filament-impersonate |
+| GitHub URL | https://github.com/stechstudio/filament-impersonate |
+| Date | 12/12/2026 |
+| Verdict | **NOT adopted.** Reviewed by Fable for the owner (Task R, stage R7). |
+| Reason | It supplies none of the required controls (fresh TOTP code, reason, 30-minute limit, audit attribution in the hash chain, forbidden-action list). It assumes one guard, and our case crosses the staff guard and the client guard. We build our own and install no package. |

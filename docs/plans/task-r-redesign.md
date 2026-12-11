@@ -1,8 +1,9 @@
-# Task R: full UI/UX rebuild (plan, stages R1 to R10)
+# Task R: full UI/UX rebuild (plan, stages R1 to R9; R10 after launch)
 
 - **Owner:** Claude (lead). **Builder:** Sonnet subagents, one stage at a time. **Reviewer:** Codex (a fresh Fable review stands in while Codex is unavailable).
 - **Date:** 12/12/2026. **Base:** main 993d0fe.
-- **Name clash:** TASKS.md already has a row "R1 Rulebook". The redesign rows are labelled "Redesign R1" to "Redesign R10".
+- **Amended 12/12/2026** after the Fable plan review (acting for the owner). Section 10 lists every change. Where section 10 and an earlier section differ, section 10 wins.
+- **Name clash:** TASKS.md already has a row "R1 Rulebook". The redesign rows are labelled "Redesign R1" to "Redesign R9" (R10 is after launch).
 - **Sources read for this plan:**
   - `AGENTS.md`, `TASKS.md`, `docs/brand.md`, `docs/plans/package-review.md`
   - Owner requirements (memory, 09/12/2026 to 12/12/2026): redesign order, Shopify-grade bar, contract setup in layers, CMS-style builder, security and control vision, boss feedback on demo v1
@@ -50,18 +51,24 @@ The builder of each stage reads its frames with `get_design_context` at build ti
 
 | Order | Stage | Why here | Size |
 | --- | --- | --- | --- |
-| 1 | **R1** Theme and shell | Every later screen needs the theme, menu, top bar and patterns. Fixes the broken "Choose contract" buttons (audit B1). | M (4–5 days) |
-| 2 | **R2** Staff dashboard and inboxes | The owner's first complaint: no proper home page, approvals broken. Daily work for staff. | M (4–5 days) |
-| 3 | **R3** Contract hub and guided setup | The centre of the product (owner, 09/12/2026). Fixes "hard to find" tasks. | XL (10–12 days, two PRs: R3a hub, R3b setup and builder) |
-| 4 | **R4** Catalogue and price lists | Owner could not add products to a contract or edit prices. | L (7–8 days, two PRs: R4a product editor, R4b price grid) |
-| 5 | **R5** Orders and comments | Order page, timeline and comments (design v2 for comments). | L (6–7 days) |
-| 6 | **R9** Auth screens | Small. First screen every client sees. Needed before R8 goes to clients. | S (2–3 days) |
-| 7 | **R8** Client portal rebuild | What clients use every day. Waits for the v2 client frames. | XL (10–12 days, two PRs: R8a shop and checkout, R8b admin screens) |
-| 8 | **R6** Recovery and super admin | Trash, restore, settings hub, Stripe key sets (S2b). Needed before go-live. | L (6–8 days) |
-| 9 | **R7** Act on behalf | Security-critical. Most useful once R8 exists. | M (5 days) |
-| 10 | **R10** Reports and analytics | R2 already gives KPIs and a chart; full reports come last. | L (6–7 days) |
+| 1 | **R1** Theme and shell | Every later screen needs the theme, menu, top bar and patterns. Fixes the broken "Choose contract" buttons (audit B1). Goes first, alone. | M (4–5 days) |
+| 2 | **R2** Staff dashboard and inboxes | The owner's first complaint: no proper home page, approvals broken. | M (4–5 days) |
+| 3 | **R3a** Contract hub, accounts tree, CSV import of people | The centre of the product (owner, 09/12/2026). | L (6–7 days) |
+| 4 | **R4b** Contract price grid | Owner could not edit prices. Runs in parallel with R5. | M (3–4 days) |
+| 5 | **R3b** Guided setup and builder | Needs R3a and R4b (catalogue step). | L (5–6 days) |
+| 6 | **R5** Orders and comments | Order page, timeline, comments. Runs in parallel with R4b. | L (6–7 days) |
+| 7 | **R7** Act on behalf | Security-critical. Runs in parallel with R9. | M (5 days) |
+| 8 | **R9** Auth screens | Small. First screen every client sees. | S (2–3 days) |
+| 9 | **R8a** Client shop and checkout | What clients use every day. Runs in parallel with R6a. | L (6–7 days) |
+| 10 | **R6a** Trash, Stripe key sets, super admin profile and recovery codes | Needed before go-live (folds in S2b). | M (4–5 days) |
+| 11 | **R4a** Product editor | May be theme-only if time is short. | M (3–4 days) |
+| 12 | **R8b** Client admin screens | May be theme-only if time is short. | M (4–5 days) |
 
-Total about 60 to 70 build days for Sonnet builders, plus reviews. Stages after R3 can overlap in separate worktrees when they touch different files (R4 with R5; R9 with R6). R1 goes first alone, because it changes shared files.
+**Launch order:** R1 → R2 → R3a → R4b → R3b → R5 → R7 → R9 → R8a → R6a → R4a → R8b.
+
+**Parallel worktrees after R3a:** R4b with R5; R7 with R9; R6a with R8a. Each pair touches different files. R1 goes first alone, because it changes shared files.
+
+**After launch:** R10 reports and analytics, R6b (settings hub, readable timeline) if time allows, and the items in section 10.2.
 
 ## 4. Stages
 
@@ -156,10 +163,11 @@ Two pull requests: **R3a** (hub with tabs, accounts tree, versions) and **R3b** 
 2. One hub per contract. Header: name, status, "Invite people" (always visible), "Preview portal". Tabs: Overview, People, Catalogue and prices (R4 fills the grid), Allowances, Orders, Invoices, Addresses, Branding (with a portal preview), Emails, History.
 3. **People tab: accounts tree.**
    - Head office on top, branches and sub-agent accounts below, as a tree (owner: "accounts link like a flow chart").
-   - Drag a node to move it under another parent. The move is validated (same contract, no cycles, the parent allows people under it) and audited.
+   - A **"Move to" action** (pick the new parent from a list) moves a node. Drag and drop is after launch. The move is validated (same contract, no cycles, the parent allows people under it) and audited.
    - Each account has switches: "People under it" on or off (off makes a sub-agent account), type, delivery address. People are listed under their account, with invite, move between branches and leavers.
-4. **History tab:** versions with effective dates, compare two versions side by side (parts, blocks and fields that changed), and roll back. A roll-back publishes a new version that copies the chosen snapshot; history is never rewritten.
-5. Links replace plain text (audit: "chosen in the catalogue", "Delivery addresses page").
+4. **History tab:** versions with effective dates, and roll back (version compare is after launch). A roll-back publishes a new version that copies the chosen snapshot; history is never rewritten.
+5. **Bulk CSV import of people** (Filament `ImportAction`, contract-scoped): a staff member or client admin uploads a CSV; each row is checked (same contract, valid account, no duplicate email) and shows its own error; valid rows create held invites. The importer writes through `ClientInvitations`, one audit row per person. Formula injection is blocked on any export.
+6. Links replace plain text (audit: "chosen in the catalogue", "Delivery addresses page").
 
 **Scope, R3b: guided setup and builder (Figma `2:6`)**
 1. **Stepper:** Client, People, Catalogue, Rules, Branding, Publish. Each step explains why it is asked (boss feedback: the wizard asked for things without saying why). Progress is saved after each step as a draft version; the person can leave and come back.
@@ -187,12 +195,13 @@ Two pull requests: **R3a** (hub with tabs, accounts tree, versions) and **R3b** 
 
 **Permissions:** existing contract permissions. New action-only permissions: `contracts.roll_back` (granted to super admin by default), `accounts.move`. Contract deletion keeps its TOTP step-up.
 
-**Packages to review:** `saade/filament-adjacency-list` 4.2.0 (MIT, Filament ^4|^5) for the drag-and-drop tree. Alternative: Filament's own bundled sortable (`x-sortable`) with a nested list we build. **Recommendation:** review the package; build only if it cannot enforce our move validation server-side.
+**Packages to review:** none. `saade/filament-adjacency-list` is not used (drag and drop is after launch). Filament's built-in `ImportAction` covers the CSV import.
 
 **Tests**
 - Two-client: a staff member without access to contract B cannot open B's hub, move B's accounts, read B's versions or roll B back (404 for each, by ID).
 - Cross-contract: moving an account of A under a parent of B is refused.
 - Held invites: no email before publish; exactly one email per person after publish; a failed publish sends none.
+- CSV import: a row for another contract's account is refused; a duplicate email is refused; no email before publish; each row audited.
 - Roll-back: creates a new version; the old versions are unchanged; audited.
 - Required blocks: removing one is refused in the UI and in the server action.
 - Real path: create a contract through the stepper, publish, accept the invite, sign in as the client admin, place an order.
@@ -211,31 +220,30 @@ Two pull requests: **R4a** (product editor) and **R4b** (contract price list gri
 **Scope, R4a: product editor (Figma `2:7`)**
 1. Product list with thumbnails, SKU, price range, stock, status (Active, Draft, Archived) and tabs: Products, Groups, Stock, Decoration.
 2. One-page editor: title, description, status, product group, media gallery (drag to reorder, primary image), options, **variant matrix** (size × colour grid with SKU, base price, stock, active toggle; "generate variants from options"), "contracts using this product".
-3. Bulk actions on the list: set status, add to group, archive. Each record is written through the writers in a transaction (one audit row each).
+3. **No tags and no collections** are built. Only the existing product groups are kept.
+4. Bulk actions on the list: set status, add to group, archive. Each record is written through the writers in a transaction (one audit row each).
 
 **Scope, R4b: contract price list grid (Figma `2:8`)**
 1. In the hub's Catalogue tab: "Add products" picker, then a grid of every variant the contract sells, with the base price alongside the contract price.
 2. Edits are pending until one **Save**. Bulk change selected rows by % or $ (preview first). **CSV import** fills the pending grid; nothing is written until Save.
-3. Save asks for a **reason** (required) and an **effective date** (today or later, Australia/Sydney).
-4. Changes effective today call `ContractCatalogueWrites::setPrice()` per row. Later dates are stored and applied by a scheduled command at 00:05 Australia/Sydney through the same method.
+3. Save asks for a **reason** (required). Every change takes effect on save. Scheduled price dates are after launch.
+4. Each row calls `ContractCatalogueWrites::setPrice()` in one transaction, with one audit row per row.
 
 **Reuse:** `ProductResource`, `VariantsRelationManager`, `ImagesRelationManager`, `ProductOptionsPage`, `ContractCatalogue`; `Catalogue`, `CatalogueBuilder`, `ContractCatalogueWrites` (`setProducts`, `setVariants`, `changeVariant`, `setPrice`, `overview`), `GuardedUnitPrice`, `Cents`, `MoneyInput`; `filament/spatie-laravel-media-library-plugin` (installed).
 
-**Engine changes (named):** a new `ScheduledPriceChanges` service and command that applies due rows through `ContractCatalogueWrites::setPrice()`. Pricing itself (`GuardedUnitPrice`) is unchanged.
+**Engine changes (named):** none. Pricing (`GuardedUnitPrice`) is unchanged.
 
-**New models and migrations:**
-- `scheduled_price_changes`: `contract_id` (NOT NULL, FK), `product_variant_id`, `cents` (integer), `reason`, `effective_on` (date), `created_by_staff_id`, `applied_at`, `cancelled_at`. Contract global scope, audited, composite check that the variant is sold by the same contract.
+**New models and migrations:** none.
 
-**Permissions:** existing catalogue and contract-catalogue permissions. New: `contract_prices.schedule`. **Client admins can never change prices** (see section 7).
+**Permissions:** existing catalogue and contract-catalogue permissions. **Client admins can never change prices** (see section 7).
 
 **Packages to review:** none. Filament's built-in `ImportAction` and `ExportAction` cover CSV; both need explicit contract scoping and `preventFormulaInjection()` on exports.
 
 **Tests**
 - Money: % and $ bulk changes round to whole cents on the server; the browser's preview figures are never trusted; negative or zero prices refused.
-- Two-client: a staff member without access to contract B cannot price B's variants, schedule B's changes or import into B. A variant not sold by the contract is refused.
-- Scheduled change applies once, on the right date in Australia/Sydney (test across the daylight-saving change), and is audited with its reason.
+- Two-client: a staff member without access to contract B cannot price B's variants or import into B. A variant not sold by the contract is refused.
 - Client roles: every client role is refused on every price endpoint (403/404).
-- Real path: change a price with an effective date of tomorrow; check the shop shows the old price today and the new price after the command runs.
+- Real path: change a price with a reason; check the shop shows the new price and the audit row holds the reason.
 
 **Risks:** the variant matrix is the largest single UI piece. Large contracts may sell thousands of variants; the grid paginates and groups by product.
 
@@ -245,11 +253,11 @@ Two pull requests: **R4a** (product editor) and **R4b** (contract price list gri
 1. **Order page (staff):** header with order number, contract, status badges (approval, payment, fulfilment) and primary actions; main column with line cards showing **who paid per line**, fulfilment cards with tracking, a payment card (Stripe charges and refunds, invoice link) and the **timeline**; side column with person, branch, delivery address, PO number and custom checkout fields.
 2. **Timeline:** one merged list of audit events (readable, not raw field dumps), state changes, shipments and comments.
 3. **Order comments with visibility:**
-   - "Shared with client" (visible to the person and to their admins and approvers) or "Internal to Southern Uniforms".
-   - Default is Internal for staff. A client's own comment is always Shared.
+   - Three audiences: **"Person and their admins"** (the person, their approver and client admins), **"Client admins only"**, and **"Internal (Southern Uniforms only)"**.
+   - Default is "Internal (Southern Uniforms only)" for staff. A client's own comment is always "Person and their admins".
    - On single orders and on bulk orders (one thread for the whole batch, shown on each order in it).
-   - Shared comments notify the other side (bell and email, by preference). Comments cannot be edited; a mistake is corrected with a new comment. Deleting one is a soft delete by its author within 10 minutes, audited.
-4. **Packing slip:** printable page and PDF, one or many orders (bulk action from R2).
+   - Comments visible to clients notify them (bell and email, by preference). Comments cannot be edited; a mistake is corrected with a new comment. Deleting one is a soft delete by its author within 10 minutes, audited.
+4. **Packing slip:** a printable page and PDF for one order. The bulk packing-slip PDF is after launch.
 5. Fixes from the audit: hide Refund when nothing is refundable (order #14); "Cover a paid item" picks a line, not a typed internal item number; the "Post , tracking" typo; a back link.
 
 **Reuse:** `OrderDeskRecord`, `OrderScreens`, `OrderSummary`, `OrderViews`, `PayerSplit`, `OrderStates`, `OrderStateChange`, `RefundCap`, `StaffRefunds`, `RefundRequests`, `CoveredUnits`, `Shipment`, `ShipmentLine`, `TaxBreakdowns`, `ActivityLog`, `InvoicePdf` (PDF pattern), `ReturnSlipData` (slip pattern), `BulkOrders`.
@@ -258,101 +266,113 @@ Two pull requests: **R4a** (product editor) and **R4b** (contract price list gri
 
 **New models and migrations:**
 - `order_batches`: `contract_id`, `placed_by_user_id`, `batch_key` (unique per contract), timestamps. `order_details.order_batch_id` nullable FK (or the equivalent order-side table).
-- `order_comments`: `contract_id` (NOT NULL, FK), `order_id` nullable, `order_batch_id` nullable (exactly one set, check constraint), `author_type`/`author_id` (staff or client user), `visibility` (`shared`, `internal`), `body` (plain text, max 2,000 characters, escaped on output), `deleted_at`. Composite FK so the order or batch belongs to the same contract. Audited.
+- `order_comments`: `contract_id` (NOT NULL, FK), `order_id` nullable, `order_batch_id` nullable (exactly one set, check constraint), `author_type`/`author_id` (staff or client user), `visibility` (`person_and_admins`, `client_admins`, `internal`), `body` (plain text, max 2,000 characters, escaped on output), `deleted_at`. Composite FK so the order or batch belongs to the same contract. Audited.
 
 **Permissions:**
-- Staff: `orders.comment`, `orders.comment_internal`.
-- Client: a person may comment on their own orders; an approver or admin on orders they may already see (existing `OrderViews` rules). Clients never see or receive internal comments, in the page, the bell, emails, exports or search.
+- Staff: `orders.comment`, `orders.comment_internal`, `orders.comment_client_admins`.
+- Client: a person may comment on their own orders; an approver or admin on orders they may already see (existing `OrderViews` rules). A person never sees "Client admins only" comments. Clients never see or receive internal comments, in the page, the bell, emails, exports or search.
 
 **Packages to review:** none (`barryvdh/laravel-dompdf` is approved). `tapp/filament-auditing` is not needed: the merged timeline is built.
 
 **Tests**
-- Visibility: an internal comment is invisible to every client role by page, Livewire call, notification payload, email and export; a shared comment is visible to the person and their approver, and not to a person in another branch without rights.
+- Visibility: an internal comment is invisible to every client role, and a "Client admins only" comment is invisible to the person and approvers who are not client admins, by page, Livewire call, notification payload, email and export; a "Person and their admins" comment is visible to the person and their approver, and not to a person in another branch without rights.
 - Two-client: commenting on, reading or listing comments of contract B's orders or batches from contract A is refused by ID.
 - Bulk order: the batch thread shows on every order in the batch, and only there.
 - Refund button hidden when the refundable amount is 0 cents; the server refuses anyway.
-- Real path: bulk order through `BulkOrders` → comment shared by staff → client admin sees it and is notified.
+- Real path: bulk order through `BulkOrders` → comment for "Person and their admins" → client admin sees it and is notified.
 
 **Risks:** comment text is user input shown to other people. Plain text only, escaped, no Markdown. Rate limit comment posting.
 
-### R6: Recovery and super admin
+### R6: Recovery and super admin (split into R6a and R6b)
 
-**Scope (design v2)**
+**R6a (launch)**
 1. **One Trash** across all types (contracts, accounts, people, products, roles, staff, addresses, allowance records) with filters by contract, type, person and date. Restore needs a fresh TOTP code (`StepUp`), as today.
-2. **Readable activity timeline:** plain sentences ("Priya changed the price of Scrub top · Navy · M from $32.00 to $34.00. Reason: supplier increase."), filters by contract, person, type; "Undo" on reversible entries (super admin, or a client top admin granted restore for their own contract). An undo is itself audited and can be undone.
-3. **Settings hub:** business details, staff and roles (role builder from templates; at least two super admins), integrations, email templates, notification preferences, security.
-4. **Stripe test and live key sets (folds in S2b):** two named sets, one active; switching sets needs TOTP; keys encrypted; the UI never shows a full key. S2c (AES-256-GCM, Argon2id) stays its own task.
-5. **Sign-in history:** per staff member and per client person: time, IP, device, result, MFA used; super admin sees all, a person sees their own.
-6. Audit fixes: a deleted role missing from the bin; `PersonAddress`, `AllowanceGroup`, `AllowanceRule` and `AllowanceGroupProduct` gain soft deletes.
+2. **Stripe test and live key sets (folds in S2b):** two named sets, one active; switching sets needs TOTP; keys encrypted; the UI never shows a full key. S2c (AES-256-GCM, Argon2id) stays its own task and is on the launch list.
+3. **Super admin profile and recovery codes:** a super admin keeps their own profile page and can view and regenerate their MFA recovery codes (each action needs a fresh code).
+4. Audit fixes: a deleted role missing from the bin; `PersonAddress`, `AllowanceGroup`, `AllowanceRule` and `AllowanceGroupProduct` gain soft deletes.
 
-**Reuse:** `RecycleBin`, `RecycleBinRecord`, `Recoverable`, `RestoreAuditValues`, `AuditRebuild`, `RestoreGrants`, `StaffRestoreGrant`, `StepUp`, `ActivityLog`, `StaffActivityLog`, `ClientActivityLog`, `StaffAudit`, `AuditChain`, `SuperAdminFloor`, `StaffRoles`, `StaffPermissions`, `Integrations`, `ManageIntegrations`, `IntegrationSetting`, `BusinessDetailsStore`, `SecurityEvents`, `SessionLimits`. Pages replaced: `RecycleBinPage` (both panels), `IntegrationsPage`, `BusinessDetailsPage`, `StaffResource`, `RoleResource`.
+**R6b (only if time allows; otherwise after launch)**
+1. **Settings hub:** business details, staff and roles (role builder from templates; at least two super admins), integrations, email templates, security.
+2. **Readable activity timeline:** plain sentences ("Priya changed the price of Scrub top · Navy · M from $32.00 to $34.00. Reason: supplier increase."), filters, and "Undo" on reversible entries. Undo is offered only when the field still holds the "after" value; otherwise the entry offers "Restore this value" with a warning. An undo is audited.
+
+**After launch:** sign-in history, notification preferences.
+
+**Reuse:** `RecycleBin`, `RecycleBinRecord`, `Recoverable`, `RestoreAuditValues`, `AuditRebuild`, `RestoreGrants`, `StaffRestoreGrant`, `StepUp`, `ActivityLog`, `StaffActivityLog`, `ClientActivityLog`, `StaffAudit`, `AuditChain`, `SuperAdminFloor`, `StaffRoles`, `StaffPermissions`, `Integrations`, `ManageIntegrations`, `IntegrationSetting`, `BusinessDetailsStore`, `SecurityEvents`, `SessionLimits`. Pages replaced in R6a: `RecycleBinPage` (both panels), `IntegrationsPage`. R6b replaces `BusinessDetailsPage`, `StaffResource`, `RoleResource`.
 
 **Engine changes (named):** `RecycleBin` lists across contracts for staff who may see them; soft deletes on the four models above; `Integrations` stores two key sets.
 
-**New models and migrations:** soft-delete columns on the four models; key-set columns on `integration_settings`; `notification_preferences` (user, event, channel, on/off).
+**New models and migrations:** soft-delete columns on the four models; key-set columns on `integration_settings`. No `notification_preferences` table before launch.
 
 **Permissions:** existing restore rules (super admin by default, delegable only by the super admin, never passed on by a client admin). New: `integrations.switch_mode` (super admin only).
 
 **Packages to review:** none.
 
-**Tests:** restore without a fresh code refused; restore with a code used twice refused; client top admin with a grant restores only their own contract's records and never another's; a client admin cannot grant restore; the last two super admins cannot be removed; switching Stripe sets audited and TOTP-gated; sign-in history shows only rows the viewer may see.
+**Tests:** restore without a fresh code refused; restore with a code used twice refused; client top admin with a grant restores only their own contract's records and never another's; a client admin cannot grant restore; the last two super admins cannot be removed; switching Stripe sets audited and TOTP-gated; recovery codes need a fresh code; a person cannot open another person's profile.
 
-**Risks:** "Undo" on an old change can conflict with later changes. Undo is offered only when the field still holds the "after" value; otherwise the entry offers "Restore this value" with a warning.
+**Risks:** R6b "Undo" on an old change can conflict with later changes (see above).
 
 ### R7: Act on behalf (impersonation)
 
+**Decision (Fable, 12/12/2026):** build our own. Install no package. `stechstudio/filament-impersonate` is not adopted (see `docs/plans/package-review.md`): it supplies none of the required controls and assumes one guard. `lab404/laravel-impersonate` is not used either (one guard, no controls). This is security-critical work: Opus review, then Fable.
+
 **Scope (design v2)**
-1. A staff member with the new `act_on_behalf` permission opens a client person (hub People tab or person record) and chooses "Act on behalf".
-2. The dialog asks for a **reason** (required, 10–500 characters) and a **fresh TOTP code** (`StepUp::confirm()` then `consume()`, action `act_on_behalf`, target the membership).
-3. The server signs the person in to the client guard (`web`) in the same browser session. The staff guard stays signed in. The session ID is regenerated.
-4. A **persistent banner** on every client page: "You are acting for Priya Shah (Coastal Care Health). Started 10:42 am, ends 11:12 am. Reason: … [End]". It cannot be dismissed.
-5. **Every action is audited as "staff on behalf of person"**: the audit row records the person as the user and the staff member as the acting staff. Emails and comments sent during the session say "sent by Southern Uniforms on behalf of".
-6. **Forbidden while acting:** change the person's password, email, MFA set-up or recovery codes; accept terms or the privacy notice for them; pay with the person's own card; start a second act-on-behalf; open the staff panel as the person.
-7. **Time limit:** 30 minutes, no extension (a new session needs a new code and reason). Ends early when the staff member presses End, signs out, loses the permission or contract access, or the person's membership ends.
-8. **Ends cleanly:** the client guard is signed out, the session row is closed with its end reason, the staff member returns to the person's record. The person gets an email afterwards: who acted, when, why (recommendation; Fable decides).
-9. **Who can be acted for:** client people in contracts the staff member may access; never staff, never a person in a contract that has ended, never a leaver.
+1. A staff member with the `act_on_behalf` permission opens a client person (hub People tab or person record) and chooses "Act on behalf".
+2. The dialog asks for a **reason** (required, 10–500 characters) and a **fresh TOTP code**. The server consumes the code once (`StepUp::confirm()` then `consume()`, action `act_on_behalf`, target the membership).
+3. The server signs the person in to the client guard (`web`) in the same browser session and regenerates the session ID. The staff guard stays signed in. One session per staff member: a second start is refused.
+4. A **banner that cannot be dismissed** shows on every client page: "You are acting for Priya Shah (Coastal Care Health). Started 10:42 am, ends 11:12 am. Reason: … [End]".
 
-**Package evaluation**
+**Required server-side controls (all enforced by the server, never only hidden in the UI)**
+1. `act_on_behalf` permission: super admin only by default. Granting it needs a fresh TOTP code.
+2. Fresh TOTP code, consumed once.
+3. Reason of 10 to 500 characters.
+4. **30-minute limit**, no extension, checked on every request and every Livewire call.
+5. One session per staff member.
+6. Audit rows carry `acting_staff_id`, and `AuditChain` includes it inside the hash chain.
+7. **Refused while acting:** change of password, email, MFA or recovery codes; accepting terms; the person's saved card; every step-up action (restore, delete); changes to roles and permissions; opening the staff panel as the person.
+8. No "remember me" cookie. No sign-in email or sign-in security event for the person. No change to the person's own sessions: their other sessions stay open.
+9. The session ends when the staff member presses End, signs out, loses the permission, or loses access to the contract; it also ends when the limit passes.
+10. **Never** acts for staff, leavers, or a person in a contract that has ended.
+11. No email goes to the person.
+12. Super admins are alerted when a session starts (`SecurityAlerts`).
+13. The session shows in the client admin's activity log of that contract.
 
-| Option | Facts (checked 12/12/2026) | Fit |
-| --- | --- | --- |
-| `stechstudio/filament-impersonate` | MIT; v5.7.1 released 26/11/2026; about 6.0 million installs; requires `filament/filament` ^4.0\|^5.0 (supports our Filament 4); https://packagist.org/packages/stechstudio/filament-impersonate, https://github.com/stechstudio/filament-impersonate. README: banner, `->guard()`, `->redirectTo()`, `canImpersonate()` and `canBeImpersonated()`, blocks soft-deleted targets. Historically built on `lab404/laravel-impersonate`; a branch named "remove-lab404-dependency" suggests it may no longer be. | Gives the banner and the action. README documents no time limit, no reason, no step-up and no events; "by default any authenticated Filament user can impersonate". We would override most of it. |
-| `lab404/laravel-impersonate` | MIT; 1.7.8 released 17/03/2026; about 24 million installs; Laravel 6 to 13; https://github.com/404labfr/laravel-impersonate | Generic session swap on one guard. Our case crosses models and guards (Lunar `Staff` on the staff guard → `User` on `web`). |
-| **Build our own** | About 300 lines: a service, a middleware, a banner component, a table. | Fits step-up, reason, time limit, audit attribution in the hash chain and the forbidden-action list exactly. |
+**Ends cleanly:** the client guard is signed out, the session row is closed with its end reason, and the staff member returns to the person's record.
 
-**Recommendation: build our own.** The security parts (step-up, reason, time limit, audit attribution, forbidden actions) are the whole feature, and the package documents none of them. The cross-guard case adds risk to a package built for one guard. Fable confirms this under rule 7 before the build; if Fable prefers the package, it is recorded in `docs/plans/package-review.md`.
+**Reuse:** `StepUp`, `ClientAccess`, `ClientMembership`, `PanelAccess`, `StaffContracts`, `EntryPointUserResolver`, `AuditRow`, `AuditChain`, `SecurityEvents`, `SecurityAlerts`, `SessionLimits`, `TermsAcceptance`, `PersonRecord`, `ClientActivityLog`.
 
-**Reuse:** `StepUp`, `ClientAccess`, `ClientMembership`, `PanelAccess`, `StaffContracts`, `EntryPointUserResolver`, `AuditRow`, `AuditChain`, `SecurityEvents`, `SecurityAlerts`, `SessionLimits`, `TermsAcceptance`, `PersonRecord`.
-
-**Engine changes (named):** `EntryPointUserResolver` and `AuditRow` record the acting staff member; `AuditChain` includes the new column in the hash for new rows. No money or rule change. Card payment and terms acceptance check `ActingOnBehalf::active()` and refuse.
+**Engine changes (named):** `EntryPointUserResolver` and `AuditRow` record the acting staff member; `AuditChain` includes the new column in the hash for new rows. No money or rule change. Card payment, terms acceptance and the other refused actions check `ActingOnBehalf::active()` and refuse.
 
 **New models and migrations:**
 - `act_on_behalf_sessions`: `contract_id` (NOT NULL, FK), `staff_id`, `user_id`, `membership_id` (same contract, composite FK), `reason`, `started_at`, `expires_at`, `ended_at`, `end_reason`, `ip_address`, `user_agent`. Audited; no update except the end fields.
 - `audits.acting_staff_id` nullable (new migration; the existing migration is never edited). The app's database user keeps no UPDATE or DELETE on `audits`.
 
-**Permissions:** `act_on_behalf` (staff, action-only, not in any default role except super admin; granting it needs TOTP, like the restore permission).
+**Permissions:** `act_on_behalf` (staff, action-only, super admin only by default).
 
-**Packages to review:** see the table above.
+**Packages to review:** none (decision above).
 
 **Tests**
-- Both directions: a staff member with the permission, a fresh code and a reason starts a session; without the permission, without a code, with a reused code, or without a reason, refused. Every client role is refused.
+- Both directions: a staff member with the permission, a fresh code and a valid reason starts a session; without the permission, without a code, with a reused code, or with a short or long reason, refused. Every client role is refused. A second session for the same staff member is refused.
 - Two-client: a staff member with access to contract A only cannot act for a person in contract B (by membership ID and by user ID).
-- During the session: every forbidden action above is refused by the server (not only hidden); every allowed action writes an audit row with `acting_staff_id`.
-- Time limit: after 30 minutes the next request ends the session and signs out the client guard. Revoking the permission ends it on the next request.
+- During the session: every refused action above is refused by the server; every allowed action writes an audit row with `acting_staff_id`, and the hash chain verifies.
+- Time limit: after 30 minutes the next request and the next Livewire call end the session. Losing the permission or the contract access ends it on the next request.
+- No remember cookie, no sign-in email, and the person's other sessions are unchanged.
+- Never targets staff, leavers or ended contracts.
 - End: the client guard is signed out; the staff guard is still signed in; the session row is closed once.
 - Real path: act for a person, place a company-paid order through `Checkout`, end, and check the order's timeline shows "by Southern Uniforms staff on behalf of".
 
-**Risks:** high. This is security-critical (Opus review, then Fable). Session fixation is handled by regenerating the session ID. The client panel's required MFA must not force the acting staff into the person's MFA set-up page: the set-up route is refused while acting.
+**Risks:** high. Session fixation is handled by regenerating the session ID. The client panel's required MFA must not force the acting staff into the person's MFA set-up page: that route is refused while acting.
 
 ### R8: Client portal rebuild (brand-themed)
 
 Two pull requests: **R8a** (shop, product page, cart and checkout, my orders) and **R8b** (approvals, team allowances, invoices and spend, people and branches). Design v2 client frames are required first.
 
+**R8a and R8b may be theme-only if time is short** (new theme and shell, same screens).
+
 **Scope**
 1. **Shop:** catalogue by product group with contract prices; **allowance meter** always visible (used, remaining, period end).
 2. **Product page:** gallery, size and colour pickers, size chart, price, "covered by allowance" hint.
 3. **Cart and checkout:** who pays per line (allowance first, then card; or company pays), custom fields from the contract, delivery address set by the contract (never home unless the contract allows it), terms.
-4. **My orders:** status, tracking, returns within the window, **shared comments** (from R5). Shows $0.00 or the amount the person paid; no "who pays" column (boss feedback).
+4. **My orders:** status, tracking, returns within the window, **comments visible to the person** (from R5). Shows $0.00 or the amount the person paid; no "who pays" column (boss feedback).
 5. **Admin and approver screens:** approvals (approve, reject with reason, edit quantities), team allowances and top-up requests, invoices with ageing and statements, spend reports, people and branches within the access ceiling.
 6. Every screen uses the contract's brand slot and logo.
 
@@ -382,7 +402,9 @@ Two pull requests: **R8a** (shop, product page, cart and checkout, my orders) an
 
 **Risks:** low. Do not copy Filament's auth views; style them through the theme and render hooks.
 
-### R10: Reports and analytics
+### R10: Reports and analytics (after launch)
+
+**R10 moves to after launch** (Fable, 12/12/2026). Report subscriptions are after launch too. The spend report refund fix below is **not** deferred: it is a separate fix task now.
 
 **Scope:** a Reports area with one page per report: chart on top, table below, filters (date range with comparison period, contract, branch, product, status), CSV and XLSX export, and optional scheduled email.
 
@@ -409,11 +431,11 @@ Reports: sales over time (ex and inc GST); sales by product, variant and size; b
 | R1 | none |
 | R2 | none |
 | R3 | `AccountTree::move`; held invites released by `ContractPublisher`; `ContractVersions::rollBackTo`; `BlockRegistry` required flag read by the UI |
-| R4 | `scheduled_price_changes` and a command that calls `ContractCatalogueWrites::setPrice()` |
+| R4 | none |
 | R5 | `BulkOrders` writes an `order_batches` row; `order_comments` |
-| R6 | cross-contract `RecycleBin` for staff; soft deletes on four models; two Stripe key sets |
+| R6a | cross-contract `RecycleBin` for staff; soft deletes on four models; two Stripe key sets |
 | R7 | `audits.acting_staff_id` in `AuditRow`, `EntryPointUserResolver`, `AuditChain`; card payment and terms refuse while acting |
-| R8, R9, R10 | none |
+| R8, R9 | none |
 
 Everything else in `app/ContractEngine`, `app/Orders`, `app/Allowances`, `app/Payments`, `app/Invoicing` and `app/Returns` is called, not changed.
 
@@ -445,29 +467,54 @@ Everything else in `app/ContractEngine`, `app/Orders`, `app/Allowances`, `app/Pa
 5. **Brand green: `#8FB949`, for accents only.**
    - **Decision:** `#8FB949` (Figma `leaf/500`) is the accent green, with `#F3F8EA` (leaf 50) and `#5E8A24` (leaf 700) as tints. Navy `#242256` stays the primary colour for buttons and links.
    - **Reason:** `docs/brand.md` records `#8FB949` taken from the logo pixels (`public/images/brand/logo.png`), and the Figma file uses the same value. White text on this green fails contrast, so it is used only for charts and small marks.
-   - **Still open (not blocking):** `docs/brand.md` also records `#A2E332` on the website's icons, and asks the owner which green is official and whether an SVG logo exists. The build uses `#8FB949` until the owner answers; changing it later is one token.
+   - **Owner to confirm, not blocking:** `docs/brand.md` also records `#A2E332` on the website's icons, and asks the owner which green is official and whether an SVG logo exists. The build uses `#8FB949` until the owner answers; changing it later is one token.
 
 ## 8. Open questions (Fable first, owner only if Fable cannot answer)
 
-1. Built assets on cPanel: upload CI's `public/build` with each release (recommended), or commit it.
-2. Act on behalf: email the person after each session (recommended), and also the contract's main admin?
-3. Act on behalf: allow it for a person who has not accepted the terms (recommended: yes, but terms stay unaccepted and ordering is blocked as today)?
-4. Scheduled monthly spend emails to client admins: on by default?
+1. Built assets on cPanel: **decided: upload the CI build** (`public/build`) with each release.
+2. Act on behalf: decided in R7. No email goes to the person. Super admins are alerted. The session shows in the client admin's activity log.
+3. Act on behalf for a person who has not accepted the terms: decided in R7. Accepting terms for the person is refused while acting; ordering stays blocked as today.
+4. Scheduled monthly spend emails to client admins: after launch.
 5. More than one stock location: not planned (Lunar has one stock figure per variant).
-6. Official green and SVG logo (owner; not blocking).
+6. Official green and SVG logo (owner; not blocking). The build uses `#8FB949`; owner to confirm against `#A2E332`.
 
 ## 9. Checklist
 
-- [ ] Plan review (fresh Claude subagent, then Fable)
-- [ ] Design v2 frames approved (needed for R5 comments, R6, R7, R8, R9)
+- [ ] Plan review (fresh Claude subagent, then Fable): Fable changes applied 12/12/2026
+- [ ] Design v2 frames: one Fable approval for all (section 10.5)
 - [ ] R1 theme and shell
 - [ ] R2 dashboard and inboxes
-- [ ] R3a contract hub; R3b guided setup and builder
-- [ ] R4a product editor; R4b price list grid
+- [ ] R3a contract hub, accounts tree, CSV import of people
+- [ ] R4b price list grid (with R5)
+- [ ] R3b guided setup and builder
 - [ ] R5 orders, comments, packing slip
+- [ ] R7 act on behalf (with R9)
 - [ ] R9 auth screens
-- [ ] R8a shop and checkout; R8b client admin screens
-- [ ] R6 recovery and super admin (with S2b)
-- [ ] R7 act on behalf
-- [ ] R10 reports and analytics
+- [ ] R8a client shop and checkout (with R6a)
+- [ ] R6a Trash, Stripe key sets, super admin profile (with S2b)
+- [ ] R4a product editor
+- [ ] R8b client admin screens
+- [ ] R6b settings hub, readable timeline (if time allows)
 - [ ] Separate fix task now: spend report refund and Employee Pays figures (money bug from the audit)
+- [ ] Launch list tasks: B4c (freight, decoration) and S2c (AES-256-GCM, Argon2id)
+- [ ] Feature freeze 03/01/2027; last week for staging, CSP enforcement, cPanel release and B4c
+
+## 10. Amendments of 12/12/2026 (Fable review, acting for the owner)
+
+1. **Launch order:** R1 → R2 → R3a → R4b → R3b → R5 → R7 → R9 → R8a → R6a → R4a → R8b. After R3a, three pairs run in parallel worktrees: R4b with R5; R7 with R9; R6a with R8a.
+2. **Cut to after launch:** R10; scheduled price dates; drag-and-drop accounts tree (use a "Move to" action; the `saade` package is not used); version compare; sign-in history; notification preferences; report subscriptions; bulk packing-slip PDF. The spend report refund fix stays now, as a separate task.
+3. **R6 is split.** R6a (one Trash, Stripe key sets, super admin profile and recovery codes) is for launch. R6b (settings hub, readable timeline) only if time allows. R4a and R8b may be theme-only if time is short.
+4. **Feature freeze is 03/01/2027.** The last week is for staging, CSP enforcement, the cPanel release and B4c. B4c (freight, decoration) and S2c join the launch list.
+5. **Design v2 frames:** one Fable approval covers all of them. The build does not wait for the owner.
+6. **R7:** build our own; install no package. The required controls are in the R7 section.
+7. **Order comments** have three audiences: "Person and their admins", "Client admins only", "Internal (Southern Uniforms only)".
+8. **R3a** gains a bulk CSV import of people (Filament `ImportAction`, contract-scoped).
+9. **Tags and collections:** build none. Keep the existing product groups only.
+10. **Confirmed:** menu and hub; who-pays options; client admins cannot edit prices; Inter; brand green `#8FB949` (owner to confirm against `#A2E332`, not blocking). Open question 1: upload the CI build.
+11. **Workflow for every stage:**
+    - One Sonnet builder writes the tests first, then builds.
+    - The builder does a browser walk-through at 1440 px and 390 px for each role, with screenshots on the PR.
+    - One fresh review per stage: Opus for R3, R4b, R5, R6a and R7; Sonnet for the others. It also checks design and use by a non-technical person.
+    - A re-check covers the fixed points only.
+    - One Fable merge review covers each batch of 2 to 3 PRs.
+    - Haiku does lookups.
