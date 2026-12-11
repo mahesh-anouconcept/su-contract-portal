@@ -320,9 +320,9 @@ describe('what is exported', function () {
         $lines = array_map(fn (string $line): array => str_getcsv($line, ',', '"', ''), explode("\n", trim($csv)));
 
         expect($lines)->toBe([
-            ['Contract', 'Month', 'Branch', 'Orders', 'Employer paid', 'Paid by card', 'Refunded', 'Total'],
-            [$this->a->name, $month, 'East', '2', '22.00', '11.00', '0.00', '33.00'],
-            [$this->a->name, $month, 'West', '1', '11.00', '0.00', '0.00', '11.00'],
+            ['Contract', 'Month', 'Branch', 'Orders', 'Company account', 'Allowance', 'Employee card', 'Refunded', 'Total'],
+            [$this->a->name, $month, 'East', '2', '0.00', '22.00', '11.00', '0.00', '33.00'],
+            [$this->a->name, $month, 'West', '1', '0.00', '11.00', '0.00', '0.00', '11.00'],
         ]);
     });
 

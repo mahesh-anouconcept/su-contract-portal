@@ -9,6 +9,7 @@ use App\Enums\OrderState;
 use App\Enums\RefundStatus;
 use App\Lunar\Models\OrderLine;
 use App\Models\AllowanceAccount;
+use App\Models\AllowanceEntry;
 use App\Models\Membership;
 use App\Models\OrderApproval;
 use App\Models\OrderDetail;
@@ -29,9 +30,9 @@ use Lunar\Admin\Models\Staff;
  * widen it. It is on the contract-scope architecture test's allow-list.
  *
  * The spend rule is SpendReport::rowsFrom, shared with the client report. It never lifts a scope, so
- * this class lifts the two scoped records it reads (the wearer's branch and the refund requests)
- * explicitly. Allowance figures need the ledger, which stays scoped: they are worked out inside each
- * contract in turn (ContractContext::run). Nothing here writes.
+ * this class limits the orders, saved payer lines, repayments and allowance reversals. The
+ * allowance use report is worked out inside each contract in turn (ContractContext::run).
+ * Nothing here writes.
  *
  * @phpstan-import-type Row from SpendReport
  */
@@ -49,8 +50,10 @@ final class StaffReportReader
         $lift = fn ($relation) => $relation->withoutGlobalScope(ContractScope::class);
         $orders = $this->limit(OrderDetail::query()->withoutGlobalScope(ContractScope::class)->with(['wearer' => $lift, 'wearer.account' => $lift]), $staff, 'contract_id', $contractId);
         $refunds = $this->limit(RefundRequest::query()->withoutGlobalScope(ContractScope::class), $staff, 'contract_id', $contractId);
+        $lines = $this->limit(OrderLine::query()->withoutGlobalScope(ContractScope::class), $staff, 'contract_id', $contractId);
+        $allowanceEntries = $this->limit(AllowanceEntry::query()->withoutGlobalScope(ContractScope::class), $staff, 'contract_id', $contractId);
 
-        return SpendReport::rowsFrom($orders, $refunds, $from, $until, byContract: true, lines: OrderLine::query()->withoutGlobalScope(ContractScope::class));
+        return SpendReport::rowsFrom($orders, $refunds, $from, $until, byContract: true, lines: $lines, allowanceEntries: $allowanceEntries);
     }
 
     /**
