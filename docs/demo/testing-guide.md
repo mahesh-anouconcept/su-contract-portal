@@ -192,7 +192,7 @@ Each has a head office and one branch, and one client main admin. Prices are sto
 
 Do not try to pay the seeded unpaid orders. Their payment numbers came from a stand-in, so Stripe does not know them.
 
-With real test keys and the scheduler running, the portal may ask Stripe about the seeded unpaid orders. Stripe answers that it does not know them. The portal skips them, writes one log line a day and sends no alert. The demo's sample unpaid orders stay unpaid. Ignore those log lines.
+With real test keys and the scheduler running, the portal may ask Stripe about the seeded unpaid orders. Stripe answers that it does not know them. The portal skips them and writes one log line a day for each. It also raises one staff alert a day for each (kind `sweep_unknown_payment_intent`, "Stripe can't find the payment for order N"). This is expected in the demo: ignore these alerts. The sample unpaid orders stay unpaid.
 
 ### B. A returned order
 

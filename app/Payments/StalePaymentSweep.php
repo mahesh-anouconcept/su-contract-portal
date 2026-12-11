@@ -51,8 +51,13 @@ final class StalePaymentSweep
                 }
 
                 // Stripe does not know this payment number (deleted, or from another Stripe account). Retrying cannot help,
-                // so skip the order, say so once a day, and carry on with the others.
+                // so skip the order, say so once a day (log and staff alert), and carry on with the others.
                 if (Cache::add("sweep-unknown-intent:{$ref->orderId}", true, now()->addDay())) {
+                    $this->alerts->raise('sweep_unknown_payment_intent', [
+                        'order_id' => $ref->orderId,
+                        'contract_id' => $ref->contractId,
+                        'message' => "Stripe can't find the payment for order {$ref->orderId}. Check the Stripe keys and mode (test or live).",
+                    ]);
                     Log::warning('Stale payment sweep: Stripe does not know this order\'s payment number; skipped.', ['order_id' => $ref->orderId]);
                 }
             } catch (ApiErrorException $e) {

@@ -37,6 +37,9 @@ class FakeStripe implements ClientInterface
     /** @var array<string, int> "POST /v1/refunds" => how many times to answer with a Stripe 400 (a refusal that retrying cannot fix) */
     public array $rejectTimes = [];
 
+    /** @var array<string, int> "GET /v1/payment_intents/pi_1" => how many times to answer 400 parameter_invalid (not resource_missing) */
+    public array $badParameterTimes = [];
+
     /** @var array<string, int> "POST /v1/refunds" => how many times to answer 429 */
     public array $rateLimitTimes = [];
 
@@ -95,6 +98,12 @@ class FakeStripe implements ClientInterface
             $this->failTimes["{$method} {$path}"]--;
 
             return $this->error(500, 'api_error', 'Stripe is down.');
+        }
+
+        if (($this->badParameterTimes["{$method} {$path}"] ?? 0) > 0) {
+            $this->badParameterTimes["{$method} {$path}"]--;
+
+            return [json_encode(['error' => ['type' => 'invalid_request_error', 'code' => 'parameter_invalid_empty', 'message' => 'Invalid parameter.']]), 400, []];
         }
 
         if (($this->rateLimitTimes["{$method} {$path}"] ?? 0) > 0) {
