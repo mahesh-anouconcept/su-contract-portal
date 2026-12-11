@@ -56,7 +56,7 @@ it('brands both panels as Southern Uniforms', function (string $id) {
         ->and($panel->getBrandLogo())->toBe(asset('images/brand/logo.png'))
         ->and($panel->getBrandLogoHeight())->toBe('3rem')
         ->and($panel->getFavicon())->toBe(asset('images/brand/icon.png'))
-        ->and($panel->getColors()['primary'])->toBe('#242256');
+        ->and($panel->getColors()['primary'][600])->toBe('#242256');
 
     $this->get((string) $panel->getLoginUrl())->assertOk()->assertSee('images/brand/logo.png');
 })->with(['lunar', 'portal']);

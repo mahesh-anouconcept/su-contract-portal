@@ -16,6 +16,21 @@ final class ShellTheme
 
     public const NAVY = '#242256';
 
+    /** Navy shades; 600 (buttons, links, the active item) is the Southern Uniforms navy itself. */
+    public const PRIMARY = [
+        50 => '#eeeef8',
+        100 => '#dcdcf0',
+        200 => '#b9b8e0',
+        300 => '#8a88c8',
+        400 => '#5f5cae',
+        500 => '#302d73',
+        600 => '#242256',
+        700 => '#1f1d49',
+        800 => '#1a1840',
+        900 => '#141233',
+        950 => '#0e0d24',
+    ];
+
     /** The staff sidebar headings after the dashboard, in order. */
     public const STAFF_GROUPS = ['Work', 'Manage', 'Admin'];
 
@@ -23,7 +38,7 @@ final class ShellTheme
     public static function colors(): array
     {
         return [
-            'primary' => self::NAVY,
+            'primary' => self::PRIMARY,
             'gray' => [
                 50 => '#f6f7f9',
                 100 => '#eef0f3',

@@ -154,6 +154,6 @@ it('offers no global search, and only the signed-in person\'s own notification b
         $components = array_map(fn (string $snapshot): string => json_decode(html_entity_decode($snapshot), true)['memo']['name'], $matches[1]);
 
         // Flash notifications, the sidebar (menu labels only), the user menu (sign-out) and the page itself; nothing that searches records.
-        expect(array_diff($components, ['filament.livewire.notifications', 'filament.livewire.database-notifications', 'filament.livewire.sidebar', 'filament.livewire.simple-user-menu', 'lunar.admin.filament.pages.dashboard', 'app.filament.staff.widgets.staff-home-tiles', 'app.filament.auth.set-up-required-multi-factor-authentication', 'filament.auth.multi-factor.pages.set-up-required-multi-factor-authentication']))->toBe([]);
+        expect(array_diff($components, ['filament.livewire.notifications', 'filament.livewire.database-notifications', 'filament.livewire.topbar', 'filament.livewire.sidebar', 'filament.livewire.simple-user-menu', 'lunar.admin.filament.pages.dashboard', 'app.filament.staff.widgets.staff-home-tiles', 'app.filament.auth.set-up-required-multi-factor-authentication', 'filament.auth.multi-factor.pages.set-up-required-multi-factor-authentication']))->toBe([]);
     }
 });

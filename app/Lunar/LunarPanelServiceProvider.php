@@ -37,6 +37,7 @@ use Filament\Commands\MakeUserCommand;
 use Filament\Enums\ThemeMode;
 use Filament\FontProviders\LocalFontProvider;
 use Filament\Panel;
+use Filament\View\PanelsRenderHook;
 use Illuminate\Auth\Events\Login as SignedIn;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Foundation\Http\Kernel;
@@ -110,6 +111,9 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
             ->colors(ShellTheme::colors())
             ->font(ShellTheme::FONT, provider: LocalFontProvider::class)
             ->viteTheme(ShellTheme::STAFF_THEME)
+            // Lunar turns the top bar off; the Figma shell has one (breadcrumb, bell and profile) beside the sidebar.
+            ->topbar()
+            ->renderHook(PanelsRenderHook::TOPBAR_LOGO_AFTER, fn (): string => view('filament.staff.breadcrumb')->render())
             ->defaultThemeMode(ThemeMode::Light)
             // The sidebar headings, in order (Figma 21:2). The dashboard sits above them.
             ->navigationGroups(ShellTheme::STAFF_GROUPS)

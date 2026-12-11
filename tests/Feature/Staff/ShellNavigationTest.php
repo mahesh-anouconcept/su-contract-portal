@@ -2,6 +2,7 @@
 
 use App\Auth\StaffRoles;
 use App\Support\ShellTheme;
+use Filament\Enums\DatabaseNotificationsPosition;
 use Filament\Facades\Filament;
 
 beforeEach(function () {
@@ -72,4 +73,18 @@ it('puts a notification bell in the staff top bar and loads the theme on both pa
         ->and(Filament::getPanel('lunar')->getViteTheme())->toBe(ShellTheme::STAFF_THEME)
         ->and(Filament::getPanel('portal')->getViteTheme())->toBe(ShellTheme::PORTAL_THEME)
         ->and(Filament::getPanel('lunar')->getGlobalSearchProvider())->toBeNull();
+});
+
+it('puts the breadcrumb, bell and profile in the staff top bar, with Southern Uniforms navy as the primary colour', function () {
+    signedIn(superAdmin());
+
+    $this->get('/admin/order-desk')->assertOk()
+        ->assertSee('class="su-breadcrumb"', false)
+        ->assertSeeInOrder(['Home', 'Work', 'Orders']);
+
+    $panel = Filament::getPanel('lunar');
+
+    expect($panel->hasTopbar())->toBeTrue()
+        ->and($panel->getDatabaseNotificationsPosition())->toBe(DatabaseNotificationsPosition::Topbar)
+        ->and(ShellTheme::PRIMARY[600])->toBe(ShellTheme::NAVY);
 });
