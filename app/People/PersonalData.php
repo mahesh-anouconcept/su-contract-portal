@@ -111,7 +111,7 @@ final class PersonalData
         $this->context->run($target->contract, fn () => DB::transaction(function () use ($target, $by): void {
             $staff = StaffActor::assert($by, self::ERASE_PERMISSION);
             $locked = Membership::query()->whereKey($target->getKey())->lockForWrite()->firstOrFail();
-            $user = User::query()->whereKey($locked->user_id)->lockForWrite()->firstOrFail();
+            $user = User::query()->whereKey($locked->user_id)->lockForDelete()->firstOrFail();
 
             if ($locked->left_on === null) {
                 throw new LeaverRefused('Only a person who has left can have their personal data removed.');
@@ -187,7 +187,7 @@ final class PersonalData
                         return false;
                     }
 
-                    $user = User::query()->whereKey($person->user_id)->lockForWrite()->firstOrFail();
+                    $user = User::query()->whereKey($person->user_id)->lockForDelete()->firstOrFail();
 
                     if ($this->hasOtherLiveMembership($person) || $this->blockers($person) !== []) {
                         return false;
@@ -221,7 +221,7 @@ final class PersonalData
     /** Deletes the person's addresses (live and in the recycle bin) for good. Returns how many. */
     private function deleteAddresses(Membership $person, ?Authenticatable $by): int
     {
-        $addresses = PersonAddress::withTrashed()->where('membership_id', $person->getKey())->orderBy('id')->lockForWrite()->get();
+        $addresses = PersonAddress::withTrashed()->where('membership_id', $person->getKey())->orderBy('id')->lockForDelete()->get();
 
         if ($addresses->isEmpty()) {
             return 0;

@@ -90,7 +90,7 @@ final class AllowanceRules
     {
         DB::transaction(function () use ($group, $by): void {
             StaffActor::assert($by, StaffActor::SET_UP);
-            $locked = AllowanceGroup::query()->whereKey($group->getKey())->lockForWrite()->firstOrFail();
+            $locked = AllowanceGroup::query()->whereKey($group->getKey())->lockForDelete()->firstOrFail();
 
             if (AllowanceAccount::query()->where('allowance_group_id', $locked->getKey())->exists()) {
                 throw new AllowanceRefused('People already have an allowance in this group, so it can’t be deleted. Set its rules to 0 instead.');

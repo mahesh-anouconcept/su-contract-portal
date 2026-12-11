@@ -187,7 +187,7 @@ final class ClientAccess
     {
         DB::transaction(function () use ($role, $by): void {
             $this->actor($by, mainAdminOnly: true);
-            $locked = ClientRole::query()->whereKey($role->getKey())->lockForWrite()->firstOrFail();
+            $locked = ClientRole::query()->whereKey($role->getKey())->lockForDelete()->firstOrFail();
 
             if (Membership::query()->where('client_role_id', $locked->getKey())->exists()) {
                 throw new ClientAccessRefused('People still hold this role. Give them another role first.');

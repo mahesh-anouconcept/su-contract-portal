@@ -113,7 +113,7 @@ final class ContractCart
     public function remove(int $lineId): Cart
     {
         return DB::transaction(function () use ($lineId): Cart {
-            [$cart, $line] = $this->lockedLine($lineId);
+            [$cart, $line] = $this->lockedLine($lineId, forDelete: true);
             $line->delete();
 
             return $this->calculate($cart);
@@ -175,11 +175,12 @@ final class ContractCart
     }
 
     /** @return array{Cart, CartLine} */
-    private function lockedLine(int $lineId): array
+    private function lockedLine(int $lineId, bool $forDelete = false): array
     {
         $cart = $this->find($this->member(lock: true), lock: true) ?? throw (new ModelNotFoundException)->setModel(CartLine::class, [$lineId]);
         /** @var CartLine $line */
-        $line = $cart->lines()->whereKey($lineId)->lockForWrite()->firstOrFail();
+        $lines = $cart->lines()->whereKey($lineId);
+        $line = ($forDelete ? $lines->lockForDelete() : $lines->lockForWrite())->firstOrFail();
 
         return [$cart, $line];
     }

@@ -47,7 +47,7 @@ final class VariantWrites
         $clean = $this->validated($data, $this->rules($variant->getKey()));
 
         return DB::transaction(function () use ($variant, $clean): ProductVariant {
-            $variant = ProductVariant::query()->whereKey($variant->getKey())->lockForWrite()->firstOrFail();
+            $variant = ProductVariant::query()->whereKey($variant->getKey())->lockForDelete()->firstOrFail();
             $variant->fill(['sku' => $clean['sku']])->save();
             $this->syncOptionValues($variant, $clean['option_value_ids'] ?? []);
 

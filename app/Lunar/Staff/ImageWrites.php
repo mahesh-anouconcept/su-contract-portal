@@ -73,7 +73,7 @@ final class ImageWrites
         $this->actor('Delete:ProductImage');
 
         DB::transaction(function () use ($product, $mediaId): void {
-            $this->images($product)->whereKey($mediaId)->lockForWrite()->firstOrFail()->delete();
+            $this->images($product)->whereKey($mediaId)->lockForDelete()->firstOrFail()->delete();
         });
     }
 
