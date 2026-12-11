@@ -81,3 +81,23 @@
 - [ ] Build
 - [ ] Interim review (Opus)
 - [ ] Final review (Fable), CI green, merge
+
+## OWASP audit findings (Opus, 11/12/2026, main 280717d)
+
+The audit found no High findings. S2 fixes everything below.
+
+| # | ASVS / Top 10 | Severity | Fix in S2 |
+|---|---|---|---|
+| 1 | 14.4, 9.1.1 / A05 | Medium | Add a `SecurityHeaders` middleware on every response: `X-Frame-Options: DENY` and CSP `frame-ancestors 'none'`, `nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and a Permissions-Policy. HSTS (1 year) applies in production only. Start CSP in Report-Only mode with a report endpoint (rate-limited and logged), because Alpine and Livewire need inline code. Add an HTTPS redirect to `public/.htaccess`. |
+| 2 | 5.1.5 / A04, A07 | Medium | Stop Host-header poisoning of reset links. Use `$middleware->trustHosts()` set to the `APP_URL` host, plus `URL::forceRootUrl(config('app.url'))` outside local. Test that a forged Host never produces a link on another domain. |
+| 3 | 7.2.1, 7.2.2 / A09 | Medium | Log security events. Write audit rows for failed sign-ins, lockouts, wrong one-time codes and logouts, using a hashed email, the IP and the guard. Report 403s and `AuthorizationException`. |
+| 4 | 7.1 / A09 | Medium | Email alerts to super admins. A `PaymentAlerts` mail implementation, plus a log channel that emails critical entries, for payment alerts, code-guessing and a missing webhook secret. Throttle repeated alerts. |
+| 5 | 3.3.1, 3.3.2 | Medium | Sessions: 30 minutes idle (`SESSION_LIFETIME=30`) and a 12-hour absolute limit, enforced in `StaffPanelAccess` and `ClientPanelAccess`. |
+| 6 | 3.4.1 / A05 | Low | `config/session.php` defaults `secure` and `encrypt` to true. |
+| 7 | 14.2.1 / A06 | Low | Commit `package-lock.json` and add `npm ci && npm audit --audit-level=high` to CI. |
+| 8 | 2.4.1 / A02 | Low | Use Argon2id, which removes bcrypt's 72-byte limit (Part 2). Until then, refuse passwords over 72 bytes. |
+| 9 | 11.1.4 / A04 | Low | Rate-limit the Stripe webhook at `throttle:120,1`. |
+| 10 | 4.1.5 / A01 | Low | Turn on `strictAuthorization()` for the client panel. |
+| 11 | 6.1.1 / A02 | Low | A production health check fails when `BACKUP_ARCHIVE_PASSWORD` is empty. |
+
+The lead OKs the shared files these fixes need: `bootstrap/app.php`, `config/session.php`, `config/app.php`, `config/hashing.php`, `routes/web.php`, `.github/workflows/checks.yml`, `public/.htaccess`, `package-lock.json`, `ClientPanelProvider`, `StaffPanelAccess` and `ClientPanelAccess`.
