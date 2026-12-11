@@ -81,7 +81,7 @@ final class ContractPublisher
             }
 
             $parts = ContractPart::query()->get()->mapWithKeys(fn (ContractPart $part): array => [$part->part->value => $part->blocks])->all();
-            $this->recheck($parts);
+            $parts = $this->recheck($parts);
             $version = $this->versions->publish($parts, $this->windows($parts), $effectiveOn, $allowanceMode, $by);
 
             if ($contract->status === ContractStatus::Draft) {
@@ -100,17 +100,19 @@ final class ContractPublisher
      * that has since left the contract).
      *
      * @param  array<string, Blocks>  $parts
+     * @return array<string, Blocks> the same parts, each block's data as its checks cleaned it (a stored "1" is the integer 1), so the version freezes
+     *                               exactly what the engine will read, not what happened to be stored
      *
      * @throws ContractRulesRefused
      */
-    private function recheck(array $parts): void
+    private function recheck(array $parts): array
     {
         foreach ($parts as $name => $blocks) {
-            foreach ($blocks as $block) {
+            foreach ($blocks as $index => $block) {
                 $definition = $this->registry->find(ContractPartName::from($name), $block['type']);
 
                 try {
-                    $definition->validate($block['data']);
+                    $parts[$name][$index]['data'] = $definition->validate($block['data']);
                 } catch (ValidationException $e) {
                     throw new ContractRulesRefused("The “{$definition->label()}” block has a setting that isn’t allowed: ".(collect($e->errors())->flatten()->first() ?? 'check it again.'));
                 }
@@ -123,6 +125,8 @@ final class ContractPublisher
         if (($data['who_pays']['payer_model'] ?? null) === 'person' && ($data['approval']['mode'] ?? null) === 'over_allocation_only') {
             throw new ContractRulesRefused('When the person pays for everything, “only orders past the allowance” has no meaning. In Approval, choose one of: '.collect(ApprovalBlock::MODES)->except('over_allocation_only')->implode('; ').'.');
         }
+
+        return $parts;
     }
 
     /**

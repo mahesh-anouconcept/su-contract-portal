@@ -335,11 +335,12 @@ final class OrderApprovals
         }
     }
 
+    /** A line with every unit cancelled no longer counts as past the allowance. */
     private function needsApproval(ApprovalMode $mode, OrderDetail $order): bool
     {
         return match ($mode) {
             ApprovalMode::None => false,
-            ApprovalMode::OverAllocationOnly => OrderRules::pastAllowance($order->version, OrderLine::query()->where('order_id', $order->order_id)->where('line_type', 'product')->pluck('allowance_group_id')),
+            ApprovalMode::OverAllocationOnly => OrderRules::pastAllowance($order->version, OrderLine::query()->where('order_id', $order->order_id)->where('line_type', 'product')->whereColumn('cancelled', '<', 'quantity')->pluck('allowance_group_id')),
             default => true,
         };
     }

@@ -480,7 +480,7 @@ describe('every block', function () {
         }
 
         expect(array_keys($types))->toEqualCanonicalizing([
-            'client_details', 'contract_dates', 'staff_details', 'branches', 'access_ceiling', 'products', 'decoration', 'who_can_order',
+            'client_details', 'contract_dates', 'help_contact', 'staff_details', 'branches', 'access_ceiling', 'products', 'decoration', 'who_can_order',
             'allowance', 'approval', 'who_pays', 'delivery', 'freight', 'returns', 'invoice_schedule', 'custom_fields',
         ]);
     });

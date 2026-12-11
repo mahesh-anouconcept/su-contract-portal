@@ -5,6 +5,12 @@
             <strong>Your contract hasn’t started yet.</strong> You can browse here once it is live. Contact us if you think this is wrong.
         </div>
     @else
+        @if ($allowanceProblem !== null)
+            <div class="sf-banner sf-banner--bad" role="alert">
+                <strong>Your allowance can’t be shown right now.</strong> {{ $allowanceProblem }} Please contact Southern Uniforms.
+            </div>
+        @endif
+
         @if ($allowance !== [])
             <section aria-label="My allowance">
                 <div class="sf-allowance">
