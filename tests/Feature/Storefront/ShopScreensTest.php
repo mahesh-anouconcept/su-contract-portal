@@ -58,6 +58,13 @@ describe('the shop home', function () {
             ->assertDontSee(ProductPage::getUrl(['productId' => $theirProduct]));
     });
 
+    it('hides the allowance balances when the person pays for everything', function () {
+        $w = shopWorld(whoPays: ['payer_model' => 'person', 'card_extras_allowed' => true]);
+        ($this->openAs)($w['eastUser']);
+
+        Livewire::test(Shop::class)->assertSee('Polo shirt')->assertDontSee('My allowance')->assertDontSee('left');
+    });
+
     it('searches only inside the contract and shows an empty state', function () {
         ($this->openAs)($this->person);
 
@@ -100,11 +107,24 @@ describe('the product page', function () {
             ->set('quantity', 1)->call('step', 2)->assertSee('2 covered by your allowance. You pay $11.00 for the other 1.');
     });
 
+    it('says an employer-paid item without an allowance is paid by the employer, not covered by an allowance', function () {
+        $w = shopWorld(whoPays: ['payer_model' => 'employer', 'card_extras_allowed' => false]);
+        ($this->openAs)($w['eastUser']);
+
+        Livewire::test(ProductPage::class, ['productId' => $w['capProduct']])
+            ->call('chooseVariant', $w['cap']->id)->assertSee('Paid by your employer.')->assertDontSee('Covered by your allowance.')
+            ->assertDontSee('You pay');
+
+        Livewire::test(ProductPage::class, ['productId' => $w['topsProduct']])
+            ->call('chooseVariant', $w['tops']->id)->set('quantity', 1)->call('step', 2)
+            ->assertSee('2 covered by your allowance. The other 1 paid by your employer.');
+    });
+
     it('says what the person pays when no allowance applies, and when the contract refuses card extras', function () {
         ($this->openAs)($this->person);
         Livewire::test(ProductPage::class, ['productId' => $this->w['capProduct']])->assertSee('You pay $5.50.');
 
-        $w = shopWorld(whoPays: ['card_extras' => false]);
+        $w = shopWorld(whoPays: ['payer_model' => 'allowance', 'card_extras_allowed' => false]);
         ($this->openAs)($w['eastUser']);
         Livewire::test(ProductPage::class, ['productId' => $w['capProduct']])->assertSee('doesn’t allow paying by card');
     });
@@ -180,7 +200,7 @@ describe('the cart page', function () {
     });
 
     it('shows the contract’s refusal when the person can’t pay for the extras', function () {
-        $w = shopWorld(whoPays: ['card_extras' => false]);
+        $w = shopWorld(whoPays: ['payer_model' => 'allowance', 'card_extras_allowed' => false]);
         stockCart($w['eastUser'], $w['tops'], 3);
         ($this->openAs)($w['eastUser']);
 
@@ -228,9 +248,25 @@ describe('checkout and confirmation', function () {
         ($this->openAs)($w['eastUser']);
 
         Livewire::test(CheckoutPage::class)->assertSee('Po number')->assertSee('needs approval from Southern Uniforms')
-            ->call('placeOrder')->assertHasErrors(['fields.po_number'])->assertNoRedirect()
-            ->set('fields.po_number', 'PO-1')->call('placeOrder')->assertHasNoErrors()->assertRedirect();
+            ->call('placeOrder')->assertHasErrors(['fields.'.fieldKey('po_number')])->assertNoRedirect()
+            ->set('fields.'.fieldKey('po_number'), 'PO-1')->call('placeOrder')->assertHasNoErrors()->assertRedirect();
     });
+
+    it('tells the person when an over-allowance order needs approval, for every way of going past it', function (array $whoPays, string $variant, int $quantity, bool $needsNote) {
+        $w = shopWorld(whoPays: $whoPays, approvals: ['mode' => 'over_allocation_only']);
+        stockCart($w['eastUser'], $w[$variant], $quantity);
+        ($this->openAs)($w['eastUser']);
+
+        $page = Livewire::test(CheckoutPage::class);
+
+        $needsNote
+            ? $page->assertSee('This order goes beyond the allowance, so it needs approval before it is sent.')
+            : $page->assertDontSee('needs approval');
+    })->with([
+        'employer, within the allowance' => [['payer_model' => 'employer', 'card_extras_allowed' => false], 'tops', 1, false],
+        'employer, beyond the allowance' => [['payer_model' => 'employer', 'card_extras_allowed' => false], 'cap', 1, true],
+        'allowance with a card extra' => [['payer_model' => 'allowance', 'card_extras_allowed' => true], 'tops', 3, true],
+    ]);
 
     it('places one order when the button is pressed twice', function () {
         stockCart($this->person, $this->w['tops'], 1);
@@ -378,10 +414,10 @@ describe('terms and privacy', function () {
 
 describe('the help footer', function () {
     it('shows the contract’s own contact, and not another contract’s', function () {
-        $parts = orderParts();
+        $parts = orderRuleParts();
         $parts['delivery'] = contractParts(['branch'])['delivery'];
         $parts['basic_info'] = [['type' => 'help_contact', 'data' => ['email' => 'help@acme.example', 'phone' => '1300 123 456', 'hours' => 'Mon to Fri, 9 to 5', 'note' => 'Ask for Jo.']]];
-        publishVersion($parts);
+        publishSnapshotDirect($parts); // the builder has no help block yet, so this reads a version frozen below it
         ($this->openAs)($this->person, http: true);
 
         $this->get('/')->assertOk()->assertSee('help@acme.example')->assertSee('1300 123 456')->assertSee('Mon to Fri, 9 to 5')->assertSee('Ask for Jo.')->assertSee('Terms of use')->assertSee('Privacy notice')
@@ -393,12 +429,12 @@ describe('the help footer', function () {
     });
 
     it('refuses a help block that is not a real contact', function () {
-        $parts = orderParts();
+        $parts = orderRuleParts();
         $parts['delivery'] = contractParts(['branch'])['delivery'];
 
         foreach ([['email' => 'not-an-email'], ['phone' => 'call me maybe'], ['note' => 'No way to reach us'], ['email' => 'a@b.example', 'note' => str_repeat('x', 301)]] as $data) {
             $bad = [...$parts, 'basic_info' => [['type' => 'help_contact', 'data' => $data]]];
-            expect(fn () => publishVersion($bad))->toThrow(ContractRulesRefused::class);
+            expect(fn () => publishSnapshotDirect($bad))->toThrow(ContractRulesRefused::class);
         }
     });
 

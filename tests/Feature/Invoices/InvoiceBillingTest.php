@@ -134,9 +134,9 @@ describe('what is billed', function () {
     it('takes the recipient and terms from the newest contract version among the invoice’s orders', function () {
         $w = invoiceWorld(14);
         // A second order under a newer version with another recipient and terms.
-        $parts = orderParts();
+        $parts = orderRuleParts();
         $parts['invoices'] = [['type' => 'invoice_schedule', 'data' => ['billing_cycle_days' => 14, 'recipient_name' => 'New AP', 'recipient_email' => 'new@example.com', 'payment_terms_days' => 30]]];
-        $version = publishVersion($parts);
+        $version = publishContractVersion($parts);
         $second = submitOrder($w['world']['eastUser'], $w['world']['eastUser'], [plannedLine($w['world']['product'], 1, group: $w['world']['tops']->id)]);
         deliverOrder($second, $w['contract']);
         setLine(lineIdOf($w['orderId']), ['shipped' => 1]);

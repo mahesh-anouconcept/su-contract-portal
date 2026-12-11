@@ -15,7 +15,7 @@ beforeEach(function () {
 
 function fieldsVersion(array $fields): ContractVersion
 {
-    return publishVersion(contractParts(['branch'], $fields));
+    return publishSnapshotDirect(contractParts(['branch'], $fields));
 }
 
 /** @return array<string, string> errors, or [] when valid */
@@ -158,7 +158,7 @@ describe('field definitions at publish', function () {
 
 describe('delivery block at publish', function () {
     it('refuses a contract without exactly one valid delivery rule', function (array $parts) {
-        publishVersion($parts);
+        publishSnapshotDirect($parts);
     })->with([
         'no delivery block' => [['ordering' => []]],
         'two delivery blocks' => [['delivery' => [['type' => 'delivery', 'data' => ['destinations' => ['branch']]], ['type' => 'delivery', 'data' => ['destinations' => ['person']]]]]],
@@ -170,13 +170,13 @@ describe('delivery block at publish', function () {
     ])->throws(ContractRulesRefused::class);
 
     it('keeps home delivery as an option a contract may turn on', function () {
-        $version = publishVersion(contractParts(['person', 'branch']));
+        $version = publishSnapshotDirect(contractParts(['person', 'branch']));
 
         expect(ContractSnapshot::deliveryDestinations($version->snapshot)[0]->value)->toBe('person');
     });
 
     it('refuses time windows out of range', function (array $windows) {
-        publishVersion(windows: $windows);
+        publishSnapshotDirect(windows: $windows);
     })->with([[['return_days' => -1]], [['approval_expiry_days' => 0]], [['order_edit_hours' => 'soon']], [['cover_days' => 366]]])
         ->throws(ContractRulesRefused::class);
 });
@@ -185,5 +185,5 @@ it('refuses a key used twice across parts and blocks', function () {
     $parts = contractParts(['branch'], [orderField('dup')]);
     $parts['invoices'] = [['type' => 'custom_fields', 'key' => 'dup', 'data' => ['fields' => []]]];
 
-    publishVersion($parts);
+    publishSnapshotDirect($parts);
 })->throws(ContractRulesRefused::class, 'own key');

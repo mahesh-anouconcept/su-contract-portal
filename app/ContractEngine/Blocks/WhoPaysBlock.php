@@ -7,7 +7,10 @@ use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Toggle;
 use Illuminate\Validation\Rule;
 
-/** Who pays for what. Task 12B's payer split and checkout (13A) read this. */
+/**
+ * Who pays for what. OrderRules::whoPays maps each model to what the order engine does: `allowance` (allowance
+ * funded, the rest by card if allowed), `employer` (company pays all, no card), `person` (card for all, no allowance).
+ */
 final class WhoPaysBlock extends Block
 {
     public const MODELS = [
@@ -59,7 +62,7 @@ final class WhoPaysBlock extends Block
         return [
             Radio::make('payer_model')->label('Who pays?')->options(self::MODELS)->default('allowance')->required(),
             Toggle::make('card_extras_allowed')->label('People may pay by card for what the company doesn’t cover')->default(true)
-                ->helperText('Off means an order past what the company pays for is refused.'),
+                ->helperText('Used only when the company pays an allowance. Off means an order past the allowance is refused. If the person pays for everything, card is always allowed.'),
         ];
     }
 }

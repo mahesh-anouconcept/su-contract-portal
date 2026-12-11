@@ -7,10 +7,21 @@ use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\TextInput;
 use Illuminate\Validation\Rule;
 
-/** Orders that go past a person's allowance need approval. Task 12B's engine reads this. */
+/**
+ * Who approves orders, and how long a request waits. The order engine (OrderRules, OrderApprovals) reads
+ * these exact values, so each mode and approver here means one thing there.
+ */
 final class ApprovalBlock extends Block
 {
-    public const APPROVERS = ['manager' => 'The person’s manager', 'client_admin' => 'A client admin', 'southern_uniforms' => 'Southern Uniforms'];
+    public const MODES = [
+        'none' => 'No approval: every order goes straight through',
+        'su' => 'Southern Uniforms approves every order',
+        'client_admin' => 'A client admin approves every order',
+        'both' => 'A client admin approves first, then Southern Uniforms',
+        'over_allocation_only' => 'Only orders that go past the allowance need approval',
+    ];
+
+    public const APPROVERS = ['su' => 'Southern Uniforms', 'client_admin' => 'A client admin'];
 
     public function type(): string
     {
@@ -19,12 +30,12 @@ final class ApprovalBlock extends Block
 
     public function label(): string
     {
-        return 'Approval over allowance';
+        return 'Approval';
     }
 
     public function description(): string
     {
-        return 'An order that goes past a person’s allowance waits for approval. Without this block, it is refused instead.';
+        return 'Who must approve an order before it is sent. Every contract needs this block. Without it, Southern Uniforms approves every order.';
     }
 
     public function part(): ContractPartName
@@ -37,18 +48,46 @@ final class ApprovalBlock extends Block
         return true;
     }
 
+    public function required(): bool
+    {
+        return true;
+    }
+
     public function rules(): array
     {
         return [
-            'approver' => ['required', Rule::in(array_keys(self::APPROVERS))],
+            'mode' => ['required', Rule::in(array_keys(self::MODES))],
+            'over_allocation_approver' => ['nullable', 'required_if:mode,over_allocation_only', Rule::in(array_keys(self::APPROVERS))],
             'expiry_days' => ['required', 'integer', 'min:1', 'max:90'],
         ];
+    }
+
+    public function attributes(): array
+    {
+        return ['over_allocation_approver' => 'approver for orders past the allowance'];
+    }
+
+    /**
+     * Only the over-allowance mode uses the approver, so it is not kept for any other mode.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected function normalise(array $data): array
+    {
+        if ($data['mode'] !== 'over_allocation_only') {
+            $data['over_allocation_approver'] = null;
+        }
+
+        return $data;
     }
 
     public function fields(): array
     {
         return [
-            Radio::make('approver')->label('Who approves?')->options(self::APPROVERS)->default('manager')->required(),
+            Radio::make('mode')->label('Which orders need approval?')->options(self::MODES)->default('over_allocation_only')->required()->live(),
+            Radio::make('over_allocation_approver')->label('Who approves an order past the allowance?')->options(self::APPROVERS)->default('su')
+                ->visible(fn ($get): bool => $get('mode') === 'over_allocation_only')->required(fn ($get): bool => $get('mode') === 'over_allocation_only'),
             TextInput::make('expiry_days')->label('Request expires after (days)')->integer()->minValue(1)->maxValue(90)->default(14)->required()->helperText('An approval request nobody answers lapses after this long.'),
         ];
     }

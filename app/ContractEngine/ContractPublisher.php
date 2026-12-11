@@ -2,6 +2,7 @@
 
 namespace App\ContractEngine;
 
+use App\ContractEngine\Blocks\ApprovalBlock;
 use App\ContractEngine\Blocks\BlockRegistry;
 use App\Enums\AllowanceMode;
 use App\Enums\ContractPartName;
@@ -11,6 +12,7 @@ use App\Models\ContractPart;
 use App\Models\ContractVersion;
 use App\Support\ContractContext;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Lunar\Admin\Models\Staff;
 
 /**
@@ -93,7 +95,7 @@ final class ContractPublisher
     }
 
     /**
-     * Runs every block's own checks again on the stored data, so a version can never freeze a
+     * Runs every block's own rules and checks again on the stored data, so a version can never freeze a
      * block that went stale after it was saved (for example a decoration price for a product
      * that has since left the contract).
      *
@@ -105,8 +107,20 @@ final class ContractPublisher
     {
         foreach ($parts as $name => $blocks) {
             foreach ($blocks as $block) {
-                $this->registry->find(ContractPartName::from($name), $block['type'])->check($block['data']);
+                $definition = $this->registry->find(ContractPartName::from($name), $block['type']);
+
+                try {
+                    $definition->validate($block['data']);
+                } catch (ValidationException $e) {
+                    throw new ContractRulesRefused("The “{$definition->label()}” block has a setting that isn’t allowed: ".(collect($e->errors())->flatten()->first() ?? 'check it again.'));
+                }
             }
+        }
+
+        $data = $this->dataByType($parts);
+
+        if (($data['who_pays']['payer_model'] ?? null) === 'person' && ($data['approval']['mode'] ?? null) === 'over_allocation_only') {
+            throw new ContractRulesRefused('When the person pays for everything, “only orders past the allowance” has no meaning. In Approval, choose one of: '.collect(ApprovalBlock::MODES)->except('over_allocation_only')->implode('; ').'.');
         }
     }
 

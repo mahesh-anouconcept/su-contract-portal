@@ -140,7 +140,7 @@ describe('money and numbers', function () {
             ->and(fn () => tidy(ContractPartName::Ordering, 'who_can_order', ['who_orders' => 'none', 'order_edit_hours' => 24]))->toThrow(ValidationException::class)
             ->and(fn () => tidy(ContractPartName::Ordering, 'allowance', ['period_months' => 7, 'reset_basis' => 'anniversary', 'retroactive_policy' => 'cover', 'cover_days' => 60]))->toThrow(ValidationException::class)
             ->and(fn () => tidy(ContractPartName::Ordering, 'allowance', ['period_months' => 12, 'reset_basis' => 'fixed_date', 'retroactive_policy' => 'cover', 'cover_days' => 60]))->toThrow(ValidationException::class)
-            ->and(fn () => tidy(ContractPartName::Ordering, 'approval', ['approver' => 'manager', 'expiry_days' => 0]))->toThrow(ValidationException::class)
+            ->and(fn () => tidy(ContractPartName::Ordering, 'approval', ['mode' => 'su', 'expiry_days' => 0]))->toThrow(ValidationException::class)
             ->and(fn () => tidy(ContractPartName::Returns, 'returns', ['return_days' => 30, 'reasons' => []]))->toThrow(ValidationException::class)
             ->and(fn () => tidy(ContractPartName::Invoices, 'invoice_schedule', ['billing_cycle_days' => 21, 'recipient_name' => 'A', 'recipient_email' => 'a@example.com', 'payment_terms_days' => 14]))->toThrow(ValidationException::class)
             ->and(fn () => tidy(ContractPartName::Invoices, 'invoice_schedule', ['recipient_name' => 'A', 'recipient_email' => 'a@example.com', 'payment_terms_days' => 14]))->toThrow(ValidationException::class)
@@ -262,7 +262,7 @@ describe('decoration', function () {
 
 it('lists what stops a part going live', function () {
     expect($this->registry->missing(ContractPartName::Returns, []))->toBe(['A contract can’t go live without a returns rule.'])
-        ->and($this->registry->missing(ContractPartName::Ordering, [['type' => 'custom_fields', 'key' => 'k', 'data' => ['fields' => []]]]))->toBe(['Add the “Who can order” block.', 'Finish the “Add your own fields” block.']);
+        ->and($this->registry->missing(ContractPartName::Ordering, [['type' => 'custom_fields', 'key' => 'k', 'data' => ['fields' => []]]]))->toBe(['Add the “Who can order” block.', 'Add the “Approval” block.', 'Finish the “Add your own fields” block.']);
 });
 
 it('saves a part only for staff who may change contracts', function () {
@@ -279,4 +279,35 @@ it('refuses to change an ended contract', function () {
     $this->contract->forceFill(['status' => ContractStatus::Ended])->save();
 
     expect(fn () => saveBuilderPart('returns', builderBlocks()['returns'], $this->by))->toThrow(ContractRulesRefused::class);
+});
+
+describe('approval block', function () {
+    it('keeps each mode the order engine knows, and the approver only for over-allowance orders', function () {
+        foreach (['none', 'su', 'client_admin', 'both'] as $mode) {
+            expect(tidy(ContractPartName::Ordering, 'approval', ['mode' => $mode, 'over_allocation_approver' => 'client_admin', 'expiry_days' => 14]))
+                ->toBe(['mode' => $mode, 'over_allocation_approver' => null, 'expiry_days' => 14]);
+        }
+
+        expect(tidy(ContractPartName::Ordering, 'approval', ['mode' => 'over_allocation_only', 'over_allocation_approver' => 'client_admin', 'expiry_days' => 14]))
+            ->toBe(['mode' => 'over_allocation_only', 'over_allocation_approver' => 'client_admin', 'expiry_days' => 14]);
+    });
+
+    it('refuses the manager approver, an unknown mode or approver, the old approver key, and a missing approver for over-allowance orders', function (array $data) {
+        tidy(ContractPartName::Ordering, 'approval', $data);
+    })->with([
+        'manager as mode' => [['mode' => 'manager', 'expiry_days' => 14]],
+        'manager as approver' => [['mode' => 'over_allocation_only', 'over_allocation_approver' => 'manager', 'expiry_days' => 14]],
+        'unknown mode' => [['mode' => 'whenever', 'expiry_days' => 14]],
+        'no mode' => [['expiry_days' => 14]],
+        'the old key alone' => [['approver' => 'client_admin', 'expiry_days' => 14]],
+        'no approver for over-allowance orders' => [['mode' => 'over_allocation_only', 'expiry_days' => 14]],
+    ])->throws(ValidationException::class);
+
+    it('refuses an unknown payer model and a missing card setting', function (array $data) {
+        tidy(ContractPartName::Payments, 'who_pays', $data);
+    })->with([
+        'unknown model' => [['payer_model' => 'everyone', 'card_extras_allowed' => true]],
+        'old keys' => [['card_extras' => true]],
+        'no card setting' => [['payer_model' => 'allowance']],
+    ])->throws(ValidationException::class);
 });

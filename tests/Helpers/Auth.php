@@ -148,6 +148,8 @@ function clientWorld(?array $ceiling = null, bool $published = true): array
     app(ContractContext::class)->set($contract);
     if ($published) {
         setCeiling($contract, $ceiling ?? P::all());
+        // Publishing saves the contract again (client name, updated_at), so the instance above is stale.
+        $contract->refresh();
     }
 
     $main = Account::factory()->create(['name' => 'Head office']);

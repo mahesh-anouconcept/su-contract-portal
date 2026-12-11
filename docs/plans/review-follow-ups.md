@@ -255,6 +255,23 @@ Each item is a later fix task. It is not a merge condition, unless it is marked 
 1. **Demo branch:** `DemoSeeder.php` (about line 757) skips orders written in the old breakdown shape. Remove that workaround when the demo branch is rebased onto B1.
 2. **`ShipmentSync` re-alert:** the hourly-or-faster sync uses a 1-day alert key; fine. `DeliveredSweep` uses 23 hours so a daily sweep re-alerts every day.
 
+## B2 engine keys (PR #54) follow-ups (11/12/2026)
+1. **Per-person and per-rule approval overrides:** the builder has no form for them, so the engine paths (`people`, `rules` in the old `approvals` block, tie-breaking by strictness) were removed. If clients need "this department needs no approval", design the form and the engine together, and add the keys to the `approval` block.
+2. **`employer` model uses the allowance first:** an employer-pays-everything contract still takes units from the person's allowance for covered products, then the company pays the rest. The money is the same (the company pays), but the allowance balance falls. Decide whether `employer` should skip the allowance like `person` does.
+3. **`person` model ignores `card_extras_allowed`:** card is the only way to pay, so the setting does nothing. The builder form says so. Consider hiding the toggle when `person` is chosen.
+4. **Allowance, decoration, freight, invoice and staff-details keys** are still B4's: one source of truth each, or remove from the builder.
+5. **Demo seeder:** it publishes both key shapes (branch `claude/demo`). Remove the old shape when the demo branch is rebased onto B2.
+6. **Freight cannot be tested yet:** the journey tests cannot check freight in the who-pays split, because checkout writes no freight lines. Add the freight checks when B4 (or later) makes checkout write them.
+7. **Card lines on a `person` contract can move onto the allowance** through `AllowanceRequests` (line 49). This is deliberate: it needs a client request and staff approval.
+8. **`help_contact` should become a small optional builder block.** Do not remove it.
+
 ## B3 accounts and options (PR #53) follow-ups (11/12/2026)
 1. **Main admin who left:** `hasMainAdmin()` ignores `left_on`. Check that the leavers flow always replaces the main admin before the contract can run without one.
 2. **Race test:** the lock added to `addPerson`, `moveAccount` and `inviteMainAdmin` is tested only for the refusal. A real two-connection race test is not written.
+
+## B2 (PR #54) final review follow-ups (11/12/2026), planned for B4
+- `recheck` freezes the stored data, not the normalised output. A hand-written `"1"` publishes, then the engine refuses it. This is deny-safe.
+- `OrderApprovals.php:342` counts fully cancelled lines. It matters only for `restart()`.
+- Real-path journeys for the employer and person payer models through ship, invoice and return.
+- On a person contract, the staff allowance cover is not blocked.
+- Two rare search flakes: `StaffScreensTest.php:83` ("Ivy" matches faker emails) and `OrdersDeskTest.php:130` (an order number can match digits in a faker email).

@@ -11,6 +11,7 @@ use App\Emails\EmailLink;
 use App\Emails\OrderEmails;
 use App\Enums\ApprovalMode;
 use App\Enums\OrderState;
+use App\Lunar\Models\OrderLine;
 use App\Models\Account;
 use App\Models\Membership;
 use App\Models\OrderApproval;
@@ -338,7 +339,7 @@ final class OrderApprovals
     {
         return match ($mode) {
             ApprovalMode::None => false,
-            ApprovalMode::OverAllocationOnly => $order->card_total_cents > 0,
+            ApprovalMode::OverAllocationOnly => OrderRules::pastAllowance($order->version, OrderLine::query()->where('order_id', $order->order_id)->where('line_type', 'product')->pluck('allowance_group_id')),
             default => true,
         };
     }

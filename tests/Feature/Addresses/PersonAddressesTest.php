@@ -316,10 +316,10 @@ describe('the prompt and ordering', function () {
         $user = $this->w['eastUser'];
         expect($this->addresses->needsAddress($user))->toBeFalse();
 
-        publishVersion(contractParts(['branch']));
+        publishContractVersion(contractParts(['branch']));
         expect($this->addresses->needsAddress($user))->toBeFalse();
 
-        publishVersion(contractParts(['person']));
+        publishContractVersion(contractParts(['person']));
         expect($this->addresses->needsAddress($user))->toBeTrue();
 
         $this->addresses->save($user, null, addressInput(), actAs($user));
@@ -327,7 +327,7 @@ describe('the prompt and ordering', function () {
     });
 
     it('offers "needs address" without an address when people’s own addresses are allowed, and the address with one', function () {
-        publishVersion(contractParts(['person']));
+        publishContractVersion(contractParts(['person']));
         $user = actAs($this->w['eastUser']);
         $rules = app(DeliveryRules::class);
 
@@ -342,7 +342,7 @@ describe('the prompt and ordering', function () {
     });
 
     it('lets an admin above the wearer add the address at checkout, audited, and resolves to it', function () {
-        publishVersion(contractParts(['person']));
+        publishContractVersion(contractParts(['person']));
         $this->w['branchAdminRole']->forceFill(['permissions' => [...$this->w['branchAdminRole']->permissions, P::ORDER_FOR_OTHERS]])->save();
         $admin = actAs($this->w['eastAdmin']);
         $rules = app(DeliveryRules::class);
@@ -362,7 +362,7 @@ describe('the prompt and ordering', function () {
     });
 
     it('still refuses ordering when the orderer may not edit the wearer’s address', function (Closure $setup) {
-        publishVersion(contractParts(['person']));
+        publishContractVersion(contractParts(['person']));
         [$orderer, $wearer, $refusal] = $setup->call($this);
         actAs($orderer);
         $rules = app(DeliveryRules::class);
@@ -384,7 +384,7 @@ describe('the prompt and ordering', function () {
     ]);
 
     it('keeps the other choices when the orderer may not edit the wearer’s address', function () {
-        publishVersion(contractParts(['branch', 'person']));
+        publishContractVersion(contractParts(['branch', 'person']));
         giveAddress($this->w['east']);
         $this->w['branchAdminRole']->forceFill(['permissions' => [P::ORDER_FOR_OTHERS]])->save();
         actAs($this->w['eastAdmin']);
@@ -395,7 +395,7 @@ describe('the prompt and ordering', function () {
     });
 
     it('refuses a first address when the wearer got one in the meantime', function () {
-        publishVersion(contractParts(['person']));
+        publishContractVersion(contractParts(['person']));
         $admin = actAs($this->w['eastAdmin']);
         $this->addresses->save($this->w['eastUser'], null, addressInput(), actAs($this->w['eastUser']));
         actAs($admin);
@@ -406,7 +406,7 @@ describe('the prompt and ordering', function () {
     });
 
     it('refuses a wearer from another contract', function () {
-        publishVersion(contractParts(['person']));
+        publishContractVersion(contractParts(['person']));
         $foreign = inContract(Contract::factory()->create(), fn () => clientMember(Account::factory()->create(), null, mainAdmin: true));
         actAs($this->w['owner']);
 
@@ -415,7 +415,7 @@ describe('the prompt and ordering', function () {
     });
 
     it('allows ordering without an address when the contract delivers to branches', function () {
-        publishVersion(contractParts(['branch']));
+        publishContractVersion(contractParts(['branch']));
         giveAddress($this->w['east']);
         $user = actAs($this->w['eastUser']);
 
@@ -423,7 +423,7 @@ describe('the prompt and ordering', function () {
     });
 
     it('never offers another person’s address key', function () {
-        publishVersion(contractParts(['person']));
+        publishContractVersion(contractParts(['person']));
         $other = $this->addresses->save($this->w['westUser'], null, addressInput(['line_one' => '5 West Road']), actAs($this->w['westUser']));
         $user = actAs($this->w['eastUser']);
         $mine = $this->addresses->save($user, null, addressInput(), $user);
@@ -433,7 +433,7 @@ describe('the prompt and ordering', function () {
     });
 
     it('keeps the copy on an order unchanged after the address is edited', function () {
-        publishVersion(contractParts(['person']));
+        publishContractVersion(contractParts(['person']));
         $user = actAs($this->w['eastUser']);
         $row = $this->addresses->save($user, null, addressInput(), $user);
         $copy = app(DeliveryRules::class)->resolve($user, 'person:'.$row->id)->toOrderAddress();

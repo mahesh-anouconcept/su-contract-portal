@@ -25,18 +25,28 @@ function lunarOrder(): Order
 }
 
 /**
- * A contract's parts with the "who pays" and approval blocks.
+ * A contract's parts with the "who pays" and approval blocks, in the builder's keys. Give them to
+ * publishContractVersion(), which saves and publishes them through the builder's own services.
  *
- * @param  array<string, mixed>  $whoPays
- * @param  array<string, mixed>  $approvals
+ * @param  array<string, mixed>  $whoPays  `payer_model` (allowance, employer, person) and `card_extras_allowed`
+ * @param  array<string, mixed>  $approvals  `mode`, `over_allocation_approver`, `expiry_days`
  * @return array<string, mixed>
  */
-function orderParts(array $whoPays = ['card_extras' => true], array $approvals = ['mode' => 'su']): array
+function orderRuleParts(array $whoPays = ['payer_model' => 'allowance', 'card_extras_allowed' => true], array $approvals = ['mode' => 'su']): array
 {
+    $approval = ['expiry_days' => 14, ...$approvals];
+
+    if ($approval['mode'] === 'over_allocation_only') {
+        $approval += ['over_allocation_approver' => 'su'];
+    }
+
     return [
         ...contractParts(),
         'payments' => [['type' => 'who_pays', 'data' => $whoPays]],
-        'ordering' => [['type' => 'approvals', 'data' => $approvals]],
+        'ordering' => [
+            ['type' => 'who_can_order', 'data' => ['who_orders' => 'both', 'order_edit_hours' => 24]],
+            ['type' => 'approval', 'data' => $approval],
+        ],
     ];
 }
 
@@ -48,12 +58,13 @@ function orderParts(array $whoPays = ['card_extras' => true], array $approvals =
  * @param  array<string, mixed>  $approvals
  * @return array<string, mixed>
  */
-function orderWorld(array $whoPays = ['card_extras' => true], array $approvals = ['mode' => 'su'], int $allowance = 2): array
+function orderWorld(array $whoPays = ['payer_model' => 'allowance', 'card_extras_allowed' => true], array $approvals = ['mode' => 'su'], int $allowance = 2): array
 {
     useStubOrders();
     Currency::query()->where('code', 'AUD')->firstOr(fn () => Currency::factory()->create(['code' => 'AUD', 'decimal_places' => 2, 'default' => true]));
     $w = clientWorld();
-    $w['version'] = publishVersion(orderParts($whoPays, $approvals));
+    $w['version'] = publishContractVersion(orderRuleParts($whoPays, $approvals));
+    $w['contract']->refresh(); // publishing saved the contract again
     $w['product'] = contractProduct();
     $w['tops'] = allowanceGroup('Tops', [$w['product']], [['kind' => 'replacement', 'quantity' => $allowance]]);
 

@@ -48,7 +48,7 @@ final class OrderSubmission
 
             $placed = $this->lines->ofOrder($orderId);
             $pays = OrderRules::whoPays($locked->version);
-            $this->assertLines($placed, $wearer, $pays['employer_pays_all']);
+            $this->assertLines($placed, $wearer, $pays['employer_pays_all'], $pays['person_pays_all']);
             $totals = PayerSplit::totals($placed);
 
             if ($totals['card_cents'] > 0 && ! $pays['card_extras']) {
@@ -69,7 +69,7 @@ final class OrderSubmission
                 'employer_total_cents' => $totals['employer_cents'],
                 'card_total_cents' => $totals['card_cents'],
                 'gst_total_cents' => $totals['gst_cents'],
-                'approval_mode' => OrderRules::approvalMode($locked->version, $buyer),
+                'approval_mode' => OrderRules::approvalMode($locked->version),
                 'submitted_at' => now(),
             ])->save();
 
@@ -105,7 +105,7 @@ final class OrderSubmission
     }
 
     /** @param  list<PlacedLine>  $placed */
-    private function assertLines(array $placed, Membership $wearer, bool $employerPaysAll): void
+    private function assertLines(array $placed, Membership $wearer, bool $employerPaysAll, bool $personPaysAll): void
     {
         if ($placed === []) {
             throw new OrderRefused('There is nothing in this order.');
@@ -119,7 +119,7 @@ final class OrderSubmission
 
         foreach ($placed as $line) {
             // A line paid by the employer must come out of the allowance, unless the contract says the employer pays everything.
-            $employerOk = $line->payer !== Payer::Employer || $line->allowanceGroupId !== null || $employerPaysAll;
+            $employerOk = $line->payer !== Payer::Employer || (! $personPaysAll && ($line->allowanceGroupId !== null || $employerPaysAll));
             $groupOk = $line->allowanceGroupId === null || $line->allowanceGroupId === $this->rules->groupOfProduct($line->productId);
             $consistent = $line->membershipId === $wearer->getKey()
                 && $line->quantity >= 1 && $line->unitCents >= 0
