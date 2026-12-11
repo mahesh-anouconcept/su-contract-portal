@@ -3,8 +3,10 @@
 namespace App\Orders;
 
 use App\Enums\OrderState;
+use App\Lunar\Models\OrderLine;
 use App\Models\OrderDetail;
 use App\Models\OrderStateChange;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -28,7 +30,7 @@ final class OrderStates
     /** Locks the order's row for the rest of the transaction. Another contract's order is not found. */
     public function lock(int $orderId): OrderDetail
     {
-        return OrderDetail::query()->where('order_id', $orderId)->lockForUpdate()->firstOrFail();
+        return OrderDetail::query()->where('order_id', $orderId)->lockForWrite()->firstOrFail();
     }
 
     /**
@@ -55,6 +57,23 @@ final class OrderStates
             'actor_label' => $actor->label,
             'reason' => $reason === null ? null : mb_substr(trim($reason), 0, 500),
         ])->save();
+
+        if ($to === OrderState::Delivered) {
+            $this->stampDelivered($locked->order_id);
+        }
+    }
+
+    /**
+     * Writes the Sydney delivery date on every line of the order (the allowance cover window counts
+     * from it). One save per line, so each change is audited.
+     */
+    private function stampDelivered(int $orderId): void
+    {
+        $day = CarbonImmutable::now('Australia/Sydney')->toDateString();
+
+        foreach (OrderLine::query()->where('order_id', $orderId)->get() as $line) {
+            $line->forceFill(['delivered_on' => $day])->save();
+        }
     }
 
     /**

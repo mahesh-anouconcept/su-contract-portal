@@ -49,7 +49,7 @@ final class ContractVersions
         return DB::transaction(function () use ($parts, $windows, $effectiveOn, $allowanceMode, $by): ContractVersion {
             $actor = StaffActor::require($by, self::PUBLISH_PERMISSION);
             // The contract row lock makes publishes in one contract run one after the other, so numbers never clash.
-            $contract = Contract::query()->whereKey($this->context->id())->lockForUpdate()->firstOrFail();
+            $contract = Contract::query()->whereKey($this->context->id())->lockForWrite()->firstOrFail();
 
             if (in_array($contract->status, [ContractStatus::Ended, ContractStatus::Archived], true)) {
                 throw new ContractRulesRefused('This contract has ended, so it can’t get a new version.');

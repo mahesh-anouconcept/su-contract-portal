@@ -11,6 +11,7 @@ use App\Lunar\Models\Price;
 use App\Models\AllowanceAccount;
 use App\Models\Membership;
 use App\Orders\OrderRefused;
+use App\Orders\OrderRules;
 use App\Orders\OrderSummary;
 use App\Orders\PayerSplit;
 use App\Orders\PricedItem;
@@ -160,6 +161,7 @@ final class Storefront
         }
 
         $covered = 0;
+        $employer = 0;
         $paid = 0;
         $pay = 0;
 
@@ -167,12 +169,15 @@ final class Storefront
             if ($line->payer === Payer::Employee) {
                 $paid += $line->quantity;
                 $pay += $line->lineTotalCents();
-            } else {
+            } elseif ($line->allowanceGroupId !== null) {
                 $covered += $line->quantity;
+            } else {
+                $employer += $line->quantity; // the employer pays everything on this contract, outside any allowance
             }
         }
 
         $message = match (true) {
+            $paid === 0 && $covered > 0 && $employer > 0 => "{$covered} covered by your allowance. The other {$employer} paid by your employer.",
             $paid === 0 && $covered > 0 => 'Covered by your allowance.',
             $covered > 0 => "{$covered} covered by your allowance. You pay ".OrderSummary::dollars($pay).' for the other '.$paid.'.',
             $pay > 0 => 'You pay '.OrderSummary::dollars($pay).'.',
@@ -189,7 +194,10 @@ final class Storefront
      */
     public function allowanceSummary(?Membership $person): array
     {
-        if ($person === null) {
+        $version = $this->versions->live();
+
+        // Where the person pays for everything, the allowance is not used, so there is nothing to show.
+        if ($person === null || $version === null || OrderRules::whoPays($version)['person_pays_all']) {
             return [];
         }
 

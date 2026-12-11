@@ -76,11 +76,19 @@ it('refuses a part that has blocks but not its required one', function () {
     expect(fn () => publishContract())->toThrow(ContractRulesRefused::class);
 });
 
+it('refuses to publish without an approval block: the ordering part lists it as missing', function () {
+    completeContract($this->by, ['ordering' => [['type' => 'who_can_order', 'data' => ['who_orders' => 'both', 'order_edit_hours' => 24]]]]);
+
+    expect($this->publisher->missing())->toBe(['ordering' => ['Add the “Approval” block.']])
+        ->and(fn () => publishContract())->toThrow(ContractRulesRefused::class, 'finish every part')
+        ->and(ContractVersion::query()->count())->toBe(0);
+});
+
 it('publishes once every part is complete: a 12C version, the contract goes live', function () {
     completeContract($this->by, [
         'ordering' => [
             ['type' => 'who_can_order', 'data' => ['who_orders' => 'both', 'order_edit_hours' => 48]],
-            ['type' => 'approval', 'data' => ['approver' => 'client_admin', 'expiry_days' => 7]],
+            ['type' => 'approval', 'data' => ['mode' => 'client_admin', 'expiry_days' => 7]],
             ['type' => 'custom_fields', 'data' => ['fields' => [['label' => 'PO number', 'type' => 'text', 'filled_by' => 'orderer', 'shows_on' => ['order_form'], 'required' => true]]]],
         ],
         'returns' => [['type' => 'returns', 'data' => ['return_days' => 14, 'reasons' => ['Faulty']]]],

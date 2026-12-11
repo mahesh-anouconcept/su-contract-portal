@@ -6,6 +6,7 @@ use App\Auth\PanelAccess;
 use App\Auth\StaffContractGrants;
 use App\Auth\StaffContracts;
 use App\Auth\StaffRoles;
+use App\ContractEngine\AccountTree;
 use App\Enums\ContractStatus;
 use App\Models\Contract;
 use BackedEnum;
@@ -83,10 +84,12 @@ class ContractList extends Page implements HasTable
 
                     $by = Auth::guard(StaffRoles::GUARD)->user();
                     // One transaction: a limited staff member must be able to open the contract they just made,
-                    // so the contract never exists without the grant.
+                    // so the contract never exists without the grant or its head office.
                     $contract = DB::transaction(function () use ($data, $by): Contract {
                         $contract = new Contract(['name' => trim(preg_replace('/\p{Cc}/u', '', (string) $data['name']) ?? ''), 'status' => ContractStatus::Draft]);
                         $contract->save();
+                        // Every contract has a head office from the start: the first person invited belongs to it.
+                        app(AccountTree::class)->createHeadOffice($contract);
 
                         if ($by instanceof Staff) {
                             app(StaffContractGrants::class)->grantToCreator($contract, $by);

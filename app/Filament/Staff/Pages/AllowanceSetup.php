@@ -9,11 +9,9 @@ use App\Lunar\Models\ContractProduct;
 use App\Models\Account;
 use App\Models\AllowanceGroup;
 use App\Models\AllowanceRule;
-use App\Models\AllowanceSettings;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
-use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -69,7 +67,6 @@ class AllowanceSetup extends Page implements HasTable
     {
         return [
             $this->chooseContractAction(),
-            $this->settingsAction()->visible(fn (): bool => $this->contractId !== null),
             $this->groupAction(null)->visible(fn (): bool => $this->contractId !== null),
         ];
     }
@@ -97,42 +94,6 @@ class AllowanceSetup extends Page implements HasTable
                     ->modalDescription('Only a group nobody has an allowance in yet can be deleted.')
                     ->action(fn (AllowanceGroup $record) => Outcome::run(fn () => app(AllowanceRules::class)->deleteGroup($record, self::actor()), 'Group deleted')),
             ]);
-    }
-
-    private function settingsAction(): Action
-    {
-        return Action::make('settings')
-            ->label('Reset settings')
-            ->icon('heroicon-m-calendar-days')
-            ->color('gray')
-            ->modalWidth(Width::Large)
-            ->fillForm(function (): array {
-                $settings = AllowanceSettings::current();
-
-                return [
-                    'reset_basis' => $settings->reset_basis,
-                    'anchor_date' => $settings->anchor_date?->toDateString(),
-                    'period_months' => $settings->period_months,
-                    'cover_window_days' => $settings->cover_window_days,
-                ];
-            })
-            ->schema([
-                Select::make('reset_basis')->label('Allowances reset on')->required()->live()
-                    ->options([AllowanceSettings::ANNIVERSARY => 'Each person’s start-date anniversary', AllowanceSettings::FIXED_DATE => 'A fixed date for everyone']),
-                DatePicker::make('anchor_date')->label('Periods start from')->native(false)
-                    ->visible(fn ($get): bool => $get('reset_basis') === AllowanceSettings::FIXED_DATE)
-                    ->required(fn ($get): bool => $get('reset_basis') === AllowanceSettings::FIXED_DATE),
-                Select::make('period_months')->label('Each period lasts')->required()
-                    ->options(collect(AllowanceSettings::PERIODS)->mapWithKeys(fn (int $months): array => [$months => "{$months} months"])->all()),
-                TextInput::make('cover_window_days')->label('Cover window (days after delivery)')->required()->integer()->minValue(0)->maxValue(365),
-            ])
-            ->action(fn (array $data) => Outcome::run(fn () => app(AllowanceRules::class)->saveSettings(
-                (string) $data['reset_basis'],
-                filled($data['anchor_date'] ?? null) ? substr((string) $data['anchor_date'], 0, 10) : null,
-                (int) $data['period_months'],
-                (int) $data['cover_window_days'],
-                self::actor(),
-            ), 'Settings saved'));
     }
 
     private function groupAction(?string $name): Action

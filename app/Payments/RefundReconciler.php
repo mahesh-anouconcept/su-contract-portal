@@ -33,7 +33,7 @@ final class RefundReconciler
                 return 'ignored:no_request_id';
             }
 
-            $request = RefundRequest::query()->whereKey((int) $requestId)->lockForUpdate()->first();
+            $request = RefundRequest::query()->whereKey((int) $requestId)->lockForWrite()->first();
 
             if ($request === null) {
                 return 'ignored:unknown_request';

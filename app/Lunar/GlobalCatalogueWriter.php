@@ -43,7 +43,7 @@ final class GlobalCatalogueWriter
                     throw new StaleRecord;
                 }
 
-                $current = $record->newQuery()->whereKey($record->getKey())->lockForUpdate()->first();
+                $current = $record->newQuery()->whereKey($record->getKey())->lockForWrite()->first();
                 if ($current === null) {
                     throw new StaleRecord;
                 }

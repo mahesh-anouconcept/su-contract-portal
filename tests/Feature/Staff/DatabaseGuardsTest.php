@@ -164,7 +164,7 @@ it('takes the staff-access lock before locking the invitee when an invitation is
     DB::disableQueryLog();
 
     $lock = $queries->search(fn (string $sql): bool => str_contains($sql, 'pg_advisory_xact_lock'));
-    $rowLock = $queries->search(fn (string $sql): bool => str_contains($sql, 'from "lunar_staff"') && str_contains($sql, 'for update'));
+    $rowLock = $queries->search(fn (string $sql): bool => str_contains($sql, 'from "lunar_staff"') && preg_match('/for (no key )?update/', $sql) === 1);
 
     expect($lock)->not->toBeFalse()->and($rowLock)->not->toBeFalse()->and($lock)->toBeLessThan($rowLock);
 });

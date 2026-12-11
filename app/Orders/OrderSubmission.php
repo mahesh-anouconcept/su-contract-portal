@@ -5,11 +5,11 @@ namespace App\Orders;
 use App\Allowances\AllowanceRules;
 use App\Allowances\Allowances;
 use App\Auth\ClientAccess;
-use App\Auth\ClientPermissions;
 use App\Emails\OrderEmails;
 use App\Enums\OrderState;
 use App\Enums\Payer;
 use App\Lunar\Models\ContractProduct;
+use App\Models\ContractVersion;
 use App\Models\Membership;
 use App\Models\OrderDetail;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -34,13 +34,14 @@ final class OrderSubmission
         private readonly Allowances $allowances,
         private readonly OrderApprovals $approvals,
         private readonly OrderEmails $emails,
+        private readonly WhoMayOrder $whoMayOrder,
     ) {}
 
     public function submit(int $orderId, Membership $wearer): OrderDetail
     {
         return DB::transaction(function () use ($orderId, $wearer): OrderDetail {
-            $buyer = $this->signedInBuyer($wearer);
             $locked = $this->states->lock($orderId);
+            $buyer = $this->signedInBuyer($wearer, $locked->version);
 
             if ($locked->state !== OrderState::Draft) {
                 throw new OrderRefused('This order has already been submitted.');
@@ -48,7 +49,7 @@ final class OrderSubmission
 
             $placed = $this->lines->ofOrder($orderId);
             $pays = OrderRules::whoPays($locked->version);
-            $this->assertLines($placed, $wearer, $pays['employer_pays_all']);
+            $this->assertLines($placed, $wearer, $pays['employer_pays_all'], $pays['person_pays_all']);
             $totals = PayerSplit::totals($placed);
 
             if ($totals['card_cents'] > 0 && ! $pays['card_extras']) {
@@ -69,7 +70,7 @@ final class OrderSubmission
                 'employer_total_cents' => $totals['employer_cents'],
                 'card_total_cents' => $totals['card_cents'],
                 'gst_total_cents' => $totals['gst_cents'],
-                'approval_mode' => OrderRules::approvalMode($locked->version, $buyer),
+                'approval_mode' => OrderRules::approvalMode($locked->version),
                 'submitted_at' => now(),
             ])->save();
 
@@ -88,8 +89,8 @@ final class OrderSubmission
         });
     }
 
-    /** The signed-in person is the buyer, and may order for themselves or for the wearer. */
-    private function signedInBuyer(Membership $wearer): Membership
+    /** The signed-in person is the buyer, and the order's pinned contract version lets them order for themselves or for the wearer. */
+    private function signedInBuyer(Membership $wearer, ContractVersion $version): Membership
     {
         $buyer = $this->access->current();
 
@@ -97,15 +98,13 @@ final class OrderSubmission
             throw new AuthorizationException('You don’t have permission to do that.');
         }
 
-        $allowed = $buyer->is($wearer)
-            ? $this->access->can($buyer, ClientPermissions::ORDER_OWN)
-            : $wearer->isActive() && $this->access->can($buyer, ClientPermissions::ORDER_FOR_OTHERS) && $this->access->canSee($buyer, $wearer);
+        $this->whoMayOrder->assertMayOrder($buyer, $wearer, $version);
 
-        return $allowed ? $buyer : throw new AuthorizationException('You don’t have permission to do that.');
+        return $buyer;
     }
 
     /** @param  list<PlacedLine>  $placed */
-    private function assertLines(array $placed, Membership $wearer, bool $employerPaysAll): void
+    private function assertLines(array $placed, Membership $wearer, bool $employerPaysAll, bool $personPaysAll): void
     {
         if ($placed === []) {
             throw new OrderRefused('There is nothing in this order.');
@@ -119,7 +118,7 @@ final class OrderSubmission
 
         foreach ($placed as $line) {
             // A line paid by the employer must come out of the allowance, unless the contract says the employer pays everything.
-            $employerOk = $line->payer !== Payer::Employer || $line->allowanceGroupId !== null || $employerPaysAll;
+            $employerOk = $line->payer !== Payer::Employer || (! $personPaysAll && ($line->allowanceGroupId !== null || $employerPaysAll));
             $groupOk = $line->allowanceGroupId === null || $line->allowanceGroupId === $this->rules->groupOfProduct($line->productId);
             $consistent = $line->membershipId === $wearer->getKey()
                 && $line->quantity >= 1 && $line->unitCents >= 0

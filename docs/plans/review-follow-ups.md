@@ -197,3 +197,85 @@ Each item is a later fix task. It is not a merge condition, unless it is marked 
 
 ## 11C (PR #47) follow-ups (11/12/2026)
 - Done (`LeaversShipStationTest`): the leaver against ShipStation push race. Both lock the order row first.
+
+## 16B-1 returns (PR #48) follow-ups (11/12/2026)
+- **Deadlock (lock order).** `Allowances::cover`, `adjust`, the allowance resets and `OrderExits::cancelRest` all lock allowance accounts before the audit head. `ReturnCompletion`, `leave` and Leavers take the audit head first. When two of them clash on the same account, Postgres aborts one. The rollback is clean and no money is lost. Fix: settle on one rule for when the audit head is taken, and align every caller.
+- **Stranded cover (main, money).** `cancelRest` on a card line that was covered before it shipped never releases the unshipped covers. One allowance unit stays charged, though it is not billed.
+- **Double subtraction.** In `Allowances::coverable`, a cover made after a return subtracts the returned covered units twice.
+- **Return emails to a leaver.** They still go to a buyer who has left. Decide whether to stop them. Keep the refunded email, because it is a money record.
+- **`return_days = 0`.** A client faulty request is refused after the delivery day and becomes staff only. This is documented and matches Fable decision 2.
+- Fixed in this PR: a client cannot request a return when the order's buyer or wearer is a leaver or deactivated. Only staff can (plan item 8).
+
+## 16A ShipStation (PR #45) follow-ups (11/12/2026)
+1. **`ShipmentSync`:** on a capped first run, `$since` uses `$started`, so pages that resume later can skip shipments. This only happens above 5,000 shipments in 8 days.
+2. **Client screens:** they still show the raw employer amount after cancel-the-rest. Affected: MyOrders, TeamOrders, TeamOrderExporter, OrderScreens and OrderSummary.
+3. **Task 15 billing:** bill net of cancelled units. Done in PR #44 (`InvoiceCancelledUnitsTest`).
+4. **Decoration lines:** give them a real parent line id when Task 8 writes them, then drop the matching heuristic in `OrderExits`.
+5. **`DeliveredSweep`:** orders with no `ship_date` are never delivered or billed, and no alert is raised.
+6. **`ShipStationOrders`:** failed orders at the head of the list can starve later orders (`limit * 3`).
+7. **`DispatchPage`:** staff cannot mark voided or skipped shipments as resolved.
+8. **`PollShipStation`:** the cache lock can outlive a run that was killed, for up to 240 seconds.
+9. **Webhook token:** it sits in the URL path, so it appears in access logs. Rotate it with "New webhook address" if the logs are exposed.
+
+## 11B reports (PR #46) follow-ups (11/12/2026)
+1. **`ActivityLog` masking:**
+   - The id pattern has no `\b`, so it hides ordinary values: `store_pickup` shows as `sto[hidden]`.
+   - The prefixes `in_`, `sub_` and `req_` are not covered.
+   - A bare `stripe` key is not hidden.
+   - The comment about the `charge` key is wrong.
+2. **Permission area sort:** it is 45, but the plan said 40. Invoices moved to 46 to avoid the clash.
+3. **`StaffContractLeakTest:232`:** the test has no assertion. Wrap it in `expect(...)->not->toThrow()`.
+
+## Task 15 invoices, final review follow-ups (11/12/2026)
+1. **Numbering test:** it does not exercise two real Sends, nor the `takeWithPdf` re-render path.
+2. **GST:** it can drift by 1 cent when a part return on one invoice is followed by a void of another invoice for the same line.
+3. **`MarkInvoiceEmailed`:** it still runs if the invoice was voided before the email went out. It then fails, and the failure is only logged.
+4. **`Billables::delivered()`:** it loads every delivered order on each run, but the job timeout is 45 seconds.
+5. **Rolled-back Send:** it leaves an orphan PDF file.
+6. **StepUpTest:** "refuses a code already used at sign in" uses the real clock, so it can fail on TOTP timing. Freeze time in the test.
+
+## 11C leavers (PR #47), final review follow-ups (11/12/2026)
+1. **Remove now:** a delivered order that is not yet invoiced does not block it. Add the rule "has an unbilled employer line".
+2. **Archived contracts:** they are never purged, so leavers there keep their name and email. Decide what happens, and document it.
+3. **`Membership::query()`:** it skips soft-deleted leavers in the purge.
+4. **Approvals:** an approval that starts mid-transaction can be missed in a small window. It fails safe: the step expires.
+5. **Leaver tests:** "two leavers at the same time" runs one after the other. Rename it, or add a real race.
+6. **`ApprovalPassedToStaff`:** add a negative test for limited staff outside the contract.
+7. **Expired staff email link:** it redirects to the client sign-in.
+8. **Plan checklist:** `docs/plans/task-11c-leavers.md` still has unticked review boxes. The work is done; tick them in the next 11C-area change.
+9. **Draft adjustment notes:** they do not block removal. Decision: accepted.
+10. **Session limit outside the panels:** routes outside the panels (exports, email links) do not check the 12-hour absolute session limit.
+
+## S2a OWASP hardening (PR #51), final review follow-ups (11/12/2026)
+1. **HTTPS redirect:** the `.htaccess` rule is skipped when a client sends `X-Forwarded-Proto: https` over plain HTTP. Secure cookies limit the effect.
+2. **Payment alerts:** the per-record alert key means a Stripe outage emails once per stale order (`sweep_stripe_error`). Consider grouping these.
+3. **Test depth:** `strictAuthorization` and the webhook throttle are tested by configuration only.
+
+## B1 real order journey (PR #52) follow-ups (11/12/2026)
+1. **Demo branch:** `DemoSeeder.php` (about line 757) skips orders written in the old breakdown shape. Remove that workaround when the demo branch is rebased onto B1.
+2. **`ShipmentSync` re-alert:** the hourly-or-faster sync uses a 1-day alert key; fine. `DeliveredSweep` uses 23 hours so a daily sweep re-alerts every day.
+
+## B2 engine keys (PR #54) follow-ups (11/12/2026)
+1. **Per-person and per-rule approval overrides:** the builder has no form for them, so the engine paths (`people`, `rules` in the old `approvals` block, tie-breaking by strictness) were removed. If clients need "this department needs no approval", design the form and the engine together, and add the keys to the `approval` block.
+2. **`employer` model uses the allowance first:** an employer-pays-everything contract still takes units from the person's allowance for covered products, then the company pays the rest. The money is the same (the company pays), but the allowance balance falls. Decide whether `employer` should skip the allowance like `person` does.
+3. **`person` model ignores `card_extras_allowed`:** card is the only way to pay, so the setting does nothing. The builder form says so. Consider hiding the toggle when `person` is chosen.
+4. **Allowance, decoration, freight, invoice and staff-details keys** are still B4's: one source of truth each, or remove from the builder.
+5. **Demo seeder:** it publishes both key shapes (branch `claude/demo`). Remove the old shape when the demo branch is rebased onto B2.
+6. **Freight cannot be tested yet:** the journey tests cannot check freight in the who-pays split, because checkout writes no freight lines. Add the freight checks when B4 (or later) makes checkout write them.
+7. **Card lines on a `person` contract can move onto the allowance** through `AllowanceRequests` (line 49). This is deliberate: it needs a client request and staff approval.
+8. **`help_contact` should become a small optional builder block.** Do not remove it.
+
+## B3 accounts and options (PR #53) follow-ups (11/12/2026)
+1. **Main admin who left:** `hasMainAdmin()` ignores `left_on`. Check that the leavers flow always replaces the main admin before the contract can run without one.
+2. **Race test:** the lock added to `addPerson`, `moveAccount` and `inviteMainAdmin` is tested only for the refusal. A real two-connection race test is not written.
+
+## B2 (PR #54) final review follow-ups (11/12/2026), planned for B4
+- `recheck` freezes the stored data, not the normalised output. A hand-written `"1"` publishes, then the engine refuses it. This is deny-safe.
+- `OrderApprovals.php:342` counts fully cancelled lines. It matters only for `restart()`.
+- Real-path journeys for the employer and person payer models through ship, invoice and return.
+- On a person contract, the staff allowance cover is not blocked.
+- Two rare search flakes: `StaffScreensTest.php:83` ("Ivy" matches faker emails) and `OrdersDeskTest.php:130` (an order number can match digits in a faker email).
+
+## B4a final review (PR #56) follow-ups (11/12/2026)
+- **Audit-head deadlock still possible in `ContractBranding::rotateEntryKey`** (`app/Branding/ContractBranding.php:87-88`). It changes the unique `entry_key` on the contract row. That lock blocks audit inserts for the contract, so it can still deadlock against the audit head. Fix later with a partial unique index, or by taking the audit head first.
+- **The generic `save()` keeps `lockForWrite` on purpose.** The interim reviewer raised this. The final reviewer confirmed it is correct.

@@ -8,6 +8,7 @@ use App\Enums\RefundStatus;
 use App\Models\Account;
 use App\Models\Audit;
 use App\Models\ClientRole;
+use App\Models\ContractVersion;
 use App\Models\Membership;
 use App\Models\OrderApproval;
 use App\Models\OrderStateChange;
@@ -142,43 +143,35 @@ describe('each approval mode', function () {
 });
 
 describe('which mode applies', function () {
-    it('takes a setting for the person first, then the most specific rule, then the contract default', function () {
+    it('reads each approval mode the builder writes, and over_allocation_approver', function () {
         $this->w = orderWorld(approvals: ['mode' => 'su']);
-        $user = $this->w['eastUser'];
-        $user->forceFill(['department' => 'Nursing', 'job_role' => 'Nurse'])->save();
-        $mode = fn (array $approvals): string => app()->make(OrderRules::class)::approvalMode(publishVersion(orderParts(approvals: $approvals)), $user->fresh())->value;
+        $mode = fn (array $approvals): string => OrderRules::approvalMode(publishContractVersion(orderRuleParts(approvals: $approvals)))->value;
 
-        expect($mode(['mode' => 'su']))->toBe('su')
-            ->and($mode(['mode' => 'su', 'rules' => [['mode' => 'none', 'department' => 'Nursing']]]))->toBe('none')
-            ->and($mode(['mode' => 'su', 'rules' => [['mode' => 'none', 'department' => 'Nursing'], ['mode' => 'both', 'department' => 'Nursing', 'job_role' => 'Nurse']]]))->toBe('both')
-            ->and($mode(['mode' => 'su', 'rules' => [['mode' => 'none', 'department' => 'Nursing'], ['mode' => 'client_admin', 'job_role' => 'Nurse']]]))->toBe('client_admin')
-            ->and($mode(['mode' => 'su', 'rules' => [['mode' => 'none', 'department' => 'Kitchen']]]))->toBe('su')
-            ->and($mode(['mode' => 'su', 'rules' => [['mode' => 'both', 'department' => 'Nursing']], 'people' => [['membership_id' => $user->id, 'mode' => 'none']]]))->toBe('none')
-            ->and($mode(['mode' => 'none', 'rules' => [['mode' => 'client_admin', 'account_id' => $user->account_id]]]))->toBe('client_admin');
+        foreach (['none', 'su', 'client_admin', 'both', 'over_allocation_only'] as $each) {
+            expect($mode(['mode' => $each]))->toBe($each);
+        }
+
+        $client = publishContractVersion(orderRuleParts(approvals: ['mode' => 'over_allocation_only', 'over_allocation_approver' => 'client_admin']));
+        $su = publishContractVersion(orderRuleParts(approvals: ['mode' => 'over_allocation_only', 'over_allocation_approver' => 'su']));
+
+        expect(OrderRules::overAllocationApprover($client))->toBe('client_admin')->and(OrderRules::overAllocationApprover($su))->toBe('su');
     });
 
-    it('breaks a tie between equally specific rules with the stricter mode', function () {
-        $this->w = orderWorld();
-        $user = $this->w['eastUser'];
-        $user->forceFill(['department' => 'Nursing', 'job_role' => 'Nurse'])->save();
-        $version = publishVersion(orderParts(approvals: ['mode' => 'none', 'rules' => [['mode' => 'client_admin', 'department' => 'Nursing'], ['mode' => 'su', 'job_role' => 'Nurse']]]));
+    it('requires Southern Uniforms approval when a version has no approval block, and refuses a mode or approver it doesn’t know', function () {
+        $snapshot = fn (array $block): ContractVersion => (new ContractVersion)->forceFill(['snapshot' => ['parts' => ['ordering' => $block === [] ? [] : [['type' => 'approval', 'key' => 'k', 'data' => $block]]], 'windows' => []]]);
 
-        expect(OrderRules::approvalMode($version, $user->fresh())->value)->toBe('su');
-    });
-
-    it('requires Southern Uniforms approval when the contract has no approval settings, and refuses a mode it doesn’t know', function () {
-        $this->w = orderWorld();
-        $user = $this->w['eastUser'];
-
-        expect(OrderRules::approvalMode(publishVersion(contractParts()), $user)->value)->toBe('su')
-            ->and(fn () => OrderRules::approvalMode(publishVersion(orderParts(approvals: ['mode' => 'whenever'])), $user))
-            ->toThrow(ContractRulesRefused::class);
+        expect(OrderRules::approvalMode($snapshot([]))->value)->toBe('su')
+            ->and(OrderRules::overAllocationApprover($snapshot([])))->toBe('su')
+            ->and(fn () => OrderRules::approvalMode($snapshot(['mode' => 'whenever'])))->toThrow(ContractRulesRefused::class)
+            ->and(fn () => OrderRules::approvalMode($snapshot(['mode' => 'manager'])))->toThrow(ContractRulesRefused::class)
+            ->and(fn () => OrderRules::approvalMode($snapshot(['approver' => 'su'])))->toThrow(ContractRulesRefused::class)
+            ->and(fn () => OrderRules::overAllocationApprover($snapshot(['mode' => 'over_allocation_only', 'over_allocation_approver' => 'manager'])))->toThrow(ContractRulesRefused::class);
     });
 
     it('uses the version the order was placed under, not a newer one', function () {
         $this->w = orderWorld(approvals: ['mode' => 'su']);
         $id = eastOrder();
-        publishVersion(orderParts(approvals: ['mode' => 'none']));
+        publishContractVersion(orderRuleParts(approvals: ['mode' => 'none']));
 
         $second = eastOrder();
         expect(stateOf($id))->toBe('awaiting_approval')->and(stateOf($second))->toBe('approved')
@@ -201,9 +194,9 @@ describe('when no client approver is eligible', function () {
     it('sends the order to Southern Uniforms when nobody above the buyer may approve', function () {
         $this->w = clientWorld(ceiling: array_values(array_diff(P::all(), [P::APPROVE_ORDERS])));
         useStubOrders();
-        $parts = orderParts(approvals: ['mode' => 'client_admin']);
+        $parts = orderRuleParts(approvals: ['mode' => 'client_admin']);
         $parts['client_access'] = [['type' => 'access_ceiling', 'data' => ['permissions' => array_values(array_diff(P::all(), [P::APPROVE_ORDERS]))]]];
-        publishVersion($parts);
+        publishContractVersion($parts);
         $this->w['product'] = contractProduct();
         $this->w['tops'] = allowanceGroup('Tops', [$this->w['product']]);
         app(Allowances::class)->start($this->w['eastUser']);

@@ -43,7 +43,7 @@ function openAs(Membership $person, bool $http = false): void
 
 describe('the prompt', function () {
     it('shows while there is no address and the contract delivers to people, and stops once one is added', function () {
-        publishVersion(contractParts(['person']));
+        publishContractVersion(contractParts(['person']));
         openAs($this->w['eastUser'], http: true);
         $this->get('/')->assertOk()->assertSee('Add your delivery address so your orders can be sent to you');
 
@@ -56,7 +56,7 @@ describe('the prompt', function () {
     });
 
     it('does not show when the contract delivers to branches', function () {
-        publishVersion(contractParts(['branch']));
+        publishContractVersion(contractParts(['branch']));
         openAs($this->w['eastUser']);
 
         $this->get('/')->assertOk()->assertDontSee('Add your delivery address so your orders');

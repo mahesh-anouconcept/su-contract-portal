@@ -29,6 +29,6 @@ class PaymentsServiceProvider extends ServiceProvider
             return new StripeClient(['api_key' => $secret]);
         });
 
-        $this->app->bindIf(PaymentAlerts::class, LogPaymentAlerts::class);
+        $this->app->bindIf(PaymentAlerts::class, MailPaymentAlerts::class);
     }
 }

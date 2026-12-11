@@ -16,11 +16,17 @@ enum EmailType: string
     case InvoiceSent = 'invoice_sent';
     case CardReceipt = 'card_receipt';
     case Refund = 'refund';
+    case ReturnRequested = 'return_requested';
+    case ReturnDecision = 'return_decision';
+    case ReturnReceived = 'return_received';
+    case ReturnCompleted = 'return_completed';
     case Invitation = 'invitation';
     case AddressReminder = 'address_reminder';
     case PasswordReset = 'password_reset';
     case StaffInvitation = 'staff_invitation';
     case SystemAlert = 'system_alert';
+    case SecurityAlert = 'security_alert';
+    case AccountChanged = 'account_changed';
 
     public function label(): string
     {
@@ -33,11 +39,17 @@ enum EmailType: string
             self::InvoiceSent => 'Invoice sent',
             self::CardReceipt => 'Card payment receipt',
             self::Refund => 'Refund',
+            self::ReturnRequested => 'Return requested',
+            self::ReturnDecision => 'Return approved or rejected',
+            self::ReturnReceived => 'Return received',
+            self::ReturnCompleted => 'Return completed (refund or credit)',
             self::Invitation => 'Invitation to the portal',
             self::AddressReminder => 'Reminder to add a delivery address',
             self::PasswordReset => 'Password reset',
             self::StaffInvitation => 'Staff invitation',
             self::SystemAlert => 'System alert',
+            self::SecurityAlert => 'Security alert (super admin)',
+            self::AccountChanged => 'Sign-in details changed',
         };
     }
 
@@ -50,13 +62,13 @@ enum EmailType: string
     /** @return list<self> */
     public static function contractless(): array
     {
-        return [self::PasswordReset, self::StaffInvitation, self::SystemAlert];
+        return [self::PasswordReset, self::StaffInvitation, self::SystemAlert, self::SecurityAlert, self::AccountChanged];
     }
 
     /** Money, access and approval emails, and every contract-less email: never switched off. */
     public function required(): bool
     {
-        return ! in_array($this, [self::OrderConfirmation, self::ApprovalResult, self::Shipped, self::AddressReminder], true);
+        return ! in_array($this, [self::OrderConfirmation, self::ApprovalResult, self::Shipped, self::ReturnRequested, self::ReturnDecision, self::ReturnReceived, self::AddressReminder], true);
     }
 
     /** Only these can be switched off per contract. */

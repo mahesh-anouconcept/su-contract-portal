@@ -34,7 +34,7 @@ final class BusinessDetailsStore
                 'payment_details' => ['nullable', 'string', 'max:500'],
             ])->validate();
 
-            $row = BusinessDetails::query()->lockForUpdate()->first() ?? new BusinessDetails;
+            $row = BusinessDetails::query()->lockForWrite()->first() ?? new BusinessDetails;
             $row->forceFill([
                 'legal_name' => trim($clean['legal_name']), 'abn' => $clean['abn'], 'address' => trim($clean['address']), 'email' => $clean['email'],
                 'phone' => $clean['phone'] ?? null, 'payment_details' => $clean['payment_details'] ?? null,

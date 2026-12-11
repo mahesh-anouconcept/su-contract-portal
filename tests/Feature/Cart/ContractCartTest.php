@@ -285,6 +285,22 @@ it('keeps a stale line in one contract from affecting the other contract\'s cart
         ->and(DB::table('lunar_cart_lines')->where('id', $staleId)->exists())->toBeTrue();
 });
 
+it('locks the cart line FOR UPDATE when it removes the line for good', function () {
+    asMember($this->worlds[0]['eastUser'], function (ContractCart $carts) {
+        $line = $carts->add($this->shared->id, 1)->lines->sole();
+        $locks = [];
+        DB::listen(function ($query) use (&$locks): void {
+            if (preg_match('/for (no key )?update$/', $query->sql, $wording) === 1 && str_contains($query->sql, 'from "lunar_cart_lines"')) {
+                $locks[] = $wording[0];
+            }
+        });
+
+        $carts->remove($line->id);
+
+        expect($locks[0])->toBe('for update');
+    });
+});
+
 it('refuses checkout for an empty or missing cart', function () {
     asMember($this->worlds[0]['eastUser'], function (ContractCart $carts) {
         expect(fn () => $carts->assertCheckoutReady())->toThrow(CartRefused::class);

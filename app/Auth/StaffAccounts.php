@@ -48,7 +48,7 @@ final class StaffAccounts
                 throw new AuthorizationException('You don’t have permission to do that.');
             }
 
-            $target = Staff::query()->whereKey($target->getKey())->lockForUpdate()->firstOrFail();
+            $target = Staff::query()->whereKey($target->getKey())->lockForWrite()->firstOrFail();
 
             if ($roles->rolesOf($target)->contains(fn (Role $role): bool => $role->isSuperAdmin()) && ! PanelAccess::isActiveSuperAdmin($by)) {
                 throw new StaffRoleRefused('Only a super admin can deactivate or reactivate a super admin.');

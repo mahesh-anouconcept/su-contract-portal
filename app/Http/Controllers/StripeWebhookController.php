@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Payments\StripeEventProcessor;
+use App\Security\SecurityAlerts;
 use App\Settings\Integrations;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -24,6 +25,7 @@ class StripeWebhookController extends Controller
         if ($secret === null) {
             // A server fault, not Stripe's: a 5xx makes Stripe retry once it is fixed.
             Log::critical('Stripe webhook refused: the Stripe webhook secret is not set.');
+            SecurityAlerts::raise('stripe-webhook-secret-missing', 'The Stripe webhook secret is not set', ['Stripe webhooks are being refused until a super admin saves the webhook secret in the integrations panel.']);
 
             return response('', 500);
         }

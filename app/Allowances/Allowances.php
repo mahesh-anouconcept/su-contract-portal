@@ -3,13 +3,18 @@
 namespace App\Allowances;
 
 use App\Auth\ClientAccess;
+use App\ContractEngine\ContractSnapshot;
+use App\ContractEngine\ContractVersions;
+use App\ContractEngine\TimeWindows;
 use App\Models\AllowanceAccount;
 use App\Models\AllowanceAdjustmentRequest;
 use App\Models\AllowanceEntry;
 use App\Models\AllowanceGroup;
 use App\Models\AllowanceRule;
-use App\Models\AllowanceSettings;
+use App\Models\ContractVersion;
 use App\Models\Membership;
+use App\Models\OrderDetail;
+use App\Orders\OrderRules;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -42,7 +47,7 @@ final class Allowances
     public function start(Membership $person): void
     {
         DB::transaction(function () use ($person): void {
-            $locked = Membership::query()->whereKey($person->getKey())->lockForUpdate()->firstOrFail();
+            $locked = Membership::query()->whereKey($person->getKey())->lockForWrite()->firstOrFail();
 
             if (! $locked->isActive()) {
                 return;
@@ -52,8 +57,8 @@ final class Allowances
                 $locked->forceFill(['started_on' => Periods::today()->toDateString()])->save();
             }
 
-            $settings = AllowanceSettings::current();
-            [$start, $end] = Periods::containing(Periods::anchor($settings, $locked), $settings->period_months, Periods::today());
+            $terms = AllowanceTerms::live();
+            [$start, $end] = Periods::containing(Periods::anchor($terms, $locked), $terms->periodMonths, Periods::today());
             $existing = AllowanceAccount::query()->where('membership_id', $locked->getKey())->pluck('allowance_group_id')->all();
 
             foreach (AllowanceGroup::query()->whereNotIn('id', $existing)->orderBy('id')->get() as $group) {
@@ -336,22 +341,30 @@ final class Allowances
         return DB::transaction(function () use ($lineId, $units, $approval, $by, $request): Collection {
             $actor = StaffActor::assert($by, StaffActor::ADJUST);
             $line = $this->lockedLine($lineId);
-            $settings = AllowanceSettings::current();
             $approval = trim($approval);
 
             if ($line->employerFunded || ! $line->paidByCard) {
                 throw new AllowanceRefused('Only items the person paid for by card can be covered.');
             }
 
-            if ($line->deliveredOn !== null && Periods::today()->greaterThan(Periods::date($line->deliveredOn)->addDays($settings->cover_window_days))) {
-                throw new AllowanceRefused("This item was delivered more than {$settings->cover_window_days} days ago, so it can’t be covered. The extra allowance still counts for future orders.");
+            // The order's own rules apply: its pinned version, not today's.
+            $version = $this->pinnedVersion($line->orderId);
+
+            if ($version !== null && OrderRules::personPaysEverything($version)) {
+                throw new AllowanceRefused('This contract has each person pay for everything by card, so no allowance can be used to cover an item.');
+            }
+
+            $coverDays = $this->coverDays($version);
+
+            if ($line->deliveredOn !== null && Periods::today()->greaterThan(Periods::date($line->deliveredOn)->addDays($coverDays))) {
+                throw new AllowanceRefused("This item was delivered more than {$coverDays} days ago, so it can’t be covered. The extra allowance still counts for future orders.");
             }
 
             if ($request !== null) {
                 // Locked (after the order row, before the accounts), so one approval funds at
                 // most the units it approved, however often it is used.
                 $approved = AllowanceAdjustmentRequest::query()->whereKey($request->getKey())->where('status', AllowanceAdjustmentRequest::APPROVED)
-                    ->where('membership_id', $line->membershipId)->where('order_line_id', $line->id)->lockForUpdate()->first();
+                    ->where('membership_id', $line->membershipId)->where('order_line_id', $line->id)->lockForWrite()->first();
 
                 if ($approved === null) {
                     throw new AllowanceRefused('That request isn’t an approved request to cover this item.');
@@ -439,7 +452,7 @@ final class Allowances
     {
         $ids = array_values(array_unique($ids));
         sort($ids);
-        $locked = AllowanceAccount::query()->whereKey($ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+        $locked = AllowanceAccount::query()->whereKey($ids)->orderBy('id')->lockForWrite()->get()->keyBy('id');
 
         if ($locked->count() !== count($ids)) {
             throw (new ModelNotFoundException)->setModel(AllowanceAccount::class, $ids);
@@ -531,7 +544,7 @@ final class Allowances
     {
         $account = $this->lockAccounts([$accountId])[$accountId];
         $person = Membership::query()->findOrFail($account->membership_id);
-        $settings = AllowanceSettings::current();
+        $terms = AllowanceTerms::live();
 
         while (! Periods::date($account->period_end)->greaterThan($today)) {
             $available = $this->available($account->getKey());
@@ -541,7 +554,7 @@ final class Allowances
             }
 
             $start = Periods::date($account->period_end);
-            [, $end] = Periods::containing(Periods::anchor($settings, $person), $settings->period_months, $start);
+            [, $end] = Periods::containing(Periods::anchor($terms, $person), $terms->periodMonths, $start);
             $account->forceFill(['period_start' => $start->toDateString(), 'period_end' => $end->toDateString()])->save();
             $account->refresh(); // the stored date strings, so the next step's stale check compares like with like
             $quantity = $person->isActive() ? $this->rules->quantityFor($person, $account->allowance_group_id, AllowanceRule::REPLACEMENT) : 0;
@@ -612,6 +625,23 @@ final class Allowances
     {
         return AllowanceEntry::query()->where('order_line_id', $lineId)->whereIn('type', [AllowanceEntry::RELEASE, AllowanceEntry::RETURN])
             ->pluck('reverses_entry_id')->map(fn (mixed $id): int => (int) $id)->all();
+    }
+
+    /**
+     * The version the order is pinned to. A line with no saved order terms (only possible in tests with
+     * stubbed orders) falls back to the live version.
+     */
+    private function pinnedVersion(int $orderId): ?ContractVersion
+    {
+        $detail = OrderDetail::query()->where('order_id', $orderId)->first();
+
+        return $detail !== null ? $detail->version : app(ContractVersions::class)->live();
+    }
+
+    /** The cover window in days, from that version (the default when there is none). */
+    private function coverDays(?ContractVersion $version): int
+    {
+        return $version === null ? ContractSnapshot::WINDOWS['cover_days'][0] : TimeWindows::of($version)->all()['cover_days'];
     }
 
     private function lockedLine(int $lineId): OrderLineFacts

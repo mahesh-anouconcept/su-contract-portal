@@ -89,7 +89,7 @@ it('renders every email with the brand, a signed link and no secrets or card det
 })->with(EmailType::cases());
 
 it('names the emails that have no contract, and refuses every other email without one', function () {
-    expect(EmailType::contractless())->toBe([EmailType::PasswordReset, EmailType::StaffInvitation, EmailType::SystemAlert]);
+    expect(EmailType::contractless())->toBe([EmailType::PasswordReset, EmailType::StaffInvitation, EmailType::SystemAlert, EmailType::SecurityAlert, EmailType::AccountChanged]);
 
     foreach (EmailType::contractless() as $type) {
         expect(SampleEmails::make($type, null)->contractId)->toBeNull();
@@ -190,7 +190,7 @@ it('skips a switched-off email and still sends it for another contract', functio
 
 it('keeps required emails on and the optional list exactly as planned', function () {
     expect(array_map(fn (EmailType $t) => $t->value, EmailType::switchableTypes()))
-        ->toBe(['order_confirmation', 'approval_result', 'shipped', 'address_reminder']);
+        ->toBe(['order_confirmation', 'approval_result', 'shipped', 'return_requested', 'return_decision', 'return_received', 'address_reminder']);
 
     $staff = staffWith(['View:ContractEmailsPage']);
     foreach (EmailType::cases() as $type) {

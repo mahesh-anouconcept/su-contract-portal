@@ -85,7 +85,7 @@ final class InvoicePayments
     /** The invoice locked, only if it is a sent invoice of the current contract. */
     private function sentInvoice(int $invoiceId): Invoice
     {
-        $invoice = Invoice::query()->whereKey($invoiceId)->lockForUpdate()->firstOrFail();
+        $invoice = Invoice::query()->whereKey($invoiceId)->lockForWrite()->firstOrFail();
 
         if ($invoice->isCreditNote() || $invoice->status !== Invoice::SENT) {
             throw new InvoiceRefused('Payments can only be recorded against a sent invoice.');

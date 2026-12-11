@@ -142,7 +142,7 @@ final class OrderExits
                     continue;
                 }
 
-                $product = $this->linkedProductLine($decoration, $all);
+                $product = LinkedDecoration::productOf($decoration, $all);
 
                 if ($product === null) {
                     $unlinked[] = $decoration;
@@ -262,18 +262,6 @@ final class OrderExits
         return true;
     }
 
-    /**
-     * The one product line a decoration line belongs to: the only product line of the same item, person and payer, with the same quantity. Null when it cannot be told for sure.
-     *
-     * @param  list<PlacedLine>  $all
-     */
-    private function linkedProductLine(PlacedLine $decoration, array $all): ?PlacedLine
-    {
-        $matches = array_values(array_filter($all, fn (PlacedLine $line): bool => $line->type === 'product' && $line->productId === $decoration->productId && $line->membershipId === $decoration->membershipId && $line->payer === $decoration->payer));
-
-        return count($matches) === 1 && $matches[0]->quantity === $decoration->quantity ? $matches[0] : null;
-    }
-
     /** Refunds the smaller of what is wanted and what is left of the line; a line with nothing left is skipped. */
     private function refundUpToLeft(OrderDetail $locked, PlacedLine $line, int $wanted): void
     {
@@ -295,7 +283,7 @@ final class OrderExits
     {
         $current = $this->access->current();
         $detail = OrderDetail::query()->where('order_id', $orderId)->firstOrFail();
-        $fresh = $current !== null && $current->is($by) ? Membership::query()->whereKey($by->getKey())->lockForUpdate()->first() : null;
+        $fresh = $current !== null && $current->is($by) ? Membership::query()->whereKey($by->getKey())->lockForWrite()->first() : null;
 
         if ($fresh === null || ! $fresh->isActive() || $detail->buyer_membership_id !== $fresh->getKey()) {
             throw new AuthorizationException('You don’t have permission to do that.');

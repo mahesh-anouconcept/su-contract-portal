@@ -70,20 +70,20 @@ describe('the split', function () {
     });
 
     it('refuses card lines when the contract doesn’t allow card extras, saying what to remove', function () {
-        $version = publishVersion(orderParts(['card_extras' => false]));
+        $version = publishContractVersion(orderRuleParts(['payer_model' => 'allowance', 'card_extras_allowed' => false]));
 
         expect(fn () => ($this->split)([item($this->w['product'], 3)], $version))
             ->toThrow(OrderRefused::class, 'You have 2 left in your Tops allowance. Remove 1 Polo shirt to continue.');
     });
 
     it('refuses an item with no allowance group when card extras are off', function () {
-        $version = publishVersion(orderParts(['card_extras' => false]));
+        $version = publishContractVersion(orderRuleParts(['payer_model' => 'allowance', 'card_extras_allowed' => false]));
 
         expect(fn () => ($this->split)([item(contractProduct(), 1)], $version))->toThrow(OrderRefused::class, 'doesn’t allow paying by card');
     });
 
     it('lets the employer pay everything on a contract that says so (Manor Court style)', function () {
-        $version = publishVersion(orderParts(['card_extras' => false, 'employer_pays_all' => true]));
+        $version = publishContractVersion(orderRuleParts(['payer_model' => 'employer', 'card_extras_allowed' => false]));
         $plan = ($this->split)([item($this->w['product'], 3), item(contractProduct(), 2)], $version);
 
         expect(array_map(fn ($line) => [$line->payer, $line->quantity, $line->allowanceGroupId], $plan))->toBe([
@@ -92,7 +92,8 @@ describe('the split', function () {
     });
 
     it('treats a contract with no who-pays block as paying nothing by card', function () {
-        $version = publishVersion(contractParts());
+        // The builder requires the block, so only a version frozen below it lacks one.
+        $version = publishSnapshotDirect(contractParts());
 
         expect(fn () => ($this->split)([item($this->w['product'], 3)], $version))->toThrow(OrderRefused::class);
     });
@@ -141,7 +142,7 @@ describe('submitting an order', function () {
         $id = submitOrder($this->person, $this->person, ($this->split)([item($this->w['product'], 1)]));
         expect(stateOf($id))->toBe('awaiting_approval');
 
-        publishVersion(orderParts(['card_extras' => true], ['mode' => 'none']));
+        publishContractVersion(orderRuleParts(['payer_model' => 'allowance', 'card_extras_allowed' => true], ['mode' => 'none']));
         $second = submitOrder($this->person, $this->person, ($this->split)([item($this->w['product'], 1)]));
         expect(stateOf($second))->toBe('approved')
             ->and(DB::table('order_approvals')->where('order_id', $second)->count())->toBe(0);
@@ -195,14 +196,14 @@ describe('submitting an order', function () {
         }
 
         // With employer-pays-all, a group-less employer line is the contract's own rule.
-        publishVersion(orderParts(['card_extras' => false, 'employer_pays_all' => true]));
+        publishContractVersion(orderRuleParts(['payer_model' => 'employer', 'card_extras_allowed' => false]));
         $id = placeOrder($this->person, $this->person, [plannedLine($groupless, 1)]);
         app(OrderSubmission::class)->submit($id, $this->person);
         expect(orderOf($id)->employer_total_cents)->toBe(1100);
     });
 
     it('refuses card lines on a contract that doesn’t allow them, even if the lines were saved', function () {
-        publishVersion(orderParts(['card_extras' => false]));
+        publishContractVersion(orderRuleParts(['payer_model' => 'allowance', 'card_extras_allowed' => false]));
         $id = placeOrder($this->person, $this->person, [plannedLine($this->w['product'], 1, Payer::Employee)]);
 
         expect(fn () => app(OrderSubmission::class)->submit($id, $this->person))->toThrow(OrderRefused::class, 'doesn’t allow paying by card');

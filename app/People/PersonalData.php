@@ -13,6 +13,7 @@ use App\Invoicing\InvoicePayments;
 use App\Models\Invoice;
 use App\Models\Membership;
 use App\Models\OrderDetail;
+use App\Models\OrderReturn;
 use App\Models\PersonAddress;
 use App\Models\RefundRequest;
 use App\Models\User;
@@ -33,7 +34,7 @@ use Lunar\Admin\Models\Staff;
  * Never touched: orders, the allowance ledger, refunds and invoices (kept at least 5 years as tax
  * records), and old audit rows (append-only: they cannot be redacted; the privacy notice says so).
  * A person is never de-identified while they have an open order, an unpaid invoice or an unfinished
- * refund, or while another live membership uses the same sign-in.
+ * refund or return, or while another live membership uses the same sign-in.
  *
  * The audit rows written here carry the contract and field names only, never a name or an email.
  * Owen-it's own audit is switched off for these saves (it would record the old name), and the
@@ -86,6 +87,10 @@ final class PersonalData
             $blockers[] = 'A refund for this person’s orders is not finished.';
         }
 
+        if (OrderReturn::query()->whereIn('order_id', $theirs()->select('order_id'))->whereIn('status', OrderReturn::OPEN)->exists()) {
+            $blockers[] = 'A return for this person’s orders is not finished.';
+        }
+
         $unpaid = Invoice::query()->where('kind', Invoice::KIND_INVOICE)->whereIn('status', [Invoice::DRAFT, Invoice::SENT])
             ->whereHas('lines', fn ($lines) => $lines->whereIn('order_id', $theirs()->select('order_id')))->get()
             ->contains(fn (Invoice $invoice): bool => $invoice->isDraft() || InvoicePayments::balance($invoice) > 0);
@@ -105,8 +110,8 @@ final class PersonalData
     {
         $this->context->run($target->contract, fn () => DB::transaction(function () use ($target, $by): void {
             $staff = StaffActor::assert($by, self::ERASE_PERMISSION);
-            $locked = Membership::query()->whereKey($target->getKey())->lockForUpdate()->firstOrFail();
-            $user = User::query()->whereKey($locked->user_id)->lockForUpdate()->firstOrFail();
+            $locked = Membership::query()->whereKey($target->getKey())->lockForWrite()->firstOrFail();
+            $user = User::query()->whereKey($locked->user_id)->lockForDelete()->firstOrFail();
 
             if ($locked->left_on === null) {
                 throw new LeaverRefused('Only a person who has left can have their personal data removed.');
@@ -152,7 +157,7 @@ final class PersonalData
 
         foreach ($addressDue as $id) {
             DB::transaction(function () use ($id, &$done): void {
-                $person = Membership::query()->whereKey($id)->lockForUpdate()->first();
+                $person = Membership::query()->whereKey($id)->lockForWrite()->first();
 
                 if ($person !== null && $person->left_on !== null && $this->deleteAddresses($person, null) > 0) {
                     $done['addresses']++;
@@ -176,13 +181,13 @@ final class PersonalData
             foreach ($page as $id) {
                 $after = (int) $id;
                 $removed = DB::transaction(function () use ($id): bool {
-                    $person = Membership::query()->whereKey($id)->lockForUpdate()->first();
+                    $person = Membership::query()->whereKey($id)->lockForWrite()->first();
 
                     if ($person === null || $person->left_on === null || $person->personal_data_removed_at !== null) {
                         return false;
                     }
 
-                    $user = User::query()->whereKey($person->user_id)->lockForUpdate()->firstOrFail();
+                    $user = User::query()->whereKey($person->user_id)->lockForDelete()->firstOrFail();
 
                     if ($this->hasOtherLiveMembership($person) || $this->blockers($person) !== []) {
                         return false;
@@ -216,7 +221,7 @@ final class PersonalData
     /** Deletes the person's addresses (live and in the recycle bin) for good. Returns how many. */
     private function deleteAddresses(Membership $person, ?Authenticatable $by): int
     {
-        $addresses = PersonAddress::withTrashed()->where('membership_id', $person->getKey())->orderBy('id')->lockForUpdate()->get();
+        $addresses = PersonAddress::withTrashed()->where('membership_id', $person->getKey())->orderBy('id')->lockForDelete()->get();
 
         if ($addresses->isEmpty()) {
             return 0;

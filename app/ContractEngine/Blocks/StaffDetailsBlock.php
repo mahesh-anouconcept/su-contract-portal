@@ -22,7 +22,7 @@ final class StaffDetailsBlock extends Block
 
     public function description(): string
     {
-        return 'The department, job title and employment type each person has. Allowances and approvals can differ by these, so the lists belong to this contract.';
+        return 'The department, job title and employment type each person has. Allowances and approvals can differ by these, so the lists belong to this contract. Not active yet: people don’t pick from these lists yet. Allowance rules still match on the values they hold.';
     }
 
     public function part(): ContractPartName

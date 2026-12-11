@@ -47,7 +47,7 @@ final class ProductWrites
         $clean = $this->validated($data, $this->rules());
 
         return DB::transaction(function () use ($product, $clean): Product {
-            $product = Product::query()->whereKey($product->getKey())->lockForUpdate()->firstOrFail();
+            $product = Product::query()->whereKey($product->getKey())->lockForWrite()->firstOrFail();
             $product->fill(['status' => $clean['status'], 'product_type_id' => $clean['product_type_id']]);
             $product->attribute_data = $this->attributes($product->attribute_data ?? collect(), $clean);
             $product->save();
@@ -63,7 +63,7 @@ final class ProductWrites
         $this->actor('Delete:Product');
 
         DB::transaction(function () use ($product): void {
-            Product::query()->whereKey($product->getKey())->lockForUpdate()->firstOrFail()->delete();
+            Product::query()->whereKey($product->getKey())->lockForWrite()->firstOrFail()->delete();
         });
     }
 

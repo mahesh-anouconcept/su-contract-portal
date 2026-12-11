@@ -19,7 +19,6 @@ use App\Orders\RefundRequests;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Lunar\Admin\Models\Staff;
-use Lunar\Models\Currency;
 use Tests\Support\FakeSessions;
 
 /*
@@ -118,7 +117,6 @@ describe('cancelling', function () {
     });
 
     it('after part of the order shipped, cancelling the rest releases and refunds only the unshipped units and ends in shipped', function () {
-        Currency::factory()->create(['code' => 'AUD', 'decimal_places' => 2, 'default' => true]); // saving an order line reads the order's currency
         $id = mixedOrder();
         forceState($id, 'partially_shipped');
         // One of the two funded tops shipped. The card line is 3 x $11.00 here: one shipped.
@@ -323,7 +321,7 @@ describe('refund requests', function () {
         DB::transaction(fn () => $failed->forceFill(['status' => RefundStatus::Failed])->save());
         $locks = [];
         DB::listen(function ($q) use (&$locks) {
-            if (str_contains($q->sql, 'for update')) {
+            if (preg_match('/for (no key )?update/', $q->sql) === 1) {
                 $locks[] = str_contains($q->sql, 'order_details') ? 'order' : (str_contains($q->sql, 'refund_requests') ? 'refund' : 'other');
             }
         });

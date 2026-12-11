@@ -2,19 +2,17 @@
 
 namespace App\Allowances;
 
+use App\ContractEngine\AccountLock;
 use App\Lunar\Models\ContractProduct;
 use App\Models\Account;
 use App\Models\AllowanceAccount;
 use App\Models\AllowanceGroup;
 use App\Models\AllowanceGroupProduct;
 use App\Models\AllowanceRule;
-use App\Models\AllowanceSettings;
 use App\Models\Membership;
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Lunar\Admin\Models\Staff;
-use Throwable;
 
 /**
  * A contract's allowance set-up: settings, groups and the products that count against them, and
@@ -36,39 +34,6 @@ final class AllowanceRules
         'account_id' => 'site',
     ];
 
-    public function saveSettings(string $basis, ?string $anchorDate, int $periodMonths, int $coverWindowDays, Staff $by): AllowanceSettings
-    {
-        return DB::transaction(function () use ($basis, $anchorDate, $periodMonths, $coverWindowDays, $by): AllowanceSettings {
-            StaffActor::assert($by, StaffActor::SET_UP);
-
-            if (! in_array($basis, [AllowanceSettings::ANNIVERSARY, AllowanceSettings::FIXED_DATE], true)) {
-                throw new AllowanceRefused('Choose when allowances reset.');
-            }
-
-            if ($basis === AllowanceSettings::FIXED_DATE && ! $this->isDate($anchorDate)) {
-                throw new AllowanceRefused('Choose the date periods start from.');
-            }
-
-            if (! in_array($periodMonths, AllowanceSettings::PERIODS, true)) {
-                throw new AllowanceRefused('A period lasts 6, 12, 18, 24 or 36 months.');
-            }
-
-            if ($coverWindowDays < 0 || $coverWindowDays > 365) {
-                throw new AllowanceRefused('The cover window is between 0 and 365 days.');
-            }
-
-            $settings = AllowanceSettings::query()->lockForUpdate()->first() ?? new AllowanceSettings;
-            $settings->forceFill([
-                'reset_basis' => $basis,
-                'anchor_date' => $basis === AllowanceSettings::FIXED_DATE ? $anchorDate : null,
-                'period_months' => $periodMonths,
-                'cover_window_days' => $coverWindowDays,
-            ])->save();
-
-            return $settings;
-        });
-    }
-
     /**
      * Creates or renames a group and sets the contract products that count against it.
      *
@@ -85,7 +50,7 @@ final class AllowanceRules
                 throw new AllowanceRefused('Give the group a name of up to 60 characters.');
             }
 
-            $locked = $group === null ? new AllowanceGroup : AllowanceGroup::query()->whereKey($group->getKey())->lockForUpdate()->firstOrFail();
+            $locked = $group === null ? new AllowanceGroup : AllowanceGroup::query()->whereKey($group->getKey())->lockForWrite()->firstOrFail();
 
             $taken = AllowanceGroup::query()->when($locked->exists, fn ($query) => $query->whereKeyNot($locked->getKey()))->pluck('name');
 
@@ -125,7 +90,7 @@ final class AllowanceRules
     {
         DB::transaction(function () use ($group, $by): void {
             StaffActor::assert($by, StaffActor::SET_UP);
-            $locked = AllowanceGroup::query()->whereKey($group->getKey())->lockForUpdate()->firstOrFail();
+            $locked = AllowanceGroup::query()->whereKey($group->getKey())->lockForDelete()->firstOrFail();
 
             if (AllowanceAccount::query()->where('allowance_group_id', $locked->getKey())->exists()) {
                 throw new AllowanceRefused('People already have an allowance in this group, so it can’t be deleted. Set its rules to 0 instead.');
@@ -146,7 +111,14 @@ final class AllowanceRules
     {
         DB::transaction(function () use ($group, $rules, $by): void {
             StaffActor::assert($by, StaffActor::SET_UP);
-            $locked = AllowanceGroup::query()->whereKey($group->getKey())->lockForUpdate()->firstOrFail();
+            // A rule for a site attaches to an account: contract row, then account rows (AccountLock), before the group.
+            $sites = array_values(array_map('intval', array_filter(array_column($rules, 'account_id'), 'filled')));
+
+            if ($sites !== []) {
+                AccountLock::lock($sites);
+            }
+
+            $locked = AllowanceGroup::query()->whereKey($group->getKey())->lockForWrite()->firstOrFail();
             $new = array_map(fn (array $rule): AllowanceRule => $this->ruleFrom($locked, $rule), $rules);
             $ambiguous = $this->ambiguities($new);
 
@@ -287,18 +259,5 @@ final class AllowanceRules
         }
 
         return "the {$rule->kind} rule for ".($parts === [] ? 'everyone' : implode(', ', $parts));
-    }
-
-    private function isDate(?string $value): bool
-    {
-        if ($value === null || preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) !== 1) {
-            return false;
-        }
-
-        try {
-            return CarbonImmutable::createFromFormat('Y-m-d', $value)?->format('Y-m-d') === $value;
-        } catch (Throwable) {
-            return false;
-        }
     }
 }

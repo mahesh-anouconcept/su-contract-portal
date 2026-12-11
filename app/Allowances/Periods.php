@@ -2,7 +2,6 @@
 
 namespace App\Allowances;
 
-use App\Models\AllowanceSettings;
 use App\Models\Membership;
 use Carbon\CarbonImmutable;
 
@@ -28,10 +27,10 @@ final class Periods
     }
 
     /** The date periods count from: the person's start date, or the contract's fixed date. */
-    public static function anchor(AllowanceSettings $settings, Membership $person): CarbonImmutable
+    public static function anchor(AllowanceTerms $terms, Membership $person): CarbonImmutable
     {
-        if ($settings->reset_basis === AllowanceSettings::FIXED_DATE && $settings->anchor_date !== null) {
-            return self::date($settings->anchor_date);
+        if ($terms->resetBasis === AllowanceTerms::FIXED_DATE && $terms->anchorDate !== null) {
+            return $terms->anchorDate;
         }
 
         return $person->started_on === null ? self::today() : self::date($person->started_on);

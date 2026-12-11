@@ -715,3 +715,29 @@ describe('saved addresses', function () {
         expect(inContract($w['contract'], fn () => PersonAddress::query()->find($address->id)))->toBeNull();
     });
 });
+
+it('takes the contract row lock before the account row when restoring an account, not for other records', function () {
+    $locks = [];
+    DB::listen(function ($query) use (&$locks): void {
+        if (preg_match('/for (no key )?update/', $query->sql) === 1 && preg_match('/from "(\w+)"/', $query->sql, $table) === 1) {
+            $locks[] = $table[1];
+        }
+    });
+
+    $account = trash($this->a, $this->a['east']);
+    $locks = [];
+    staffCode($this->admin, 'restore', $account);
+    $this->bin->restoreAsStaff(Account::class, $account->id, $this->admin);
+
+    $contractLock = array_search('contracts', $locks, true);
+    $accountLock = array_search('accounts', $locks, true);
+    expect($contractLock)->not->toBeFalse()->and($accountLock)->not->toBeFalse()
+        ->and($contractLock)->toBeLessThan($accountLock);
+
+    // A person restore does not need the contract row.
+    $person = trash($this->a, $this->a['eastUser']);
+    $locks = [];
+    staffCode($this->admin, 'restore', $person, 1);
+    $this->bin->restoreAsStaff(Membership::class, $person->id, $this->admin);
+    expect($locks)->not->toContain('contracts');
+});

@@ -59,6 +59,7 @@ final class Checkout
         private readonly OrderSubmission $submission,
         private readonly TermsAcceptance $terms,
         private readonly PaymentIntentService $payments,
+        private readonly WhoMayOrder $whoMayOrder,
     ) {}
 
     /**
@@ -74,10 +75,11 @@ final class Checkout
         $choices = $this->delivery->choicesFor($wearer, $version);
         $buyer = $this->buyer();
         $wearer = Membership::query()->findOrFail($wearer->getKey());
+        $this->whoMayOrder->assertMayOrder($buyer, $wearer, $version);
         $plan = $this->split->plan($wearer, $this->items($cart), $version);
         $totals = PayerSplit::totals($plan);
 
-        return new CheckoutPreview($plan, $totals, $choices, CheckoutFields::forOrderer($version), $this->approvalNote($version, $buyer, $totals['card_cents']));
+        return new CheckoutPreview($plan, $totals, $choices, CheckoutFields::forOrderer($version), $this->approvalNote($version, $plan));
     }
 
     /**
@@ -119,6 +121,7 @@ final class Checkout
             $cart = $this->carts->assertCheckoutReady();
             $version = $this->liveVersion();
             $wearer = Membership::query()->findOrFail($wearerId);
+            $this->whoMayOrder->assertMayOrder($buyer, $wearer, $version);
             $choice = $this->delivery->resolve($wearer, $deliveryKey, $version);
             $plan = $this->split->plan($wearer, $this->items($cart), $version);
             $order = $this->writer->write($wearer, $plan, $version, $choice, $this->billingAddress($buyer, $choice, PayerSplit::totals($plan)['card_cents'] > 0));
@@ -167,7 +170,7 @@ final class Checkout
             throw new AuthorizationException('Accept the terms of use and privacy notice before you order.');
         }
 
-        return $lock ? Membership::query()->whereKey($buyer->getKey())->lockForUpdate()->firstOrFail() : $buyer;
+        return $lock ? Membership::query()->whereKey($buyer->getKey())->lockForWrite()->firstOrFail() : $buyer;
     }
 
     private function liveVersion(): ContractVersion
@@ -225,18 +228,19 @@ final class Checkout
     /** The cart is finished: it is kept as history and the person's next cart starts empty. */
     private function complete(Cart $priced): void
     {
-        $cart = Cart::query()->whereKey($priced->getKey())->lockForUpdate()->firstOrFail();
+        $cart = Cart::query()->whereKey($priced->getKey())->lockForWrite()->firstOrFail();
         $cart->forceFill(['completed_at' => now()])->save();
     }
 
-    private function approvalNote(ContractVersion $version, Membership $buyer, int $cardCents): ?string
+    /** @param  list<PlannedLine>  $plan */
+    private function approvalNote(ContractVersion $version, array $plan): ?string
     {
-        return match (OrderRules::approvalMode($version, $buyer)) {
+        return match (OrderRules::approvalMode($version)) {
             ApprovalMode::None => null,
             ApprovalMode::Su => 'This order needs approval from Southern Uniforms before it is sent.',
-            ApprovalMode::ClientAdmin => 'This order needs approval from your manager before it is sent.',
-            ApprovalMode::Both => 'This order needs approval from your manager and from Southern Uniforms before it is sent.',
-            ApprovalMode::OverAllocationOnly => $cardCents > 0 ? 'This order goes beyond the allowance, so it needs approval before it is sent.' : null,
+            ApprovalMode::ClientAdmin => 'This order needs approval from a client admin before it is sent.',
+            ApprovalMode::Both => 'This order needs approval from a client admin and from Southern Uniforms before it is sent.',
+            ApprovalMode::OverAllocationOnly => OrderRules::pastAllowance($version, array_map(fn (PlannedLine $line): ?int => $line->allowanceGroupId, array_filter($plan, fn (PlannedLine $line): bool => $line->type === 'product'))) ? 'This order goes beyond the allowance, so it needs approval before it is sent.' : null,
         };
     }
 }

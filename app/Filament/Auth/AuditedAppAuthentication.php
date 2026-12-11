@@ -54,7 +54,7 @@ class AuditedAppAuthentication extends AppAuthentication
         // Read under a row lock (staff: after the staff-access lock held by saveSecret): the model may
         // predate a deactivation that advanced the version while this request waited, and that
         // sign-out must stand.
-        $stored = (int) $person->newQuery()->whereKey($person->getKey())->lockForUpdate()->value('session_version');
+        $stored = (int) $person->newQuery()->whereKey($person->getKey())->lockForWrite()->value('session_version');
         $version = $stored + 1;
         $person->forceFill(['session_version' => $version])->save();
 

@@ -29,7 +29,7 @@ final class InvoiceNumbers
             throw new LogicException('Take a number in the same transaction that uses it.');
         }
 
-        $counter = InvoiceCounter::query()->where('series', $series)->lockForUpdate()->firstOrFail();
+        $counter = InvoiceCounter::query()->where('series', $series)->lockForWrite()->firstOrFail();
         $counter->forceFill(['last_number' => $counter->last_number + 1])->save();
 
         return $this->format($series, $counter->last_number);

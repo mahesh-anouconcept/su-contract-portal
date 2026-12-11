@@ -28,7 +28,7 @@ final class ImageWrites
         $this->validated(['image' => $file], ['image' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'extensions:jpg,jpeg,png,webp', 'max:'.self::MAX_KILOBYTES]]);
 
         return DB::transaction(function () use ($product, $file): Media {
-            $product = Product::query()->whereKey($product->getKey())->lockForUpdate()->firstOrFail();
+            $product = Product::query()->whereKey($product->getKey())->lockForWrite()->firstOrFail();
             $name = mb_substr(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME), 0, 100);
 
             $next = (int) $this->images($product)->max('order_column') + 1;
@@ -51,7 +51,7 @@ final class ImageWrites
         $this->actor('Update:ProductImage');
 
         DB::transaction(function () use ($product, $orderedIds): void {
-            $images = $this->images($product)->lockForUpdate()->get()->keyBy('id');
+            $images = $this->images($product)->lockForWrite()->get()->keyBy('id');
 
             if (! array_is_list($orderedIds) || $images->keys()->sort()->values()->all() !== collect($orderedIds)->map(fn (mixed $id): int => (int) $id)->sort()->values()->all()) {
                 throw ValidationException::withMessages(['order' => 'The images changed while you were reordering. Reload and try again.']);
@@ -73,7 +73,7 @@ final class ImageWrites
         $this->actor('Delete:ProductImage');
 
         DB::transaction(function () use ($product, $mediaId): void {
-            $this->images($product)->whereKey($mediaId)->lockForUpdate()->firstOrFail()->delete();
+            $this->images($product)->whereKey($mediaId)->lockForDelete()->firstOrFail()->delete();
         });
     }
 

@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use App\Enums\AustralianState;
-use App\Enums\WhoOrders;
 use App\Models\Concerns\BelongsToContract;
 use App\Models\Contracts\ContractOwned;
 use App\Restore\Recoverable;
@@ -22,7 +21,6 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property int $id
  * @property int $contract_id
  * @property string $name
- * @property WhoOrders $who_orders
  * @property int|null $parent_id
  * @property bool $is_sub_agent
  * @property AustralianState|null $address_state
@@ -45,13 +43,12 @@ class Account extends Model implements AuditableContract, ContractOwned, Recover
     use RecycleBinRecord;
 
     /** @var list<string> */
-    protected $fillable = ['name', 'who_orders', 'parent_id'];
+    protected $fillable = ['name', 'parent_id'];
 
     /** @return array<string, string> */
     protected function casts(): array
     {
         return [
-            'who_orders' => WhoOrders::class,
             'is_sub_agent' => 'boolean',
             'address_state' => AustralianState::class,
         ];

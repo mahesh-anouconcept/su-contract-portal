@@ -41,7 +41,7 @@ final class DecorationBlock extends Block
 
     public function description(): string
     {
-        return 'The contract’s logos, which products carry them, what each costs and how much longer decorated items take. Faulty items can always be returned.';
+        return 'The contract’s logos, which products carry them, what each costs and how much longer decorated items take. Faulty items can always be returned. Not active yet: checkout does not charge decoration, so prices can’t be published (leave them at 0.00). Charged decoration comes later.';
     }
 
     public function part(): ContractPartName

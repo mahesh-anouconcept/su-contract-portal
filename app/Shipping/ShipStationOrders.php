@@ -148,7 +148,7 @@ final class ShipStationOrders
 
         DB::transaction(function () use ($orderId, $dispatch, $shipStationId, $storeId): void {
             $locked = $this->states->lock($orderId);
-            $fresh = ShipStationDispatch::query()->whereKey($dispatch->id)->lockForUpdate()->firstOrFail();
+            $fresh = ShipStationDispatch::query()->whereKey($dispatch->id)->lockForWrite()->firstOrFail();
             $fresh->forceFill([
                 'shipstation_order_id' => $shipStationId,
                 'store_id' => $storeId,

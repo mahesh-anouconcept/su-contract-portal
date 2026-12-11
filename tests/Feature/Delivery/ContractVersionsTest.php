@@ -28,8 +28,8 @@ afterEach(fn () => Carbon::setTestNow());
 describe('publishing', function () {
     it('numbers versions per contract, starts them at Sydney midnight and audits them', function () {
         Carbon::setTestNow('2027-01-05 03:00:00'); // 2:00 pm in Sydney
-        $v1 = publishVersion();
-        $v2 = publishVersion(on: '2027-01-20');
+        $v1 = publishSnapshotDirect();
+        $v2 = publishSnapshotDirect(on: '2027-01-20');
 
         expect($v1->number)->toBe(1)->and($v2->number)->toBe(2)
             ->and($v1->effective_from->toIso8601String())->toBe('2027-01-04T13:00:00+00:00') // midnight 5 Jan, Sydney (AEDT)
@@ -41,23 +41,23 @@ describe('publishing', function () {
         expect($audit->event)->toBe('created')->and($audit->contract_id)->toBe($this->world['contract']->id);
 
         $other = Contract::factory()->create();
-        expect(inContract($other, fn () => publishVersion())->number)->toBe(1);
+        expect(inContract($other, fn () => publishSnapshotDirect())->number)->toBe(1);
     });
 
     it('refuses a start date in the past or not a date, and an ended contract', function (string $date) {
         Carbon::setTestNow('2027-01-05 03:00:00');
-        publishVersion(on: $date);
+        publishSnapshotDirect(on: $date);
     })->with(['yesterday in Sydney' => '2027-01-04', 'not a date' => '2027-02-30', 'garbage' => 'soon'])
         ->throws(ContractRulesRefused::class);
 
     it('refuses publishing an ended or archived contract', function (ContractStatus $status) {
         $this->world['contract']->forceFill(['status' => $status])->save();
-        publishVersion();
+        publishSnapshotDirect();
     })->with([ContractStatus::Ended, ContractStatus::Archived])->throws(ContractRulesRefused::class, 'ended');
 
     it('lets only signed-in active staff with MFA and the publish permission publish', function () {
         $allowed = staffWith([ContractVersions::PUBLISH_PERMISSION]);
-        expect(publishVersion(by: $allowed)->number)->toBe(1);
+        expect(publishSnapshotDirect(by: $allowed)->number)->toBe(1);
 
         $refused = [
             'no permission' => staffWith([ContractVersions::VIEW_PERMISSION]),
@@ -66,7 +66,7 @@ describe('publishing', function () {
         ];
 
         foreach ($refused as $why => $staff) {
-            expect(fn () => publishVersion(by: $staff))->toThrow(AuthorizationException::class, $why === '' ? null : 'permission');
+            expect(fn () => publishSnapshotDirect(by: $staff))->toThrow(AuthorizationException::class, $why === '' ? null : 'permission');
         }
 
         // Signed in as someone else: the actor must be the signed-in person.
@@ -84,20 +84,20 @@ describe('publishing', function () {
 
     it('needs a contract context', function () {
         app(ContractContext::class)->clear();
-        publishVersion();
+        publishSnapshotDirect();
     })->throws(MissingContractContext::class);
 });
 
 describe('a published version never changes', function () {
     it('refuses changing or deleting a version through the model', function () {
-        $version = publishVersion();
+        $version = publishSnapshotDirect();
 
         expect(fn () => $version->forceFill(['number' => 9])->save())->toThrow(LogicException::class, 'can’t be changed')
             ->and(fn () => $version->delete())->toThrow(LogicException::class, 'can’t be deleted');
     });
 
     it('refuses UPDATE, DELETE and TRUNCATE at the database', function (string $statement) {
-        $version = publishVersion();
+        $version = publishSnapshotDirect();
 
         expect(fn () => DB::transaction(fn () => match ($statement) {
             'update' => DB::table('contract_versions')->where('id', $version->id)->update(['number' => 9]),
@@ -131,8 +131,8 @@ describe('the live version', function () {
         Carbon::setTestNow('2027-01-05 03:00:00');
         expect($this->versions->live())->toBeNull();
 
-        $v1 = publishVersion();
-        $v2 = publishVersion(on: '2027-01-20');
+        $v1 = publishSnapshotDirect();
+        $v2 = publishSnapshotDirect(on: '2027-01-20');
 
         expect($this->versions->live()->id)->toBe($v1->id);
 
@@ -145,9 +145,9 @@ describe('the live version', function () {
 
     it('lets a newer version replace one still scheduled', function () {
         Carbon::setTestNow('2027-01-05 03:00:00');
-        publishVersion();
-        publishVersion(on: '2027-01-20');
-        $v3 = publishVersion();
+        publishSnapshotDirect();
+        publishSnapshotDirect(on: '2027-01-20');
+        $v3 = publishSnapshotDirect();
 
         expect($this->versions->live()->id)->toBe($v3->id);
         Carbon::setTestNow('2027-02-01 00:00:00');
@@ -155,8 +155,8 @@ describe('the live version', function () {
     });
 
     it('is per contract', function () {
-        $mine = publishVersion();
-        inContract(Contract::factory()->create(), fn () => publishVersion());
+        $mine = publishSnapshotDirect();
+        inContract(Contract::factory()->create(), fn () => publishSnapshotDirect());
 
         expect($this->versions->live()->id)->toBe($mine->id);
     });
@@ -165,17 +165,17 @@ describe('the live version', function () {
 describe('allowance changes on publish', function () {
     it('reports "apply now" changes only once the version is live, and never for "from next reset"', function () {
         Carbon::setTestNow('2027-01-05 03:00:00');
-        publishVersion(mode: AllowanceMode::NextReset);
+        publishSnapshotDirect(mode: AllowanceMode::NextReset);
         expect($this->versions->allowanceChangesDueNow())->toBeNull();
 
-        $future = publishVersion(on: '2027-01-20', mode: AllowanceMode::ApplyNow);
+        $future = publishSnapshotDirect(on: '2027-01-20', mode: AllowanceMode::ApplyNow);
         expect($future->allowance_mode)->toBe(AllowanceMode::ApplyNow)
             ->and($this->versions->allowanceChangesDueNow())->toBeNull();
 
         Carbon::setTestNow('2027-01-20 00:00:00');
         expect($this->versions->allowanceChangesDueNow()?->id)->toBe($future->id);
 
-        publishVersion(mode: AllowanceMode::NextReset);
+        publishSnapshotDirect(mode: AllowanceMode::NextReset);
         expect($this->versions->allowanceChangesDueNow())->toBeNull();
     });
 });
@@ -183,7 +183,7 @@ describe('allowance changes on publish', function () {
 describe('orders keep their version', function () {
     it('pins an order to the live version and keeps judging it by that version after v2', function () {
         Carbon::setTestNow('2027-01-05 03:00:00');
-        $v1 = publishVersion(windows: ['approval_expiry_days' => 14]);
+        $v1 = publishSnapshotDirect(windows: ['approval_expiry_days' => 14]);
         actAs($this->world['eastUser']);
         $order = lunarOrder();
 
@@ -191,7 +191,7 @@ describe('orders keep their version', function () {
         expect($detail->contract_version_id)->toBe($v1->id);
 
         // v2 shortens approval expiry while the order waits for approval.
-        $v2 = publishVersion(windows: ['approval_expiry_days' => 3]);
+        $v2 = publishSnapshotDirect(windows: ['approval_expiry_days' => 3]);
         expect($this->versions->live()->id)->toBe($v2->id);
 
         $pinned = $this->versions->forOrder($order->id);
@@ -204,10 +204,10 @@ describe('orders keep their version', function () {
     });
 
     it('refuses moving an order to another version, through the model or the database', function () {
-        $v1 = publishVersion();
+        $v1 = publishSnapshotDirect();
         actAs($this->world['eastUser']);
         $detail = $this->versions->pinOrder(lunarOrder()->id, []);
-        $v2 = publishVersion();
+        $v2 = publishSnapshotDirect();
 
         expect(fn () => $detail->forceFill(['contract_version_id' => $v2->id])->save())->toThrow(ContractMismatch::class)
             ->and(fn () => DB::transaction(fn () => DB::table('order_details')->where('id', $detail->id)->update(['contract_version_id' => $v2->id])))->toThrow(QueryException::class, 'keeps the contract version')
@@ -217,7 +217,7 @@ describe('orders keep their version', function () {
     });
 
     it('pins an order once only', function () {
-        publishVersion();
+        publishSnapshotDirect();
         actAs($this->world['eastUser']);
         $order = lunarOrder();
         $this->versions->pinOrder($order->id, []);
@@ -231,7 +231,7 @@ describe('orders keep their version', function () {
         actAs($this->world['eastUser']);
         expect(fn () => $this->versions->pinOrder(lunarOrder()->id, []))->toThrow(AuthorizationException::class);
 
-        publishVersion();
+        publishSnapshotDirect();
         expect(fn () => $this->versions->pinOrder(999999, []))->toThrow(ContractRulesRefused::class);
 
         $this->world['userRole']->forceFill(['permissions' => []])->save();
@@ -246,12 +246,12 @@ describe('orders keep their version', function () {
 describe('two contracts', function () {
     beforeEach(function () {
         $this->a = $this->world['contract'];
-        $this->versionA = publishVersion();
+        $this->versionA = publishSnapshotDirect();
         actAs($this->world['eastUser']);
         $this->orderA = lunarOrder();
         $this->detailA = $this->versions->pinOrder($this->orderA->id, []);
         $this->b = Contract::factory()->create();
-        $this->versionB = inContract($this->b, fn () => publishVersion());
+        $this->versionB = inContract($this->b, fn () => publishSnapshotDirect());
     });
 
     it('cannot read another contract’s version or order details by id', function () {
@@ -290,7 +290,7 @@ describe('two contracts', function () {
 
 describe('time windows', function () {
     it('counts day windows on the Sydney calendar across daylight saving, and returns UTC', function () {
-        $version = publishVersion(windows: ['return_days' => 30, 'cover_days' => 60, 'approval_expiry_days' => 21, 'order_edit_hours' => 24]);
+        $version = publishSnapshotDirect(windows: ['return_days' => 30, 'cover_days' => 60, 'approval_expiry_days' => 21, 'order_edit_hours' => 24]);
         $windows = TimeWindows::of($version);
 
         // Delivered 10 am, 20 March 2027 in Sydney (AEDT); daylight saving ends 4 April.

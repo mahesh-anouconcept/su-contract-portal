@@ -25,8 +25,8 @@ beforeEach(function () {
     $this->b = Contract::factory()->create(['name' => 'Bravo']);
     $this->accountA = inContract($this->a, fn () => Account::factory()->create(['name' => 'Alpha branch']));
     $this->accountB = inContract($this->b, fn () => Account::factory()->create(['name' => 'Bravo branch']));
-    $this->versionA = inContract($this->a, fn () => publishVersion());
-    $this->versionB = inContract($this->b, fn () => publishVersion(contractParts(['sub_agent'])));
+    $this->versionA = inContract($this->a, fn () => publishContractVersion());
+    $this->versionB = inContract($this->b, fn () => publishContractVersion(contractParts(['sub_agent'])));
 });
 
 /** Runs a Livewire test of a contract page as if opened with ?contract=. */
@@ -93,7 +93,7 @@ it('cannot open another contract’s version by id from this contract’s page',
 
 it('shows a version’s rules with labels escaped', function () {
     signedIn(staffWith([ContractVersions::VIEW_PERMISSION]));
-    $version = inContract($this->a, fn () => publishVersion(contractParts(['branch'], [orderField('x', 'text', false, ['label' => '<script>alert(1)</script>'])])));
+    $version = inContract($this->a, fn () => publishContractVersion(contractParts(['branch'], [orderField('x', 'text', false, ['label' => '<script>alert(1)</script>'])])));
 
     onContractPage(ContractVersionHistory::class, $this->a)
         ->mountAction(TestAction::make('view')->table($version))

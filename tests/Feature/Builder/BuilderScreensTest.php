@@ -237,7 +237,7 @@ describe('saving a tab', function () {
         $page = builderPage($this->a)
             ->set('data.ordering', formBlocks([
                 ['type' => 'who_can_order', 'data' => ['who_orders' => 'both', 'order_edit_hours' => 24]],
-                ['type' => 'approval', 'data' => ['approver' => 'manager', 'expiry_days' => 14]],
+                ['type' => 'approval', 'data' => ['mode' => 'su', 'expiry_days' => 14]],
             ]))
             ->call('savePart', 'ordering');
 
@@ -444,7 +444,7 @@ describe('every block', function () {
             'ordering' => [
                 ['type' => 'who_can_order', 'data' => ['who_orders' => 'both', 'order_edit_hours' => 24]],
                 ['type' => 'allowance', 'data' => ['period_months' => 12, 'reset_basis' => 'fixed_date', 'fixed_reset_date' => '2027-07-01', 'retroactive_policy' => 'cover', 'cover_days' => 60]],
-                ['type' => 'approval', 'data' => ['approver' => 'manager', 'expiry_days' => 14]],
+                ['type' => 'approval', 'data' => ['mode' => 'su', 'expiry_days' => 14]],
                 ['type' => 'custom_fields', 'data' => ['fields' => [['label' => 'PO number', 'type' => 'choice', 'filled_by' => 'orderer', 'choices' => ['A', 'B']]]]],
             ],
             'delivery' => [
@@ -455,7 +455,7 @@ describe('every block', function () {
 
         $page = builderPage($this->a);
 
-        foreach (['Client details', 'Contract dates', 'Staff details to collect', 'Branches', 'Access ceiling', 'Product selection and prices', 'Embroidery and decoration', 'Who can order', 'Yearly allowance per person', 'Approval over allowance', 'Add your own fields: PO number', 'Who pays', 'Delivery', 'Freight', 'Returns window and reasons', 'Invoice schedule and recipient'] as $label) {
+        foreach (['Client details', 'Contract dates', 'Staff details to collect', 'Branches', 'Access ceiling', 'Product selection and prices', 'Embroidery and decoration', 'Who can order', 'Yearly allowance per person', 'Approval', 'Add your own fields: PO number', 'Who pays', 'Delivery', 'Freight', 'Returns window and reasons', 'Invoice schedule and recipient'] as $label) {
             $page->assertSee($label);
         }
 
@@ -480,7 +480,7 @@ describe('every block', function () {
         }
 
         expect(array_keys($types))->toEqualCanonicalizing([
-            'client_details', 'contract_dates', 'staff_details', 'branches', 'access_ceiling', 'products', 'decoration', 'who_can_order',
+            'client_details', 'contract_dates', 'help_contact', 'staff_details', 'branches', 'access_ceiling', 'products', 'decoration', 'who_can_order',
             'allowance', 'approval', 'who_pays', 'delivery', 'freight', 'returns', 'invoice_schedule', 'custom_fields',
         ]);
     });

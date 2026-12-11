@@ -87,6 +87,8 @@ class ClientPanelProvider extends PanelProvider
             ->id(PanelAccess::CLIENT_PANEL)
             ->path('') // the site root: /login, /password-reset/...
             ->authGuard('web')
+            // A page or resource whose model has no policy is denied, never allowed by default (ASVS 4.1.5).
+            ->strictAuthorization()
             ->authPasswordBroker('users')
             ->brandName(fn (): string => $this->brand()->name)
             ->brandLogo(fn (): string => $this->logoUrl())

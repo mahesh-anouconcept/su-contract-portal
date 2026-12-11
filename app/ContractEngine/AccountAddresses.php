@@ -27,7 +27,7 @@ final class AccountAddresses
 
         return DB::transaction(function () use ($account, $valid, $by): Account {
             StaffActor::require($by, self::PERMISSION);
-            $locked = Account::query()->whereKey($account->getKey())->lockForUpdate()->firstOrFail();
+            $locked = Account::query()->whereKey($account->getKey())->lockForWrite()->firstOrFail();
             $locked->forceFill($valid)->save();
 
             return $locked;

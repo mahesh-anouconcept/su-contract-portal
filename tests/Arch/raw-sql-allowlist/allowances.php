@@ -13,4 +13,7 @@ return [
         ['DB::unprepared("revoke update, delete, truncate on allowance_entries from {$quoted};");', 'Revokes writes on the ledger from the app role. Role name comes from config, quoted by the query grammar.'],
         ['DB::unprepared(<<<\'SQL\'', 'Static DDL in down(): drops the trigger functions. No user input.'],
     ],
+    'database/migrations/2026_12_16_090100_drop_allowance_settings.php' => [
+        ['DB::unprepared(<<<\'SQL\'', 'Static DDL in down(): recreates the allowance_settings CHECK constraints. No user input.'],
+    ],
 ];

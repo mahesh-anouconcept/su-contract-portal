@@ -11,6 +11,7 @@ use App\Emails\EmailLink;
 use App\Emails\OrderEmails;
 use App\Enums\ApprovalMode;
 use App\Enums\OrderState;
+use App\Lunar\Models\OrderLine;
 use App\Models\Account;
 use App\Models\Membership;
 use App\Models\OrderApproval;
@@ -165,7 +166,7 @@ final class OrderApprovals
         }
 
         $step = OrderApproval::query()->where('order_id', $locked->order_id)->where('kind', OrderApproval::CLIENT_ADMIN)
-            ->where('decision', OrderApproval::PENDING)->orderBy('step')->lockForUpdate()->first();
+            ->where('decision', OrderApproval::PENDING)->orderBy('step')->lockForWrite()->first();
 
         if ($step === null) {
             return false;
@@ -312,7 +313,7 @@ final class OrderApprovals
         $round = (int) OrderApproval::query()->where('order_id', $locked->order_id)->max('round');
 
         return OrderApproval::query()->where('order_id', $locked->order_id)->where('round', $round)
-            ->where('decision', OrderApproval::PENDING)->orderBy('step')->lockForUpdate()->first();
+            ->where('decision', OrderApproval::PENDING)->orderBy('step')->lockForWrite()->first();
     }
 
     private function openStep(OrderDetail $locked, int $round, int $step, string $kind): void
@@ -334,11 +335,12 @@ final class OrderApprovals
         }
     }
 
+    /** A line with every unit cancelled no longer counts as past the allowance. */
     private function needsApproval(ApprovalMode $mode, OrderDetail $order): bool
     {
         return match ($mode) {
             ApprovalMode::None => false,
-            ApprovalMode::OverAllocationOnly => $order->card_total_cents > 0,
+            ApprovalMode::OverAllocationOnly => OrderRules::pastAllowance($order->version, OrderLine::query()->where('order_id', $order->order_id)->where('line_type', 'product')->whereColumn('cancelled', '<', 'quantity')->pluck('allowance_group_id')),
             default => true,
         };
     }

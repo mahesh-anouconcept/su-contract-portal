@@ -35,7 +35,7 @@ final class SavedOrderLines implements OrderLines, PlacedLines
             return null;
         }
 
-        OrderDetail::query()->where('order_id', $found->order_id)->lockForUpdate()->firstOrFail();
+        OrderDetail::query()->where('order_id', $found->order_id)->lockForWrite()->firstOrFail();
         $line = OrderLine::query()->findOrFail($lineId);
 
         return new OrderLineFacts(
@@ -53,7 +53,7 @@ final class SavedOrderLines implements OrderLines, PlacedLines
 
     public function coverUnits(OrderLineFacts $line, array $coverEntryIds): void
     {
-        $order = OrderDetail::query()->where('order_id', $line->orderId)->lockForUpdate()->firstOrFail();
+        $order = OrderDetail::query()->where('order_id', $line->orderId)->lockForWrite()->firstOrFail();
         $saved = OrderLine::query()->findOrFail($line->id);
         $saved->forceFill(['employer_units' => $saved->employer_units + count($coverEntryIds)])->save();
         $placed = self::placed($saved);

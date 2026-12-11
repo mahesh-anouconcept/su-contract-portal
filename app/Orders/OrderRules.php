@@ -4,95 +4,116 @@ namespace App\Orders;
 
 use App\ContractEngine\ContractRulesRefused;
 use App\Enums\ApprovalMode;
+use App\Enums\WhoOrders;
 use App\Models\ContractVersion;
-use App\Models\Membership;
 
 /**
  * What a contract version says about who pays and who approves, read from two blocks of its
- * frozen snapshot (task 8's builder will write them; until then a version is published with them
- * by hand):
+ * frozen snapshot, exactly as the contract builder writes them:
  *
- * - `who_pays`: `{card_extras: bool, employer_pays_all: bool}`. Missing means false and false.
- * - `approvals`: `{mode, over_allocation_approver: su|client_admin, people: [{membership_id, mode}],
- *   rules: [{mode, department?, employment_type?, job_role?, account_id?}]}`. Missing means every
- *   order needs Southern Uniforms approval (deny by default).
+ * - `who_pays`: `{payer_model: allowance|employer|person, card_extras_allowed: bool}`. Missing means
+ *   nothing beyond an allowance can be bought (deny by default). An unknown model is refused.
+ * - `approval`: `{mode: none|su|client_admin|both|over_allocation_only, over_allocation_approver:
+ *   su|client_admin, expiry_days}`. Missing means every order needs Southern Uniforms approval
+ *   (deny by default). An unknown value is refused, never guessed.
  *
- * A value that isn't one of the known ones is refused, never guessed. Orders read their own
- * pinned version through OrderDetail, so a later version never changes an order in flight.
+ * Orders read their own pinned version through OrderDetail, so a later version never changes an
+ * order in flight.
  */
 final class OrderRules
 {
     public const WHO_PAYS_BLOCK = 'who_pays';
 
-    public const APPROVALS_BLOCK = 'approvals';
+    public const APPROVAL_BLOCK = 'approval';
 
-    private const RULE_DIMENSIONS = ['department', 'employment_type', 'job_role', 'account_id'];
+    public const WHO_CAN_ORDER_BLOCK = 'who_can_order';
 
-    /** @return array{card_extras: bool, employer_pays_all: bool} */
+    /**
+     * Each builder payer model, as what the engine does with it:
+     * - `allowance`: the company pays the allowance; the rest goes on a card only if `card_extras_allowed`.
+     * - `employer`: the company pays everything. No card.
+     * - `person`: the person pays everything by card. The allowance is not used.
+     *
+     * @return array{card_extras: bool, employer_pays_all: bool, person_pays_all: bool}
+     */
     public static function whoPays(ContractVersion $version): array
     {
         $data = self::block($version, self::WHO_PAYS_BLOCK);
 
-        return [
-            'card_extras' => filter_var($data['card_extras'] ?? false, FILTER_VALIDATE_BOOLEAN),
-            'employer_pays_all' => filter_var($data['employer_pays_all'] ?? false, FILTER_VALIDATE_BOOLEAN),
-        ];
+        if ($data === []) {
+            return ['card_extras' => false, 'employer_pays_all' => false, 'person_pays_all' => false];
+        }
+
+        return match ($data['payer_model'] ?? null) {
+            'allowance' => is_bool($data['card_extras_allowed'] ?? null)
+                ? ['card_extras' => $data['card_extras_allowed'], 'employer_pays_all' => false, 'person_pays_all' => false]
+                : throw new ContractRulesRefused('The card setting in this contract is not set up correctly.'),
+            'employer' => ['card_extras' => false, 'employer_pays_all' => true, 'person_pays_all' => false],
+            'person' => ['card_extras' => true, 'employer_pays_all' => false, 'person_pays_all' => true],
+            default => throw new ContractRulesRefused('The payer setting in this contract is not one the portal knows.'),
+        };
     }
 
     /**
-     * The mode for this person's orders: a setting for the person first, then the most specific
-     * matching rule (a tie goes to the stricter mode), then the contract default.
+     * Who may order under this version: the `who_can_order` block's `who_orders` (people order for
+     * themselves, others = admins order for other people, both). The one source for this rule. A
+     * missing block or an unknown value is refused, never guessed.
      */
-    public static function approvalMode(ContractVersion $version, Membership $buyer): ApprovalMode
+    public static function whoOrders(ContractVersion $version): WhoOrders
     {
-        $data = self::block($version, self::APPROVALS_BLOCK);
+        $value = self::block($version, self::WHO_CAN_ORDER_BLOCK)['who_orders'] ?? null;
+        $who = is_string($value) ? WhoOrders::tryFrom($value) : null;
 
-        if ($data === []) {
-            return ApprovalMode::Su;
-        }
-
-        foreach (self::list($data['people'] ?? []) as $person) {
-            if (is_array($person) && (int) ($person['membership_id'] ?? 0) === (int) $buyer->getKey()) {
-                return self::mode($person['mode'] ?? null);
-            }
-        }
-
-        $best = null;
-        $bestSpecificity = -1;
-
-        foreach (self::list($data['rules'] ?? []) as $rule) {
-            if (! is_array($rule)) {
-                throw new ContractRulesRefused('An approval rule in this contract is not set up correctly.');
-            }
-
-            $mode = self::mode($rule['mode'] ?? null);
-            $specificity = 0;
-            $matches = true;
-
-            foreach (self::RULE_DIMENSIONS as $dimension) {
-                if (isset($rule[$dimension]) && $rule[$dimension] !== '') {
-                    $specificity++;
-                    $matches = $matches && (string) $rule[$dimension] === (string) $buyer->getAttribute($dimension);
-                }
-            }
-
-            if (! $matches) {
-                continue;
-            }
-
-            if ($best === null || $specificity > $bestSpecificity || ($specificity === $bestSpecificity && $mode->strictness() > $best->strictness())) {
-                $best = $mode;
-                $bestSpecificity = $specificity;
-            }
-        }
-
-        return $best ?? self::mode($data['mode'] ?? null);
+        return in_array($who, [WhoOrders::People, WhoOrders::Others, WhoOrders::Both], true)
+            ? $who
+            : throw new ContractRulesRefused('Who can order is not set up correctly in this contract.');
     }
 
-    /** Who approves an `over_allocation_only` order: Southern Uniforms by default. */
+    /** Does the person pay for everything by card, with no allowance in use? */
+    public static function personPaysEverything(ContractVersion $version): bool
+    {
+        return (self::block($version, self::WHO_PAYS_BLOCK)['payer_model'] ?? null) === 'person';
+    }
+
+    /** The contract's approval mode. No block means Southern Uniforms approves every order. */
+    public static function approvalMode(ContractVersion $version): ApprovalMode
+    {
+        $data = self::block($version, self::APPROVAL_BLOCK);
+
+        return $data === [] ? ApprovalMode::Su : self::mode($data['mode'] ?? null);
+    }
+
+    /**
+     * Is an order past the allowance? Yes when any product line is not funded by an allowance group:
+     * an employer-paid line with no group, or a card line. One meaning for checkout's note and for
+     * approval routing. A person-pays contract has no allowance, so every order is past it (deny by
+     * default); the publisher refuses that pairing with `over_allocation_only`, so only damaged data gets here.
+     *
+     * @param  iterable<int|null>  $productLineGroupIds  the allowance group of each product line, null for none
+     */
+    public static function pastAllowance(ContractVersion $version, iterable $productLineGroupIds): bool
+    {
+        if ((self::block($version, self::WHO_PAYS_BLOCK)['payer_model'] ?? null) === 'person') {
+            return true;
+        }
+
+        foreach ($productLineGroupIds as $groupId) {
+            if ($groupId === null) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Who approves an `over_allocation_only` order: Southern Uniforms by default, and always for a person-pays contract. */
     public static function overAllocationApprover(ContractVersion $version): string
     {
-        $approver = self::block($version, self::APPROVALS_BLOCK)['over_allocation_approver'] ?? 'su';
+        if ((self::block($version, self::WHO_PAYS_BLOCK)['payer_model'] ?? null) === 'person') {
+            return 'su';
+        }
+
+        $approver = self::block($version, self::APPROVAL_BLOCK)['over_allocation_approver'] ?? 'su';
 
         return in_array($approver, ['su', 'client_admin'], true) ? $approver : throw new ContractRulesRefused('The approver for over-allowance orders must be Southern Uniforms or the client admin.');
     }
@@ -114,11 +135,5 @@ final class OrderRules
     private static function mode(mixed $value): ApprovalMode
     {
         return is_string($value) ? (ApprovalMode::tryFrom($value) ?? throw new ContractRulesRefused('An approval setting in this contract is not one the portal knows.')) : throw new ContractRulesRefused('An approval setting in this contract is not set up correctly.');
-    }
-
-    /** @return list<mixed> */
-    private static function list(mixed $value): array
-    {
-        return is_array($value) && array_is_list($value) ? $value : throw new ContractRulesRefused('An approval setting in this contract is not set up correctly.');
     }
 }

@@ -75,7 +75,7 @@ final class RefundSender
             // Re-read under the lock: a stale copy is never trusted.
             $request = RefundRequest::query()->whereKey($id)
                 ->where('status', RefundStatus::Pending->value)
-                ->lockForUpdate()->first();
+                ->lockForWrite()->first();
 
             if ($request === null) {
                 return false;

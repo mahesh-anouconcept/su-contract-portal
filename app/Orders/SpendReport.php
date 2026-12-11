@@ -18,8 +18,8 @@ use Illuminate\Support\Carbon;
  * Only orders that are going ahead count: approved, in packing, shipped or delivered. Orders
  * still waiting for payment or approval, and rejected, expired and cancelled ones, are left out.
  * Card spend is what was charged less what was refunded (a refund that is done, or a failed one
- * repaid another way). Units cancelled after part of an order shipped are left out of the employer's
- * spend (their card money comes back as refunds). The month is the month the order was placed, in Australia/Sydney. Money is whole cents.
+ * repaid another way). Units cancelled after part of an order shipped, and units the employer's lines had returned
+ * (Task 16B), are left out of the employer's spend, so the report matches the invoices (card money comes back as refunds). The month is the month the order was placed, in Australia/Sydney. Money is whole cents.
  *
  * @phpstan-type Row array{month: string, branch: string, orders: int, employer_cents: int, card_cents: int, refunded_cents: int, contract_id?: int}
  */
@@ -50,7 +50,7 @@ final class SpendReport
      *
      * @param  Builder<OrderDetail>  $orders
      * @param  Builder<RefundRequest>  $refunds
-     * @param  Builder<OrderLine>|null  $lines  where the cancelled units are read, with the same scope handling as the orders (the viewer's own contract scope when null)
+     * @param  Builder<OrderLine>|null  $lines  where the cancelled and returned units are read, with the same scope handling as the orders (the viewer's own contract scope when null)
      * @return list<Row>
      */
     public static function rowsFrom(Builder $orders, Builder $refunds, ?Carbon $from = null, ?Carbon $until = null, bool $byContract = false, ?Builder $lines = null): array
@@ -64,8 +64,8 @@ final class SpendReport
                     ->where(fn ($query) => $query->where('status', RefundStatus::Done->value)->orWhereNotNull('alternative_refund_recorded_at'))
                     ->get(['order_id', 'amount_cents'])->groupBy('order_id')->map->sum('amount_cents');
 
-                $cancelled = ($lines === null ? OrderLine::query() : (clone $lines))->whereIn('order_id', $orders->pluck('order_id'))->where('payer', 'employer')->where('cancelled', '>', 0)->get()
-                    ->groupBy('order_id')->map(fn ($lines): int => CancelledUnits::employerCents($lines));
+                $cancelled = ($lines === null ? OrderLine::query() : (clone $lines))->whereIn('order_id', $orders->pluck('order_id'))->where('payer', 'employer')->where(fn ($units) => $units->where('cancelled', '>', 0)->orWhere('returned', '>', 0))->get()
+                    ->groupBy('order_id')->map(fn ($lines): int => CancelledUnits::employerCents($lines) + ReturnedUnits::employerCents($lines));
 
                 foreach ($orders as $order) {
                     /** @var OrderDetail $order */

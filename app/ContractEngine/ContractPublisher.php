@@ -2,6 +2,7 @@
 
 namespace App\ContractEngine;
 
+use App\ContractEngine\Blocks\ApprovalBlock;
 use App\ContractEngine\Blocks\BlockRegistry;
 use App\Enums\AllowanceMode;
 use App\Enums\ContractPartName;
@@ -11,6 +12,7 @@ use App\Models\ContractPart;
 use App\Models\ContractVersion;
 use App\Support\ContractContext;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Lunar\Admin\Models\Staff;
 
 /**
@@ -64,7 +66,7 @@ final class ContractPublisher
     {
         return DB::transaction(function () use ($effectiveOn, $allowanceMode, $by, $seen): ContractVersion {
             StaffActor::require($by, ContractVersions::PUBLISH_PERMISSION);
-            $contract = Contract::query()->whereKey($this->context->id())->lockForUpdate()->firstOrFail();
+            $contract = Contract::query()->whereKey($this->context->id())->lockForWrite()->firstOrFail();
 
             if (in_array($contract->status, [ContractStatus::Ended, ContractStatus::Archived], true)) {
                 throw new ContractRulesRefused('This contract has ended, so it can’t be published.');
@@ -79,7 +81,7 @@ final class ContractPublisher
             }
 
             $parts = ContractPart::query()->get()->mapWithKeys(fn (ContractPart $part): array => [$part->part->value => $part->blocks])->all();
-            $this->recheck($parts);
+            $parts = $this->recheck($parts);
             $version = $this->versions->publish($parts, $this->windows($parts), $effectiveOn, $allowanceMode, $by);
 
             if ($contract->status === ContractStatus::Draft) {
@@ -93,19 +95,58 @@ final class ContractPublisher
     }
 
     /**
-     * Runs every block's own checks again on the stored data, so a version can never freeze a
+     * Runs every block's own rules and checks again on the stored data, so a version can never freeze a
      * block that went stale after it was saved (for example a decoration price for a product
      * that has since left the contract).
      *
      * @param  array<string, Blocks>  $parts
+     * @return array<string, Blocks> the same parts, each block's data as its checks cleaned it (a stored "1" is the integer 1), so the version freezes
+     *                               exactly what the engine will read, not what happened to be stored
      *
      * @throws ContractRulesRefused
      */
-    private function recheck(array $parts): void
+    private function recheck(array $parts): array
     {
         foreach ($parts as $name => $blocks) {
-            foreach ($blocks as $block) {
-                $this->registry->find(ContractPartName::from($name), $block['type'])->check($block['data']);
+            foreach ($blocks as $index => $block) {
+                $definition = $this->registry->find(ContractPartName::from($name), $block['type']);
+
+                try {
+                    $parts[$name][$index]['data'] = $definition->validate($block['data']);
+                } catch (ValidationException $e) {
+                    throw new ContractRulesRefused("The “{$definition->label()}” block has a setting that isn’t allowed: ".(collect($e->errors())->flatten()->first() ?? 'check it again.'));
+                }
+            }
+        }
+
+        $data = $this->dataByType($parts);
+        $this->refuseChargesTheShopCannotMakeYet($data);
+
+        if (($data['who_pays']['payer_model'] ?? null) === 'person' && ($data['approval']['mode'] ?? null) === 'over_allocation_only') {
+            throw new ContractRulesRefused('When the person pays for everything, “only orders past the allowance” has no meaning. In Approval, choose one of: '.collect(ApprovalBlock::MODES)->except('over_allocation_only')->implode('; ').'.');
+        }
+
+        return $parts;
+    }
+
+    /**
+     * Checkout writes product lines only, so a freight charge or a decoration price would be agreed with the
+     * client but never billed. Until the engine charges them (B4c), a version that carries one is refused.
+     * A free or "included in the item price" freight, and decoration with no price, publish as usual.
+     *
+     * @param  array<string, array<string, mixed>>  $data  the first block of each type
+     *
+     * @throws ContractRulesRefused
+     */
+    private function refuseChargesTheShopCannotMakeYet(array $data): void
+    {
+        if (in_array($data['freight']['mode'] ?? null, ['employer', 'employee'], true)) {
+            throw new ContractRulesRefused('Freight that someone pays can’t be published yet, because checkout doesn’t charge it. In Delivery, choose “Free freight” or “Included in the item price”.');
+        }
+
+        foreach ($data['decoration']['applies'] ?? [] as $row) {
+            if (($row['price_cents'] ?? 0) > 0) {
+                throw new ContractRulesRefused('A decoration price can’t be published yet, because checkout doesn’t charge it. In Embroidery and decoration, set each price to 0.00 (included in the item price).');
             }
         }
     }

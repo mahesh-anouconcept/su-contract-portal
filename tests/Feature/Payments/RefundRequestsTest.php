@@ -131,7 +131,7 @@ describe('sending', function () {
             $events[] = 'order';
         };
         DB::listen(function ($q) use (&$events) {
-            if (str_contains($q->sql, 'refund_requests') && str_contains($q->sql, 'for update')) {
+            if (str_contains($q->sql, 'refund_requests') && preg_match('/for (no key )?update/', $q->sql) === 1) {
                 $events[] = 'refund';
             }
         });
@@ -195,7 +195,7 @@ describe('sending', function () {
 
         expect($second)->toBeFalse()
             ->and($this->stripe->callsTo('POST', '/v1/refunds'))->toHaveCount(1)
-            ->and(collect($statements)->filter(fn ($s) => str_contains($s, 'refund_requests') && str_contains($s, 'for update'))->count())->toBeGreaterThanOrEqual(2);
+            ->and(collect($statements)->filter(fn ($s) => str_contains($s, 'refund_requests') && preg_match('/for (no key )?update/', $s) === 1)->count())->toBeGreaterThanOrEqual(2);
     });
 
     it('does not refund again after a crash that happened after Stripe accepted the refund', function () {

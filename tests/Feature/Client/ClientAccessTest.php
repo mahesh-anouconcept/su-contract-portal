@@ -7,6 +7,7 @@ use App\Auth\ClientPermissions as P;
 use App\Auth\RestoreGrants;
 use App\Auth\StaffRoleRefused;
 use App\Http\Middleware\ClientPanelAccess;
+use App\Models\Account;
 use App\Models\ClientRole;
 use App\Models\Contract;
 use App\Models\Membership;
@@ -41,7 +42,7 @@ it('keeps the ceiling in force until a newer version starts, then switches on it
     $w = $this->w;
     $tomorrow = now('Australia/Sydney')->addDay()->toDateString();
 
-    inContract($w['contract'], fn () => publishVersion([...contractParts(), 'client_access' => [['type' => 'access_ceiling', 'data' => ['permissions' => [P::ORDER_OWN]]]]], on: $tomorrow));
+    inContract($w['contract'], fn () => publishContractVersion([...contractParts(), 'client_access' => [['type' => 'access_ceiling', 'data' => ['permissions' => [P::ORDER_OWN]]]]], on: $tomorrow));
 
     expect($this->access->ceiling())->toBe(P::all())
         ->and($this->access->can($w['eastAdmin'], P::INVITE_PEOPLE))->toBeTrue();
@@ -60,7 +61,7 @@ it('gives clients no permissions before the first version starts, and when none 
 
     expect($this->access->ceiling())->toBe([]);
 
-    inContract($contract, fn () => publishVersion([...contractParts(), 'client_access' => [['type' => 'access_ceiling', 'data' => ['permissions' => P::all()]]]], on: now('Australia/Sydney')->addDays(2)->toDateString()));
+    inContract($contract, fn () => publishContractVersion([...contractParts(), 'client_access' => [['type' => 'access_ceiling', 'data' => ['permissions' => P::all()]]]], on: now('Australia/Sydney')->addDays(2)->toDateString()));
 
     expect($this->access->ceiling())->toBe([]);
 
@@ -286,4 +287,15 @@ it('signs out a client person’s other sessions when they set up or remove thei
     $this->actingAs($user->fresh(), 'web');
     $this->withSession([ClientPanelAccess::SESSION_VERSION => 0])->get('/')->assertRedirect('/login');
     $this->assertGuest('web');
+});
+
+it('refuses adding a person to, or moving a person to, a deactivated account', function () {
+    $w = $this->w;
+    $leaf = inContract($w['contract'], fn () => tap(Account::factory()->create(['name' => 'Closed', 'parent_id' => $w['east']->parent_id]))->delete());
+    actAs($w['owner']);
+
+    expect(fn () => $this->access->addPerson('Ed', 'ed@example.test', $leaf->id, $w['userRole']->id, $w['owner']))->toThrow(AuthorizationException::class)
+        ->and(fn () => $this->access->moveAccount($w['eastUser'], $leaf->id, $w['owner']))->toThrow(AuthorizationException::class)
+        ->and(User::query()->where('email', 'ed@example.test')->exists())->toBeFalse()
+        ->and($w['eastUser']->fresh()->account_id)->toBe($w['east']->id);
 });

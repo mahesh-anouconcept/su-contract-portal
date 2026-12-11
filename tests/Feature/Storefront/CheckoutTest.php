@@ -109,7 +109,7 @@ describe('the journey', function () {
     it('stores the contract’s checkout fields and a copy of the address', function () {
         $this->w = shopWorld(fields: [orderField('po_number', required: true)]);
         stockCart($this->w['eastUser'], $this->w['tops'], 1);
-        $order = app(Checkout::class)->place($this->w['eastUser']->id, 'branch:'.$this->w['east']->id, ['po_number' => 'PO-77', 'junk' => 'ignored'], ($this->key)());
+        $order = app(Checkout::class)->place($this->w['eastUser']->id, 'branch:'.$this->w['east']->id, [fieldKey('po_number') => 'PO-77', 'junk' => 'ignored'], ($this->key)());
         $east = $this->w['east']->refresh();
         giveAddress($east, ['address_line_one' => '99 Changed Road']);
 
@@ -190,7 +190,7 @@ describe('refusals change nothing', function () {
     });
 
     it('refuses card extras on a contract that does not allow them, with no reserve and no order', function () {
-        $w = shopWorld(whoPays: ['card_extras' => false]);
+        $w = shopWorld(whoPays: ['payer_model' => 'allowance', 'card_extras_allowed' => false]);
         stockCart($w['eastUser'], $w['tops'], 3);
         $before = checkoutData();
 
@@ -398,7 +398,7 @@ describe('GST', function () {
         stockCart($this->person, $this->w['tops'], 2);
         $order = ($this->place)();
 
-        expect(Order::query()->sole()->tax_breakdown[0])->toMatchArray(['description' => 'GST', 'percentage' => 10, 'total' => 200])
+        expect(Order::query()->sole()->tax_breakdown[0])->toMatchArray(['description' => 'GST', 'percentage' => 10, 'value' => 200, 'currency_code' => 'AUD'])
             ->and(OrderLine::query()->sole()->tax_breakdown[0]['percentage'])->toEqual(10)
             ->and($order->gst_total_cents)->toBe(200);
     });

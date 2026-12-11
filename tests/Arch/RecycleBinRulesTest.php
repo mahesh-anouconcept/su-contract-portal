@@ -41,7 +41,6 @@ const NOT_IN_RECYCLE_BIN = [
     'App\Models\AllowanceEntry' => 'Append-only allowance ledger (model and database refuse updates and deletes).',
     'App\Models\AllowanceAccount' => 'Allowance balance holder tied to the ledger: no delete path.',
     'App\Models\AllowanceAdjustmentRequest' => 'Money request history: no delete path.',
-    'App\Models\AllowanceSettings' => 'One settings row per contract: edited, never deleted.',
     'App\Models\AllowanceGroup' => 'DECIDED (Fable, 11/12/2026): stays a hard delete. AllowanceRules refuses deletion once anyone has an account, so a deleted group never held money. The audit holds its history.',
     'App\Models\AllowanceGroupProduct' => 'DECIDED (Fable, 11/12/2026): no soft delete. A publish replaces the whole set, and restoring one row could clash with the unique index. The audit holds the history.',
     'App\Models\AllowanceRule' => 'DECIDED (Fable, 11/12/2026): no soft delete. A publish replaces the whole set, and restoring one row could clash with the unique index. The audit holds the history.',

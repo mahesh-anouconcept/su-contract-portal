@@ -53,7 +53,7 @@ trait AuditedWrites
                 $this->guardWrite();
                 // The delete audit records the in-memory values: they must be the row's real values,
                 // and all of them, even if the record was loaded with only some columns.
-                $row = $this->lockedCurrentRow(array_keys($this->getRawOriginal()));
+                $row = $this->lockedCurrentRow(array_keys($this->getRawOriginal()), forDelete: ! in_array(SoftDeletes::class, class_uses_recursive($this), true));
                 $this->setRawAttributes($row->getRawOriginal(), true);
             }
 
@@ -170,7 +170,7 @@ trait AuditedWrites
      *
      * @param  list<string>  $columns
      */
-    private function lockedCurrentRow(array $columns): Model
+    private function lockedCurrentRow(array $columns, bool $forDelete = false): Model
     {
         // A restore writes a row that is in the recycle bin, and a repeat delete finds a deleted one:
         // only the soft-delete filter is lifted, the contract scope stays.
@@ -178,7 +178,8 @@ trait AuditedWrites
             ? $this->newQueryWithoutScope(SoftDeletingScope::class)
             : $this->newQuery();
 
-        $current = $query->whereKey($this->getKey())->lockForUpdate()->first();
+        $query->whereKey($this->getKey());
+        $current = ($forDelete ? $query->lockForDelete() : $query->lockForWrite())->first();
 
         if ($current === null) {
             throw new StaleRecord;

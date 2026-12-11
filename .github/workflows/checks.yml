@@ -16,7 +16,7 @@ concurrency:
 jobs:
   checks:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     services:
       postgres:
@@ -54,6 +54,11 @@ jobs:
       - name: Install dependencies from composer.lock
         run: composer install --no-interaction --no-progress --prefer-dist
 
+      - name: Front-end package audit (npm ci, then known vulnerabilities)
+        run: |
+          npm ci --ignore-scripts --no-fund
+          npm audit --audit-level=high
+
       - name: Create the non-owner app role used by audit tests
         env:
           PGPASSWORD: postgres
@@ -71,7 +76,7 @@ jobs:
         run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
 
       - name: Tests (Pest)
-        run: php artisan test
+        run: php artisan test --parallel --processes=4
 
       - name: Secret scan (gitleaks, full history, redacted)
         env:

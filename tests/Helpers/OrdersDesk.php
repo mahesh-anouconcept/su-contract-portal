@@ -66,13 +66,16 @@ function deskWorlds(): array
  */
 function orderUnderCycle(array $world, ?int $cycle, bool $paidByCard = true): int
 {
-    $parts = orderParts(approvals: ['mode' => 'su']);
+    $parts = orderRuleParts(approvals: ['mode' => 'su']);
 
-    if ($cycle !== null) {
+    if ($cycle === null) {
+        // The builder always writes an invoice block, so only a version frozen below it has none.
+        publishSnapshotDirect($parts);
+    } else {
         $parts['invoices'] = [['type' => 'invoice_schedule', 'data' => ['billing_cycle_days' => $cycle, 'recipient_name' => 'Accounts', 'recipient_email' => 'ap@example.com', 'payment_terms_days' => 14]]];
+        publishContractVersion($parts);
     }
 
-    publishVersion($parts);
     $plan = [plannedLine($world['product'], 1, group: $world['tops']->id)];
 
     if ($paidByCard) {

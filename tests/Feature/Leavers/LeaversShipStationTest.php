@@ -74,7 +74,7 @@ it('takes the order row lock the same way as the push, before anything else it l
     $capture = function (callable $run): array {
         $locks = [];
         DB::listen(function ($query) use (&$locks): void {
-            if (str_contains($query->sql, 'for update')) {
+            if (preg_match('/for (no key )?update/', $query->sql) === 1) {
                 preg_match('/from "(\w+)"/', $query->sql, $table);
                 $locks[] = ($table[1] ?? '?').(str_contains($query->sql, '"order_id" = ?') ? ':order_id' : '');
             }

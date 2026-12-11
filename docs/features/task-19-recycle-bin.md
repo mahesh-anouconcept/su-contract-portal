@@ -26,7 +26,7 @@ Soft deletes cover accounts, client roles, people (memberships), invitations, th
 **Required in later tasks:** each model another task adds with `contract_id` must use `RecycleBinRecord`, implement `Recoverable` and join `RecycleBin::TYPES`, with its own parent checks and rebuild allow-list. An architecture test fails until it does, or until the model is a `MoneyRecord` (which uses `RefusesDeletion`). Known cases:
 
 - **Orders, order lines, payments, order approvals and state log, refund requests, allowance entries and accounts, contract versions:** never deleted (the model refuses it, and the database for the logs). They are named in the architecture test.
-- **Contract parts, email settings, allowance settings:** edited, never deleted. Named in the architecture test.
+- **Contract parts and email settings:** edited, never deleted. (Allowance settings were removed in B4a.) Named in the architecture test.
 - **Account delivery addresses** are columns of `Account`, so they come back with the account.
 - **Carts and cart lines, prices, customer groups:** named in the architecture test as not in the recycle bin yet.
 - **Saved addresses (`PersonAddress`, Task F1):** soft deleted and restored by staff only, with a fresh code. A restored address returns as an ordinary address and never becomes a second default; if it is the person's only address it becomes the default again. The one-default key counts live rows only, so a new default can be added after the old one was deleted. A restore is refused while the person is deleted, or when the person already has the maximum number of addresses. Tested in `RecycleBinTest` ("saved addresses").
