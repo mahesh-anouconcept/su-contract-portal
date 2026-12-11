@@ -518,3 +518,22 @@ Everything else in `app/ContractEngine`, `app/Orders`, `app/Allowances`, `app/Pa
     - A re-check covers the fixed points only.
     - One Fable merge review covers each batch of 2 to 3 PRs.
     - Haiku does lookups.
+
+## 11. Design v2 approval (Fable, acting for the owner, 12/12/2026)
+
+Design v2 is approved, with these fixes applied in code by the builder:
+
+1. Order comments: the composer, badges and filter tabs use exactly three audiences: "Person and their admins", "Client admins only", "Internal (Southern Uniforms only)".
+2. Comments: Edit and Delete both have a 15-minute window. An edited comment shows "edited" and keeps its history. The audience cannot change after posting.
+3. Stripe live key set: no "Send test refund". Show a read-only "Check connection" instead.
+4. Act on behalf: the modal and the banner use one wording. The modal lists every refused action, or says "account, security and role settings".
+5. Shop: show the low-stock tag and the payer tag together.
+6. The builder also covers comments on bulk orders and checkout while acting. Neither is drawn.
+
+Decisions on the open questions:
+
+1. While acting, card payments are off, for saved and new cards. If the cart needs the person's card, refuse the order and keep the cart. The employer pays the excess only where the contract already says so.
+2. Acting has a fixed 30-minute limit with no extension. The banner warns at 5 minutes. A new session needs a new code and reason.
+3. Trash keeps items for 30 days, and for 90 days for contracts, people and price lists. Orders, invoices and payments never go to trash.
+4. Client admins may raise allowances only when a contract setting allows it. The setting is off by default. Southern Uniforms sets a per-person cap. Each raise needs a reason and is audited.
+5. When there are two approvers, the branch manager or the main admin may approve. The first decision is final and locked. A later attempt shows "already decided by [name]". Nobody approves their own order.
