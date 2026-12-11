@@ -59,9 +59,36 @@ final class OrderRules
         return $data === [] ? ApprovalMode::Su : self::mode($data['mode'] ?? null);
     }
 
-    /** Who approves an `over_allocation_only` order: Southern Uniforms by default. */
+    /**
+     * Is an order past the allowance? Yes when any product line is not funded by an allowance group:
+     * an employer-paid line with no group, or a card line. One meaning for checkout's note and for
+     * approval routing. A person-pays contract has no allowance, so every order is past it (deny by
+     * default); the publisher refuses that pairing with `over_allocation_only`, so only damaged data gets here.
+     *
+     * @param  iterable<int|null>  $productLineGroupIds  the allowance group of each product line, null for none
+     */
+    public static function pastAllowance(ContractVersion $version, iterable $productLineGroupIds): bool
+    {
+        if ((self::block($version, self::WHO_PAYS_BLOCK)['payer_model'] ?? null) === 'person') {
+            return true;
+        }
+
+        foreach ($productLineGroupIds as $groupId) {
+            if ($groupId === null) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Who approves an `over_allocation_only` order: Southern Uniforms by default, and always for a person-pays contract. */
     public static function overAllocationApprover(ContractVersion $version): string
     {
+        if ((self::block($version, self::WHO_PAYS_BLOCK)['payer_model'] ?? null) === 'person') {
+            return 'su';
+        }
+
         $approver = self::block($version, self::APPROVAL_BLOCK)['over_allocation_approver'] ?? 'su';
 
         return in_array($approver, ['su', 'client_admin'], true) ? $approver : throw new ContractRulesRefused('The approver for over-allowance orders must be Southern Uniforms or the client admin.');

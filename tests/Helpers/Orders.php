@@ -43,7 +43,10 @@ function orderRuleParts(array $whoPays = ['payer_model' => 'allowance', 'card_ex
     return [
         ...contractParts(),
         'payments' => [['type' => 'who_pays', 'data' => $whoPays]],
-        'ordering' => [['type' => 'approval', 'data' => $approval]],
+        'ordering' => [
+            ['type' => 'who_can_order', 'data' => ['who_orders' => 'both', 'order_edit_hours' => 24]],
+            ['type' => 'approval', 'data' => $approval],
+        ],
     ];
 }
 

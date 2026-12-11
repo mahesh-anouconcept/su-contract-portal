@@ -262,7 +262,7 @@ describe('decoration', function () {
 
 it('lists what stops a part going live', function () {
     expect($this->registry->missing(ContractPartName::Returns, []))->toBe(['A contract can’t go live without a returns rule.'])
-        ->and($this->registry->missing(ContractPartName::Ordering, [['type' => 'custom_fields', 'key' => 'k', 'data' => ['fields' => []]]]))->toBe(['Add the “Who can order” block.', 'Add the “Approval over allowance” block.', 'Finish the “Add your own fields” block.']);
+        ->and($this->registry->missing(ContractPartName::Ordering, [['type' => 'custom_fields', 'key' => 'k', 'data' => ['fields' => []]]]))->toBe(['Add the “Who can order” block.', 'Add the “Approval” block.', 'Finish the “Add your own fields” block.']);
 });
 
 it('saves a part only for staff who may change contracts', function () {

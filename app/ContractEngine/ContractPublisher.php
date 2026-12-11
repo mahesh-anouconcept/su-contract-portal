@@ -113,9 +113,13 @@ final class ContractPublisher
                 } catch (ValidationException $e) {
                     throw new ContractRulesRefused("The “{$definition->label()}” block has a setting that isn’t allowed: ".(collect($e->errors())->flatten()->first() ?? 'check it again.'));
                 }
-
-                $definition->check($block['data']);
             }
+        }
+
+        $data = $this->dataByType($parts);
+
+        if (($data['who_pays']['payer_model'] ?? null) === 'person' && ($data['approval']['mode'] ?? null) === 'over_allocation_only') {
+            throw new ContractRulesRefused('When the person pays for everything, “only orders past the allowance” has no meaning. In Approval, choose none, su, client_admin or both.');
         }
     }
 

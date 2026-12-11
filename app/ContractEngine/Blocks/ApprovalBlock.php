@@ -30,7 +30,7 @@ final class ApprovalBlock extends Block
 
     public function label(): string
     {
-        return 'Approval over allowance';
+        return 'Approval';
     }
 
     public function description(): string

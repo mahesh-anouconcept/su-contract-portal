@@ -261,6 +261,9 @@ Each item is a later fix task. It is not a merge condition, unless it is marked 
 3. **`person` model ignores `card_extras_allowed`:** card is the only way to pay, so the setting does nothing. The builder form says so. Consider hiding the toggle when `person` is chosen.
 4. **Allowance, decoration, freight, invoice and staff-details keys** are still B4's: one source of truth each, or remove from the builder.
 5. **Demo seeder:** it publishes both key shapes (branch `claude/demo`). Remove the old shape when the demo branch is rebased onto B2.
+6. **Freight cannot be tested yet:** the journey tests cannot check freight in the who-pays split, because checkout writes no freight lines. Add the freight checks when B4 (or later) makes checkout write them.
+7. **Card lines on a `person` contract can move onto the allowance** through `AllowanceRequests` (line 49). This is deliberate: it needs a client request and staff approval.
+8. **`help_contact` should become a small optional builder block.** Do not remove it.
 
 ## B3 accounts and options (PR #53) follow-ups (11/12/2026)
 1. **Main admin who left:** `hasMainAdmin()` ignores `left_on`. Check that the leavers flow always replaces the main admin before the contract can run without one.

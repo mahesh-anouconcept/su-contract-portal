@@ -30,7 +30,11 @@ function contractParts(array $destinations = ['branch'], array $fields = []): ar
     ];
 
     if ($fields !== []) {
-        $parts['ordering'] = [['type' => 'custom_fields', 'data' => ['fields' => $fields]]];
+        $parts['ordering'] = [
+            ['type' => 'who_can_order', 'data' => ['who_orders' => 'both', 'order_edit_hours' => 24]],
+            ['type' => 'approval', 'data' => ['mode' => 'over_allocation_only', 'over_allocation_approver' => 'su', 'expiry_days' => 14]],
+            ['type' => 'custom_fields', 'data' => ['fields' => $fields]],
+        ];
     }
 
     return $parts;
@@ -56,16 +60,17 @@ function orderField(string $key, string $type = 'text', bool $required = false, 
  * ContractParts::save, then ContractPublisher::publish checks and freezes them. There is no other way
  * to make a version in tests, so a test can never hold a version the builder could not write.
  *
- * $parts are blocks by part name. A part you give replaces the builder defaults for that part, but a
- * block the builder requires (who can order, approval, who pays, and so on) is added back if you leave it
- * out. A part you leave out takes the defaults of builderBlocks(). A delivery block without a
+ * $parts are blocks by part name. A part you give replaces the builder defaults for that part, and it
+ * must hold every block the builder requires (who can order, approval, who pays, and so on): one that
+ * lacks a required block makes this throw, unless $withDefaults is true, which adds the missing required
+ * blocks from builderBlocks(). A part you leave out takes the defaults of builderBlocks(). A delivery block without a
  * default_destination gets its first destination. $windows set the time-window fields of the blocks
  * that hold them (`order_edit_hours`, `return_days`, `approval_expiry_days`, `cover_days`).
  *
  * @param  array<string, mixed>|null  $parts
  * @param  array<string, int>  $windows
  */
-function publishContractVersion(?array $parts = null, array $windows = [], ?string $on = null, AllowanceMode $mode = AllowanceMode::NextReset, ?Staff $by = null): ContractVersion
+function publishContractVersion(?array $parts = null, array $windows = [], ?string $on = null, AllowanceMode $mode = AllowanceMode::NextReset, ?Staff $by = null, bool $withDefaults = false): ContractVersion
 {
     $by ??= builderStaff();
     $registry = app(BlockRegistry::class);
@@ -90,6 +95,10 @@ function publishContractVersion(?array $parts = null, array $windows = [], ?stri
 
         foreach ($defaultBlocks as $block) {
             if (! in_array($block['type'], $present, true) && $registry->find(ContractPartName::from($part), $block['type'])->required()) {
+                if (! $withDefaults) {
+                    throw new InvalidArgumentException("publishContractVersion(): the “{$part}” part has no required “{$block['type']}” block. Give it, or pass withDefaults: true.");
+                }
+
                 $blocks[] = $block;
             }
         }

@@ -20,7 +20,7 @@ Built on `claude/builder-build`, stacked on `claude/addresses-build` (12C versio
 | People and accounts | Staff details to collect (`staff_details`), Branches (`branches`) |
 | What clients can do | Access ceiling (`access_ceiling`, required) |
 | Products and prices | Product selection and prices (`products`, required), Embroidery and decoration (`decoration`) |
-| Ordering | Who can order (`who_can_order`, required), Yearly allowance (`allowance`), Approval over allowance (`approval`) |
+| Ordering | Who can order (`who_can_order`, required), Yearly allowance (`allowance`), Approval (`approval`) |
 | Payments | Who pays (`who_pays`, required) |
 | Delivery | Delivery (`delivery`, required), Freight (`freight`) |
 | Returns | Returns window and reasons (`returns`, required) |

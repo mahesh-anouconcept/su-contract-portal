@@ -79,7 +79,7 @@ it('refuses a part that has blocks but not its required one', function () {
 it('refuses to publish without an approval block: the ordering part lists it as missing', function () {
     completeContract($this->by, ['ordering' => [['type' => 'who_can_order', 'data' => ['who_orders' => 'both', 'order_edit_hours' => 24]]]]);
 
-    expect($this->publisher->missing())->toBe(['ordering' => ['Add the “Approval over allowance” block.']])
+    expect($this->publisher->missing())->toBe(['ordering' => ['Add the “Approval” block.']])
         ->and(fn () => publishContract())->toThrow(ContractRulesRefused::class, 'finish every part')
         ->and(ContractVersion::query()->count())->toBe(0);
 });

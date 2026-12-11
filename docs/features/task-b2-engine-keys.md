@@ -17,13 +17,20 @@ The builder's keys are canonical. The engine now reads them. Published versions 
 | `mode` = `su` | Southern Uniforms approves every order. |
 | `mode` = `client_admin` | A client admin approves every order. If nobody on the client side may approve, the step goes to Southern Uniforms. |
 | `mode` = `both` | A client admin first, then Southern Uniforms. |
-| `mode` = `over_allocation_only` | Only an order with a card part needs approval. `over_allocation_approver` (`su` or `client_admin`) decides who. Required for this mode, dropped for every other mode. |
+| `mode` = `over_allocation_only` | Only an order past the allowance needs approval (see below). `over_allocation_approver` (`su` or `client_admin`) decides who. Required for this mode, dropped for every other mode. Refused at publish with the `person` payer model. |
 | `expiry_days` | How long an approval step waits (`windows.approval_expiry_days`). Unchanged. |
 | no `approval` block | Southern Uniforms approves every order (deny by default). A contract cannot be published without the block, so this only guards old or damaged data. |
 | any other `mode` or approver (including `manager`) | Refused. |
 
+## What "past the allowance" means
+An order is past the allowance when any product line is not funded by an allowance group. That covers a card or employee-paid line, and an employer-paid line with no allowance group. One method, `OrderRules::pastAllowance()`, decides it for both the checkout note and the approval routing, so the two cannot differ.
+- `allowance` model: no change. A card extra is past the allowance.
+- `employer` model: an order beyond the allowance (company-paid, but not covered by an allowance group) now needs approval under `over_allocation_only`. An order inside the allowance needs none.
+- `person` model: there is no allowance, so the mode has no meaning. The publisher refuses it ("choose none, su, client_admin or both"). If a stored version still has it, the engine treats every order as past the allowance and sends it to Southern Uniforms (deny by default).
+
 ## Behaviour changes
 - **The approval block is required.** Publishing a contract without it is refused, and the Ordering part lists it as missing. In the builder, `mode` defaults to "Only orders that go past the allowance need approval", with Southern Uniforms as the approver.
+- **The approval block is now labelled "Approval"** (it was "Approval over allowance"), because it holds every mode.
 - **The `manager` approver is gone.** It never had a meaning in the engine.
 - **Per-person and per-rule overrides are gone from the engine** (`people`, `rules` in the old block). They had no form. See `docs/plans/review-follow-ups.md`.
 - **Publishing re-checks every stored block against its own rules,** not only its extra checks. A stored value the builder would refuse (for example an unknown payer model written by hand) stops the publish.

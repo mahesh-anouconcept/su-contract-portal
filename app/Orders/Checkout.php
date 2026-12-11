@@ -77,7 +77,7 @@ final class Checkout
         $plan = $this->split->plan($wearer, $this->items($cart), $version);
         $totals = PayerSplit::totals($plan);
 
-        return new CheckoutPreview($plan, $totals, $choices, CheckoutFields::forOrderer($version), $this->approvalNote($version, $totals['card_cents']));
+        return new CheckoutPreview($plan, $totals, $choices, CheckoutFields::forOrderer($version), $this->approvalNote($version, $plan));
     }
 
     /**
@@ -229,14 +229,15 @@ final class Checkout
         $cart->forceFill(['completed_at' => now()])->save();
     }
 
-    private function approvalNote(ContractVersion $version, int $cardCents): ?string
+    /** @param  list<PlannedLine>  $plan */
+    private function approvalNote(ContractVersion $version, array $plan): ?string
     {
         return match (OrderRules::approvalMode($version)) {
             ApprovalMode::None => null,
             ApprovalMode::Su => 'This order needs approval from Southern Uniforms before it is sent.',
             ApprovalMode::ClientAdmin => 'This order needs approval from a client admin before it is sent.',
             ApprovalMode::Both => 'This order needs approval from a client admin and from Southern Uniforms before it is sent.',
-            ApprovalMode::OverAllocationOnly => $cardCents > 0 ? 'This order goes beyond the allowance, so it needs approval before it is sent.' : null,
+            ApprovalMode::OverAllocationOnly => OrderRules::pastAllowance($version, array_map(fn (PlannedLine $line): ?int => $line->allowanceGroupId, array_filter($plan, fn (PlannedLine $line): bool => $line->type === 'product'))) ? 'This order goes beyond the allowance, so it needs approval before it is sent.' : null,
         };
     }
 }

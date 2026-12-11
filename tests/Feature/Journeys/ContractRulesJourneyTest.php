@@ -12,8 +12,10 @@ use App\Models\Contract;
 use App\Models\ContractVersion;
 use App\Models\OrderApproval;
 use App\Models\OrderDetail;
+use App\Models\RefundRequest;
 use App\Orders\Checkout;
 use App\Orders\OrderApprovals;
+use App\Orders\OrderExits;
 use App\Orders\OrderRefused;
 use App\Orders\OrderRules;
 use App\Orders\PayerSplit;
@@ -72,22 +74,27 @@ beforeEach(function () {
 });
 
 describe('who pays', function () {
-    it('splits an order to the cent for each payer model', function (string $model, bool $cardAllowed, int $employer, int $card, string $state) {
+    it('splits an order to the cent for each payer model, GST included', function (string $model, bool $cardAllowed, int $employer, int $card, string $state, array $lines) {
         $w = shopWorld(whoPays: ['payer_model' => $model, 'card_extras_allowed' => $cardAllowed], approvals: ['mode' => 'none']);
-        $order = journeyOrder($w, 3, 1); // 3 Polos ($33.00) and a Cap ($5.50)
+        $order = journeyOrder($w, 3, 1); // 3 Polos ($33.00, GST $3.00) and a Cap ($5.50, GST $0.50)
 
         expect($order->employer_total_cents)->toBe($employer)->and($order->card_total_cents)->toBe($card)
             ->and($order->employer_total_cents + $order->card_total_cents)->toBe(3850)
+            ->and($order->gst_total_cents)->toBe(350)
             ->and($order->state->value)->toBe($state);
 
-        // The money is on the lines too: the sum of each payer's lines is the order's split.
-        $lines = DB::table('lunar_order_lines')->where('order_id', $order->order_id)->where('line_type', 'product')->get();
-        expect($lines->sum('total'))->toBe(3850);
+        // The money is on the lines too: each line's payer, quantity, total and GST, to the cent.
+        $rows = DB::table('lunar_order_lines')->where('order_id', $order->order_id)->where('line_type', 'product')->get();
+        $found = $rows->map(fn (object $line): string => "{$line->payer}:{$line->quantity}:{$line->total}:{$line->tax_total}")->sort()->values()->all();
+        $expected = $lines;
+        sort($expected);
+
+        expect($rows->sum('total'))->toBe(3850)->and($rows->sum('tax_total'))->toBe(350)->and($found)->toBe($expected);
     })->with([
-        'allowance, card allowed: two Polos covered, the rest by card' => ['allowance', true, 2200, 1650, 'awaiting_payment'],
-        'employer: the company pays everything, no card' => ['employer', false, 3850, 0, 'approved'],
-        'person: the person pays everything by card, the allowance unused' => ['person', false, 0, 3850, 'awaiting_payment'],
-        'person: the card setting does not stop card payment' => ['person', true, 0, 3850, 'awaiting_payment'],
+        'allowance, card allowed: two Polos covered, the rest by card' => ['allowance', true, 2200, 1650, 'awaiting_payment', ['employer:2:2200:200', 'employee:1:1100:100', 'employee:1:550:50']],
+        'employer: the company pays everything, no card' => ['employer', false, 3850, 0, 'approved', ['employer:2:2200:200', 'employer:1:1100:100', 'employer:1:550:50']],
+        'person: the person pays everything by card, the allowance unused' => ['person', false, 0, 3850, 'awaiting_payment', ['employee:3:3300:300', 'employee:1:550:50']],
+        'person: the card setting does not stop card payment' => ['person', true, 0, 3850, 'awaiting_payment', ['employee:3:3300:300', 'employee:1:550:50']],
     ]);
 
     it('refuses what the allowance does not cover when the contract allows no card, and changes nothing', function () {
@@ -115,6 +122,28 @@ describe('who pays', function () {
 
         expect(DB::table('allowance_entries')->count())->toBe($before)
             ->and(DB::table('lunar_order_lines')->sum('employer_units'))->toEqual(0);
+    });
+});
+
+describe('a person who pays by card', function () {
+    it('pays through the Stripe webhook, then a cancel refunds every cent and the allowance is never touched', function () {
+        $w = shopWorld(whoPays: ['payer_model' => 'person', 'card_extras_allowed' => false], approvals: ['mode' => 'none']);
+        $entries = DB::table('allowance_entries')->count();
+        $order = journeyOrder($w, 3, 1);
+
+        expect($order->state)->toBe(OrderState::AwaitingPayment)->and($order->card_total_cents)->toBe(3850)->and($order->employer_total_cents)->toBe(0);
+
+        journeyCardPaid($order);
+        expect(stateOf($order->order_id))->toBe('approved')->and(orderOf($order->order_id)->card_paid_at)->not->toBeNull();
+
+        $staff = signedIn(staffWith(['Cancel:Order']));
+        expect(app(OrderExits::class)->cancel($order->order_id, $staff, 'Changed their mind'))->toBeTrue();
+
+        $refunds = RefundRequest::query()->withoutGlobalScopes()->where('order_id', $order->order_id)->get();
+        expect(stateOf($order->order_id))->toBe('cancelled')
+            ->and($refunds->sum('amount_cents'))->toBe(3850)->and($refunds)->toHaveCount(2)
+            ->and($refunds->pluck('amount_cents')->sort()->values()->all())->toBe([550, 3300])
+            ->and(DB::table('allowance_entries')->count())->toBe($entries);
     });
 });
 
@@ -149,6 +178,62 @@ describe('who approves', function () {
         $w = shopWorld(approvals: ['mode' => 'su', 'expiry_days' => 3]);
 
         expect($w['version']->snapshot['windows']['approval_expiry_days'])->toBe(3);
+    });
+});
+
+describe('past the allowance', function () {
+    it('employer pays: an order inside the allowance needs no approval, one beyond it waits for the configured approver', function (string $approver) {
+        $w = shopWorld(whoPays: ['payer_model' => 'employer', 'card_extras_allowed' => false], approvals: ['mode' => 'over_allocation_only', 'over_allocation_approver' => $approver]);
+
+        $inside = journeyOrder($w, 2);
+        expect($inside->state->value)->toBe('approved')->and(journeySteps($inside->order_id))->toBe([]);
+
+        $beyond = journeyOrder($w, 3);
+        expect($beyond->card_total_cents)->toBe(0)->and($beyond->state->value)->toBe('awaiting_approval')
+            ->and(journeySteps($beyond->order_id))->toBe(["1:{$approver}:pending"]);
+
+        // A line with no allowance group at all (the Cap) is past the allowance too.
+        $cap = journeyOrder($w, 0, 1);
+        expect($cap->state->value)->toBe('awaiting_approval');
+    })->with(['su', 'client_admin']);
+
+    it('allowance model: unchanged, only a card line needs approval', function () {
+        $w = shopWorld(whoPays: ['payer_model' => 'allowance', 'card_extras_allowed' => true], approvals: ['mode' => 'over_allocation_only', 'over_allocation_approver' => 'client_admin']);
+
+        $inside = journeyOrder($w, 2);
+        expect($inside->state->value)->toBe('approved')->and(journeySteps($inside->order_id))->toBe([]);
+
+        $beyond = journeyOrder($w, 3);
+        journeyCardPaid($beyond);
+        expect(stateOf($beyond->order_id))->toBe('awaiting_approval')->and(journeySteps($beyond->order_id))->toBe(['1:client_admin:pending']);
+    });
+
+    it('person pays: client_admin approval works', function () {
+        $w = shopWorld(whoPays: ['payer_model' => 'person', 'card_extras_allowed' => true], approvals: ['mode' => 'client_admin']);
+        $order = journeyOrder($w, 1);
+        journeyCardPaid($order);
+
+        expect(stateOf($order->order_id))->toBe('awaiting_approval')->and(journeySteps($order->order_id))->toBe(['1:client_admin:pending']);
+    });
+
+    it('engine: a person-pays version stored with over_allocation_only is past the allowance and goes to Southern Uniforms', function () {
+        $version = (new ContractVersion)->forceFill(['snapshot' => ['windows' => [], 'parts' => [
+            'payments' => [['type' => 'who_pays', 'key' => 'k', 'data' => ['payer_model' => 'person', 'card_extras_allowed' => true]]],
+            'ordering' => [['type' => 'approval', 'key' => 'a', 'data' => ['mode' => 'over_allocation_only', 'over_allocation_approver' => 'client_admin', 'expiry_days' => 14]]],
+        ]]]);
+
+        expect(OrderRules::pastAllowance($version, [5]))->toBeTrue()
+            ->and(OrderRules::overAllocationApprover($version))->toBe('su');
+    });
+
+    it('shares one meaning of past the allowance: any product line with no allowance group', function () {
+        $version = (new ContractVersion)->forceFill(['snapshot' => ['windows' => [], 'parts' => [
+            'payments' => [['type' => 'who_pays', 'key' => 'k', 'data' => ['payer_model' => 'employer', 'card_extras_allowed' => false]]],
+        ]]]);
+
+        expect(OrderRules::pastAllowance($version, [3, 3]))->toBeFalse()
+            ->and(OrderRules::pastAllowance($version, [3, null]))->toBeTrue()
+            ->and(OrderRules::pastAllowance($version, []))->toBeFalse();
     });
 });
 
@@ -288,6 +373,22 @@ describe('what the builder and the engine refuse', function () {
         'the manager approver' => ['ordering', 'approval', ['mode' => 'manager', 'expiry_days' => 14]],
     ]);
 
+    it('refuses to publish a person-pays contract with the over-allowance approval mode', function () {
+        ($this->saveAll)(['payments' => [['type' => 'who_pays', 'data' => ['payer_model' => 'person', 'card_extras_allowed' => true]]]]);
+
+        expect($this->publish)->toThrow(ContractRulesRefused::class, 'choose none, su, client_admin or both')
+            ->and(ContractVersion::query()->count())->toBe(0);
+    });
+
+    it('publishes a person-pays contract when a client admin approves', function () {
+        ($this->saveAll)([
+            'payments' => [['type' => 'who_pays', 'data' => ['payer_model' => 'person', 'card_extras_allowed' => true]]],
+            'ordering' => [['type' => 'who_can_order', 'data' => ['who_orders' => 'both', 'order_edit_hours' => 24]], ['type' => 'approval', 'data' => ['mode' => 'client_admin', 'expiry_days' => 14]]],
+        ]);
+
+        expect(($this->publish)()->number)->toBe(1);
+    });
+
     it('publishes a complete contract with the builder defaults', function () {
         ($this->saveAll)();
 
@@ -314,4 +415,12 @@ describe('what the builder and the engine refuse', function () {
 
         expect(fn () => app(PayerSplit::class)->plan($w['eastUser'], [new PricedItem($w['topsProduct'], 'Polo shirt', 1, 1100, 100, $w['tops']->id)], $version))->toThrow(ContractRulesRefused::class);
     });
+});
+
+it('makes the publishing helper refuse a part that lacks a required block, unless it is told to add defaults', function () {
+    shopWorld(publish: false);
+    $parts = [...contractParts(), 'ordering' => [['type' => 'approval', 'data' => ['mode' => 'none', 'expiry_days' => 14]]]];
+
+    expect(fn () => publishContractVersion($parts))->toThrow(InvalidArgumentException::class, 'who_can_order')
+        ->and(publishContractVersion($parts, withDefaults: true)->number)->toBe(1);
 });
