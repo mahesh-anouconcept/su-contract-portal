@@ -1,10 +1,12 @@
 <?php
 
+use App\Allowances\OrderLines;
 use App\Enums\OrderState;
 use App\Models\Membership;
 use App\Models\OrderReturn;
 use App\Orders\OrderActor;
 use App\Orders\OrderStates;
+use App\Orders\SavedOrderLines;
 use App\Returns\ReturnCompletion;
 use App\Returns\ReturnRequests;
 use Illuminate\Support\Carbon;
@@ -32,9 +34,11 @@ function returnWorld(?array $world = null, string $deliveredAt = '2027-03-01 02:
     publishVersion([
         ...orderParts(approvals: ['mode' => 'none']),
         'returns' => [['type' => 'returns', 'data' => ['return_days' => 30, 'reasons' => ['Wrong size', 'Changed my mind']]]],
+        'invoices' => [['type' => 'invoice_schedule', 'data' => ['billing_cycle_days' => 14, 'recipient_name' => 'Accounts', 'recipient_email' => 'ap@example.com', 'payment_terms_days' => 14]]],
         ...$extraParts,
     ], $windows);
     [$w, $id] = shippingOrder($world);
+    app()->bind(OrderLines::class, SavedOrderLines::class); // the real lines (the way the app binds them), not the stub that placed the order
     [$funded, $card] = shippingLines($id);
 
     foreach ([$funded, $card] as $lineId) {
