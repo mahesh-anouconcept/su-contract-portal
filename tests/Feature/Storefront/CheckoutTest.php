@@ -398,7 +398,7 @@ describe('GST', function () {
         stockCart($this->person, $this->w['tops'], 2);
         $order = ($this->place)();
 
-        expect(Order::query()->sole()->tax_breakdown[0])->toMatchArray(['description' => 'GST', 'percentage' => 10, 'total' => 200])
+        expect(Order::query()->sole()->tax_breakdown[0])->toMatchArray(['description' => 'GST', 'percentage' => 10, 'value' => 200, 'currency_code' => 'AUD'])
             ->and(OrderLine::query()->sole()->tax_breakdown[0]['percentage'])->toEqual(10)
             ->and($order->gst_total_cents)->toBe(200);
     });

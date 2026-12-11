@@ -1,6 +1,7 @@
 <?php
 
 use App\Lunar\Models\ProductVariant;
+use App\Lunar\ReferenceData;
 use App\Orders\Checkout;
 use App\Orders\OrderPayments;
 use Illuminate\Support\Str;
@@ -21,6 +22,7 @@ use Illuminate\Support\Str;
  */
 function realOrder(int $tops = 2, int $caps = 1, int $cycle = 14): array
 {
+    app(ReferenceData::class)->provision(); // the AUD currency, language and GST come from the real seeder
     $w = shopWorld(approvals: ['mode' => 'su']);
     $parts = orderParts(['card_extras' => true], ['mode' => 'su']);
     $parts['delivery'] = contractParts(['branch'])['delivery'];

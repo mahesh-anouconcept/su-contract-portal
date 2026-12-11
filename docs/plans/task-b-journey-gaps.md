@@ -83,3 +83,28 @@ The builder's keys are canonical, because they are validated and published throu
 - [ ] B2 build, review, merge
 - [ ] B3 build, review, merge
 - [ ] B4 build, review, merge
+
+## Changes from the Fable plan review (11/12/2026)
+
+- **B1 gains:**
+  - A regression test that reads the order header's `tax_breakdown` through Lunar as an AUD price (the header uses the same builder).
+  - `realOrder()` takes its currency from `App\Lunar\ReferenceData`, not a factory.
+  - `delivered_on` is written when an order is delivered (moved here from B4), in `OrderStates::apply`, with a test that the cover window closes N days after it.
+- **B2 decisions:**
+  - The builder keys are canonical.
+  - Remove the `manager` approver. Approvers are client admin, Southern Uniforms, or both.
+  - The approval block is required, with an explicit `mode` that includes `none`. The default is `over_allocation_only`. In the engine, a missing block means Southern Uniforms approves (deny by default). The block's "refused instead" text and the Task 8 notes are updated.
+  - No form for per-person or per-rule overrides at launch. Remove the unreachable `people` and `rules` paths and log them as a follow-up.
+- **B2 adds two journey tests:** a card-paid journey (employee pays, with the Stripe fake) and a client-admin approval journey.
+- **B3 changes:**
+  - The `write-lunar-catalogue` gate uses an action-only permission, not `ViewAny:ProductOption`. A test shows the Lunar `settings` screens stay refused. The ability stays in `RESERVED_ABILITIES`, and the gate closure accepts the record.
+  - `RestoreAndLockdownTest.php:104` changes on purpose, with tests in both directions.
+  - Contract creation makes the head-office account in the same transaction.
+  - The invite is `App\Auth\ClientInvitations::inviteMainAdmin`. It is staff only at launch.
+  - Add an onboarding journey test: staff create and publish a contract, invite the main admin, that admin invites an employee, and the employee accepts.
+- **B4:** name the single source for who may order. Choose between `Account.who_orders` and the `who_can_order` block.
+- **Order:**
+  1. B1 merges after #48, and adds the returns step to the journey.
+  2. B2 follows #48.
+  3. B3 runs in parallel with B2, but goes after S2a, because both touch `LunarPanelServiceProvider`.
+  4. B4 follows B2.

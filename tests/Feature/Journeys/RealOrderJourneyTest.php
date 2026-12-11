@@ -1,8 +1,10 @@
 <?php
 
+use App\Allowances\AllowanceRefused;
 use App\Allowances\Allowances;
 use App\Invoicing\InvoiceGenerator;
 use App\Models\AllowanceEntry;
+use App\Models\AllowanceSettings;
 use App\Models\RefundRequest;
 use App\Orders\OrderApprovals;
 use App\Orders\OrderExits;
@@ -13,6 +15,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Lunar\Base\Casts\TaxBreakdown as LunarTaxBreakdown;
+use Lunar\Models\Order as LunarOrder;
 use Lunar\Models\OrderLine as LunarOrderLine;
 
 /*
@@ -51,11 +54,10 @@ it('takes a real order from checkout to a correct invoice', function () {
 
     // Delivered 11 March: billable 14 days later.
     $this->travelTo(CarbonImmutable::parse('2027-03-25 04:30:00', 'Australia/Sydney'));
-    app(ContractContext::class)->clear();
-    $result = app(InvoiceGenerator::class)->run(CarbonImmutable::parse('2027-03-25 04:30:00', 'Australia/Sydney'));
+    $result = inContract($w['contract'], fn (): array => app(InvoiceGenerator::class)->run(CarbonImmutable::parse('2027-03-25 04:30:00', 'Australia/Sydney')));
     expect($result['billed_units'])->toBe(2);
 
-    $invoice = inContract($w['contract'], fn () => invoicesNow()->sole());
+    $invoice = inContract($w['contract'], fn () => invoicesNow()->sole()->load('lines'));
 
     // The employer paid for the 2 allowance polos ($11.00 each, $1.00 GST each); the card paid for the cap.
     expect($invoice->total_cents)->toBe(2200)->and($invoice->gst_cents)->toBe(200)
@@ -80,21 +82,46 @@ it('cancels the rest of a part-shipped real order and refunds the card for it', 
         ->and(DB::table('lunar_order_lines')->where('id', $card)->value('cancelled'))->toBe(2);
 });
 
-it('covers a card-paid unit of a real order with allowance and writes the refund request', function () {
-    // 3 polos: the allowance of 2 funds two lines' worth, the third is paid by card.
-    [$w, $id] = realOrder(3, 0);
-    $lines = DB::table('lunar_order_lines')->where('order_id', $id)->where('line_type', 'product')->orderBy('id')->get();
-    $cardLine = (int) $lines->firstWhere('payer', 'employee')->id;
-    $staff = signedIn(staffWith(['Adjust:Allowance']));
-    $allowances = app(Allowances::class);
+describe('allowance cover on a delivered real order', function () {
+    beforeEach(function () {
+        // 3 polos: the allowance funds 2, the third is paid by card. Shipped 1 March, delivered 11 March (Sydney).
+        [$this->w, $this->id] = realOrder(3, 0);
+        [$funded, $this->card] = ($this->lineIds)($this->id);
+        $ssId = ($this->approveAndSend)($this->id);
+        $this->fake->shipments = [shipStationShipment("SU-{$this->id}-1", $ssId, [$funded => 2, $this->card => 1], 5001, shipDate: '2027-03-01')];
+        app(ShipmentSync::class)->run();
+        $this->travelTo(CarbonImmutable::parse('2027-03-11 04:30:00', 'Australia/Sydney'));
+        app(ContractContext::class)->clear();
+        expect(app(DeliveredSweep::class)->run())->toBe(1);
+        app(ContractContext::class)->set($this->w['contract']);
+        $this->staff = signedIn(staffWith(['Adjust:Allowance']));
+        app(Allowances::class)->adjust($this->w['eastUser'], $this->w['group']->id, 1, 'Extra top approved', 'Client HR', null, $this->staff);
+    });
 
-    $allowances->adjust($w['eastUser'], $w['group']->id, 1, 'Extra top approved', 'Client HR', null, $staff);
-    $covered = $allowances->cover($cardLine, 1, 'Approved by client HR by phone', $staff);
+    it('writes the Sydney delivery date on every line when the order is delivered', function () {
+        expect(DB::table('lunar_order_lines')->where('order_id', $this->id)->pluck('delivered_on')->map(fn ($d) => substr((string) $d, 0, 10))->unique()->all())->toBe(['2027-03-11']);
+    });
 
-    expect($covered)->toHaveCount(1)
-        ->and(AllowanceEntry::query()->where('type', 'cover')->count())->toBe(1)
-        ->and(DB::table('lunar_order_lines')->where('id', $cardLine)->value('employer_units'))->toBe(1)
-        ->and(RefundRequest::query()->sole()->amount_cents)->toBe(1100);
+    it('covers a card-paid unit inside the window and writes the refund request', function () {
+        $covered = app(Allowances::class)->cover($this->card, 1, 'Approved by client HR by phone', $this->staff);
+
+        expect($covered)->toHaveCount(1)
+            ->and(AllowanceEntry::query()->where('type', 'cover')->count())->toBe(1)
+            ->and(DB::table('lunar_order_lines')->where('id', $this->card)->value('employer_units'))->toBe(1)
+            ->and(RefundRequest::query()->sole()->amount_cents)->toBe(1100);
+    });
+
+    it('closes the cover window the set number of days after delivery', function () {
+        $days = AllowanceSettings::current()->cover_window_days;
+
+        $this->travelTo(CarbonImmutable::parse('2027-03-11 12:00:00', 'Australia/Sydney')->addDays($days));
+        expect(app(Allowances::class)->cover($this->card, 1, 'Approved by client HR by phone', $this->staff))->toHaveCount(1);
+
+        $this->travelTo(CarbonImmutable::parse('2027-03-11 12:00:00', 'Australia/Sydney')->addDays($days + 1));
+        app(Allowances::class)->adjust($this->w['eastUser'], $this->w['group']->id, 1, 'Another top approved', 'Client HR', null, $this->staff);
+
+        expect(fn () => app(Allowances::class)->cover($this->card, 1, 'Approved by client HR by phone', $this->staff))->toThrow(AllowanceRefused::class);
+    });
 });
 
 it('reads a real order line’s tax breakdown through Lunar as an AUD price', function () {
@@ -106,5 +133,16 @@ it('reads a real order line’s tax breakdown through Lunar as an AUD price', fu
     expect($amount->price->value)->toBe(200)
         ->and($amount->price->currency->code)->toBe('AUD')
         ->and($amount->identifier)->toBe('gst')
+        ->and($amount->percentage)->toEqual(10);
+});
+
+it('reads the order header’s tax breakdown through Lunar as an AUD price', function () {
+    [, $id] = realOrder();
+    $raw = DB::table('lunar_orders')->where('id', $id)->value('tax_breakdown');
+    $amount = (new LunarTaxBreakdown)->get(new LunarOrder, 'tax_breakdown', $raw, [])->amounts->first();
+
+    // 2 polos ($2.00 GST) and a cap ($0.50 GST), all at 10 percent.
+    expect($amount->price->value)->toBe(250)
+        ->and($amount->price->currency->code)->toBe('AUD')
         ->and($amount->percentage)->toEqual(10);
 });
