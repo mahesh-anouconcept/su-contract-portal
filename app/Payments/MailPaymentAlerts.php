@@ -25,7 +25,7 @@ final class MailPaymentAlerts implements PaymentAlerts
         try {
             // The throttle is per kind and per record, so a second failed refund on another order still alerts.
             $record = collect(['order_id', 'refund_request_id', 'stripe_refund_id', 'payment_intent'])
-                ->map(fn (string $name): string => isset($context[$name]) && is_scalar($context[$name]) ? $name.'='.$context[$name] : '')
+                ->map(fn (string $name): string => isset($context[$name]) ? $name.'='.$context[$name] : '')
                 ->filter()->implode(',');
 
             SecurityAlerts::raise('payment:'.$kind.($record === '' ? '' : ':'.$record), 'Payment needs a person: '.$kind, $lines);
