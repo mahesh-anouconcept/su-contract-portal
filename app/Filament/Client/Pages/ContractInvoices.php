@@ -72,7 +72,7 @@ class ContractInvoices extends Page implements HasTable
                 TextColumn::make('kind')->label('Type')->state(fn (Invoice $record): string => InvoiceStatus::kindLabel($record)),
                 TextColumn::make('issued_on')->label('Issued')->date('j M Y'),
                 TextColumn::make('due_on')->label('Due')->date('j M Y')->placeholder('—'),
-                TextColumn::make('status')->label('Status')->badge()->color('gray')->state(fn (Invoice $record): string => InvoiceStatus::label($record)),
+                TextColumn::make('status')->label('Status')->badge()->color(fn (string $state, Invoice $record): string => InvoiceStatus::color($record))->state(fn (Invoice $record): string => InvoiceStatus::label($record)),
                 TextColumn::make('total_cents')->label('Total')->state(fn (Invoice $record): string => Cents::format($record->total_cents)),
                 TextColumn::make('balance')->label('Still owed')->state(fn (Invoice $record): string => $record->status === Invoice::SENT && ! $record->isCreditNote() ? Cents::format(InvoicePayments::balance($record)) : '—'),
             ])

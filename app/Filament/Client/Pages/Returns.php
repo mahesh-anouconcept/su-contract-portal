@@ -70,7 +70,7 @@ class Returns extends Page implements HasTable
                 TextColumn::make('rma')->label('Return')->sortable(),
                 TextColumn::make('order_id')->label('Order')->prefix('#'),
                 TextColumn::make('kind')->label('Why')->state(fn (OrderReturn $record): string => $record->kindLabel()),
-                TextColumn::make('status')->label('Status')->badge()->color('gray')->state(fn (OrderReturn $record): string => $record->statusLabel()),
+                TextColumn::make('status')->label('Status')->badge()->color(fn (string $state, OrderReturn $record): string => $record->statusColor())->state(fn (OrderReturn $record): string => $record->statusLabel()),
                 TextColumn::make('created_at')->label('Requested')->dateTime('j M Y', 'Australia/Sydney')->sortable(),
             ])
             ->filters([

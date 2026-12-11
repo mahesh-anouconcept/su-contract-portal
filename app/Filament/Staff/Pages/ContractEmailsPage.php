@@ -13,6 +13,7 @@ use Filament\Pages\Page;
 use Filament\Support\Enums\Width;
 use Livewire\Attributes\Url;
 use Override;
+use UnitEnum;
 
 /** Staff switch optional emails on or off for a contract, and send themselves a test. */
 class ContractEmailsPage extends Page
@@ -23,9 +24,11 @@ class ContractEmailsPage extends Page
 
     protected static ?string $navigationLabel = 'Contract emails';
 
+    protected static string|UnitEnum|null $navigationGroup = 'Manage';
+
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-envelope';
 
-    protected static ?int $navigationSort = 30;
+    protected static ?int $navigationSort = 14;
 
     protected string $view = 'filament.pages.staff-contract-emails';
 

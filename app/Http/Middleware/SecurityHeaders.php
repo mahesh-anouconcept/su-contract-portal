@@ -51,9 +51,9 @@ final class SecurityHeaders
         return implode('; ', [
             "default-src 'self'",
             "script-src 'self' 'nonce-{$nonce}' 'unsafe-eval' https://js.stripe.com https://*.js.stripe.com",
-            "style-src 'self' 'unsafe-inline' https://fonts.bunny.net",
+            "style-src 'self' 'unsafe-inline'",
             "img-src 'self' data: blob: https:",
-            "font-src 'self' data: https://fonts.bunny.net",
+            "font-src 'self' data:",
             "connect-src 'self' https://api.stripe.com",
             'frame-src https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com',
             "object-src 'none'",

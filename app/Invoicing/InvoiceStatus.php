@@ -39,6 +39,17 @@ final class InvoiceStatus
         };
     }
 
+    /** The Filament badge colour that goes with label(). */
+    public static function color(Invoice $invoice): string
+    {
+        return match (self::label($invoice)) {
+            'Paid', 'Issued' => 'success',
+            'Overdue' => 'danger',
+            'Sent' => 'info',
+            default => 'gray', // draft, discarded, void
+        };
+    }
+
     public static function kindLabel(Invoice $invoice): string
     {
         return $invoice->isCreditNote() ? 'Adjustment note' : 'Invoice';

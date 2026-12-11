@@ -35,13 +35,13 @@ class AllowanceRequestsPage extends Page implements HasTable
 
     protected static ?string $title = 'Allowance requests';
 
-    protected static ?string $navigationLabel = 'Requests';
+    protected static ?string $navigationLabel = 'Allowance requests';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Allowances';
+    protected static string|UnitEnum|null $navigationGroup = 'Work';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-inbox';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 7;
 
     public static function canAccess(): bool
     {

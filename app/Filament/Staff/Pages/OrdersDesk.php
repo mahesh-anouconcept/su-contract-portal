@@ -45,13 +45,13 @@ class OrdersDesk extends Page implements HasTable
 
     protected static ?string $title = 'Orders desk';
 
-    protected static ?string $navigationLabel = 'Orders desk';
+    protected static ?string $navigationLabel = 'Orders';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Orders';
+    protected static string|UnitEnum|null $navigationGroup = 'Work';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-queue-list';
 
-    protected static ?int $navigationSort = 0;
+    protected static ?int $navigationSort = 1;
 
     public static function canAccess(): bool
     {
@@ -89,7 +89,7 @@ class OrdersDesk extends Page implements HasTable
                 TextColumn::make('order_id')->label('Order')->prefix('#')->sortable()
                     ->searchable(query: fn (Builder $query, string $search): Builder => app(StaffOrderReader::class)->matching($query, $search)),
                 TextColumn::make('wearer.user.name')->label('Person'),
-                TextColumn::make('state')->label('Status')->badge()->color('gray')
+                TextColumn::make('state')->label('Status')->badge()->color(fn (OrderState $state): string => $state->color())
                     ->formatStateUsing(fn (OrderState $state): string => $state->label()),
                 TextColumn::make('employer_total_cents')->label('Employer pays')->state(fn (OrderDetail $record): string => OrderSummary::dollars(BillableFrom::of($record)->employerCents))
                     ->tooltip('Employer-paid items, less any units cancelled after part of the order shipped'),

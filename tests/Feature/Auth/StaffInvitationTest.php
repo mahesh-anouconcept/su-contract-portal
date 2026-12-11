@@ -105,11 +105,17 @@ it('keeps one active invitation per invitee: a new one revokes the old, and the 
     ]))->toThrow(UniqueConstraintViolationException::class);
 });
 
+/** The page is the same for every bad link; only the per-request security nonce differs. */
+function withoutNonces(string $html): string
+{
+    return (string) preg_replace('/nonce="[^"]*"/', 'nonce=""', $html);
+}
+
 it('accepts a valid link: sets the password, activates the account, marks the link used, and does not sign in', function () {
     $url = inviteLink($this->invitee, $this->admin);
 
     $this->get(invitationPath($url))->assertOk()->assertSee('Set your password')
-        ->assertSee('css/filament/filament/app.css')->assertSee('images/brand/logo.png')->assertSee('fi-simple-page');
+        ->assertSee('/build/assets/theme-', false)->assertSee('images/brand/logo.png')->assertSee('fi-simple-page');
     acceptInvitation($url)->assertRedirect('/admin/login');
 
     $this->invitee->refresh();
@@ -159,7 +165,7 @@ it('shows the same "not valid" page for a used, revoked, tampered or unknown lin
         $get = $this->get(invitationPath($url))->assertNotFound()->assertSee('This link is not valid');
         $post = acceptInvitation($url)->assertNotFound();
 
-        return [$get->getContent(), $post->getContent()];
+        return [withoutNonces($get->getContent()), withoutNonces($post->getContent())];
     })->flatten();
 
     expect($pages->unique())->toHaveCount(1)
@@ -205,7 +211,7 @@ it('refuses a 4th self-service resend within the hour, with the same response', 
         Notification::fake();
 
         $resendUrl = $this->get(invitationPath($url))->assertOk()->viewData('resendUrl');
-        $responses[] = $this->post(invitationPath($resendUrl))->assertOk()->getContent();
+        $responses[] = withoutNonces($this->post(invitationPath($resendUrl))->assertOk()->getContent());
 
         if ($attempt <= 3) {
             Notification::assertSentTo($this->invitee, StaffInvited::class, function (StaffInvited $mail) use (&$url) {

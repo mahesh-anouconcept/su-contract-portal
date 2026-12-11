@@ -81,4 +81,17 @@ enum OrderState: string
             self::Cancelled => 'Cancelled',
         };
     }
+
+    /** The Filament badge colour for this state. The one map every screen uses. */
+    public function color(): string
+    {
+        return match ($this) {
+            self::Draft, self::Cancelled => 'gray',
+            self::AwaitingPayment, self::AwaitingApproval, self::ApprovalExpired, self::PaymentExpired => 'warning',
+            self::Approved, self::SentToShipstation => 'info',
+            self::PartiallyShipped, self::Shipped => 'primary',
+            self::Delivered => 'success',
+            self::Rejected => 'danger',
+        };
+    }
 }

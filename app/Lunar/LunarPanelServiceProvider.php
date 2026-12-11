@@ -26,6 +26,7 @@ use App\Policies\ProductVariantPolicy;
 use App\Policies\RolePolicy;
 use App\Policies\StaffPolicy;
 use App\Support\FeatureManifests;
+use App\Support\ShellTheme;
 use BezhanSalleh\FilamentShield\Commands\GenerateCommand;
 use BezhanSalleh\FilamentShield\Commands\InstallCommand;
 use BezhanSalleh\FilamentShield\Commands\PublishCommand;
@@ -33,6 +34,8 @@ use BezhanSalleh\FilamentShield\Commands\SetupCommand;
 use BezhanSalleh\FilamentShield\Commands\SuperAdminCommand;
 use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
 use Filament\Commands\MakeUserCommand;
+use Filament\Enums\ThemeMode;
+use Filament\FontProviders\LocalFontProvider;
 use Filament\Panel;
 use Illuminate\Auth\Events\Login as SignedIn;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
@@ -104,8 +107,17 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
             ->darkModeBrandLogo(null)
             ->brandLogoHeight('3rem')
             ->favicon(fn (): string => asset('images/brand/icon.png'))
-            ->colors(['primary' => '#242256'])
+            ->colors(ShellTheme::colors())
+            ->font(ShellTheme::FONT, provider: LocalFontProvider::class)
+            ->viteTheme(ShellTheme::STAFF_THEME)
+            ->defaultThemeMode(ThemeMode::Light)
+            // The sidebar headings, in order (Figma 21:2). The dashboard sits above them.
+            ->navigationGroups(ShellTheme::STAFF_GROUPS)
+            // The bell. Notices come through the cron-run queue, so a short poll is enough.
+            ->databaseNotifications()
+            ->databaseNotificationsPolling('30s')
             // Global search reads every resource the stored permissions allow, from any page.
+            // It stays off until every searchable resource is limited to the person's contracts.
             ->globalSearch(false)
             ->login(Login::class)
             ->passwordReset(RequestPasswordReset::class, ResetPassword::class)
@@ -119,10 +131,10 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
             ->resources(array_keys($this->app->make(FeatureManifests::class)->staffResources()))
             ->pages(array_keys($this->app->make(FeatureManifests::class)->staffPages()))
             ->plugin(FilamentShieldPlugin::make()
-                ->navigationGroup('Staff')
+                ->navigationGroup('Admin')
                 ->navigationLabel('Roles')
                 ->navigationIcon('heroicon-o-shield-check')
-                ->navigationSort(2)
+                ->navigationSort(6)
                 ->modelLabel('role')
                 ->pluralModelLabel('roles')
                 ->globallySearchable(false))

@@ -99,4 +99,16 @@ class OrderReturn extends Model implements AuditableContract, ContractOwned, Mon
     {
         return ucfirst($this->status);
     }
+
+    /** The Filament badge colour for this return's status. */
+    public function statusColor(): string
+    {
+        return match ($this->status) {
+            self::REQUESTED => 'warning',
+            self::APPROVED, self::RECEIVED => 'info',
+            self::COMPLETED => 'success',
+            self::REJECTED => 'danger',
+            default => 'gray',
+        };
+    }
 }

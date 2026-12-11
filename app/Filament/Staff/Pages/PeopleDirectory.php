@@ -39,11 +39,11 @@ class PeopleDirectory extends Page implements HasTable
 
     protected static ?string $navigationLabel = 'People directory';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Orders';
+    protected static string|UnitEnum|null $navigationGroup = 'Work';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-identification';
 
-    protected static ?int $navigationSort = 5;
+    protected static ?int $navigationSort = 6;
 
     public static function canAccess(): bool
     {

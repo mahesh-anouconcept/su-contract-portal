@@ -1,0 +1,46 @@
+/* Shell rules shared by both panels. Filament's own `fi-*` classes are the hooks; no vendor view is copied. */
+.fi-body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-feature-settings: 'cv11', 'ss01';
+}
+
+.fi-sidebar {
+    background-color: var(--bg-surface);
+}
+
+.fi-sidebar-group-label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-tertiary);
+}
+
+.fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
+    box-shadow: inset 3px 0 0 var(--brand-accent);
+}
+
+.fi-topbar {
+    border-bottom: 1px solid var(--border-default);
+    box-shadow: none;
+}
+
+.fi-section,
+.fi-ta-ctn,
+.fi-wi-stats-overview-stat {
+    box-shadow: var(--shadow-card);
+}
+
+.fi-modal-window {
+    box-shadow: var(--shadow-modal);
+}
+
+.fi-dropdown-panel {
+    box-shadow: var(--shadow-popover);
+}
+
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}

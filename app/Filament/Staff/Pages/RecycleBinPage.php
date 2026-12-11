@@ -33,6 +33,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\HtmlString;
 use Lunar\Admin\Models\Staff;
+use UnitEnum;
 
 /**
  * The staff recycle bin: deleted records of any contract, with restore, rebuild from audit, and
@@ -50,7 +51,11 @@ class RecycleBinPage extends Page implements HasTable
 
     protected static ?string $navigationLabel = 'Recycle bin';
 
+    protected static string|UnitEnum|null $navigationGroup = 'Admin';
+
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-trash';
+
+    protected static ?int $navigationSort = 2;
 
     public static function canAccess(): bool
     {

@@ -34,11 +34,11 @@ class IntegrationsPage extends Page
 
     protected static ?string $title = 'Integrations';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Settings';
+    protected static string|UnitEnum|null $navigationGroup = 'Admin';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-key';
 
-    protected static ?int $navigationSort = 90;
+    protected static ?int $navigationSort = 4;
 
     public static function canAccess(): bool
     {

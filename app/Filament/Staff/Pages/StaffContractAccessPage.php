@@ -42,9 +42,11 @@ class StaffContractAccessPage extends Page implements HasTable
 
     protected static ?string $navigationLabel = 'Contract access';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Staff';
+    protected static string|UnitEnum|null $navigationGroup = 'Admin';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-building-office-2';
+
+    protected static ?int $navigationSort = 7;
 
     public static function canAccess(): bool
     {

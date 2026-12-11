@@ -38,11 +38,11 @@ class ReturnsDesk extends Page implements HasTable
 
     protected static ?string $navigationLabel = 'Returns';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Orders';
+    protected static string|UnitEnum|null $navigationGroup = 'Work';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-arrow-uturn-left';
 
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 3;
 
     public static function canAccess(): bool
     {
@@ -67,7 +67,7 @@ class ReturnsDesk extends Page implements HasTable
                 TextColumn::make('rma')->label('Return')->sortable(),
                 TextColumn::make('order_id')->label('Order')->prefix('#'),
                 TextColumn::make('kind')->label('Why')->state(fn (OrderReturn $record): string => $record->kindLabel()),
-                TextColumn::make('status')->label('Status')->badge()->color('gray')->state(fn (OrderReturn $record): string => $record->statusLabel()),
+                TextColumn::make('status')->label('Status')->badge()->color(fn (string $state, OrderReturn $record): string => $record->statusColor())->state(fn (OrderReturn $record): string => $record->statusLabel()),
                 TextColumn::make('created_at')->label('Requested')->dateTime('j M Y g:ia', 'Australia/Sydney'),
             ])
             ->filters([

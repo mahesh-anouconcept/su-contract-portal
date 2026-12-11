@@ -41,11 +41,11 @@ class ContractList extends Page implements HasTable
 
     protected static ?string $title = 'Contracts';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Contracts';
+    protected static string|UnitEnum|null $navigationGroup = 'Manage';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-rectangle-stack';
 
-    protected static ?int $navigationSort = 0;
+    protected static ?int $navigationSort = 1;
 
     public static function canAccess(): bool
     {
@@ -114,13 +114,8 @@ class ContractList extends Page implements HasTable
                 TextColumn::make('name')->label('Contract')->searchable()->sortable()->weight('medium'),
                 TextColumn::make('client_name')->label('Client')->searchable()->placeholder('Not set yet'),
                 TextColumn::make('status')->label('Status')->badge()
-                    ->formatStateUsing(fn (ContractStatus $state): string => ucfirst($state->value))
-                    ->color(fn (ContractStatus $state): string => match ($state) {
-                        ContractStatus::Live => 'success',
-                        ContractStatus::Draft => 'gray',
-                        ContractStatus::Ending => 'warning',
-                        default => 'danger',
-                    }),
+                    ->formatStateUsing(fn (ContractStatus $state): string => $state->label())
+                    ->color(fn (ContractStatus $state): string => $state->color()),
                 TextColumn::make('ends_on')->label('Ends')->date('j M Y')->placeholder('Continues'),
             ])
             ->filters([

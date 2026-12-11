@@ -30,11 +30,11 @@ class BusinessDetailsPage extends Page
 
     protected static ?string $title = 'Business details';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Settings';
+    protected static string|UnitEnum|null $navigationGroup = 'Admin';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-building-office-2';
 
-    protected static ?int $navigationSort = 85;
+    protected static ?int $navigationSort = 3;
 
     protected string $view = 'filament.staff.pages.business-details';
 
