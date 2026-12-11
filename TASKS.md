@@ -28,6 +28,7 @@ Only edit files inside your task's paths. Shared files (`composer.json`, `routes
 | 11C | Leavers: people who left a contract (deferred from 11A) | Claude | Codex | Merged (PR #47) 11/12/2026 | Codex reviews merged work after the fact when back |
 | 17–20 | Emails; staff catalogue screens; recycle bin and restore; deploy and operations | Claude | Codex | Merged (PR #29, #31, #32, #28) 10/12/2026 and 11/12/2026 | Follow-ups: email triggers, recycle bin gap |
 | R1 | Rulebook: Claude subagent reviews first, then one final Codex review | Claude | Codex | Merged (PR #13) 10/12/2026 | Done |
+| B3 | Journey gap: accounts tree (head office, branches), sizes and options, invite the first client admin, onboarding journey test | Claude | Codex | In review (PR #53, branch `claude/accounts-options`). Plan: `docs/plans/task-b-journey-gaps.md` on PR #52 | Fable review of #53, then merge after S2a. B3 does not depend on B1 or B2 |
 | 11 | Back office for Southern Uniforms staff (scope: launch scope map, PR #14) | Claude | Codex | Split into 11A and 11B (see above) | See 11A, 11B |
 | 6B | Cart pricing stage and cart guards | Claude | Codex | Merged (PR #22) 10/12/2026 | GST mode becomes a super-admin setting with audited price conversion (Task 15) |
 

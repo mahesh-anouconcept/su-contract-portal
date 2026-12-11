@@ -3,6 +3,7 @@
 namespace App\Lunar\Staff;
 
 use App\Lunar\GlobalCatalogueWriter;
+use ArrayObject;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -77,7 +78,8 @@ final class OptionWrites
             $option = ProductOption::query()->whereKey($value->product_option_id)->lockForUpdate()->firstOrFail();
             $this->refuseDuplicate($option, $clean['name'], $value->getKey());
 
-            $value->forceFill(['name' => [...$value->name->getArrayCopy(), self::locale() => $clean['name']]]);
+            $names = $value->getAttribute('name');
+            $value->forceFill(['name' => [...($names instanceof ArrayObject ? $names->getArrayCopy() : []), self::locale() => $clean['name']]]);
             $this->writer->save($value);
 
             return $value;

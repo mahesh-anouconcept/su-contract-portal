@@ -81,10 +81,10 @@ class ProductOptionsPage extends Page implements HasTable
     public function table(Table $table): Table
     {
         return $table
-            ->query(fn (): Builder => ProductOptionValue::query()->with('option')->orderBy('product_option_id')->orderBy('position'))
+            ->query(fn (): Builder => ProductOptionValue::query()->orderBy('product_option_id')->orderBy('position'))
             ->paginated([25, 50, 100])
             ->columns([
-                TextColumn::make('option')->label('Option')->state(fn (ProductOptionValue $record): string => (string) $record->option?->translate('name')),
+                TextColumn::make('option')->label('Option')->state(fn (ProductOptionValue $record): string => $this->optionNames()[(int) $record->product_option_id] ?? ''),
                 TextColumn::make('name')->label('Value')->state(fn (ProductOptionValue $record): string => (string) $record->translate('name'))->weight('medium'),
             ])
             ->emptyStateHeading('No options yet')
@@ -98,9 +98,12 @@ class ProductOptionsPage extends Page implements HasTable
             ]);
     }
 
+    /** @var array<int, string>|null */
+    private ?array $optionNames = null;
+
     /** @return array<int, string> */
     private function optionNames(): array
     {
-        return ProductOption::query()->orderBy('handle')->get()->mapWithKeys(fn (ProductOption $option): array => [(int) $option->getKey() => (string) $option->translate('name')])->all();
+        return $this->optionNames ??= ProductOption::query()->orderBy('handle')->get()->mapWithKeys(fn (ProductOption $option): array => [(int) $option->getKey() => (string) $option->translate('name')])->all();
     }
 }
