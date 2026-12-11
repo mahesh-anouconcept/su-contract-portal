@@ -38,6 +38,22 @@ const SCREENS_QUERY_RECORDS = [
 ];
 
 /**
+ * Client pages each role must be refused (403 or 404), by route name after the panel prefix. The main admin is refused
+ * only the recycle bin, which needs the restore grant (main admin AND can_restore), and the demo admins do not hold it.
+ */
+const SCREENS_EXPECTED_REFUSED = ['admin' => ['pages.recycle-bin'], 'employee' => [
+    'pages.activity', 'pages.approvals', 'pages.bulk-order', 'pages.emails', 'pages.invoices', 'pages.recycle-bin',
+    'pages.spend-summary', 'pages.team-allowances', 'pages.team-orders', 'resources.people.index', 'resources.roles.index',
+]];
+
+/** Pages skipped because the person has no such record: contract name => role => route names. */
+const SCREENS_EXPECTED_SKIPPED = [
+    'Demo Employer Pays' => ['admin' => ['pages.order-confirmation-page', 'pages.returns.slip'], 'employee' => []],
+    'Demo Allowance' => ['admin' => ['pages.returns.slip'], 'employee' => ['pages.returns.slip']],
+    'Demo Employee Pays' => ['admin' => ['pages.order-confirmation-page', 'pages.returns.slip'], 'employee' => []],
+];
+
+/**
  * The seeded record ids of one contract, read in its context. With a person, the order and return are the first ones
  * that person is on (a client sees only their own); a record that does not exist is 0 and its page is skipped.
  *
@@ -117,22 +133,26 @@ function screenSignIn(object $principal, string $guard): void
 }
 
 /**
- * Opens every declared route and returns how many answered 200. A 403 or 404 is a refusal and counts as not opened.
- * Any other status (500, a redirect that is not the sign-in or terms page) fails, naming the page.
+ * Opens every declared route. A 200 is opened. A 403 or 404 is a refusal. A page whose record does not exist for this
+ * person (id 0) is skipped, never counted as a refusal: a missing-record 404 says nothing about permission. Any other
+ * status (500, a redirect that is not the sign-in or terms page) fails, naming the page.
  *
  * @param  list<array<string, int>>  $recordSets
- * @return array{opened: int, refused: list<string>}
+ * @return array{opened: list<string>, refused: list<string>, skipped: list<string>}
  */
 function screenOpenAll(string $prefix, array $routes, array $recordSets): array
 {
-    $opened = 0;
+    $opened = [];
     $refused = [];
     $skipped = [];
 
     foreach ($recordSets as $records) {
         foreach ($routes as $name) {
             $needs = SCREENS_QUERY_RECORDS[$name] ?? null;
-            if ($needs !== null && ($records[$needs] ?? 0) === 0) {
+            $route = Route::getRoutes()->getByName($prefix.$name);
+            $needsOrder = $route !== null && in_array('orderId', $route->parameterNames(), true);
+
+            if (($needs !== null && ($records[$needs] ?? 0) === 0) || ($needsOrder && $records['order'] === 0)) {
                 $skipped[] = $name;
 
                 continue;
@@ -143,7 +163,7 @@ function screenOpenAll(string $prefix, array $routes, array $recordSets): array
             $status = $response->getStatusCode();
 
             if ($status === 200) {
-                $opened++;
+                $opened[] = $name;
                 $content = (string) $response->getContent();
                 expect($content)->not->toContain('Whoops')->not->toContain('Server Error')->and($response->exception)->toBeNull("$url raised an exception");
             } elseif (in_array($status, [403, 404], true)) {
@@ -155,7 +175,26 @@ function screenOpenAll(string $prefix, array $routes, array $recordSets): array
         }
     }
 
-    return ['opened' => $opened, 'refused' => array_values(array_unique($refused))];
+    return ['opened' => array_values(array_unique($opened)), 'refused' => array_values(array_unique($refused)), 'skipped' => array_values(array_unique($skipped))];
+}
+
+/**
+ * The deliberate both-directions permission check. A page that is not listed here fails the test until a person states
+ * who may open it: add its route name to the refused list of every role that must NOT open it, or leave it out
+ * everywhere if all of them may.
+ */
+function screenAssertRefused(string $label, array $result, array $expectedRefused, array $expectedSkipped): void
+{
+    sort($expectedRefused);
+    sort($expectedSkipped);
+    $refused = $result['refused'];
+    $skipped = $result['skipped'];
+    sort($refused);
+    sort($skipped);
+    $hint = ' (if a page was added or its canAccess() changed, state in DemoScreensTest who may open it)';
+
+    expect($refused)->toBe($expectedRefused, "$label: the refused pages differ from the stated expectation".$hint);
+    expect($skipped)->toBe($expectedSkipped, "$label: the skipped pages differ from the stated expectation");
 }
 
 it('opens every declared screen for each demo role, and refuses the ones a role must not reach', function () {
@@ -164,15 +203,14 @@ it('opens every declared screen for each demo role, and refuses the ones a role 
     $contracts = Contract::query()->orderBy('id')->get();
     expect($contracts)->toHaveCount(3);
     $records = $contracts->mapWithKeys(fn (Contract $contract): array => [$contract->id => screenRecords($contract)])->all();
-    $report = [];
 
     // Super admin on the staff panel: every declared page and resource, once per contract (pages take ?contract=).
     $admin = Staff::query()->where('email', DemoSeeder::SUPER_ADMIN_EMAIL)->firstOrFail();
     screenSignIn($admin, 'staff');
     $staffRoutes = screenRoutes('staff');
     $result = screenOpenAll(SCREENS_STAFF_PREFIX, ['pages.dashboard', ...$staffRoutes], array_values($records));
-    $report['super admin'] = $result;
-    expect($result['opened'])->toBeGreaterThan(count($staffRoutes) * 3 / 2, 'the super admin should open most staff screens; refused: '.implode(', ', $result['refused']));
+    screenAssertRefused('super admin', $result, [], ['pages.invoices.record']);
+    expect($result['opened'])->toContain('pages.dashboard')->and(count($result['opened']))->toBe(count($staffRoutes) + 1);
 
     // Client people: each contract's main admin and its first employee.
     $clientRoutes = screenRoutes('client');
@@ -204,8 +242,8 @@ it('opens every declared screen for each demo role, and refuses the ones a role 
 
             screenSignIn($user->fresh(), 'web');
             $result = screenOpenAll(SCREENS_CLIENT_PREFIX, $clientRoutes, [screenRecords($contract, $membership)]);
-            $report[$label] = $result;
-            expect($result['opened'])->toBeGreaterThanOrEqual(8, "$label opened too few screens; refused: ".implode(', ', $result['refused']));
+            screenAssertRefused($label, $result, SCREENS_EXPECTED_REFUSED[$role], SCREENS_EXPECTED_SKIPPED[$contract->name][$role] ?? []);
+            expect(count($result['opened']) + count($result['refused']) + count($result['skipped']))->toBe(count($clientRoutes));
 
             // Contract A's people are refused the records of the other two contracts, by id.
             foreach ($contracts->where('id', '!=', $contract->id) as $other) {
