@@ -46,7 +46,8 @@ final class SecurityListeners
         $changes = array_values(array_filter([
             $person->wasChanged('password') && ! $activating ? 'password' : null,
             $person->wasChanged('email') ? 'email address' : null,
-            $person->wasChanged('app_authentication_secret') ? 'authenticator app' : null,
+            // Replacing or removing the app is a change. The first enrolment is the person's own set-up, not one.
+            $person->wasChanged('app_authentication_secret') && filled($person->getRawOriginal('app_authentication_secret')) ? 'authenticator app' : null,
         ]));
 
         if ($changes === []) {

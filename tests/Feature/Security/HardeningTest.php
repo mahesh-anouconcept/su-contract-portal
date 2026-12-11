@@ -98,7 +98,7 @@ describe('tells the person when their sign-in details change', function () {
         Notification::assertSentOnDemand(AccountChanged::class, fn (AccountChanged $n, $c, $notifiable) => $notifiable->routes['mail'] === $old && secChangesOf($n) === ['email address']);
     });
 
-    it('emails a staff member when their app code changes', function () {
+    it('emails a staff member when their app code is removed or replaced', function () {
         $staff = staffMember();
 
         $staff->forceFill(['app_authentication_secret' => null])->save();
@@ -112,6 +112,14 @@ describe('tells the person when their sign-in details change', function () {
         $user->forceFill(['password' => 'another long passphrase'])->save();
 
         Notification::assertSentOnDemand(AccountChanged::class, fn (AccountChanged $n, $c, $notifiable) => $notifiable->routes['mail'] === $user->email);
+    });
+
+    it('stays quiet when an app code is first enrolled', function () {
+        $staff = staffMember(mfa: false);
+
+        $staff->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+
+        Notification::assertNothingSent();
     });
 
     it('stays quiet for a name change, a session version change and an invitation setting the first password', function () {

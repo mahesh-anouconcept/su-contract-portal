@@ -64,5 +64,5 @@ it('runs one poll at a time: the job is unique and calls the sync', function () 
 it('is exempt from CSRF checks like Stripe’s webhook, and from nothing else', function () {
     $source = file_get_contents(base_path('bootstrap/app.php'));
 
-    expect($source)->toContain("except: ['stripe/webhook', 'shipstation/webhook/*']");
+    expect($source)->toContain("except: ['stripe/webhook', 'shipstation/webhook/*', 'csp-report']");
 });
