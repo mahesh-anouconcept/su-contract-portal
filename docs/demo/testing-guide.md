@@ -1,6 +1,10 @@
 # Demo testing guide
 
-This guide helps you test the portal by hand with demo data. It uses three fake client contracts and a few fake people. Nothing here touches a real system.
+This guide helps you test the portal by hand. It uses three fake client contracts, a few fake people and sample orders in every state. All data is synthetic. Stripe and ShipStation are stand-ins while the data loads, so no real system is touched.
+
+Site address: https://su-contract-portal.test
+
+Menu names below follow the page names. A name may differ slightly on screen.
 
 ## 1. Load the demo data
 
@@ -8,147 +12,224 @@ This guide helps you test the portal by hand with demo data. It uses three fake 
 2. Run `herd php artisan migrate`.
 3. Run `herd php artisan db:seed --class=DemoSeeder`.
 4. Never run `migrate:fresh`. It wipes the database.
-5. Copy the password and the list of people from the screen. They show once.
-6. Running the seeder again is safe. It adds nothing twice and prints no new password.
-7. To set a new shared password, run `DEMO_RESET_PASSWORDS=1 herd php artisan db:seed --class=DemoSeeder`.
-8. The seeder only runs on a local computer. It refuses on production and staging.
+5. Copy the password and the list of people from the screen. They show once and are never saved.
+6. On a new database, the screen also prints the super admin authenticator key. Copy it too.
+7. Running the seeder again is safe. It adds nothing twice and prints no new password.
+8. To set a new shared password, run `DEMO_RESET_PASSWORDS=1 herd php artisan db:seed --class=DemoSeeder`.
+9. The seeder only runs on a local computer. It refuses on production and staging.
+10. The sample history is spread over the 65 days before the day you load it. Each order has its own placed, shipped and delivered dates.
 
-## 2. Addresses
+If the screen prints a line that starts with "Skipped:", one sample step could not be done. Tell the lead.
 
-- Staff: https://su-contract-portal.test/admin (sign-in at `/admin/login`)
+## 2. Where to sign in
+
+- Staff: https://su-contract-portal.test/admin/login
 - Clients: https://su-contract-portal.test/login
 
-## 3. The people
+## 3. The logins
 
-Everyone shares the one password printed by the seeder. All emails end in `@demo.example.test`.
+Everyone shares one password. It is the password the seeder printed in step 1. If you lost it, run step 8 again. Every email ends in `@demo.example.test`.
 
-| Who | Email | Use for |
-| --- | --- | --- |
-| Super admin (staff) | `admin@` | Staff panel: orders desk, reports, invoices, integrations |
-| Erin Employer (contract admin) | `admin.employer@` | Approving orders; employer pays |
-| Alex Employer | `alex.employer@` | Ordering; employer pays |
-| Sam Employer | `sam.employer@` | Ordering; employer pays |
-| Alana Allowance (contract admin) | `admin.allowance@` | Team allowances |
-| Casey Allowance | `casey.allowance@` | Allowance, 2 of 4 used |
-| Jordan Allowance | `jordan.allowance@` | Allowance, none used; sees the terms page |
-| Eli Employee (contract admin) | `admin.employee@` | Employee-pays contract admin |
-| Riley Employee | `riley.employee@` | Card payment; sees the terms page |
-| Taylor Employee | `taylor.employee@` | Leaver test |
+Every client person sets up an authenticator app on first sign-in. You need an authenticator app on your phone. The staff super admin uses the key printed in step 6.
 
-## 4. What was built for you
+| Contract | Role | Email | Use for |
+| --- | --- | --- | --- |
+| Staff | Super admin | `admin@demo.example.test` | The whole staff panel |
+| Demo Employer Pays | Client main admin | `admin.employer@demo.example.test` | Approving orders. Sees the terms page first |
+| Demo Employer Pays | Employee | `alex.employer@demo.example.test` | Orders in most states |
+| Demo Employer Pays | Employee | `sam.employer@demo.example.test` | Ordering |
+| Demo Allowance | Client main admin | `admin.allowance@demo.example.test` | Team allowances. Has a delivered order |
+| Demo Allowance | Employee | `casey.allowance@demo.example.test` | 3 of 4 polo shirts used. One order waits for card payment |
+| Demo Allowance | Employee | `jordan.allowance@demo.example.test` | Delivered order with a part-card return |
+| Demo Employee Pays | Client main admin | `admin.employee@demo.example.test` | Admin of the card contract. Sees the terms page first |
+| Demo Employee Pays | Employee | `riley.employee@demo.example.test` | Card orders and a returned order |
+| Demo Employee Pays | Employee | `taylor.employee@demo.example.test` | A shipped order. Leaver test |
 
-- **Demo Employer Pays:** the company pays for everything. The contract admin must approve each order. Invoices every 14 days.
-- **Demo Allowance:** each person gets 4 polo shirts a year. Extras are paid by card. Invoices every 30 days.
-- **Demo Employee Pays:** every item is paid by card through Stripe.
-- **Sample orders:**
-  - Employer: one order waits for client approval (Alex, 2 polo shirts).
-  - Employer: one approved order (Sam, trousers and a cap).
-  - Employer: one approved order (Alex, 2 vests). Shipping is not seeded.
-  - Allowance: one approved order (Casey, 2 polo shirts).
-- Not seeded: returns, and a delivered order with an invoice.
+## 4. The three contracts
 
-## 5. Journeys
+Each has a head office and one branch, and one client main admin. Prices include GST.
 
-### Sign-in and authenticator set-up (clients)
+| Contract | Who pays | Approval | Who can order | Invoices |
+| --- | --- | --- | --- | --- |
+| Demo Employer Pays | The company pays for everything | The client admin approves every order | People order for themselves and for others | Every 14 days |
+| Demo Allowance | The company pays 4 polo shirts a person. The person pays extras by card | None | People order for themselves | Every 30 days |
+| Demo Employee Pays | The person pays for everything by card | None | People order for themselves | Every 30 days |
 
-You need an authenticator app on your phone.
+## 5. The sample orders
 
-1. Open https://su-contract-portal.test/login.
-2. Sign in as `jordan.allowance@demo.example.test`.
-3. Expect a prompt to set up an authenticator app.
-4. Scan the code and enter the 6-digit code.
-5. Expect the terms page next. Accept the terms.
-6. Expect the shop to open.
+### Demo Employer Pays
 
-### Sign-in (staff)
+| Order | Who | What | State |
+| --- | --- | --- | --- |
+| 1 | Alex | 2 polo shirts | Awaiting approval (placed 2 days ago) |
+| 2 | Sam | Trousers and a cap | Approved |
+| 3 | Alex | 2 vests | Sent to ShipStation |
+| 4 | Sam | Polo shirt and 2 caps | Shipped (4 days ago) |
+| 5 | Alex | Trousers | Delivered, not yet billable |
+| 6 | Sam | 3 polo shirts | Delivered and on a sent invoice |
+| 7 | Alex | 2 polo shirts and a vest | Delivered. One polo shirt and the vest were returned |
 
-1. Open https://su-contract-portal.test/admin/login.
-2. Sign in as `admin@demo.example.test`.
-3. Open your authenticator app and add an account by typing the key the seeder printed.
-4. Enter the 6-digit code.
-5. The staff super admin keeps this key. Staff cannot reset it from the demo.
+### Demo Allowance
 
-### Shop and checkout (allowance)
+| Order | Who | What | State |
+| --- | --- | --- | --- |
+| 1 | Casey | 2 polo shirts | Approved. Both come from the allowance |
+| 2 | Casey | 1 polo shirt and 2 caps | Awaiting payment. The caps wait for the card ($30.80) |
+| 3 | Alana (admin) | 2 polo shirts and a cap | Delivered. The employer's share is on a draft invoice |
+| 4 | Jordan | 2 polo shirts and 2 caps | Delivered. One polo shirt and one cap were returned |
 
-1. Sign in as Jordan Allowance, after the set-up above.
-2. Open the shop. Add 2 polo shirts to the cart.
-3. Open the cart. Expect the polo shirts to show as paid by the company.
-4. Add a cap. Expect the cap to show as paid by card.
-5. Remove the cap. Open the checkout.
-6. Choose the delivery address. Expect the home address first.
-7. Place the order. Expect a confirmation with the order number.
-8. Open My allowance. Expect 2 polo shirts left.
+### Demo Employee Pays
 
-### Checkout with card (employee pays)
+| Order | Who | What | State |
+| --- | --- | --- | --- |
+| 1 | Riley | Polo shirt and cap | Approved. Paid by card |
+| 2 | Taylor | Trousers | Shipped |
+| 3 | Riley | Vest and cap | Delivered. All of it returned and refunded |
+| 4 | Taylor | Polo shirt | Awaiting payment (placed today) |
 
-1. In staff, sign in as the super admin. Open Integrations.
-2. Enter Stripe TEST keys. Never use live keys. The seeder sets none.
-3. Sign in as `riley.employee@demo.example.test` and accept the terms.
-4. Add a polo shirt and check out.
-5. Expect the card payment page. Use Stripe's test card 4242 4242 4242 4242.
-6. Expect the order to move on after payment.
+## 6. Journeys: Demo Employer Pays
 
-### Approval (employer pays)
+### A. Approve an order
 
-1. Sign in as `admin.employer@demo.example.test`. Set up the authenticator app.
+1. Sign in as `admin.employer@demo.example.test`. Set up the authenticator app. Accept the terms.
 2. Open Approvals.
-3. Expect one order from Alex Employer: 2 polo shirts.
-4. Open it. Check who pays each line.
-5. Press Approve. Add a note if you like.
+3. Expect one order from Alex: 2 polo shirts.
+4. Open it. Expect every line to say the company pays.
+5. Press Approve.
 6. Expect the order to leave the list.
-7. Repeat with a new order from Alex: reject it, and give a reason.
-8. Expect the order to show as rejected.
+7. Sign in to staff as the super admin. Open Orders desk. Pick Demo Employer Pays.
+8. Expect the order to show as approved.
 
-### Staff orders desk
+### B. Follow an order
 
-1. Sign in to staff as the super admin.
-2. Open Orders desk.
-3. Choose a contract. Pick Demo Employer Pays.
-4. Expect the orders listed with their status.
-5. Open an order. Expect lines, who pays, and a history.
-6. Change contract. Check that each contract shows only its own orders.
+1. Sign in as `alex.employer@demo.example.test`. Set up the authenticator app.
+2. Open My orders.
+3. Expect orders that are awaiting approval, sent, delivered, and delivered with a return.
+4. Open a shipped or delivered order. Expect a tracking number that starts with DEMO.
 
-### Dispatch
+### C. Place a new order and reject it
 
-1. Open Dispatch in the staff panel.
-2. Expect it to be empty. No ShipStation keys are set.
-3. Dispatch needs ShipStation test keys on the Integrations page. The seeder sets none.
-4. Approved orders wait. This is expected.
+1. Stay signed in as Alex. Open the shop. Add a polo shirt.
+2. Open the cart. Expect no card payment, because the company pays.
+3. Check out. Expect the order to wait for approval.
+4. Sign in as the client admin. Reject it, and give a reason.
+5. Expect Alex to see it as rejected.
 
-### Invoices
+### D. Order for someone else
 
-1. Open Invoices in the staff panel. Choose Demo Employer Pays.
-2. Expect no invoices yet. No order has been delivered.
-3. Open Business details. Expect the demo company details.
+1. Sign in as `admin.employer@demo.example.test`.
+2. Open the bulk order page.
+3. Expect it to list the contract's people. This contract allows ordering for others.
+
+### E. Invoice
+
+1. Sign in to staff as the super admin. Open Invoices. Pick Demo Employer Pays.
+2. Expect one sent invoice for $92.40. Open it. Expect the lines of order 6 only.
+3. Download the PDF. Expect the demo business details.
+4. Record a part payment. Expect the balance to fall.
+5. Sign in as the client admin. Open the contract invoices page. Expect the same invoice.
+
+### F. A return where the company pays
+
+1. In staff, open Returns. Pick Demo Employer Pays.
+2. Expect one completed return, for order 7.
+3. Open it. Expect no card refund, because the company paid.
+
+## 7. Journeys: Demo Allowance
+
+### A. See the allowance
+
+1. Sign in as `casey.allowance@demo.example.test`. Set up the authenticator app.
+2. Open My allowance.
+3. Expect 1 polo shirt left of 4.
+4. Open My orders. Expect one approved order and one awaiting payment.
+
+### B. Card extras
+
+1. Stay signed in as Casey. Add a polo shirt and a cap to the cart.
+2. Expect the polo shirt to be paid from the allowance, and the cap by card.
+3. Do not pay yet. See the person-pays journey for Stripe test keys.
+
+### C. A part-card return and its split refund
+
+1. Sign in to staff as the super admin. Open Returns. Pick Demo Allowance.
+2. Expect one completed return, for Jordan's order: one polo shirt and one cap.
+3. Open it. Expect two results:
+   - The cap's money goes back to the card: $15.40.
+   - The polo shirt gives its unit back to the allowance.
+4. Sign in as `jordan.allowance@demo.example.test`. Open My allowance. Expect 3 left of 4.
+5. In staff, open Orders desk. Open Jordan's order. Expect the refund with a status of done.
+
+### D. A draft invoice
+
+1. In staff, open Invoices. Pick Demo Allowance.
+2. Expect one draft for $57.20: the 2 polo shirts the company paid for on Alana's order.
+3. Open it. Press Send. Expect a numbered invoice and a PDF.
+
+### E. Team allowances
+
+1. Sign in as `admin.allowance@demo.example.test`.
+2. Open Team allowances. Expect Alana 2 left, Casey 1 left, Jordan 3 left.
+3. Open Spend summary. Expect only this contract's spend.
+
+## 8. Journeys: Demo Employee Pays
+
+### A. Card checkout
+
+1. Sign in to staff as the super admin. Open Integrations.
+2. Enter Stripe TEST keys. Never use live keys. The seeder saves none.
+3. Sign in as `taylor.employee@demo.example.test`. Set up the authenticator app.
+4. Open My orders. Expect one shipped order and one awaiting payment.
+5. Open the unpaid order. Pay with Stripe's test card 4242 4242 4242 4242.
+6. Expect the order to move to approved.
+
+The demo payment intent was made by a stand-in. If Stripe refuses it, place a new order instead.
+
+### B. A returned order
+
+1. Sign in as `riley.employee@demo.example.test`.
+2. Open Returns. Expect one completed return for the vest and the cap.
+3. In staff, open the order on Orders desk. Expect two refunds, $22.00 and $14.30, both done.
+
+### C. Ask for a new return
+
+1. As Taylor, open the shipped order. Ask for a return of the trousers.
+2. In staff, open Returns. Approve it, receive it, then complete it.
+3. Expect a refund request for the full price to the card.
+
+## 9. Staff journeys (super admin)
+
+### Orders desk and dispatch
+
+1. Open Orders desk. Pick each contract. Expect a different list for each.
+2. Open Dispatch. The seeder removes its stand-in ShipStation settings after loading. Expect it to say ShipStation is not set up. Sent orders keep a made-up ShipStation number.
+3. To test dispatch yourself, enter ShipStation sandbox keys on Integrations.
 
 ### Reports and activity log
 
-1. Open Reports in the staff panel. Choose a contract.
-2. Expect order and spend figures for that contract.
-3. Open Activity log. Expect a record of each change, with who made it.
-4. As a client admin, open Spend summary and Activity. Expect only your own contract.
-
-### Returns
-
-Returns are not built yet. There is nothing to test.
+1. Open Reports. Pick a contract. Expect order and spend figures.
+2. Open Activity log. Expect a record of every change, with who made it.
 
 ### Leavers
 
-1. Sign in to staff as the super admin. Open People directory.
-2. Choose Demo Employee Pays. Open Taylor Employee.
-3. Press Mark as leaver. Confirm.
-4. Expect Taylor to be inactive.
-5. Open Taylor's address and allowance. Expect them to stay as history.
-6. Try signing in as Taylor. Expect it to be refused.
-7. Use Undo leaving to bring Taylor back.
+1. Open People. Pick Demo Employee Pays. Open Taylor Employee.
+2. Press Mark as leaver. Confirm. Expect Taylor to be inactive.
+3. Try to sign in as Taylor. Expect a refusal.
+4. Use Undo leaving to bring Taylor back.
 
-## 6. Check client separation
+## 10. Check client separation
 
-1. Sign in as Erin Employer. Open People.
-2. Expect only Erin's contract people.
-3. Try the same as Alana Allowance. Expect a different list.
-4. Neither admin should ever see the other's orders or people.
+1. Sign in as `admin.employer@demo.example.test`. Open People. Expect only that contract's people.
+2. Sign in as `admin.allowance@demo.example.test`. Expect a different list.
+3. Neither admin should see the other contract's orders, people or invoices.
 
-## 7. If something looks wrong
+## 11. How the data was made
+
+- Each contract is published through the contract builder's own save and publish steps.
+- Orders go through the cart and checkout. Card payments go through the Stripe payment event. Approvals use the approval service.
+- ShipStation sends and shipment polls use the real services against a stand-in. Delivery comes from the delivery sweep. Invoices come from the billing run.
+- Returns and refunds use the return services and the refund sender against a Stripe stand-in. No real money moves.
+
+## 12. If something looks wrong
 
 Write down the page, the person you signed in as, and what you expected. Send it to the lead.
