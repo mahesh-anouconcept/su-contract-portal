@@ -9,6 +9,7 @@ use App\Enums\ContractStatus;
 use App\Filament\Staff\Pages\AccountsPage;
 use App\Filament\Staff\Pages\ContractList;
 use App\Models\Account;
+use App\Models\AllowanceRule;
 use App\Models\Audit;
 use App\Models\Contract;
 use App\Models\Membership;
@@ -16,6 +17,7 @@ use App\Models\User;
 use App\Support\ContractContext;
 use Filament\Facades\Filament;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
@@ -86,6 +88,41 @@ describe('head office', function () {
 });
 
 describe('the tree service', function () {
+    it('refuses to deactivate an account an allowance rule still points at, until the rule is moved', function () {
+        $staff = staffWith([TREE_EDIT]);
+        $rule = inContract($this->a, function () {
+            $group = allowanceGroup('Tops', [], [['kind' => 'replacement', 'quantity' => 2, 'account_id' => $this->storeA->id]]);
+
+            return AllowanceRule::query()->where('allowance_group_id', $group->id)->firstOrFail();
+        });
+
+        expect(fn () => treeAs($staff, $this->a, fn ($tree, $by) => $tree->deactivate($this->storeA->id, $by)))
+            ->toThrow(AccountsRefused::class, 'allowance rule')
+            ->and(inContract($this->a, fn () => Account::query()->whereKey($this->storeA->id)->exists()))->toBeTrue();
+
+        inContract($this->a, fn () => $rule->forceFill(['account_id' => $this->eastA->id])->save());
+        treeAs($staff, $this->a, fn ($tree, $by) => $tree->deactivate($this->storeA->id, $by));
+
+        expect(inContract($this->a, fn () => Account::query()->whereKey($this->storeA->id)->exists()))->toBeFalse();
+    });
+
+    it('refuses inviting a main admin into, or moving a person to, a deactivated account', function () {
+        $staff = staffWith([TREE_EDIT, 'Create:Membership']);
+        treeAs($staff, $this->a, fn ($tree, $by) => $tree->deactivate($this->storeA->id, $by));
+
+        expect(fn () => treeAs($staff, $this->a, fn ($tree, $by) => app(ClientInvitations::class)->inviteMainAdmin($this->a, 'Z', 'z@example.test', $this->storeA->id, $by)))
+            ->toThrow(ClientAccessRefused::class, 'Choose one of this contract')
+            ->and(User::query()->where('email', 'z@example.test')->exists())->toBeFalse();
+    });
+
+    it('stops the database holding a second head office in one contract', function () {
+        expect(fn () => inContract($this->a, fn () => Account::factory()->create(['name' => 'Second top', 'parent_id' => null])))
+            ->toThrow(UniqueConstraintViolationException::class);
+
+        // A deactivated head office does not count, and another contract keeps its own.
+        expect(inContract($this->b, fn () => Account::query()->whereNull('parent_id')->count()))->toBe(1);
+    });
+
     it('adds, renames, moves and deactivates, each audited with the person', function () {
         $staff = staffWith([TREE_ADD, TREE_EDIT]);
 
@@ -300,7 +337,7 @@ it('lists a new account as a choice when inviting', function () {
 
 it('keeps contract context unchanged after a head office is created', function () {
     app(ContractContext::class)->set($this->a);
-    app(AccountTree::class)->createHeadOffice($this->b);
+    app(AccountTree::class)->createHeadOffice(Contract::factory()->create());
 
     expect(app(ContractContext::class)->id())->toBe($this->a->id);
 });

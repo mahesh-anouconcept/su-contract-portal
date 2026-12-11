@@ -20,6 +20,16 @@ function dbRefusal(Closure $statement): ?string
     return null;
 }
 
+/** An account in the contract: the head office the first time, a branch under it after that (one head office per contract). */
+function accountInContract(Contract $contract): Account
+{
+    return inContract($contract, function () {
+        $head = Account::query()->whereNull('parent_id')->first();
+
+        return Account::factory()->create(['parent_id' => $head?->id]);
+    });
+}
+
 beforeEach(function () {
     $this->a = Contract::factory()->create();
     $this->b = Contract::factory()->create();
@@ -101,7 +111,7 @@ it('gives the app role no UPDATE or DELETE on audits and no way to disable the t
 
 it('chains audits across contracts into one verifiable chain', function () {
     foreach ([$this->a, $this->b, $this->a, $this->b] as $contract) {
-        inContract($contract, fn () => Account::factory()->create());
+        accountInContract($contract);
     }
 
     expect(DB::table('audits')->count())->toBeGreaterThanOrEqual(4)
@@ -124,7 +134,7 @@ it('holds the chain head lock until the writing transaction ends, so a second wr
 
 it('detects a tampered audit row', function () {
     foreach ([$this->a, $this->b, $this->a] as $contract) {
-        inContract($contract, fn () => Account::factory()->create());
+        accountInContract($contract);
     }
     $middle = DB::table('audits')->orderBy('id')->skip(1)->value('id');
 
@@ -137,7 +147,8 @@ it('detects a tampered audit row', function () {
 });
 
 it('detects rows removed from the end of the chain', function () {
-    inContract($this->a, fn () => Account::factory()->count(2)->create());
+    accountInContract($this->a);
+    accountInContract($this->a);
     $last = DB::table('audits')->max('id');
 
     DB::statement('alter table audits disable trigger audits_no_update_delete');

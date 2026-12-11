@@ -3,6 +3,7 @@
 namespace App\ContractEngine;
 
 use App\Models\Account;
+use App\Models\AllowanceRule;
 use App\Models\Contract;
 use App\Models\Membership;
 use App\Support\ContractContext;
@@ -107,6 +108,10 @@ final class AccountTree
 
             if (Membership::query()->where('account_id', $account->getKey())->whereNull('left_on')->whereNull('deactivated_at')->exists()) {
                 throw new AccountsRefused('People still belong to this account. Move them to another account first.');
+            }
+
+            if (AllowanceRule::query()->where('account_id', $account->getKey())->exists()) {
+                throw new AccountsRefused('An allowance rule still points at this account. Remove the rule or move it to another account first.');
             }
 
             $account->delete();

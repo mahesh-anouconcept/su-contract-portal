@@ -22,3 +22,8 @@ Three screens that a new client could not get through without a developer: the h
 - Run `php artisan staff:seed-roles` after deploying so `super_admin` holds the new permissions.
 
 **Journey test.** `OnboardingJourneyTest` goes from "New contract" through `ContractParts::save`, `ContractPublisher`, the invitation, the admin's sign-up, a client role, an invited employee and the employee's sign-up. Two steps use a test shortcut because the harness can't drive them: `Livewire::test()` skips the route middleware, so the contract context is set by hand for those calls, and the admin's authenticator-app enrolment is saved through the panel's own provider rather than its set-up page.
+
+- **Main admin who has left:** the "has a main admin" check ignores `left_on` on purpose, so it agrees with the service and the index. A main admin who has left must be replaced through the leavers flow.
+- **Deactivating an account** is refused while an allowance rule points at it. Staff remove or move the rule first.
+- **Lock order for account writes:** contract row, then account row. `AccountTree`, `ClientAccess::addPerson`/`moveAccount` and `ClientInvitations::inviteMainAdmin` all follow it. The client writers lock the acting person first, and `AccountTree` never locks a person, so no cycle forms.
+- **One head office** per contract is enforced by a partial unique index on live accounts.

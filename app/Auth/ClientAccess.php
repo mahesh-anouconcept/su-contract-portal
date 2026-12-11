@@ -6,6 +6,7 @@ use App\ContractEngine\ContractSnapshot;
 use App\ContractEngine\ContractVersions;
 use App\Models\Account;
 use App\Models\ClientRole;
+use App\Models\Contract;
 use App\Models\Membership;
 use App\Models\User;
 use App\Orders\OrderApprovals;
@@ -204,6 +205,7 @@ final class ClientAccess
         return DB::transaction(function () use ($name, $email, $accountId, $roleId, $by): Membership {
             $actor = $this->actor($by, permission: ClientPermissions::INVITE_PEOPLE);
             $this->assertAccountInSubtree($actor, $accountId);
+            $this->lockAccount($accountId);
             $role = $this->assertAssignable($actor, $roleId);
 
             if (User::query()->where('email', $email)->exists()) {
@@ -240,6 +242,7 @@ final class ClientAccess
         DB::transaction(function () use ($target, $accountId, $by): void {
             [$actor, $locked] = $this->lockActorAndTarget($by, $target, mainAdminOnly: true);
             $this->assertAccountInSubtree($actor, $accountId);
+            $this->lockAccount($accountId);
             $locked->forceFill(['account_id' => $accountId])->save();
         });
     }
@@ -334,6 +337,19 @@ final class ClientAccess
             && ($permission === null || $this->can($actor, $permission));
 
         if (! $allowed) {
+            throw new AuthorizationException('You don’t have permission to do that.');
+        }
+    }
+
+    /**
+     * Locks the contract row, then the account row (the order AccountTree uses), so a deactivation
+     * in flight finishes first. Refuses an account that is gone or deactivated.
+     */
+    private function lockAccount(int $accountId): void
+    {
+        Contract::query()->whereKey($this->context->id())->lockForUpdate()->firstOrFail();
+
+        if (! Account::query()->whereKey($accountId)->lockForUpdate()->exists()) {
             throw new AuthorizationException('You don’t have permission to do that.');
         }
     }

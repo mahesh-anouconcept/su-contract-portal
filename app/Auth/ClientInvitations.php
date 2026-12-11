@@ -73,7 +73,10 @@ final class ClientInvitations
                 throw new ClientAccessRefused('This contract already has a main admin.');
             }
 
-            if (! Account::query()->whereKey($accountId)->exists()) {
+            // Lock order: contract row, then account row, as AccountTree does.
+            Contract::query()->whereKey($this->context->id())->lockForUpdate()->firstOrFail();
+
+            if (! Account::query()->whereKey($accountId)->lockForUpdate()->exists()) {
                 throw new ClientAccessRefused('Choose one of this contract’s accounts.');
             }
 
