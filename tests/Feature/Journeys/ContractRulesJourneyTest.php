@@ -4,7 +4,7 @@ use App\ContractEngine\ContractParts;
 use App\ContractEngine\ContractPublisher;
 use App\ContractEngine\ContractRulesRefused;
 use App\Enums\AllowanceMode;
-use App\Enums\ContractPartName;
+use App\Enums\ContractStatus;
 use App\Enums\OrderState;
 use App\Filament\Client\Pages\OrderApprovalsInbox;
 use App\Lunar\Models\Transaction;
@@ -18,6 +18,7 @@ use App\Orders\OrderRefused;
 use App\Orders\OrderRules;
 use App\Orders\PayerSplit;
 use App\Orders\PricedItem;
+use App\Support\ContractContext;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -113,7 +114,7 @@ describe('who pays', function () {
         journeyOrder($w, 2);
 
         expect(DB::table('allowance_entries')->count())->toBe($before)
-            ->and(DB::table('lunar_order_lines')->where('employer_funded', true)->count())->toBe(0);
+            ->and(DB::table('lunar_order_lines')->sum('employer_units'))->toEqual(0);
     });
 });
 
@@ -196,7 +197,7 @@ describe('a client admin approves', function () {
 
         // The person who ordered cannot approve it, and nor can staff on the client step.
         actAs($w['eastUser']);
-        expect(fn () => app(OrderApprovals::class)->approve($order->order_id, $w['eastUser']))->toThrow(AuthorizationException::class);
+        expect(fn () => app(OrderApprovals::class)->approve($order->order_id, $w['eastUser']))->toThrow(OrderRefused::class, 'Nobody approves their own order');
         $staff = signedIn(staffWith(['Approve:Order']));
         expect(fn () => app(OrderApprovals::class)->approve($order->order_id, $staff))->toThrow(AuthorizationException::class)
             ->and(stateOf($order->order_id))->toBe('awaiting_approval');
@@ -238,8 +239,8 @@ describe('a client admin approves', function () {
 
 describe('what the builder and the engine refuse', function () {
     beforeEach(function () {
-        $this->contract = Contract::factory()->create();
-        app(App\Support\ContractContext::class)->set($this->contract);
+        $this->contract = Contract::factory()->create(['status' => ContractStatus::Draft]);
+        app(ContractContext::class)->set($this->contract);
         $this->by = builderStaff();
         $this->saveAll = function (array $overrides = []) {
             foreach (builderBlocks($overrides) as $part => $blocks) {

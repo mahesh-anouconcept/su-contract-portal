@@ -92,7 +92,8 @@ describe('the split', function () {
     });
 
     it('treats a contract with no who-pays block as paying nothing by card', function () {
-        $version = publishContractVersion(contractParts());
+        // The builder requires the block, so only a version frozen below it lacks one.
+        $version = publishSnapshotDirect(contractParts());
 
         expect(fn () => ($this->split)([item($this->w['product'], 3)], $version))->toThrow(OrderRefused::class);
     });

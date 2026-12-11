@@ -125,9 +125,16 @@ function setCeiling(Contract $contract, ?array $permissions): ContractVersion
     $parts = contractParts();
     unset($parts['client_access']);
 
-    if ($permissions !== null) {
-        $parts['client_access'] = [['type' => 'access_ceiling', 'data' => ['permissions' => $permissions]]];
+    if ($permissions === null || $permissions === [] || array_diff($permissions, P::all()) !== []) {
+        // The builder refuses a contract with no ceiling, or one naming a permission it does not know. Only a
+        // version frozen below the builder holds those, and the engine must still treat them safely.
+        $parts['client_access'] = $permissions === null ? [] : [['type' => 'access_ceiling', 'data' => ['permissions' => $permissions]]];
+        $parts = array_filter($parts);
+
+        return inContract($contract, fn () => publishSnapshotDirect($parts));
     }
+
+    $parts['client_access'] = [['type' => 'access_ceiling', 'data' => ['permissions' => $permissions]]];
 
     return inContract($contract, fn () => publishContractVersion($parts));
 }

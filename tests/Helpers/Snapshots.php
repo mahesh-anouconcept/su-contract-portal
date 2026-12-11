@@ -7,9 +7,10 @@ use Lunar\Admin\Models\Staff;
 
 /**
  * ONLY for tests of the version service and the snapshot checks themselves (ContractVersionsTest,
- * CheckoutFieldsTest), which sit below the builder and must be able to freeze parts the builder would
- * never write. A test of an engine rule (who pays, approvals, delivery, returns, invoices) must publish
- * with publishContractVersion(), which goes through ContractParts and ContractPublisher.
+ * CheckoutFieldsTest), and for the few tests of the engine's deny-by-default reading of a version the
+ * builder can no longer write (no who-pays block, no invoice block, no permission ceiling). Every other
+ * test of an engine rule (who pays, approvals, delivery, returns, invoices) must publish with
+ * publishContractVersion(), which goes through ContractParts and ContractPublisher.
  *
  * @param  array<string, mixed>|null  $parts
  * @param  array<string, int>  $windows
