@@ -109,6 +109,7 @@ final class RecycleBin
             $actor = $this->staffActor($by);
 
             $this->inRecordsContract($class, $id, $actor, function () use ($class, $id): void {
+                $this->lockContractForAccount($class);
                 $this->performRestore($this->lockTrashed($class, $id), StaffRoles::GUARD, null);
             });
         });
@@ -121,8 +122,22 @@ final class RecycleBin
 
         DB::transaction(function () use ($class, $id, $by): void {
             $actor = $this->clientActor($by);
+            $this->lockContractForAccount($class);
             $this->performRestore($this->lockTrashed($class, $id), 'web', $actor);
         });
+    }
+
+    /**
+     * An account comes back into the tree, so a restore takes the contract row before the account row, as
+     * AccountTree and AccountLock do: a branch added or moved in flight finishes first.
+     *
+     * @param  class-string<Model>  $class
+     */
+    private function lockContractForAccount(string $class): void
+    {
+        if ($class === Account::class) {
+            Contract::query()->whereKey($this->context->id())->lockForWrite()->firstOrFail();
+        }
     }
 
     /**

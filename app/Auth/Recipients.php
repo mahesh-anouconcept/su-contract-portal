@@ -3,6 +3,7 @@
 namespace App\Auth;
 
 use App\Allowances\Allowances;
+use App\ContractEngine\AccountLock;
 use App\ContractEngine\ContractVersions;
 use App\Models\Account;
 use App\Models\Membership;
@@ -53,7 +54,8 @@ final class Recipients
                 throw new ClientAccessRefused($refused->getMessage());
             }
 
-            if (! in_array($accountId, $this->access->subtreeOf($actor), true) || ! $this->isUnderSubAgent($accountId)) {
+            // Contract row, then account row (AccountLock): an account deactivated in flight finishes first.
+            if (! in_array($accountId, $this->access->subtreeOf($actor), true) || ! AccountLock::exists($accountId) || ! $this->isUnderSubAgent($accountId)) {
                 throw new ClientAccessRefused('Recipients can only be added under one of your sub-agent accounts.');
             }
 

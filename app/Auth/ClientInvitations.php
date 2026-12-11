@@ -4,6 +4,7 @@ namespace App\Auth;
 
 use App\Allowances\Allowances;
 use App\Auth\Notifications\ClientInvited;
+use App\ContractEngine\AccountLock;
 use App\Models\Account;
 use App\Models\Contract;
 use App\Models\Membership;
@@ -61,11 +62,12 @@ final class ClientInvitations
      */
     public function inviteMainAdmin(Contract $contract, string $name, string $email, int $accountId, Staff $by): Membership
     {
-        return $this->context->run($contract, fn (): Membership => DB::transaction(function () use ($name, $email, $accountId, $by): Membership {
+        return $this->context->run($contract, fn (): Membership => DB::transaction(function () use ($contract, $name, $email, $accountId, $by): Membership {
             SuperAdminFloor::lock(); // the actor's roles are re-read after any role change in flight commits
             $staff = $by->is(Auth::guard(StaffRoles::GUARD)->user()) ? Staff::query()->find($by->getKey()) : null;
 
-            if ($staff === null || ! PanelAccess::isActiveStaffWithMfa($staff) || ! app(StaffRoles::class)->permissionsOf($staff)->contains(self::STAFF_PERMISSION)) {
+            if ($staff === null || ! PanelAccess::isActiveStaffWithMfa($staff) || ! app(StaffRoles::class)->permissionsOf($staff)->contains(self::STAFF_PERMISSION)
+                || ! StaffContracts::allows($staff, $contract->getKey())) {
                 throw new AuthorizationException('You don’t have permission to do that.');
             }
 
@@ -74,9 +76,7 @@ final class ClientInvitations
             }
 
             // Lock order: contract row, then account row, as AccountTree does.
-            Contract::query()->whereKey($this->context->id())->lockForWrite()->firstOrFail();
-
-            if (! Account::query()->whereKey($accountId)->lockForWrite()->exists()) {
+            if (! AccountLock::exists($accountId)) {
                 throw new ClientAccessRefused('Choose one of this contract’s accounts.');
             }
 

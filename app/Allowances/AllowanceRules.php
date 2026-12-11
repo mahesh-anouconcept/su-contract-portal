@@ -2,6 +2,7 @@
 
 namespace App\Allowances;
 
+use App\ContractEngine\AccountLock;
 use App\Lunar\Models\ContractProduct;
 use App\Models\Account;
 use App\Models\AllowanceAccount;
@@ -110,6 +111,13 @@ final class AllowanceRules
     {
         DB::transaction(function () use ($group, $rules, $by): void {
             StaffActor::assert($by, StaffActor::SET_UP);
+            // A rule for a site attaches to an account: contract row, then account rows (AccountLock), before the group.
+            $sites = array_values(array_map('intval', array_filter(array_column($rules, 'account_id'), 'filled')));
+
+            if ($sites !== []) {
+                AccountLock::lock($sites);
+            }
+
             $locked = AllowanceGroup::query()->whereKey($group->getKey())->lockForWrite()->firstOrFail();
             $new = array_map(fn (array $rule): AllowanceRule => $this->ruleFrom($locked, $rule), $rules);
             $ambiguous = $this->ambiguities($new);

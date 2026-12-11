@@ -2,6 +2,7 @@
 
 namespace App\Auth;
 
+use App\ContractEngine\AccountLock;
 use App\ContractEngine\ContractSnapshot;
 use App\ContractEngine\ContractVersions;
 use App\Models\Account;
@@ -291,9 +292,7 @@ final class ClientAccess
      */
     private function assertMayReactivate(Membership $locked): void
     {
-        Contract::query()->whereKey($this->context->id())->lockForWrite()->firstOrFail();
-
-        if (! Account::query()->whereKey($locked->account_id)->lockForWrite()->exists()) {
+        if (! AccountLock::exists((int) $locked->account_id)) {
             throw new ClientAccessRefused('This person’s account is deactivated, so they can’t be reactivated. Restore the account first.');
         }
 
@@ -370,9 +369,7 @@ final class ClientAccess
      */
     private function lockAccount(int $accountId): void
     {
-        Contract::query()->whereKey($this->context->id())->lockForWrite()->firstOrFail();
-
-        if (! Account::query()->whereKey($accountId)->lockForWrite()->exists()) {
+        if (! AccountLock::exists($accountId)) {
             throw new AuthorizationException('You don’t have permission to do that.');
         }
     }
