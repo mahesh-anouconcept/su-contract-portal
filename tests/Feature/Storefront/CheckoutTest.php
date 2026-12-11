@@ -109,7 +109,7 @@ describe('the journey', function () {
     it('stores the contract’s checkout fields and a copy of the address', function () {
         $this->w = shopWorld(fields: [orderField('po_number', required: true)]);
         stockCart($this->w['eastUser'], $this->w['tops'], 1);
-        $order = app(Checkout::class)->place($this->w['eastUser']->id, 'branch:'.$this->w['east']->id, ['po_number' => 'PO-77', 'junk' => 'ignored'], ($this->key)());
+        $order = app(Checkout::class)->place($this->w['eastUser']->id, 'branch:'.$this->w['east']->id, [fieldKey('po_number') => 'PO-77', 'junk' => 'ignored'], ($this->key)());
         $east = $this->w['east']->refresh();
         giveAddress($east, ['address_line_one' => '99 Changed Road']);
 

@@ -228,8 +228,8 @@ describe('checkout and confirmation', function () {
         ($this->openAs)($w['eastUser']);
 
         Livewire::test(CheckoutPage::class)->assertSee('Po number')->assertSee('needs approval from Southern Uniforms')
-            ->call('placeOrder')->assertHasErrors(['fields.po_number'])->assertNoRedirect()
-            ->set('fields.po_number', 'PO-1')->call('placeOrder')->assertHasNoErrors()->assertRedirect();
+            ->call('placeOrder')->assertHasErrors(['fields.'.fieldKey('po_number')])->assertNoRedirect()
+            ->set('fields.'.fieldKey('po_number'), 'PO-1')->call('placeOrder')->assertHasNoErrors()->assertRedirect();
     });
 
     it('places one order when the button is pressed twice', function () {
@@ -381,7 +381,7 @@ describe('the help footer', function () {
         $parts = orderRuleParts();
         $parts['delivery'] = contractParts(['branch'])['delivery'];
         $parts['basic_info'] = [['type' => 'help_contact', 'data' => ['email' => 'help@acme.example', 'phone' => '1300 123 456', 'hours' => 'Mon to Fri, 9 to 5', 'note' => 'Ask for Jo.']]];
-        publishContractVersion($parts);
+        publishSnapshotDirect($parts); // the builder has no help block yet, so this reads a version frozen below it
         ($this->openAs)($this->person, http: true);
 
         $this->get('/')->assertOk()->assertSee('help@acme.example')->assertSee('1300 123 456')->assertSee('Mon to Fri, 9 to 5')->assertSee('Ask for Jo.')->assertSee('Terms of use')->assertSee('Privacy notice')
@@ -398,7 +398,7 @@ describe('the help footer', function () {
 
         foreach ([['email' => 'not-an-email'], ['phone' => 'call me maybe'], ['note' => 'No way to reach us'], ['email' => 'a@b.example', 'note' => str_repeat('x', 301)]] as $data) {
             $bad = [...$parts, 'basic_info' => [['type' => 'help_contact', 'data' => $data]]];
-            expect(fn () => publishContractVersion($bad))->toThrow(ContractRulesRefused::class);
+            expect(fn () => publishSnapshotDirect($bad))->toThrow(ContractRulesRefused::class);
         }
     });
 

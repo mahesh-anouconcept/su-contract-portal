@@ -4,6 +4,8 @@ use App\Auth\ClientPermissions as P;
 use App\ContractEngine\Blocks\BlockRegistry;
 use App\ContractEngine\ContractParts;
 use App\ContractEngine\ContractPublisher;
+use App\ContractEngine\ContractSnapshot;
+use App\ContractEngine\ContractVersions;
 use App\Enums\AllowanceMode;
 use App\Enums\ContractPartName;
 use App\Models\Contract;
@@ -32,6 +34,15 @@ function contractParts(array $destinations = ['branch'], array $fields = []): ar
     }
 
     return $parts;
+}
+
+/** The key the builder gave a custom field, found by the name passed to orderField(), in the live version. */
+function fieldKey(string $name): string
+{
+    $label = ucfirst(str_replace('_', ' ', $name));
+    $fields = ContractSnapshot::customFields(app(ContractVersions::class)->live()->snapshot);
+
+    return collect($fields)->firstWhere('label', $label)['key'] ?? throw new RuntimeException("No custom field “{$label}” in the live version.");
 }
 
 /** A checkout field filled in by the person ordering. */
@@ -99,6 +110,11 @@ function publishContractVersion(?array $parts = null, array $windows = [], ?stri
 
     foreach ($blocksByPart as $part => $blocks) {
         $blocksByPart[$part] = array_map(function (array $block): array {
+            if ($block['type'] === 'custom_fields') {
+                // The builder gives each field its own key, so a key a test names is not kept. fieldKey() reads it back.
+                $block['data']['fields'] = array_map(fn (array $field): array => array_diff_key($field, ['key' => true]), $block['data']['fields']);
+            }
+
             if ($block['type'] === 'delivery' && ! isset($block['data']['default_destination']) && ($block['data']['destinations'] ?? []) !== []) {
                 $block['data']['default_destination'] = $block['data']['destinations'][0];
             }
