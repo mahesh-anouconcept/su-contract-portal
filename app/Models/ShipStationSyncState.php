@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $resume_list created or voided: the list a capped poll goes on with
  * @property int|null $resume_page the next page to read in that list
  * @property CarbonImmutable|null $resume_started_at when the capped poll began
+ * @property bool $resume_held a shipment failed in the capped poll, so the bookmark must stay
  */
 class ShipStationSyncState extends Model
 {

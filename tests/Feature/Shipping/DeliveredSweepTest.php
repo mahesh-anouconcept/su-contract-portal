@@ -1,5 +1,7 @@
 <?php
 
+use App\Lunar\Models\OrderLine;
+use App\Models\Audit;
 use App\Models\OrderDetail;
 use App\Models\ShipStationSyncState;
 use App\Notifications\SystemAlert;
@@ -122,24 +124,37 @@ it('has a sync state row for the last run', function () {
     expect(ShipStationSyncState::shipments()->last_success_at)->not->toBeNull();
 });
 
-it('alerts once for an order that cannot move, and still moves the later orders and contracts', function () {
+it('alerts for an order that cannot move (once a day), rolls it back whole, and still moves the later orders and contracts', function () {
     config(['emails.alert_to' => 'ops@example.test']);
     [$wa, $a] = ($this->shipOrder)('2027-01-05', 5301);
     [$wb, $b] = ($this->shipOrder)('2027-01-05', 5302);
     $broken = true;
-    Event::listen('eloquent.updating: '.OrderDetail::class, function (OrderDetail $detail) use (&$broken, $a) {
-        if ($broken && (int) $detail->order_id === $a) {
+    $lineIds = DB::table('lunar_order_lines')->where('order_id', $a)->pluck('id')->map(fn ($id) => (int) $id)->all();
+    $saves = 0;
+    // The failure comes on the SECOND line's save, after the state change and the first line were written.
+    Event::listen('eloquent.updating: '.OrderLine::class, function (OrderLine $line) use (&$broken, &$saves, $lineIds) {
+        if ($broken && in_array((int) $line->id, $lineIds, true) && ++$saves % 2 === 0) {
             throw new RuntimeException('disk full');
         }
     });
+    $detailId = DB::table('order_details')->where('order_id', $a)->value('id');
+    $touched = fn (): int => DB::table((new Audit)->getTable())->where('event', 'updated')->where(fn ($q) => $q
+        ->where(fn ($q) => $q->where('auditable_type', (new OrderLine)->getMorphClass())->whereIn('auditable_id', $lineIds))
+        ->orWhere(fn ($q) => $q->where('auditable_type', (new OrderDetail)->getMorphClass())->where('auditable_id', $detailId)))->count();
+    $before = $touched();
 
     expect(($this->sweepAt)('2027-01-15 04:30:00'))->toBe(1)
+        ->and($saves)->toBe(2)
         ->and(stateOf($a))->toBe('shipped')->and(stateOf($b))->toBe('delivered')
+        ->and(DB::table('lunar_order_lines')->where('order_id', $a)->whereNotNull('delivered_on')->count())->toBe(0)
+        ->and(DB::table('order_state_changes')->where('order_id', $a)->where('to_state', 'delivered')->count())->toBe(0)
+        ->and($touched())->toBe($before)
         ->and(app(ContractContext::class)->has())->toBeFalse();
     Notification::assertSentOnDemandTimes(SystemAlert::class, 1);
 
-    expect(($this->sweepAt)('2027-01-16 04:30:00'))->toBe(0);
-    Notification::assertSentOnDemandTimes(SystemAlert::class, 1);
+    // A day later it is tried and alerted again, so a stuck order is never left silently.
+    expect(($this->sweepAt)('2027-01-16 04:31:00'))->toBe(0);
+    Notification::assertSentOnDemandTimes(SystemAlert::class, 2);
 
     $broken = false;
     expect(($this->sweepAt)('2027-01-17 04:30:00'))->toBe(1)->and(stateOf($a))->toBe('delivered');
