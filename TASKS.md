@@ -24,11 +24,17 @@ Only edit files inside your task's paths. Shared files (`composer.json`, `routes
 | 13A, 13B, 14 | Storefront and checkout; my orders, ordering for others, approvals inbox; Stripe and refunds | Claude | Codex | Merged (PR #37, #38, #34) 10/12/2026. PR #30 closed (superseded by #34) | Wire order, receipt and refund emails |
 | 21 | Integration settings for the super admin (Stripe, ShipStation keys) | Claude | Codex | Merged (PR #40) 10/12/2026 | Codex reviews merged work after the fact when back |
 | 11A, 11B, 15, 16A | Orders desk and people; dashboards, reports, activity log; employer invoices (Xero in version 2); ShipStation dispatch, shipments and delivered | Claude | Codex | Merged (PR #43, #46, #44, #45) 11/12/2026 | Codex reviews merged work after the fact when back. Follow-ups in `docs/plans/review-follow-ups.md` |
-| 16B | Returns (16B-1), exchanges (16B-2), order edits (16B-3) | Claude | Codex | 16B-1 in review (PR #48, branch `claude/returns`). Plan: `docs/plans/task-16b-returns-exchanges-edits.md` (on branch `claude/returns` only, until #48 merges; #48 is a draft) | Fix the 16B-1 interim review, final Fable review, merge. Then 16B-3, then 16B-2 |
+| 16B | Returns (16B-1), exchanges (16B-2), order edits (16B-3) | Claude | Codex | 16B-1 merged (PR #48) 11/12/2026. Plan: `docs/plans/task-16b-returns-exchanges-edits.md` | 16B-3 order edits, then 16B-2 exchanges |
 | 11C | Leavers: people who left a contract (deferred from 11A) | Claude | Codex | Merged (PR #47) 11/12/2026 | Codex reviews merged work after the fact when back |
 | 17–20 | Emails; staff catalogue screens; recycle bin and restore; deploy and operations | Claude | Codex | Merged (PR #29, #31, #32, #28) 10/12/2026 and 11/12/2026 | Follow-ups: email triggers, recycle bin gap |
 | R1 | Rulebook: Claude subagent reviews first, then one final Codex review | Claude | Codex | Merged (PR #13) 10/12/2026 | Done |
-| B3 | Journey gap: accounts tree (head office, branches), sizes and options, invite the first client admin, onboarding journey test | Claude | Codex | In review (PR #53, branch `claude/accounts-options`). Plan: `docs/plans/task-b-journey-gaps.md` on PR #52 | Fable review of #53, then merge after S2a. B3 does not depend on B1 or B2 |
+| B3 | Journey gap: accounts tree (head office, branches), sizes and options, invite the first client admin, onboarding journey test | Claude | Codex | Merged (PR #53) 11/12/2026 | Codex reviews merged work after the fact when back |
+| S2a | OWASP hardening: headers, Host pinning, sessions, security events, alerts | Claude | Codex | Merged (PR #51) 11/12/2026 | Enforce CSP before 01/01/2027 (see S2a progress note) |
+| S2b, S2c | Stripe test and live key sets; AES-256-GCM, `security:reencrypt`, Argon2id | Claude | Codex | Not started | Plan, Fable plan review, build |
+| B1, B2 | Journey gaps: shipping and later changes on checkout orders; builder and engine share contract keys | Claude | Codex | Merged (PR #52, #54) 11/12/2026 | Codex reviews merged work after the fact when back |
+| B4a, B4b | Engine rules and data safety (who may order, allowance single source, row locks); real-path journeys and race test | Claude | Codex | Merged (PR #56, #57) 11/12/2026 | Follow-ups in `docs/plans/review-follow-ups.md` |
+| B4c | Flat freight per order, mandatory decoration per line, `staff_details` pick lists | Claude | Codex | Not started. Plan: `docs/plans/task-b4-engine-gaps.md` | After the demo, before launch. Owner question: do real contracts charge freight or decoration? |
+| D1 | Demo data and owner testing guide | Claude | Codex | Merged (PR #50) 11/12/2026 and (PR #58) 12/12/2026. Loaded on local `su_portal` | Owner tests with `docs/demo/testing-guide.md` |
 | 11 | Back office for Southern Uniforms staff (scope: launch scope map, PR #14) | Claude | Codex | Split into 11A and 11B (see above) | See 11A, 11B |
 | 6B | Cart pricing stage and cart guards | Claude | Codex | Merged (PR #22) 10/12/2026 | GST mode becomes a super-admin setting with audited price conversion (Task 15) |
 
@@ -255,3 +261,20 @@ Paths per task are listed in each task's pull request plan.
   4. Last: the demo seeder and the browser check (see the step above).
 - **CI time limit:** raised from 30 to 45 minutes on 11/12/2026. The suite has about 2,000 tests and takes 21 to 23 minutes, and runs on other branches went past 30. Speed it up before it reaches 40 minutes, for example by splitting it into parallel CI jobs.
 - **Branch updates:** AGENTS.md says to rebase onto `main`. This session's permission settings block force-push, so on 11/12/2026 branches were brought up to date by merging `origin/main` into them instead. Squash-merge keeps main linear. Merging `main` in is acceptable when force-push is not available.
+
+### Progress, 11/12/2026 to 12/12/2026: B4 and the demo merged
+
+- **Merged to main:** CI runs in 4 parallel processes (#55), B2 (#54), B4a (#56), B4b (#57), the demo (#50) and the demo real-run fix (#58).
+  - Each went through an Opus interim review and a fresh Fable final review, with re-checks after every fix round. Each had green CI on its final head. Owner OK: blanket approval.
+- **Demo:** `DemoSeeder` ran on the local `su_portal` database on 12/12/2026: 3 contracts, 15 orders in every state, 2 invoices, 3 completed returns. A second run added nothing.
+  - The first real run failed (`AuditRow::write` needs a transaction). Tests missed it because `RefreshDatabase` always supplies one. `tests/Unit/DemoSeederOutsideTransactionTest.php` now seeds outside a transaction.
+  - `tests/Feature/Demo/DemoScreensTest.php` opens every manifest page per demo role and asserts exact opened, refused and skipped sets.
+  - Not done: a click-through in a real browser. The Chrome extension was not connected.
+- **Production fix in the demo work:** `StalePaymentSweep` skips an order whose PaymentIntent Stripe does not know, and alerts staff once a day per order (`sweep_unknown_payment_intent`).
+- **Next step:**
+  1. The owner tests the demo with `docs/demo/testing-guide.md`.
+  2. S2b and S2c (Stripe key sets; GCM, re-encrypt, Argon2id).
+  3. 16B-3 order edits, then 16B-2 exchanges.
+  4. B4c (freight, decoration, pick lists), after the owner answers the freight and decoration question.
+  5. CSP enforcement before 01/01/2027 (see the S2a note).
+  6. A1 needs read-only Aeralife access from the owner.
