@@ -1,0 +1,364 @@
+/*
+ * Staff shell and dashboard (Figma "Staff dashboard" 13:2). The sidebar runs the full height with the brand
+ * block at the top; the 56 px top bar sits beside it. Filament's own `fi-*` classes are the hooks.
+ */
+:root {
+    --topbar-height: 3.5rem;
+    --text-disabled: #98a2b3;
+    --text-link: #2451c2;
+    --text-inverse: #ffffff;
+    --bg-inverse: #0e1726;
+    --border-strong: #d0d5dd;
+    --brand-subtle-fg: #302d73;
+    --status-success-bg: #ecf8ef;
+    --status-success-fg: #1f7a42;
+    --status-success-dot: #2e9e57;
+    --status-warning-bg: #fff7e6;
+    --status-warning-fg: #a15c07;
+    --status-warning-dot: #d98a0b;
+    --status-danger-bg: #fef1f1;
+    --status-danger-fg: #b42323;
+    --status-danger-dot: #d93d3d;
+    --status-teal-bg: #ebf8f8;
+    --status-teal-fg: #0e6e6e;
+    --status-violet-bg: #f4f0ff;
+    --status-violet-fg: #5b3cc4;
+    --status-info-bg: #eef4ff;
+    --status-info-fg: #2451c2;
+    --status-neutral-bg: #eef0f3;
+    --status-neutral-fg: #344054;
+    --status-neutral-dot: #98a2b3;
+}
+
+/* ---- Shell ---- */
+
+/* The brand block replaces the logo header inside the sidebar. */
+.fi-sidebar-header-ctn {
+    display: none;
+}
+
+.su-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 16px 18px 16px;
+}
+
+.su-brand-mark {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    background-color: var(--brand-primary);
+    color: #ffffff;
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 500;
+}
+
+.su-brand-name {
+    display: block;
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 500;
+    color: var(--text-primary);
+}
+
+.su-brand-sub {
+    display: block;
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 500;
+    color: var(--text-tertiary);
+}
+
+@media (min-width: 64rem) {
+    /* Top bar beside the sidebar, not above it. */
+    .fi-body-has-topbar .fi-topbar-ctn {
+        padding-inline-start: var(--sidebar-width);
+    }
+
+    .fi-body-has-topbar .fi-sidebar {
+        top: 0;
+        height: 100dvh;
+        margin-top: calc(-1 * var(--topbar-height));
+        z-index: 31;
+    }
+
+    .fi-topbar {
+        padding-inline: 32px;
+    }
+
+    .fi-topbar-start > a:has(.fi-logo) {
+        display: none;
+    }
+
+    .su-breadcrumb {
+        margin-inline-start: 0;
+    }
+}
+
+.fi-topbar-end {
+    gap: 12px;
+}
+
+.fi-topbar .fi-user-avatar {
+    width: 32px;
+    height: 32px;
+}
+
+/* ---- Page ---- */
+
+.fi-body .fi-main {
+    padding-inline: 32px;
+}
+
+@media (max-width: 40rem) {
+    .fi-body .fi-main {
+        padding-inline: 16px;
+    }
+}
+
+/* The dashboard grid has three columns (Figma: 1/3 + 2/3 rows, three cards at the bottom). */
+@media (min-width: 64rem) {
+    .fi-grid:has(> * > .fi-wi-widget > [data-test='dashboard-header']) {
+        --cols-lg: repeat(3, minmax(0, 1fr)) !important;
+        row-gap: 24px;
+        column-gap: 16px;
+    }
+}
+
+/* ---- Dashboard cards ---- */
+
+.su-card {
+    height: 100%;
+    overflow: hidden;
+    border: 1px solid var(--border-default);
+    border-radius: 12px;
+    background-color: var(--bg-surface);
+}
+
+.su-card-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 18px 20px 12px;
+}
+
+.su-h1 {
+    font-size: 24px;
+    line-height: 32px;
+    font-weight: 600;
+    letter-spacing: -0.4px;
+    color: var(--text-primary);
+}
+
+.su-h3 {
+    font-size: 15px;
+    line-height: 22px;
+    font-weight: 600;
+    letter-spacing: -0.1px;
+    color: var(--text-primary);
+}
+
+.su-caption {
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 500;
+    color: var(--text-tertiary);
+}
+
+.su-body {
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--text-secondary);
+}
+
+.su-small {
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--text-secondary);
+}
+
+.su-small-strong {
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 500;
+    color: var(--text-primary);
+}
+
+.su-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 500;
+    color: var(--text-link);
+    white-space: nowrap;
+}
+
+.su-link .fi-icon {
+    width: 14px;
+    height: 14px;
+}
+
+.su-row {
+    border-top: 1px solid var(--border-subtle);
+}
+
+.su-control {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
+    padding-inline: 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background-color: var(--bg-surface);
+    box-shadow: var(--shadow-raised);
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 500;
+    color: var(--text-primary);
+}
+
+.su-control .fi-icon {
+    width: 16px;
+    height: 16px;
+    color: var(--text-secondary);
+}
+
+.su-control select,
+.su-control input {
+    appearance: none;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    font: inherit;
+    color: inherit;
+    box-shadow: none;
+}
+
+.su-control select {
+    padding-inline-end: 4px;
+    cursor: pointer;
+}
+
+.su-control select:focus,
+.su-control input:focus {
+    outline: none;
+    box-shadow: none;
+}
+
+.su-control:focus-within {
+    box-shadow: var(--focus-ring);
+}
+
+.su-tile {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+}
+
+.su-tile .fi-icon {
+    width: 16px;
+    height: 16px;
+}
+
+.su-tone-warning { background-color: var(--status-warning-bg); color: var(--status-warning-fg); }
+.su-tone-teal { background-color: var(--status-teal-bg); color: var(--status-teal-fg); }
+.su-tone-danger { background-color: var(--status-danger-bg); color: var(--status-danger-fg); }
+.su-tone-violet { background-color: var(--status-violet-bg); color: var(--status-violet-fg); }
+.su-tone-info { background-color: var(--status-info-bg); color: var(--status-info-fg); }
+.su-tone-success { background-color: var(--status-success-bg); color: var(--status-success-fg); }
+.su-tone-neutral { background-color: var(--status-neutral-bg); color: var(--status-neutral-fg); }
+
+.su-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 9px 0 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.su-pill::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background-color: currentColor;
+}
+
+.su-delta {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    height: 22px;
+    padding: 0 7px 0 5px;
+    border-radius: 999px;
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.su-delta .fi-icon {
+    width: 14px;
+    height: 14px;
+}
+
+.su-avatar {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    background-color: var(--brand-subtle);
+    color: var(--brand-subtle-fg);
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 500;
+}
+
+.su-track {
+    overflow: hidden;
+    border-radius: 999px;
+    background-color: var(--bg-muted);
+}
+
+.su-track > span {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+}
+
+.su-chart-line,
+.su-spark-line {
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+}
+
+.su-tooltip {
+    pointer-events: none;
+    position: absolute;
+    z-index: 10;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background-color: var(--bg-inverse);
+    white-space: nowrap;
+    transform: translate(-50%, calc(-100% - 10px));
+}

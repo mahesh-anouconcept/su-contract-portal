@@ -1,17 +1,32 @@
 <x-filament-widgets::widget>
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" data-test="kpi-cards">
         @foreach ($cards as $card)
-            <div class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-gray-900" data-kpi="{{ $card['key'] }}">
-                <p class="text-sm text-gray-500">{{ $card['label'] }}</p>
-                <p class="mt-1 text-2xl font-semibold text-gray-900 dark:text-white">{{ $card['value'] }}</p>
-                @if (($card['change'] ?? null) !== null)
-                    <p class="mt-1 text-xs {{ $card['change'] >= 0 ? 'text-success-600' : 'text-danger-600' }}">
-                        {{ $card['change'] >= 0 ? '+' : '' }}{{ $card['change'] }}% vs the {{ $period->days() }} days before
-                    </p>
-                @elseif (isset($card['note']))
-                    <p class="mt-1 text-xs text-gray-500">{{ $card['note'] }}</p>
+            <div class="su-card flex flex-col gap-2.5 p-5" data-kpi="{{ $card['key'] }}">
+                <p class="su-small">{{ $card['label'] }}</p>
+                <p class="text-[28px] leading-[34px] font-semibold tracking-[-0.6px] text-(--text-primary)">{{ $card['value'] }}</p>
+                <div class="flex min-h-[22px] flex-wrap items-center gap-2">
+                    @if ($card['change'] !== null)
+                        @php($up = $card['change'] >= 0)
+                        <span @class(['su-delta', 'su-tone-success' => $up, 'su-tone-danger' => ! $up]) data-change="{{ $card['change'] }}">
+                            <x-filament::icon :icon="$up ? 'heroicon-m-arrow-trending-up' : 'heroicon-m-arrow-trending-down'" aria-hidden="true" />
+                            <span class="sr-only">{{ $up ? 'Up' : 'Down' }}</span>{{ abs($card['change']) }}%
+                        </span>
+                    @endif
+                    <span class="su-caption">{{ $card['note'] }}</span>
+                </div>
+                @if ($card['spark'])
+                    <svg class="block h-9 w-full" viewBox="0 0 {{ $sparkWidth }} {{ $sparkHeight }}" preserveAspectRatio="none" aria-hidden="true">
+                        <defs>
+                            <linearGradient id="su-spark-{{ $card['key'] }}" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="0" stop-color="#242256" stop-opacity="0.14" />
+                                <stop offset="1" stop-color="#242256" stop-opacity="0" />
+                            </linearGradient>
+                        </defs>
+                        <path d="{{ $card['spark']['area'] }}" fill="url(#su-spark-{{ $card['key'] }})" />
+                        <path d="{{ $card['spark']['line'] }}" class="su-spark-line" stroke="#242256" stroke-width="1.75" />
+                    </svg>
                 @else
-                    <p class="mt-1 text-xs text-gray-500">No earlier sales to compare with</p>
+                    <div class="h-9 border-b border-dashed border-(--border-default)" aria-hidden="true"></div>
                 @endif
             </div>
         @endforeach

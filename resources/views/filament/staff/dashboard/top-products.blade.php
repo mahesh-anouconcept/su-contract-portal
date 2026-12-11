@@ -1,11 +1,18 @@
 <x-filament-widgets::widget>
-    <div class="rounded-xl border border-gray-200 bg-white shadow-sm dark:border-white/10 dark:bg-gray-900" data-test="top-products">
-        <div class="border-b border-gray-200 p-4 dark:border-white/10"><h2 class="text-base font-semibold text-gray-900 dark:text-white">Top products</h2><p class="text-xs text-gray-500">Units in the period</p></div>
-        <ul class="divide-y divide-gray-100 dark:divide-white/5">
+    <div class="su-card" data-test="top-products">
+        @include('filament.staff.dashboard.card-head', ['title' => 'Top products', 'caption' => 'Units in the period'])
+        <ul class="pb-2">
             @forelse ($rows as $row)
-                <li class="flex items-center justify-between px-4 py-3 text-sm"><span>{{ $row['name'] }}@if ($row['option'])<span class="block text-xs text-gray-500">{{ $row['option'] }}</span>@endif</span><span class="font-semibold">{{ number_format($row['units']) }}</span></li>
+                <li class="flex items-center gap-2.5 px-5 py-2">
+                    <span class="su-tile bg-(--bg-muted) text-(--text-tertiary)" aria-hidden="true"><x-filament::icon icon="heroicon-o-tag" /></span>
+                    <span class="min-w-0 flex-1">
+                        <span class="su-small-strong block truncate">{{ $row['name'] }}</span>
+                        @if ($row['option'])<span class="su-caption block truncate">{{ $row['option'] }}</span>@endif
+                    </span>
+                    <span class="su-small-strong">{{ number_format($row['units']) }}</span>
+                </li>
             @empty
-                <li class="px-4 py-6 text-center text-sm text-gray-500">No products ordered in this period.</li>
+                <li class="su-small px-5 py-6 text-center">No products ordered in this period.</li>
             @endforelse
         </ul>
     </div>

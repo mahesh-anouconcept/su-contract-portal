@@ -4,11 +4,13 @@ namespace App\Filament\Staff\Widgets;
 
 use App\Filament\Staff\Pages\StaffActivityLog;
 use App\Filament\Staff\Widgets\Concerns\ReadsDashboardFilters;
+use App\Lunar\InitialsAvatarProvider;
 use App\Reports\StaffDashboardFigures;
 use Filament\Widgets\Widget;
+use Illuminate\Support\Str;
 use Override;
 
-/** The newest changes in the contracts the person may see, as plain sentences. */
+/** The newest changes in the contracts the person may see, as plain sentences with the person's initials. */
 class RecentActivity extends Widget
 {
     use ReadsDashboardFilters;
@@ -30,6 +32,13 @@ class RecentActivity extends Widget
     #[Override]
     protected function getViewData(): array
     {
-        return ['rows' => app(StaffDashboardFigures::class)->recentActivity($this->period()), 'all' => StaffActivityLog::getUrl()];
+        return [
+            'rows' => array_map(fn (array $row): array => [
+                ...$row,
+                'initials' => InitialsAvatarProvider::initials($row['actor']),
+                'rest' => Str::startsWith($row['text'], $row['actor']) ? Str::after($row['text'], $row['actor']) : ' '.$row['text'],
+            ], app(StaffDashboardFigures::class)->recentActivity($this->period())),
+            'all' => StaffActivityLog::getUrl(),
+        ];
     }
 }

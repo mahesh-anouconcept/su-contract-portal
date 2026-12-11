@@ -1,22 +1,20 @@
 <x-filament-widgets::widget>
-    <div class="rounded-xl border border-gray-200 bg-white shadow-sm dark:border-white/10 dark:bg-gray-900" data-test="latest-orders">
-        <div class="flex items-center justify-between border-b border-gray-200 p-4 dark:border-white/10">
-            <h2 class="text-base font-semibold text-gray-900 dark:text-white">Latest orders</h2>
-            <a href="{{ $all }}" class="text-sm text-primary-600">All orders</a>
-        </div>
-        <table class="w-full text-left text-sm">
-            <tbody class="divide-y divide-gray-100 dark:divide-white/5">
-                @forelse ($rows as $row)
-                    <tr>
-                        <td class="px-4 py-2"><a href="{{ $row['url'] }}" class="font-medium text-primary-600">{{ $row['number'] }}</a></td>
-                        <td class="px-2 py-2 text-gray-700 dark:text-gray-300">{{ $row['contract'] }}<span class="block text-xs text-gray-500">{{ $row['person'] }}</span></td>
-                        <td class="px-2 py-2"><x-filament::badge :color="$row['state']->color()">{{ $row['state']->label() }}</x-filament::badge></td>
-                        <td class="px-4 py-2 text-right">{{ $row['total'] }}</td>
-                    </tr>
-                @empty
-                    <tr><td class="px-4 py-6 text-center text-gray-500">No orders yet.</td></tr>
-                @endforelse
-            </tbody>
-        </table>
+    <div class="su-card" data-test="latest-orders">
+        @include('filament.staff.dashboard.card-head', ['title' => 'Latest orders', 'caption' => 'Newest first', 'link' => $all, 'linkLabel' => 'All orders'])
+        <ul>
+            @forelse ($rows as $row)
+                <li class="su-row flex items-center gap-3 px-5 py-2.5">
+                    <a href="{{ $row['url'] }}" class="su-link w-12 shrink-0">{{ $row['number'] }}</a>
+                    <span class="min-w-0 flex-1">
+                        <span class="su-small-strong block truncate">{{ $row['contract'] }}</span>
+                        <span class="su-caption block truncate">{{ $row['person'] }}</span>
+                    </span>
+                    <span class="su-pill su-tone-{{ match ($row['state']->color()) { 'success' => 'success', 'warning' => 'warning', 'danger' => 'danger', 'info' => 'info', 'primary' => 'teal', default => 'neutral' } }}">{{ $row['state']->label() }}</span>
+                    <span class="su-small-strong w-16 shrink-0 text-right">{{ $row['total'] }}</span>
+                </li>
+            @empty
+                <li class="su-small px-5 py-6 text-center">No orders yet.</li>
+            @endforelse
+        </ul>
     </div>
 </x-filament-widgets::widget>

@@ -66,7 +66,9 @@ final class StaffDashboardFigures
      * it, and what customers still owe (not tied to the range). `sales.gross_cents` is the spend report's own
      * total (GST included) for the same range.
      *
-     * @return array{sales: array{cents: int, gross_cents: int, change: float|null}, orders: array{count: int, change: float|null}, average: array{cents: int, change: float|null}, receivables: array{cents: int, count: int}}
+     * The `previous` values are the same figures for the range before, for the "vs …" line.
+     *
+     * @return array{sales: array{cents: int, gross_cents: int, change: float|null, previous_cents: int}, orders: array{count: int, change: float|null, previous: int}, average: array{cents: int, change: float|null, previous_cents: int}, receivables: array{cents: int, count: int}}
      */
     public function kpis(DashboardPeriod $period, ?Staff $staff = null): array
     {
@@ -76,23 +78,53 @@ final class StaffDashboardFigures
         $owed = array_filter($this->inbox->balances($invoices), fn (int $cents): bool => $cents > 0);
 
         return [
-            'sales' => ['cents' => $now['ex_gst'], 'gross_cents' => $now['gross'], 'change' => self::change($now['ex_gst'], $before['ex_gst'])],
-            'orders' => ['count' => $now['orders'], 'change' => self::change($now['orders'], $before['orders'])],
-            'average' => ['cents' => $now['average'], 'change' => self::change($now['average'], $before['average'])],
+            'sales' => ['cents' => $now['ex_gst'], 'gross_cents' => $now['gross'], 'change' => self::change($now['ex_gst'], $before['ex_gst']), 'previous_cents' => $before['ex_gst']],
+            'orders' => ['count' => $now['orders'], 'change' => self::change($now['orders'], $before['orders']), 'previous' => $before['orders']],
+            'average' => ['cents' => $now['average'], 'change' => self::change($now['average'], $before['average']), 'previous_cents' => $before['average']],
             'receivables' => ['cents' => array_sum($owed), 'count' => count($owed)],
         ];
     }
 
     /**
-     * Who paid for the range, from the spend report's payer split (GST included).
+     * Who paid for the range, from the spend report's payer split (GST included), and the card refunds the
+     * spend report already took off the staff card figure.
      *
-     * @return array{company: int, allowance: int, card: int}
+     * @return array{company: int, allowance: int, card: int, refunded: int}
      */
     public function whoPaid(DashboardPeriod $period, ?Staff $staff = null): array
     {
         $spend = $this->spend($period, $staff);
 
-        return ['company' => $spend['company'], 'allowance' => $spend['allowance'], 'card' => $spend['card']];
+        return ['company' => $spend['company'], 'allowance' => $spend['allowance'], 'card' => $spend['card'], 'refunded' => $spend['refunded']];
+    }
+
+    /**
+     * Net sales ex GST (whole cents) and orders for each day of the range (each month past about two months), by the
+     * spend report's rule, for the sparklines and the sales chart. `dates` are the bucket keys (Y-m-d or Y-m).
+     *
+     * @return array{dates: list<string>, labels: list<string>, sales: list<int>, orders: list<int>}
+     */
+    public function trend(DashboardPeriod $period, ?Staff $staff = null): array
+    {
+        $buckets = $this->buckets($period);
+        $gross = array_fill_keys(array_keys($buckets), 0);
+        $orders = $gross;
+
+        foreach ($this->reports->spend($staff, $period->contractId, $this->day($period->from), $this->day($period->until), self::bucketFormat($period)) as $row) {
+            if (array_key_exists($row['month'], $gross)) {
+                $gross[$row['month']] += $row['employer_cents'] + $row['card_cents'];
+                $orders[$row['month']] += $row['orders'];
+            }
+        }
+
+        $gstShare = $this->gstShare($period, $staff);
+
+        return [
+            'dates' => array_map(strval(...), array_keys($buckets)),
+            'labels' => array_values($buckets),
+            'sales' => array_values(array_map(fn (int $cents): int => self::exGst($cents, $gstShare), $gross)),
+            'orders' => array_values($orders),
+        ];
     }
 
     /**
@@ -103,20 +135,12 @@ final class StaffDashboardFigures
      */
     public function salesByContract(DashboardPeriod $period, ?Staff $staff = null): array
     {
-        $daily = $period->days() <= 62;
-        $labels = [];
-        $cursor = $daily ? $period->from : $period->from->startOfMonth();
-
-        while ($cursor->lte($period->until)) {
-            $labels[$cursor->format($daily ? 'Y-m-d' : 'Y-m')] = $cursor->format($daily ? 'd/m' : 'M Y');
-            $cursor = $daily ? $cursor->addDay() : $cursor->addMonthNoOverflow();
-        }
-
+        $labels = $this->buckets($period);
         $gstShare = $this->gstShare($period, $staff);
         /** @var array<int, array<string, int>> $cents contract id => bucket => cents */
         $cents = [];
 
-        foreach ($this->reports->spend($staff, $period->contractId, $this->day($period->from), $this->day($period->until), $daily ? 'Y-m-d' : 'Y-m') as $row) {
+        foreach ($this->reports->spend($staff, $period->contractId, $this->day($period->from), $this->day($period->until), self::bucketFormat($period)) as $row) {
             $id = (int) ($row['contract_id'] ?? 0);
             $cents[$id][$row['month']] = ($cents[$id][$row['month']] ?? 0) + $row['employer_cents'] + $row['card_cents'];
         }
@@ -125,7 +149,7 @@ final class StaffDashboardFigures
         uasort($cents, fn (array $a, array $b): int => array_sum($b) <=> array_sum($a));
         $lines = [];
 
-        foreach (array_keys($labels) as $bucket) {
+        foreach (array_map(strval(...), array_keys($labels)) as $bucket) {
             $rank = 0;
 
             foreach ($cents as $contractId => $buckets) {
@@ -137,7 +161,7 @@ final class StaffDashboardFigures
         $datasets = [];
 
         foreach ($lines as $name => $values) {
-            $datasets[] = ['label' => $name, 'data' => array_map(fn (string $bucket): float => round(self::exGst($values[$bucket] ?? 0, $gstShare) / 100, 2), array_keys($labels))];
+            $datasets[] = ['label' => $name, 'data' => array_map(fn (string $bucket): float => round(self::exGst($values[$bucket] ?? 0, $gstShare) / 100, 2), array_map(strval(...), array_keys($labels)))];
         }
 
         return ['labels' => array_values($labels), 'datasets' => $datasets];
@@ -166,7 +190,7 @@ final class StaffDashboardFigures
     /**
      * The newest changes in the contracts the person may see, as plain sentences.
      *
-     * @return list<array{text: string, contract: string|null, when: CarbonImmutable}>
+     * @return list<array{actor: string, text: string, contract: string|null, when: CarbonImmutable}>
      */
     public function recentActivity(DashboardPeriod $period, ?Staff $staff = null, int $limit = 6): array
     {
@@ -176,6 +200,7 @@ final class StaffDashboardFigures
         $records = $this->inbox->recordNames($audits, $staff);
 
         return $audits->map(fn (Audit $audit): array => [
+            'actor' => ActivityLog::actorName($audit),
             'text' => ActivityLog::actorName($audit).' '.strtolower(ActivityLog::eventLabel($audit)).' '.($records[$audit->auditable_type.'|'.$audit->auditable_id] ?? strtolower(ActivityLog::recordLabel($audit))),
             'contract' => ($id = $audit->getAttribute('contract_id')) === null ? null : ($names[$id] ?? null),
             'when' => CarbonImmutable::parse($audit->created_at),
@@ -212,11 +237,11 @@ final class StaffDashboardFigures
     /**
      * The spend report's totals for the range.
      *
-     * @return array{gross: int, ex_gst: int, orders: int, average: int, company: int, allowance: int, card: int}
+     * @return array{gross: int, ex_gst: int, orders: int, average: int, company: int, allowance: int, card: int, refunded: int}
      */
     private function spend(DashboardPeriod $period, ?Staff $staff): array
     {
-        $total = ['gross' => 0, 'orders' => 0, 'company' => 0, 'allowance' => 0, 'card' => 0];
+        $total = ['gross' => 0, 'orders' => 0, 'company' => 0, 'allowance' => 0, 'card' => 0, 'refunded' => 0];
 
         foreach ($this->reports->spend($staff, $period->contractId, $this->day($period->from), $this->day($period->until)) as $row) {
             $total['gross'] += $row['employer_cents'] + $row['card_cents'];
@@ -224,6 +249,7 @@ final class StaffDashboardFigures
             $total['company'] += $row['company_cents'];
             $total['allowance'] += $row['allowance_cents'];
             $total['card'] += $row['card_cents'];
+            $total['refunded'] += $row['refunded_cents'];
         }
 
         $exGst = self::exGst($total['gross'], $this->gstShare($period, $staff));
@@ -259,6 +285,30 @@ final class StaffDashboardFigures
     private static function exGst(int $cents, array $share): int
     {
         return $share[1] === 0 ? $cents : $cents - (int) round($cents * $share[0] / $share[1]);
+    }
+
+    /**
+     * The chart buckets for the range: each day up to about two months, each month after that.
+     *
+     * @return array<string, string> bucket key (Y-m-d or Y-m) => label (DD/MM or Mon YYYY)
+     */
+    private function buckets(DashboardPeriod $period): array
+    {
+        $daily = self::bucketFormat($period) === 'Y-m-d';
+        $labels = [];
+        $cursor = $daily ? $period->from : $period->from->startOfMonth();
+
+        while ($cursor->lte($period->until)) {
+            $labels[$cursor->format($daily ? 'Y-m-d' : 'Y-m')] = $cursor->format($daily ? 'd/m' : 'M Y');
+            $cursor = $daily ? $cursor->addDay() : $cursor->addMonthNoOverflow();
+        }
+
+        return $labels;
+    }
+
+    private static function bucketFormat(DashboardPeriod $period): string
+    {
+        return $period->days() <= 62 ? 'Y-m-d' : 'Y-m';
     }
 
     private function day(CarbonImmutable $day): Carbon

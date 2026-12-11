@@ -111,6 +111,11 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
             ->colors(ShellTheme::colors())
             ->font(ShellTheme::FONT, provider: LocalFontProvider::class)
             ->viteTheme(ShellTheme::STAFF_THEME)
+            // Figma staff shell (13:2): a 248 px sidebar with the brand block on top and fixed group headings.
+            ->sidebarWidth('15.5rem')
+            ->collapsibleNavigationGroups(false)
+            ->renderHook(PanelsRenderHook::SIDEBAR_START, fn (): string => view('filament.staff.sidebar-brand')->render())
+            ->defaultAvatarProvider(InitialsAvatarProvider::class)
             // Lunar turns the top bar off; the Figma shell has one (breadcrumb, bell and profile) beside the sidebar.
             ->topbar()
             ->renderHook(PanelsRenderHook::TOPBAR_LOGO_AFTER, fn (): string => view('filament.staff.breadcrumb')->render())

@@ -13,7 +13,7 @@ use Filament\Widgets\Widget;
 use Override;
 
 /**
- * The work waiting today. Each tile opens the page and saved-view tab whose query it counted (StaffDashboardFigures
+ * The work waiting today, one row each with a coloured icon tile (Figma "Needs attention"). Each tile opens the page and saved-view tab whose query it counted (StaffDashboardFigures
  * and the list ask StaffInboxReader for the same tab), with the contract choice carried over, so the number and the
  * list agree. A tile shows only to someone who may open its page.
  */
@@ -45,26 +45,26 @@ class NeedsAttention extends Widget
         $tiles = [];
 
         if (DashboardAccess::approvals()) {
-            $tiles[] = ['key' => 'us', 'label' => 'Waiting for our approval', 'note' => 'Southern Uniforms steps', 'count' => $counts['us'], 'url' => $link(OrderApprovalsPage::class, 'us')];
-            $tiles[] = ['key' => 'client', 'label' => 'Stuck with client approvers', 'note' => 'Their own approval steps', 'count' => $counts['client'], 'url' => $link(OrderApprovalsPage::class, 'client')];
+            $tiles[] = ['key' => 'us', 'icon' => 'heroicon-o-check-circle', 'tone' => 'warning', 'label' => 'Waiting for our approval', 'note' => 'Southern Uniforms steps', 'count' => $counts['us'], 'url' => $link(OrderApprovalsPage::class, 'us')];
+            $tiles[] = ['key' => 'client', 'icon' => 'heroicon-o-users', 'tone' => 'info', 'label' => 'Stuck with client approvers', 'note' => 'Their own approval steps', 'count' => $counts['client'], 'url' => $link(OrderApprovalsPage::class, 'client')];
         }
 
         if (DashboardAccess::orders()) {
-            $tiles[] = ['key' => 'to_ship', 'label' => 'To ship', 'note' => 'Approved, not yet shipped', 'count' => $counts['to_ship'], 'url' => $link(OrdersDesk::class, 'to_ship')];
-            $tiles[] = ['key' => 'refunds_failed', 'label' => 'Failed refunds not repaid', 'note' => 'Stripe could not refund; repay another way', 'count' => $counts['refunds_failed'], 'url' => $link(OrdersDesk::class, 'refund_failed')];
-            $tiles[] = ['key' => 'payment_failed', 'label' => 'Payment failed', 'note' => 'Payment never arrived', 'count' => $counts['payment_failed'], 'url' => $link(OrdersDesk::class, 'payment_failed')];
+            $tiles[] = ['key' => 'to_ship', 'icon' => 'heroicon-o-paper-airplane', 'tone' => 'teal', 'label' => 'To ship', 'note' => 'Approved, not yet shipped', 'count' => $counts['to_ship'], 'url' => $link(OrdersDesk::class, 'to_ship')];
+            $tiles[] = ['key' => 'refunds_failed', 'icon' => 'heroicon-o-receipt-refund', 'tone' => 'danger', 'label' => 'Failed refunds not repaid', 'note' => 'Stripe could not refund; repay another way', 'count' => $counts['refunds_failed'], 'url' => $link(OrdersDesk::class, 'refund_failed')];
+            $tiles[] = ['key' => 'payment_failed', 'icon' => 'heroicon-o-credit-card', 'tone' => 'danger', 'label' => 'Payment failed', 'note' => 'Payment never arrived', 'count' => $counts['payment_failed'], 'url' => $link(OrdersDesk::class, 'payment_failed')];
         }
 
         if (DashboardAccess::returns()) {
-            $tiles[] = ['key' => 'returns_to_inspect', 'label' => 'Returns to inspect', 'note' => 'Approved, items not yet received', 'count' => $counts['returns_to_inspect'], 'url' => $link(ReturnsDesk::class, 'to_inspect')];
+            $tiles[] = ['key' => 'returns_to_inspect', 'icon' => 'heroicon-o-inbox-arrow-down', 'tone' => 'violet', 'label' => 'Returns to inspect', 'note' => 'Approved, items not yet received', 'count' => $counts['returns_to_inspect'], 'url' => $link(ReturnsDesk::class, 'to_inspect')];
         }
 
         if (DashboardAccess::invoices()) {
-            $tiles[] = ['key' => 'invoices_overdue', 'label' => 'Invoices overdue', 'note' => 'Past the due date, still owed', 'count' => $counts['invoices_overdue'], 'url' => $link(InvoicesPage::class, 'overdue')];
+            $tiles[] = ['key' => 'invoices_overdue', 'icon' => 'heroicon-o-document-text', 'tone' => 'warning', 'label' => 'Invoices overdue', 'note' => 'Past the due date, still owed', 'count' => $counts['invoices_overdue'], 'url' => $link(InvoicesPage::class, 'overdue')];
         }
 
         if (DashboardAccess::integrations()) {
-            $tiles[] = ['key' => 'shipstation_errors', 'label' => 'ShipStation errors', 'note' => 'The last check failed', 'count' => $counts['shipstation_errors'], 'url' => IntegrationsPage::getUrl()];
+            $tiles[] = ['key' => 'shipstation_errors', 'icon' => 'heroicon-o-exclamation-triangle', 'tone' => 'danger', 'label' => 'ShipStation errors', 'note' => 'The last check failed', 'count' => $counts['shipstation_errors'], 'url' => IntegrationsPage::getUrl()];
         }
 
         return ['tiles' => $tiles];
