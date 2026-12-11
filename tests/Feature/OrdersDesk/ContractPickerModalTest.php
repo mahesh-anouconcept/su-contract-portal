@@ -7,6 +7,7 @@ use App\Filament\Staff\Pages\InvoicesPage;
 use App\Filament\Staff\Pages\OrderApprovalsPage;
 use App\Filament\Staff\Pages\PeopleAllowances;
 use Livewire\Livewire;
+use Livewire\Mechanisms\ComponentRegistry;
 
 /*
  * Staff table pages that show no table until a contract is chosen must still render the "Choose
@@ -35,7 +36,7 @@ it('renders the action modal markup when no contract is chosen', function (strin
     expect($html)->toContain('wire:partial="action-modals"');
 })->with('pickerPages');
 
-it('opens the choose-contract modal and selects the contract on submit', function (string $page, string $url) {
+it('mounts the choose-contract action and selects the contract on submit', function (string $page, string $url) {
     Livewire::test($page)
         ->assertSee('Choose a contract to start.')
         ->mountAction('chooseContract')
@@ -45,6 +46,23 @@ it('opens the choose-contract modal and selects the contract on submit', functio
         ->assertRedirect($page::getUrl(['contract' => $this->a->id]));
 })->with('pickerPages');
 
-it('serves the page with the modal in the HTML', function (string $page, string $url) {
-    $this->get($url)->assertOk()->assertSee('wire:partial="action-modals"', false);
+it('serves the page with the modal container inside the page component itself', function (string $page, string $url) {
+    $html = $this->get($url)->assertOk()->getContent();
+    $name = app(ComponentRegistry::class)->getName($page);
+
+    $dom = new DOMDocument;
+    @$dom->loadHTML($html, LIBXML_NOERROR);
+    $xpath = new DOMXPath($dom);
+
+    $root = null;
+    foreach ($xpath->query("//*[@*[name()='wire:snapshot']]") as $node) {
+        $snapshot = json_decode($node->getAttribute('wire:snapshot'), true);
+        if (($snapshot['memo']['name'] ?? null) === $name) {
+            $root = $node;
+            break;
+        }
+    }
+
+    expect($root)->not->toBeNull()
+        ->and($xpath->query(".//*[@*[name()='wire:partial'][.='action-modals']]", $root)->length)->toBe(1);
 })->with('pickerPages');
