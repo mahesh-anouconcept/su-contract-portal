@@ -197,3 +197,42 @@ Each item is a later fix task. It is not a merge condition, unless it is marked 
 
 ## 11C (PR #47) follow-ups (11/12/2026)
 - Done (`LeaversShipStationTest`): the leaver against ShipStation push race. Both lock the order row first.
+
+## 16A ShipStation (PR #45) follow-ups (11/12/2026)
+1. **`ShipmentSync`:** on a capped first run, `$since` uses `$started`, so pages that resume later can skip shipments. This only happens above 5,000 shipments in 8 days.
+2. **Client screens:** they still show the raw employer amount after cancel-the-rest. Affected: MyOrders, TeamOrders, TeamOrderExporter, OrderScreens and OrderSummary.
+3. **Task 15 billing:** bill net of cancelled units. Done in PR #44 (`InvoiceCancelledUnitsTest`).
+4. **Decoration lines:** give them a real parent line id when Task 8 writes them, then drop the matching heuristic in `OrderExits`.
+5. **`DeliveredSweep`:** orders with no `ship_date` are never delivered or billed, and no alert is raised.
+6. **`ShipStationOrders`:** failed orders at the head of the list can starve later orders (`limit * 3`).
+7. **`DispatchPage`:** staff cannot mark voided or skipped shipments as resolved.
+8. **`PollShipStation`:** the cache lock can outlive a run that was killed, for up to 240 seconds.
+9. **Webhook token:** it sits in the URL path, so it appears in access logs. Rotate it with "New webhook address" if the logs are exposed.
+
+## 11B reports (PR #46) follow-ups (11/12/2026)
+1. **`ActivityLog` masking:**
+   - The id pattern has no `\b`, so it hides ordinary values: `store_pickup` shows as `sto[hidden]`.
+   - The prefixes `in_`, `sub_` and `req_` are not covered.
+   - A bare `stripe` key is not hidden.
+   - The comment about the `charge` key is wrong.
+2. **Permission area sort:** it is 45, but the plan said 40. Invoices moved to 46 to avoid the clash.
+3. **`StaffContractLeakTest:232`:** the test has no assertion. Wrap it in `expect(...)->not->toThrow()`.
+
+## Task 15 invoices, final review follow-ups (11/12/2026)
+1. **Numbering test:** it does not exercise two real Sends, nor the `takeWithPdf` re-render path.
+2. **GST:** it can drift by 1 cent when a part return on one invoice is followed by a void of another invoice for the same line.
+3. **`MarkInvoiceEmailed`:** it still runs if the invoice was voided before the email went out. It then fails, and the failure is only logged.
+4. **`Billables::delivered()`:** it loads every delivered order on each run, but the job timeout is 45 seconds.
+5. **Rolled-back Send:** it leaves an orphan PDF file.
+6. **StepUpTest:** "refuses a code already used at sign in" uses the real clock, so it can fail on TOTP timing. Freeze time in the test.
+
+## 11C leavers (PR #47), final review follow-ups (11/12/2026)
+1. **Remove now:** a delivered order that is not yet invoiced does not block it. Add the rule "has an unbilled employer line".
+2. **Archived contracts:** they are never purged, so leavers there keep their name and email. Decide what happens, and document it.
+3. **`Membership::query()`:** it skips soft-deleted leavers in the purge.
+4. **Approvals:** an approval that starts mid-transaction can be missed in a small window. It fails safe: the step expires.
+5. **Leaver tests:** "two leavers at the same time" runs one after the other. Rename it, or add a real race.
+6. **`ApprovalPassedToStaff`:** add a negative test for limited staff outside the contract.
+7. **Expired staff email link:** it redirects to the client sign-in.
+8. **Plan checklist:** `docs/plans/task-11c-leavers.md` still has unticked review boxes. The work is done; tick them in the next 11C-area change.
+9. **Draft adjustment notes:** they do not block removal. Decision: accepted.
