@@ -25,7 +25,8 @@ class FakeStripe implements ClientInterface
     /** @var array<string, array{0: string, 1: int}> */
     private array $idempotent = [];
 
-    private int $sequence = 0;
+    /** The number the next fake id (payment intent or refund) is made from. A caller that keeps ids between runs may raise it. */
+    public int $sequence = 0;
 
     /** Called after a refund is stored and before the answer is returned: throw here to simulate a crash after Stripe accepted it. */
     public ?Closure $afterRefundCreated = null;

@@ -4,6 +4,7 @@ use App\Auth\ClientAccess;
 use App\ContractEngine\ContractVersions;
 use App\Enums\OrderState;
 use App\Invoicing\BusinessDetailsStore;
+use App\Lunar\Models\Transaction;
 use App\Models\Account;
 use App\Models\AllowanceEntry;
 use App\Models\BusinessDetails;
@@ -12,6 +13,7 @@ use App\Models\IntegrationSetting;
 use App\Models\Invoice;
 use App\Models\Membership;
 use App\Models\OrderDetail;
+use App\Models\OrderReturn;
 use App\Models\Shipment;
 use App\Models\ShipStationSyncState;
 use App\Models\User;
@@ -254,6 +256,95 @@ it('finishes a return that a stopped run left half done', function () {
 
     expect(seedDemo())->not->toContain('Skipped:')
         ->and(DB::table('refund_requests')->where('order_id', $orderId)->pluck('status')->unique()->all())->toBe(['done']);
+});
+
+it('finishes a return that a stopped run left at each step', function (string $stoppedAt, string $beforeStep) {
+    $stop = true;
+    OrderReturn::updating(function (OrderReturn $return) use (&$stop, $stoppedAt): void {
+        if ($stop && $return->isDirty('status') && $return->status === $stoppedAt) {
+            throw new RuntimeException('run stopped');
+        }
+    });
+
+    expect(fn () => seedDemo())->toThrow(RuntimeException::class, 'run stopped')
+        ->and(DB::table('order_returns')->pluck('status')->all())->toContain($beforeStep);
+
+    $stop = false;
+
+    expect(seedDemo())->not->toContain('Skipped:')
+        ->and(DB::table('order_returns')->pluck('status')->unique()->all())->toBe(['completed'])
+        ->and(DB::table('order_returns')->count())->toBe(3)
+        ->and(DB::table('refund_requests')->pluck('status')->unique()->all())->toBe(['done']);
+})->with([
+    'stopped at requested' => [OrderReturn::APPROVED, OrderReturn::REQUESTED],
+    'stopped at approved' => [OrderReturn::RECEIVED, OrderReturn::APPROVED],
+    'stopped at received' => [OrderReturn::COMPLETED, OrderReturn::RECEIVED],
+]);
+
+it('resumes after a stopped run that left card orders behind', function () {
+    $invoices = 0;
+    Invoice::creating(function () use (&$invoices): void {
+        if (++$invoices === 2) { // the allowance contract: its card order exists, the employee contract has none yet
+            throw new RuntimeException('run stopped');
+        }
+    });
+
+    expect(fn () => seedDemo())->toThrow(RuntimeException::class, 'run stopped')
+        ->and(DB::table('order_details')->where('payment_intent_id', 'like', 'pi_fake%')->count())->toBeGreaterThan(0);
+
+    $invoices = -100;
+
+    expect(seedDemo())->not->toContain('Skipped:')
+        ->and(DB::table('order_details')->whereNull('payment_intent_id')->where('card_total_cents', '>', 0)->count())->toBe(0)
+        ->and(DB::table('order_details')->whereIn('state', ['awaiting_payment'])->count())->toBe(2);
+});
+
+it('opens a payment intent itself when a stopped run left an order without one', function () {
+    $stuck = null;
+    $stop = true;
+    Transaction::creating(function (Transaction $payment) use (&$stuck, &$stop): void {
+        if ($stop) {
+            $stuck ??= $payment->order_id;
+
+            throw new RuntimeException('run stopped');
+        }
+    });
+
+    expect(fn () => seedDemo())->toThrow(RuntimeException::class, 'run stopped');
+    DB::table('order_details')->where('order_id', $stuck)->update(['payment_intent_id' => null]);
+    $stop = false;
+
+    expect(seedDemo())->not->toContain('Skipped:')
+        ->and(DB::table('order_details')->where('order_id', $stuck)->value('payment_intent_id'))->not->toBeNull()
+        ->and(DB::table('order_details')->where('order_id', $stuck)->value('state'))->not->toBe('awaiting_payment');
+});
+
+it('refuses, before writing anything, a database from the first seeder version', function (string $damage) {
+    seedDemo();
+    $contract = Contract::query()->where('name', 'Demo Allowance')->firstOrFail();
+    DB::statement('alter table contract_versions disable trigger user'); // append-only in real use; a first-version database is imitated here
+
+    if ($damage === 'late') {
+        DB::table('contract_versions')->where('contract_id', $contract->id)->update(['effective_from' => now()->subDays(20)]);
+    } else {
+        DB::table('contract_versions')->where('contract_id', $contract->id)->update(['snapshot' => DB::raw("replace(snapshot::text, '\"approval\"', '\"approvals\"')::jsonb")]);
+    }
+
+    $before = demoCounts();
+
+    expect(fn () => seedDemo())->toThrow(RuntimeException::class, 'migrate:fresh')
+        ->and(demoCounts())->toBe($before);
+})->with(['version took effect too late' => ['late'], 'old snapshot keys' => ['keys']]);
+
+it('leaves an existing shipment bookmark alone when the run fails before the fakes are set up', function () {
+    ShipStationSyncState::shipments()->forceFill(['cursor_at' => '2026-12-01 00:00:00'])->save();
+    Staff::creating(function (): void {
+        throw new RuntimeException('early failure');
+    });
+
+    expect(fn () => seedDemo())->toThrow(RuntimeException::class, 'early failure')
+        ->and(ShipStationSyncState::query()->where('name', 'shipments')->count())->toBe(1)
+        ->and((string) ShipStationSyncState::query()->where('name', 'shipments')->firstOrFail()->cursor_at)->toContain('2026-12-01');
 });
 
 it('bills the right amounts and keeps card lines off the allowance invoice', function () {

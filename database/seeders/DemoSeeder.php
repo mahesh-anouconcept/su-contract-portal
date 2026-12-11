@@ -58,6 +58,7 @@ use App\Orders\Checkout;
 use App\Orders\OrderActor;
 use App\Orders\OrderApprovals;
 use App\Orders\OrderStates;
+use App\Payments\PaymentIntentService;
 use App\Payments\RefundSender;
 use App\Payments\StripeEventProcessor;
 use App\Returns\ReturnCompletion;
@@ -206,6 +207,9 @@ final class DemoSeeder extends Seeder
     /** @var array<string, mixed>|null the shipment poll's bookmark as it was before this run (null: there was none) */
     private ?array $syncBefore = null;
 
+    /** Whether installFakes() ran, so only a bookmark this run really captured is ever restored. */
+    private bool $bookmarkCaptured = false;
+
     /** @var list<string> the ShipStation settings this run saved, removed again at the end */
     private array $madeSettings = [];
 
@@ -218,6 +222,8 @@ final class DemoSeeder extends Seeder
         if (! class_exists(FakeStripe::class)) {
             throw new RuntimeException('The demo seeder needs the development packages (the test Stripe fake). Run composer install without --no-dev.');
         }
+
+        $this->refuseOldDemoData();
 
         $this->password = Str::random(20);
         $this->resetPasswords = filter_var(getenv('DEMO_RESET_PASSWORDS'), FILTER_VALIDATE_BOOLEAN);
@@ -280,8 +286,10 @@ final class DemoSeeder extends Seeder
     private function installFakes(): void
     {
         $this->syncBefore = ShipStationSyncState::query()->where('name', ShipStationSyncState::SHIPMENTS)->first()?->getAttributes();
+        $this->bookmarkCaptured = true;
         $this->stripeConfig = ['secret' => config('services.stripe.secret'), 'webhook' => config('services.stripe.webhook_secret')];
         $this->stripe = FakeStripe::install();
+        $this->stripe->sequence = $this->highestFakeNumber(); // ids of an earlier, stopped run stay unique
         $this->shipStation = new DemoShipStationApi;
         app()->instance(ShipStationApi::class, $this->shipStation);
     }
@@ -334,6 +342,11 @@ final class DemoSeeder extends Seeder
     /** The shipment poll moves its bookmark under the backdated clock. Put it back as it was, or remove it if this run made it. */
     private function restoreSyncBookmark(): void
     {
+        if (! $this->bookmarkCaptured) {
+            return; // the run failed before it touched the poll, so there is nothing of ours to put back
+        }
+
+        $this->bookmarkCaptured = false;
         $row = ShipStationSyncState::query()->where('name', ShipStationSyncState::SHIPMENTS)->first();
 
         if ($this->syncBefore === null) {
@@ -343,6 +356,35 @@ final class DemoSeeder extends Seeder
         }
 
         $this->syncBefore = null;
+    }
+
+    /** The highest number in the stand-in's ids (pi_fake12, re_fake13) already stored, so a later run goes on from there. */
+    private function highestFakeNumber(): int
+    {
+        $ids = [
+            ...DB::table('order_details')->where('payment_intent_id', 'like', 'pi\\_fake%')->pluck('payment_intent_id')->all(),
+            ...DB::table('refund_requests')->where('stripe_refund_id', 'like', 're\\_fake%')->pluck('stripe_refund_id')->all(),
+        ];
+
+        return (int) collect($ids)->map(fn (string $id): int => (int) preg_replace('/\D/', '', $id))->max();
+    }
+
+    /**
+     * Demo data from the first seeder version cannot be completed: its contract versions took effect too late for the
+     * backdated orders, and its snapshots used old keys. Refuse before anything is written.
+     */
+    private function refuseOldDemoData(): void
+    {
+        $oldest = CarbonImmutable::now()->subDays((int) collect(self::ORDERS)->flatten(1)->max('ago'));
+        $ids = DB::table('contracts')->whereIn('name', array_column(self::CONTRACTS, 'name'))->pluck('id');
+
+        foreach (DB::table('contract_versions')->whereIn('contract_id', $ids)->get(['effective_from', 'snapshot']) as $version) {
+            $snapshot = (string) json_encode(json_decode((string) $version->snapshot));
+
+            if (CarbonImmutable::parse($version->effective_from)->greaterThan($oldest) || str_contains($snapshot, '"approvals"') || str_contains($snapshot, '"approver"')) {
+                throw new RuntimeException('This database holds demo data from an older version of the demo seeder, and it cannot be finished. Nothing was changed. On a LOCAL development database only, run `herd php artisan migrate:fresh --seed`, then run the demo seeder again. Never do this on a database you want to keep.');
+            }
+        }
     }
 
     /** A fresh local database has no sales channel yet; Lunar's installer makes one on a real site. */
@@ -960,7 +1002,8 @@ final class DemoSeeder extends Seeder
     private function pay(int $orderId): void
     {
         $order = OrderDetail::query()->where('order_id', $orderId)->firstOrFail();
-        $intent = $order->payment_intent_id ?? throw new RuntimeException("Order #{$orderId} has no payment intent.");
+        // A run that stopped before the intent was stored leaves none: open it the way the payment page does.
+        $intent = $order->payment_intent_id ?? app(PaymentIntentService::class)->forOrder($orderId)->id;
         $cents = (int) $order->card_total_cents;
 
         if ($this->stripe !== null) {

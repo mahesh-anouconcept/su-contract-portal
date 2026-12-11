@@ -17,7 +17,8 @@ Menu names below follow the page names. A name may differ slightly on screen.
 7. Running the seeder again is safe. It adds nothing twice and prints no new password.
 8. To set a new shared password, run `DEMO_RESET_PASSWORDS=1 herd php artisan db:seed --class=DemoSeeder`.
 9. The seeder only runs on a local computer. It refuses on production and staging.
-10. The sample history is spread over the 65 days before the day you load it. Each order has its own placed, shipped and delivered dates.
+10. If you loaded demo data with the first version of the seeder, the seeder now refuses and changes nothing. It prints how to reset. On your LOCAL development database only, run `herd php artisan migrate:fresh --seed`, then run the seeder again. Never do this on a database you want to keep.
+11. The sample history is spread over the 65 days before the day you load it. Each order has its own placed, shipped and delivered dates.
 
 If the screen prints a line that starts with "Skipped:", one sample step could not be done. Tell the lead.
 
@@ -74,7 +75,7 @@ Each has a head office and one branch, and one client main admin. Prices are sto
 | Order | Who | What | State |
 | --- | --- | --- | --- |
 | 1 | Casey | 2 polo shirts | Approved. Both come from the allowance |
-| 2 | Casey | 1 polo shirt and 2 caps | Awaiting payment. The caps wait for the card ($30.80) |
+| 2 | Casey | 1 polo shirt and 2 caps | Awaiting payment. The caps wait for the card ($30.80). Display only: do not try to pay it |
 | 3 | Alana (admin) | 2 polo shirts and a cap | Delivered. The employer's share is on a draft invoice |
 | 4 | Jordan | 2 polo shirts and 2 caps | Delivered. One polo shirt and one cap were returned |
 
@@ -85,7 +86,7 @@ Each has a head office and one branch, and one client main admin. Prices are sto
 | 1 | Riley | Polo shirt and cap | Approved. Paid by card |
 | 2 | Taylor | Trousers | Shipped |
 | 3 | Riley | Vest and cap | Delivered. All of it returned and refunded |
-| 4 | Taylor | Polo shirt | Awaiting payment (placed today) |
+| 4 | Taylor | Polo shirt | Awaiting payment (placed today). Display only: do not try to pay it |
 
 ## 6. Journeys: Demo Employer Pays
 
@@ -142,7 +143,7 @@ Each has a head office and one branch, and one client main admin. Prices are sto
 1. Sign in as `casey.allowance@demo.example.test`. Set up the authenticator app.
 2. Open My allowance.
 3. Expect 1 polo shirt left of 4.
-4. Open My orders. Expect one approved order and one awaiting payment.
+4. Open My orders. Expect one approved order and one awaiting payment. The unpaid one is display only; do not try to pay it.
 
 ### B. Card extras
 
@@ -177,13 +178,13 @@ Each has a head office and one branch, and one client main admin. Prices are sto
 ### A. Card checkout
 
 1. Sign in to staff as the super admin. Open Integrations.
-2. Enter Stripe TEST keys. Never use live keys. The seeder saves none.
+2. Enter Stripe TEST keys (publishable key, secret key and webhook secret). Never use live keys. The seeder saves none.
 3. Sign in as `taylor.employee@demo.example.test`. Set up the authenticator app.
-4. Open My orders. Expect one shipped order and one awaiting payment.
-5. Open the unpaid order. Pay with Stripe's test card 4242 4242 4242 4242.
+4. Place a NEW order. Choose any item and go to checkout.
+5. Pay with Stripe's test card 4242 4242 4242 4242, any future expiry date and any CVC.
 6. Expect the order to move to approved.
 
-The demo payment intent was made by a stand-in. If Stripe refuses it, place a new order instead.
+Do not try to pay the seeded unpaid orders. Their payment numbers came from a stand-in, so Stripe does not know them.
 
 ### B. A returned order
 
@@ -212,7 +213,7 @@ The demo payment intent was made by a stand-in. If Stripe refuses it, place a ne
 
 ### Leavers
 
-Run journey 8A first. Marking Taylor as a leaver cancels Taylor's open orders, including the one that waits for payment, and 8A needs that order.
+Marking Taylor as a leaver cancels Taylor's open orders, including any that wait for payment. Finish journey 8A first.
 
 1. Open People directory. Pick Demo Employee Pays. Open Taylor Employee.
 2. Press Mark as leaver. Confirm. Expect Taylor to be inactive and the open orders to be cancelled.
@@ -230,7 +231,7 @@ Run journey 8A first. Marking Taylor as a leaver cancels Taylor's open orders, i
 
 - Each contract is published through the contract builder's own save and publish steps.
 - Orders go through the cart and checkout. Card payments go through the Stripe payment event. Approvals use the approval service.
-- ShipStation sends and shipment polls use the real services against a stand-in. Delivery comes from the delivery sweep. Invoices come from the billing run.
+- ShipStation sends and shipment polls use the real services against a stand-in. The seeder moves each demo order to delivered by the delivery sweep's rule. In real use the scheduled delivery sweep does it. Invoices come from the billing run.
 - Returns and refunds use the return services and the refund sender against a Stripe stand-in. No real money moves.
 
 ## 12. If something looks wrong
