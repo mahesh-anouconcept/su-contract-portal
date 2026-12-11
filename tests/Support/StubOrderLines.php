@@ -4,6 +4,7 @@ namespace Tests\Support;
 
 use App\Allowances\OrderLineFacts;
 use App\Allowances\OrderLines;
+use App\Orders\TaxBreakdowns;
 use App\Support\ContractContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\ConnectionInterface;
@@ -32,7 +33,7 @@ final class StubOrderLines implements OrderLines
             ?? $db->table('lunar_channels')->insertGetId(['name' => 'Webstore', 'handle' => 'webstore', 'default' => true, ...$now]);
 
         return $db->table('lunar_orders')->insertGetId([
-            'contract_id' => $contractId, 'channel_id' => $channel, 'status' => 'placed', 'sub_total' => 0, 'tax_breakdown' => '[]',
+            'contract_id' => $contractId, 'channel_id' => $channel, 'status' => 'placed', 'sub_total' => 0, 'tax_breakdown' => json_encode([]),
             'discount_total' => 0, 'shipping_total' => 0, 'tax_total' => 0, 'total' => 0, 'currency_code' => 'AUD', ...$now,
         ]);
     }
@@ -76,7 +77,7 @@ final class StubOrderLines implements OrderLines
             'line_type' => 'product', 'contract_version_id' => self::version($contractId, $db),
             'type' => 'physical', 'description' => $attributes['label'] ?? 'Item', 'identifier' => 'SKU-'.$productId,
             'unit_price' => $unit, 'quantity' => $quantity, 'sub_total' => $unit * $quantity - $gst, 'discount_total' => 0, 'tax_total' => $gst, 'total' => $unit * $quantity,
-            'tax_breakdown' => '[]', 'payer' => $payer, 'allowance_group_id' => $attributes['allowance_group_id'] ?? null,
+            'tax_breakdown' => json_encode(TaxBreakdowns::gst([['total_cents' => $unit * $quantity, 'gst_cents' => $gst]])), 'payer' => $payer, 'allowance_group_id' => $attributes['allowance_group_id'] ?? null,
             'shipped' => $attributes['shipped'] ?? 0, 'returned' => $attributes['returned'] ?? 0, 'employer_units' => $attributes['employer_units'] ?? 0,
             'delivered_on' => $attributes['delivered_on'] ?? null, 'created_at' => now(), 'updated_at' => now(),
         ]);

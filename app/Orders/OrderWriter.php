@@ -63,29 +63,16 @@ final class OrderWriter
     }
 
     /**
-     * GST per rate actually charged, from the lines (the rate comes from the cart's pricing; a line
-     * without one falls back to its GST share of the price).
+     * GST per rate actually charged, from the lines, in Lunar's shape (see TaxBreakdowns).
      *
      * @param  list<PlannedLine>  $plan
-     * @return list<array{description: string, identifier: string, percentage: float, total: int}>
+     * @return list<array{description: string, identifier: string, percentage: float, value: int, currency_code: string}>
      */
     private function breakdown(array $plan): array
     {
-        $byRate = [];
-
-        foreach ($plan as $planned) {
-            $net = $planned->lineTotalCents() - $planned->gstCents();
-            $rate = $planned->taxPercent ?? ($net > 0 ? round($planned->gstCents() / $net * 100, 2) : 0.0);
-            $byRate[(string) $rate] = ($byRate[(string) $rate] ?? 0) + $planned->gstCents();
-        }
-
-        $breakdown = [];
-
-        foreach ($byRate as $rate => $total) {
-            $breakdown[] = ['description' => 'GST', 'identifier' => 'gst', 'percentage' => (float) $rate, 'total' => $total];
-        }
-
-        return $breakdown;
+        return TaxBreakdowns::gst(array_map(fn (PlannedLine $planned): array => [
+            'total_cents' => $planned->lineTotalCents(), 'gst_cents' => $planned->gstCents(), 'percent' => $planned->taxPercent,
+        ], $plan));
     }
 
     private function writeLine(Order $order, Membership $wearer, PlannedLine $planned, ContractVersion $version): void

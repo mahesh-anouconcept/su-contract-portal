@@ -15,6 +15,7 @@ use App\Shipping\ShipStationOrderLookup;
 use App\Support\ContractContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 
 /*
@@ -257,5 +258,137 @@ describe('two clients', function () {
     it('refuses every shipping record read with no contract set', function () {
         expect(fn () => Shipment::query()->count())->toThrow(MissingContractContext::class)
             ->and(fn () => ShipStationDispatch::query()->count())->toThrow(MissingContractContext::class);
+    });
+});
+
+describe('a shipment that cannot be applied', function () {
+    beforeEach(function () {
+        $this->broken = true;
+        Event::listen('eloquent.creating: '.Shipment::class, function (Shipment $shipment) {
+            if ($this->broken && $shipment->shipstation_shipment_id === 5001) {
+                throw new RuntimeException('disk full');
+            }
+        });
+        $this->day = CarbonImmutable::now()->subDays(2)->startOfDay();
+        $this->failing = fn (int $id = 5001) => shipStationShipment($this->key, $this->ssId, [$this->funded => 1], $id, shipDate: $this->day->format('Y-m-d'));
+    });
+
+    it('alerts staff once, still applies the others, holds the bookmark and applies it once fixed', function () {
+        $this->fake->shipments = [($this->failing)(), shipStationShipment($this->key, $this->ssId, [$this->card => 1], 5002, shipDate: $this->day->format('Y-m-d'))];
+
+        expect(($this->sync)())->toBe('ran')
+            ->and(($this->shipped)())->toBe([0, 1])
+            ->and(Shipment::query()->where('shipstation_shipment_id', 5001)->exists())->toBeFalse()
+            ->and(ShipStationSyncState::shipments()->cursor_at?->toDateString())->toBe(CarbonImmutable::now()->subDays(ShipmentSync::FIRST_LOOKBACK_DAYS - ShipmentSync::OVERLAP_DAYS)->toDateString());
+        Notification::assertSentOnDemandTimes(SystemAlert::class, 1);
+
+        // Still broken: later runs retry, hold the bookmark, and do not alert again.
+        ($this->sync)();
+        ($this->sync)();
+        expect(ShipStationSyncState::shipments()->cursor_at?->toDateString())->toBe(CarbonImmutable::now()->subDays(ShipmentSync::FIRST_LOOKBACK_DAYS - ShipmentSync::OVERLAP_DAYS)->toDateString());
+        Notification::assertSentOnDemandTimes(SystemAlert::class, 1);
+
+        $this->broken = false;
+        ($this->sync)();
+
+        expect(($this->shipped)())->toBe([1, 1])
+            ->and(Shipment::query()->where('shipstation_shipment_id', 5001)->sole()->status)->toBe(Shipment::APPLIED)
+            ->and(ShipStationSyncState::shipments()->last_error)->toBeNull();
+        Notification::assertSentOnDemandTimes(SystemAlert::class, 1);
+
+        // Nothing is held now: the bookmark moves on.
+        ($this->sync)();
+        expect(ShipStationSyncState::shipments()->cursor_at?->isToday())->toBeTrue();
+    });
+});
+
+describe('the hold-back rule: a failure leaves the bookmark where the run started', function () {
+    beforeEach(function () {
+        $this->broken = true;
+        Event::listen('eloquent.creating: '.Shipment::class, function (Shipment $shipment) {
+            if ($this->broken && $shipment->shipstation_shipment_id === 5001) {
+                throw new RuntimeException('disk full');
+            }
+        });
+        $this->state = ShipStationSyncState::shipments();
+        $this->state->forceFill(['cursor_at' => now()->subDays(2)])->save();
+        $this->cursor = $this->state->fresh()->cursor_at;
+    });
+
+    it('still retries a failure from an early page of a capped run, once the run is resumed', function () {
+        $failing = shipStationShipment($this->key, $this->ssId, [$this->funded => 1], 5001);
+        $later = shipStationShipment($this->key, $this->ssId, [$this->card => 1], 5002);
+        $this->fake->pagedShipments = ['created' => [1 => [$failing], ShipmentSync::MAX_PAGES + 1 => [$later]], 'voided' => []];
+
+        ($this->sync)();
+        ($this->sync)(); // the resumed run reads page 11 only and finishes
+
+        expect(($this->shipped)())->toBe([0, 1])
+            ->and(ShipStationSyncState::shipments()->cursor_at->equalTo($this->cursor))->toBeTrue();
+
+        $this->broken = false;
+        ($this->sync)();
+        ($this->sync)(); // the list is longer than one run again: the second run finishes it
+
+        expect(($this->shipped)())->toBe([1, 1])
+            ->and(ShipStationSyncState::shipments()->cursor_at->greaterThan($this->cursor))->toBeTrue();
+    });
+
+    it('retries a failed shipment whose ship date is in the future', function () {
+        $this->fake->shipments = [shipStationShipment($this->key, $this->ssId, [$this->funded => 1], 5001, shipDate: now()->addDays(5)->format('Y-m-d'))];
+
+        ($this->sync)();
+        expect(ShipStationSyncState::shipments()->cursor_at->equalTo($this->cursor))->toBeTrue();
+
+        $this->broken = false;
+        ($this->sync)();
+
+        expect(($this->shipped)())->toBe([1, 0]);
+    });
+
+    it('releases the bookmark after 7 days and sends one "apply it by hand" alert', function () {
+        Log::spy();
+        $this->fake->shipments = [shipStationShipment($this->key, $this->ssId, [$this->funded => 1], 5001)];
+        ($this->sync)();
+        expect(ShipStationSyncState::shipments()->cursor_at->equalTo($this->cursor))->toBeTrue();
+        Notification::assertSentOnDemandTimes(SystemAlert::class, 1);
+
+        $this->travelTo(now()->addDays(5)->addHour()); // the bookmark is now more than 7 days old
+        ($this->sync)();
+
+        expect(ShipStationSyncState::shipments()->cursor_at->greaterThan($this->cursor))->toBeTrue()
+            ->and(ShipStationSyncState::shipments()->cursor_at->diffInDays(now(), true))->toBeLessThan(1);
+        // The daily re-alert (1) and the final alert (1).
+        Notification::assertSentOnDemandTimes(SystemAlert::class, 3);
+        Log::shouldHaveReceived('warning')->withArgs(fn (string $message) => str_contains($message, 'apply it by hand'))->once();
+
+        // The bookmark moved on, so the next reads no longer include the old shipment.
+        $this->fake->shipments = [];
+        $this->travelTo(now()->addDay());
+        ($this->sync)();
+        Notification::assertSentOnDemandTimes(SystemAlert::class, 3);
+    });
+
+    it('alerts a held shipment at most once a day', function () {
+        $this->fake->shipments = [shipStationShipment($this->key, $this->ssId, [$this->funded => 1], 5001)];
+        ($this->sync)();
+        ($this->sync)();
+        Notification::assertSentOnDemandTimes(SystemAlert::class, 1);
+
+        $this->travelTo(now()->addDay()->addMinute());
+        ($this->sync)();
+        Notification::assertSentOnDemandTimes(SystemAlert::class, 2);
+    });
+
+    it('alerts about the page cap at most once a day', function () {
+        $this->broken = false;
+        $this->fake->pagedShipments = ['created' => [1 => [], (ShipmentSync::MAX_PAGES * 2) + 1 => []], 'voided' => []];
+
+        ($this->sync)();
+        ($this->sync)(); // capped again: no second alert
+        Notification::assertSentOnDemandTimes(SystemAlert::class, 1);
+
+        ($this->sync)(); // reaches the end
+        expect(ShipStationSyncState::shipments()->resume_list)->toBeNull();
     });
 });

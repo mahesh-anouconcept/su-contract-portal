@@ -250,3 +250,7 @@ Each item is a later fix task. It is not a merge condition, unless it is marked 
 1. **HTTPS redirect:** the `.htaccess` rule is skipped when a client sends `X-Forwarded-Proto: https` over plain HTTP. Secure cookies limit the effect.
 2. **Payment alerts:** the per-record alert key means a Stripe outage emails once per stale order (`sweep_stripe_error`). Consider grouping these.
 3. **Test depth:** `strictAuthorization` and the webhook throttle are tested by configuration only.
+
+## B1 real order journey (PR #52) follow-ups (11/12/2026)
+1. **Demo branch:** `DemoSeeder.php` (about line 757) skips orders written in the old breakdown shape. Remove that workaround when the demo branch is rebased onto B1.
+2. **`ShipmentSync` re-alert:** the hourly-or-faster sync uses a 1-day alert key; fine. `DeliveredSweep` uses 23 hours so a daily sweep re-alerts every day.
