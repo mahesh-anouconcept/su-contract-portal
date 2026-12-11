@@ -4,12 +4,15 @@ namespace App\Filament\Client\Pages;
 
 use App\Auth\ClientAccess;
 use App\Enums\OrderState;
+use App\Filament\Concerns\RequestsReturns;
 use App\Filament\OrderScreens;
 use App\Filament\Outcome;
+use App\Models\Membership;
 use App\Models\OrderDetail;
 use App\Orders\OrderSummary;
 use App\Orders\OrderViews;
 use App\Orders\Reorder;
+use App\Returns\ReturnRequests;
 use App\Shipping\OrderShipping;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -33,6 +36,7 @@ use Override;
 class MyOrders extends Page implements HasTable
 {
     use InteractsWithTable;
+    use RequestsReturns;
 
     protected static ?string $slug = 'orders';
 
@@ -76,6 +80,7 @@ class MyOrders extends Page implements HasTable
                 Action::make('open')->label('Open')->icon('heroicon-m-arrow-top-right-on-square')->color('gray')
                     ->url(fn (OrderDetail $record): string => OrderConfirmationPage::getUrl(['orderId' => $record->order_id])),
                 $this->trackingAction(),
+                $this->clientReturnAction(),
                 $this->reorderAction(),
             ]);
     }
@@ -92,6 +97,16 @@ class MyOrders extends Page implements HasTable
             ->modalContent(fn (OrderDetail $record) => view('filament.orders.shipping', ['shipping' => app(OrderShipping::class)->for($record->order_id)]))
             ->modalSubmitAction(false)
             ->modalCancelActionLabel('Close');
+    }
+
+    private function clientReturnAction(): Action
+    {
+        return $this->returnAction(
+            fn (OrderDetail $record): int => $record->order_id,
+            fn (): Membership => app(ClientAccess::class)->current() ?? throw new AuthorizationException,
+            fn (OrderDetail $record): bool => ($me = app(ClientAccess::class)->current()) !== null && app(ReturnRequests::class)->mayRequest($me, $record),
+            false,
+        );
     }
 
     private function reorderAction(): Action

@@ -5,13 +5,16 @@ namespace App\Filament\Client\Pages;
 use App\Auth\ClientAccess;
 use App\Auth\ClientPermissions;
 use App\Enums\OrderState;
+use App\Filament\Concerns\RequestsReturns;
 use App\Filament\Exports\PrepareContractExport;
 use App\Filament\Exports\TeamOrderExporter;
 use App\Filament\OrderScreens;
 use App\Models\Account;
 use App\Models\Membership;
+use App\Models\OrderDetail;
 use App\Orders\OrderSummary;
 use App\Orders\OrderViews;
+use App\Returns\ReturnRequests;
 use App\Support\ContractContext;
 use BackedEnum;
 use Filament\Actions\ExportAction;
@@ -26,6 +29,7 @@ use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Override;
@@ -38,6 +42,7 @@ use Override;
 class TeamOrders extends Page implements HasTable
 {
     use InteractsWithTable;
+    use RequestsReturns;
 
     protected static ?string $slug = 'team-orders';
 
@@ -95,7 +100,12 @@ class TeamOrders extends Page implements HasTable
                         ->when(filled($data['until'] ?? null), fn (Builder $q) => $q->where('created_at', '<=', Carbon::parse($data['until'], 'Australia/Sydney')->endOfDay()->utc()))),
             ])
             ->emptyStateHeading('No team orders yet')
-            ->recordActions([OrderScreens::viewAction()])
+            ->recordActions([OrderScreens::viewAction(), $this->returnAction(
+                fn (OrderDetail $record): int => $record->order_id,
+                fn (): Membership => app(ClientAccess::class)->current() ?? throw new AuthorizationException,
+                fn (OrderDetail $record): bool => ($me = app(ClientAccess::class)->current()) !== null && app(ReturnRequests::class)->mayRequest($me, $record),
+                false,
+            )])
             ->headerActions([
                 ExportAction::make()
                     ->exporter(TeamOrderExporter::class)

@@ -54,7 +54,7 @@ final class StaffOrderReader
                 'buyer.user',
                 'wearer' => $lift,
                 'wearer.user',
-                'lines' => fn ($relation) => $relation->withoutGlobalScope(ContractScope::class)->where('payer', 'employer')->where('cancelled', '>', 0),
+                'lines' => fn ($relation) => $relation->withoutGlobalScope(ContractScope::class)->where('payer', 'employer')->where(fn ($units) => $units->where('cancelled', '>', 0)->orWhere('returned', '>', 0)),
                 'version' => fn ($relation) => $relation->withoutGlobalScope(ContractScope::class)->select(['id', 'contract_id', 'snapshot']),
             ]);
 

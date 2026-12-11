@@ -13,6 +13,7 @@ use App\Invoicing\InvoicePayments;
 use App\Models\Invoice;
 use App\Models\Membership;
 use App\Models\OrderDetail;
+use App\Models\OrderReturn;
 use App\Models\PersonAddress;
 use App\Models\RefundRequest;
 use App\Models\User;
@@ -33,7 +34,7 @@ use Lunar\Admin\Models\Staff;
  * Never touched: orders, the allowance ledger, refunds and invoices (kept at least 5 years as tax
  * records), and old audit rows (append-only: they cannot be redacted; the privacy notice says so).
  * A person is never de-identified while they have an open order, an unpaid invoice or an unfinished
- * refund, or while another live membership uses the same sign-in.
+ * refund or return, or while another live membership uses the same sign-in.
  *
  * The audit rows written here carry the contract and field names only, never a name or an email.
  * Owen-it's own audit is switched off for these saves (it would record the old name), and the
@@ -84,6 +85,10 @@ final class PersonalData
         if (RefundRequest::query()->whereIn('order_id', $theirs()->select('order_id'))->where('status', '!=', RefundStatus::Done->value)
             ->whereNull('alternative_refund_recorded_at')->exists()) {
             $blockers[] = 'A refund for this person’s orders is not finished.';
+        }
+
+        if (OrderReturn::query()->whereIn('order_id', $theirs()->select('order_id'))->whereIn('status', OrderReturn::OPEN)->exists()) {
+            $blockers[] = 'A return for this person’s orders is not finished.';
         }
 
         $unpaid = Invoice::query()->where('kind', Invoice::KIND_INVOICE)->whereIn('status', [Invoice::DRAFT, Invoice::SENT])
