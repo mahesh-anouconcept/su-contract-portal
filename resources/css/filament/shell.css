@@ -84,11 +84,6 @@
     font-weight: 500;
 }
 
-/* The breadcrumb now lives in the top bar. */
-.fi-header .fi-breadcrumbs {
-    display: none;
-}
-
 .fi-header-heading {
     font-size: 24px;
     line-height: 32px;
