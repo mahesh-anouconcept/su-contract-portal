@@ -16,6 +16,8 @@ use App\Filament\Staff\Pages\RecycleBinPage;
 use App\Models\Account;
 use App\Models\Audit;
 use App\Models\Contract;
+use App\Models\OrderDetail;
+use App\Models\Scopes\ContractScope;
 use App\Models\StaffContractAccess;
 use App\Orders\OrderApprovals;
 use App\Orders\OrderExits;
@@ -126,6 +128,11 @@ describe('contract lists, pickers and links', function () {
         signedIn($staff->fresh());
 
         $page->call('$refresh')->assertDontSee($this->w['a']['eastUser']->user->name);
+
+        // A crafted action on the record they could see a moment ago is refused, and the order does not change.
+        $before = DB::table('order_details')->where('order_id', $this->w['orderA'])->value('state');
+        assertTableActionRefused(OrderApprovalsPage::class, 'approve', OrderDetail::query()->withoutGlobalScope(ContractScope::class)->where('order_id', $this->w['orderA'])->firstOrFail(), ['note' => 'x']);
+        expect(DB::table('order_details')->where('order_id', $this->w['orderA'])->value('state'))->toBe($before);
     });
 
     it('leaves a super admin and an all-contracts person able to open both contracts', function () {

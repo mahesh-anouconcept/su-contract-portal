@@ -3,15 +3,23 @@
 namespace App\Reports;
 
 use App\Auth\StaffContracts;
+use App\Enums\ContractStatus;
 use App\Enums\OrderState;
+use App\Enums\RefundStatus;
 use App\Invoicing\InvoiceStatus;
+use App\Lunar\Models\OrderLine;
+use App\Models\Account;
 use App\Models\AllowanceAdjustmentRequest;
+use App\Models\ContractVersion;
 use App\Models\Invoice;
 use App\Models\InvoicePayment;
+use App\Models\Membership;
 use App\Models\OrderApproval;
 use App\Models\OrderDetail;
 use App\Models\OrderReturn;
+use App\Models\RefundRequest;
 use App\Models\Scopes\ContractScope;
+use App\Orders\SpendReport;
 use App\Orders\StaffOrderReader;
 use App\Returns\StaffReturnReader;
 use Illuminate\Database\Eloquent\Builder;
@@ -37,6 +45,7 @@ final class StaffInboxReader
         'to_ship' => 'To ship',
         'payment_failed' => 'Payment failed',
         'returns' => 'Returns',
+        'refund_failed' => 'Refund failed',
         'cancelled' => 'Cancelled',
     ];
 
@@ -73,6 +82,10 @@ final class StaffInboxReader
                 ->whereColumn('order_returns.order_id', 'order_details.order_id')
                 ->whereColumn('order_returns.contract_id', 'order_details.contract_id')
                 ->whereIn('order_returns.status', OrderReturn::OPEN)),
+            'refund_failed' => $query->whereExists(RefundRequest::query()->withoutGlobalScope(ContractScope::class)
+                ->whereColumn('refund_requests.order_id', 'order_details.order_id')
+                ->whereColumn('refund_requests.contract_id', 'order_details.contract_id')
+                ->where('refund_requests.status', RefundStatus::Failed->value)->whereNull('refund_requests.alternative_refund_recorded_at')),
             default => $query,
         };
 
@@ -276,5 +289,56 @@ final class StaffInboxReader
     private function inContract(Builder $query, string $column, mixed $contractId): Builder
     {
         return is_numeric($contractId) ? $query->where($column, (int) $contractId) : $query;
+    }
+
+    /**
+     * Product units on counted orders (SpendReport::COUNTED) placed in the range, biggest first. Units are what was
+     * ordered less what was cancelled or returned. Only product lines count.
+     *
+     * @return list<array{name: string, option: string|null, units: int}>
+     */
+    public function topProducts(DashboardPeriod $period, ?Staff $staff = null, int $limit = 5): array
+    {
+        $orderIds = $this->orders->orders($staff)->setEagerLoads([])->reorder()
+            ->whereIn('order_details.state', array_map(fn (OrderState $state): string => $state->value, SpendReport::COUNTED))
+            ->whereBetween('order_details.created_at', [$period->startUtc(), $period->endUtc()])
+            ->when($period->contractId !== null, fn (Builder $q) => $q->where('order_details.contract_id', $period->contractId))
+            ->select('order_details.order_id');
+        $totals = [];
+
+        $lines = $this->limit(OrderLine::query()->withoutGlobalScope(ContractScope::class)->where('line_type', 'product')->whereIn('order_id', $orderIds), $staff, 'contract_id');
+
+        foreach ($lines->get(['description', 'option', 'quantity', 'cancelled', 'returned']) as $line) {
+            $key = $line->description.'|'.$line->option;
+            $totals[$key] ??= ['name' => (string) $line->description, 'option' => $line->option === null ? null : (string) $line->option, 'units' => 0];
+            $totals[$key]['units'] += max(0, $line->quantity - $line->cancelled - $line->returned);
+        }
+
+        usort($totals, fn (array $a, array $b): int => [$b['units'], $a['name']] <=> [$a['units'], $b['name']]);
+
+        return array_slice($totals, 0, $limit);
+    }
+
+    /**
+     * How far each contract's set-up is, as a whole percent: a published version, an account, an active person and a
+     * live or ending status are a quarter each.
+     *
+     * @param  list<int>  $contractIds  ids already limited to the contracts the person may see
+     * @return array<int, int> contract id => percent
+     */
+    public function setupProgress(array $contractIds, ?Staff $staff = null): array
+    {
+        $has = fn (string $model) => $model::query()->withoutGlobalScope(ContractScope::class)->whereIn('contract_id', $contractIds)->pluck('contract_id')->unique()->flip();
+        $versions = $has(ContractVersion::class);
+        $accounts = $has(Account::class);
+        $people = Membership::query()->withoutGlobalScope(ContractScope::class)->whereIn('contract_id', $contractIds)->whereNull('deactivated_at')->pluck('contract_id')->unique()->flip();
+        $progress = [];
+
+        foreach (StaffContracts::query($staff)->whereKey($contractIds)->get(['id', 'status']) as $contract) {
+            $progress[(int) $contract->id] = 25 * (int) $versions->has($contract->id) + 25 * (int) $accounts->has($contract->id)
+                + 25 * (int) $people->has($contract->id) + 25 * (int) in_array($contract->status, [ContractStatus::Live, ContractStatus::Ending], true);
+        }
+
+        return $progress;
     }
 }

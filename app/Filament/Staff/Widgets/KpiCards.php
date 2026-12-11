@@ -35,7 +35,7 @@ class KpiCards extends Widget
         $cards = [];
 
         if (DashboardAccess::orders()) {
-            $cards[] = ['key' => 'sales', 'label' => 'Sales (ex GST)', 'value' => Cents::format($kpis['sales']['cents']), 'change' => $kpis['sales']['change']];
+            $cards[] = ['key' => 'sales', 'label' => 'Net sales (ex GST)', 'value' => Cents::format($kpis['sales']['cents']), 'change' => $kpis['sales']['change'], 'note' => Cents::format($kpis['sales']['gross_cents']).' with GST, after refunds'];
             $cards[] = ['key' => 'orders', 'label' => 'Orders', 'value' => number_format($kpis['orders']['count']), 'change' => $kpis['orders']['change']];
             $cards[] = ['key' => 'average', 'label' => 'Average order value', 'value' => Cents::format($kpis['average']['cents']), 'change' => $kpis['average']['change']];
         }

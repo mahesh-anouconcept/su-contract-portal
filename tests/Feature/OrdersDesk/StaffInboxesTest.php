@@ -1,5 +1,6 @@
 <?php
 
+use App\Allowances\AllowanceRequests;
 use App\Filament\Staff\Pages\AllowanceRequestsPage;
 use App\Filament\Staff\Pages\InvoicesPage;
 use App\Filament\Staff\Pages\OrderApprovalsPage;
@@ -112,6 +113,34 @@ describe('approvals across contracts', function () {
         Livewire::test(OrderApprovalsPage::class)->callTableBulkAction('approveSelected', [$this->orderB]);
 
         expect(DB::table('order_details')->where('order_id', $this->w['orderB'])->value('state'))->toBe('awaiting_approval');
+    });
+
+    it('refuses a direct approve or reject of an order in another contract, and changes nothing', function () {
+        signedIn(limitedStaff(['Approve:Order'], [$this->a]));
+
+        assertTableActionRefused(OrderApprovalsPage::class, 'approve', $this->orderB, ['note' => 'x']);
+        assertTableActionRefused(OrderApprovalsPage::class, 'reject', $this->orderB, ['reason' => 'Not allowed']);
+
+        expect(DB::table('order_details')->where('order_id', $this->w['orderB'])->value('state'))->toBe('awaiting_approval')
+            ->and(DB::table('audits')->where('contract_id', $this->b->id)->where('auditable_type', 'like', '%OrderApproval')->where('event', 'updated')->count())->toBe(0);
+    });
+
+    it('refuses a direct approve of another contract’s allowance request, and changes nothing', function () {
+        $request = inContract($this->b, function () {
+            $admin = allowanceAdmin($this->w['b']);
+            actAs($admin);
+
+            return app(AllowanceRequests::class)->request($this->w['b']['eastUser'], $this->w['b']['tops']->id, 1, 'Night shifts', null, $admin);
+        });
+        auth('web')->logout();
+        signedIn(limitedStaff(['Adjust:Allowance'], [$this->a]));
+
+        Livewire::test(AllowanceRequestsPage::class)->assertCanNotSeeTableRecords([$request]);
+        $page = Livewire::test(AllowanceRequestsPage::class)->call('mountAction', 'approve', [], ['table' => true, 'recordKey' => (string) $request->getKey()]);
+        expect($page->instance()->mountedActions)->toBe([]);
+        $page->set('mountedActions.0.data', ['note' => 'ok'])->call('callMountedAction')->assertNotNotified('Approved');
+
+        expect(DB::table('allowance_adjustment_requests')->where('id', $request->id)->value('status'))->toBe('pending');
     });
 
     it('refuses a bulk approve to someone without the permission', function () {

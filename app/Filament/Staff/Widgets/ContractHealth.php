@@ -33,7 +33,8 @@ class ContractHealth extends Widget
         return [
             'rows' => app(StaffDashboardFigures::class)->contractHealth($this->period()),
             'all' => ContractList::getUrl(),
-            'showWork' => DashboardAccess::approvals() || DashboardAccess::invoices(),
+            'showWaiting' => DashboardAccess::approvals(),
+            'showOverdue' => DashboardAccess::invoices(),
         ];
     }
 }

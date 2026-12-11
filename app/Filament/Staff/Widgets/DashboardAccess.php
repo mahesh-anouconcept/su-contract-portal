@@ -8,6 +8,7 @@ use App\Filament\Staff\Pages\InvoicesPage;
 use App\Filament\Staff\Pages\OrderApprovalsPage;
 use App\Filament\Staff\Pages\OrdersDesk;
 use App\Filament\Staff\Pages\ReturnsDesk;
+use App\Filament\Staff\Pages\StaffActivityLog;
 
 /**
  * Which dashboard parts a person sees: a part shows only to someone who may open the page it links to, so
@@ -43,6 +44,11 @@ final class DashboardAccess
     public static function contracts(): bool
     {
         return ContractList::canAccess();
+    }
+
+    public static function activity(): bool
+    {
+        return StaffActivityLog::canAccess();
     }
 
     public static function any(): bool

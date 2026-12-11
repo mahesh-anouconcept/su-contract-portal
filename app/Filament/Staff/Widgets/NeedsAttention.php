@@ -51,6 +51,7 @@ class NeedsAttention extends Widget
 
         if (DashboardAccess::orders()) {
             $tiles[] = ['key' => 'to_ship', 'label' => 'To ship', 'note' => 'Approved, not yet shipped', 'count' => $counts['to_ship'], 'url' => $link(OrdersDesk::class, 'to_ship')];
+            $tiles[] = ['key' => 'refunds_failed', 'label' => 'Failed refunds not repaid', 'note' => 'Stripe could not refund; repay another way', 'count' => $counts['refunds_failed'], 'url' => $link(OrdersDesk::class, 'refund_failed')];
             $tiles[] = ['key' => 'payment_failed', 'label' => 'Payment failed', 'note' => 'Payment never arrived', 'count' => $counts['payment_failed'], 'url' => $link(OrdersDesk::class, 'payment_failed')];
         }
 

@@ -9,18 +9,19 @@
         </div>
         <table class="w-full text-left text-sm">
             <thead class="text-xs text-gray-500">
-                <tr><th class="px-4 py-2">Contract</th><th class="px-2 py-2">Status</th><th class="px-2 py-2">Ends</th>@if ($showWork)<th class="px-2 py-2 text-right">Waiting</th><th class="px-4 py-2 text-right">Overdue</th>@endif</tr>
+                <tr><th class="px-4 py-2">Contract</th><th class="px-2 py-2">Status</th><th class="px-2 py-2">Set-up</th><th class="px-2 py-2">Ends</th>@if ($showWaiting)<th class="px-2 py-2 text-right">Waiting</th>@endif @if ($showOverdue)<th class="px-4 py-2 text-right">Overdue</th>@endif</tr>
             </thead>
             <tbody class="divide-y divide-gray-100 dark:divide-white/5">
                 @forelse ($rows as $row)
                     <tr data-contract="{{ $row['id'] }}">
                         <td class="px-4 py-2 font-medium text-gray-900 dark:text-white">{{ $row['name'] }}</td>
                         <td class="px-2 py-2"><x-filament::badge :color="$row['status']->color()">{{ $row['status']->label() }}</x-filament::badge></td>
+                        <td class="px-2 py-2" data-progress="{{ $row['progress'] }}"><div class="h-1.5 w-20 rounded-full bg-gray-100"><div class="h-1.5 rounded-full bg-primary-600" style="width: {{ (int) $row['progress'] }}%"></div></div><span class="text-xs text-gray-500">{{ $row['progress'] }}%</span></td>
                         <td class="px-2 py-2 text-gray-600">{{ $row['ends_on']?->format('j M Y') ?? 'No end date' }}@if ($row['days_left'] !== null && $row['days_left'] >= 0)<span class="block text-xs text-gray-500">{{ $row['days_left'] }} days left</span>@endif</td>
-                        @if ($showWork)<td class="px-2 py-2 text-right">{{ $row['waiting'] }}</td><td class="px-4 py-2 text-right">{{ $row['overdue'] }}</td>@endif
+                        @if ($showWaiting)<td class="px-2 py-2 text-right">{{ $row['waiting'] }}</td>@endif @if ($showOverdue)<td class="px-4 py-2 text-right">{{ $row['overdue'] }}</td>@endif
                     </tr>
                 @empty
-                    <tr><td class="px-4 py-6 text-center text-gray-500" colspan="5">No contracts to show.</td></tr>
+                    <tr><td class="px-4 py-6 text-center text-gray-500" colspan="6">No contracts to show.</td></tr>
                 @endforelse
             </tbody>
         </table>
