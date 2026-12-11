@@ -178,8 +178,8 @@ final class ContractCart
     private function lockedLine(int $lineId, bool $forDelete = false): array
     {
         $cart = $this->find($this->member(lock: true), lock: true) ?? throw (new ModelNotFoundException)->setModel(CartLine::class, [$lineId]);
-        /** @var CartLine $line */
         $lines = $cart->lines()->whereKey($lineId);
+        /** @var CartLine $line */
         $line = ($forDelete ? $lines->lockForDelete() : $lines->lockForWrite())->firstOrFail();
 
         return [$cart, $line];

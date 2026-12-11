@@ -4,9 +4,9 @@ namespace App\Allowances;
 
 use App\Auth\ClientAccess;
 use App\Auth\ClientPermissions;
+use App\ContractEngine\ContractVersions;
 use App\Enums\Payer;
 use App\Lunar\Models\OrderLine;
-use App\ContractEngine\ContractVersions;
 use App\Models\AllowanceAdjustmentRequest;
 use App\Models\AllowanceEntry;
 use App\Models\AllowanceGroup;
@@ -58,7 +58,8 @@ final class AllowanceRequests
             // version, as Allowances::pinnedVersion does, so the check is never skipped.
             if ($orderLineId !== null) {
                 $orderId = (int) OrderLine::query()->whereKey($orderLineId)->value('order_id');
-                $version = OrderDetail::query()->where('order_id', $orderId)->first()?->version ?? app(ContractVersions::class)->live();
+                $detail = OrderDetail::query()->where('order_id', $orderId)->first();
+                $version = $detail !== null ? $detail->version : app(ContractVersions::class)->live();
 
                 if ($version !== null && OrderRules::personPaysEverything($version)) {
                     throw new AllowanceRefused('This contract has each person pay for everything by card, so an item on it can’t be covered by an allowance.');
