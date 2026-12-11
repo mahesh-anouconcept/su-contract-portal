@@ -54,7 +54,7 @@ final class StaffDashboardFigures
             'client' => $this->inbox->approvals('client', $period->contractId, $staff)->count(),
             'to_ship' => $this->inbox->orders('to_ship', $period->contractId, $staff)->count(),
             'payment_failed' => $this->inbox->orders('payment_failed', $period->contractId, $staff)->count(),
-            'refunds_failed' => $this->reports->failedRefundsNotRepaid($staff, $period->contractId),
+            'refunds_failed' => $this->inbox->orders('refund_failed', $period->contractId, $staff)->count(),
             'returns_to_inspect' => $this->inbox->returns('to_inspect', $period->contractId, $staff)->count(),
             'invoices_overdue' => $this->inbox->invoices('overdue', $period->contractId, $staff)->count(),
             'shipstation_errors' => ShipStationSyncState::query()->where('name', ShipStationSyncState::SHIPMENTS)->whereNotNull('last_error')->count(),
@@ -108,7 +108,7 @@ final class StaffDashboardFigures
         $cursor = $daily ? $period->from : $period->from->startOfMonth();
 
         while ($cursor->lte($period->until)) {
-            $labels[$cursor->format($daily ? 'Y-m-d' : 'Y-m')] = $cursor->format($daily ? 'j M' : 'M Y');
+            $labels[$cursor->format($daily ? 'Y-m-d' : 'Y-m')] = $cursor->format($daily ? 'd/m' : 'M Y');
             $cursor = $daily ? $cursor->addDay() : $cursor->addMonthNoOverflow();
         }
 
@@ -173,8 +173,10 @@ final class StaffDashboardFigures
         $audits = $this->activity->forStaff($staff)->when($period->contractId !== null, fn ($q) => $q->where('audits.contract_id', $period->contractId))->limit($limit)->get();
         $names = StaffContracts::query($staff)->whereKey($audits->map(fn (Audit $audit): mixed => $audit->getAttribute('contract_id'))->filter()->unique()->all())->pluck('name', 'id');
 
+        $records = $this->inbox->recordNames($audits, $staff);
+
         return $audits->map(fn (Audit $audit): array => [
-            'text' => ActivityLog::actorName($audit).' '.strtolower(ActivityLog::eventLabel($audit)).' '.ActivityLog::recordLabel($audit),
+            'text' => ActivityLog::actorName($audit).' '.strtolower(ActivityLog::eventLabel($audit)).' '.($records[$audit->auditable_type.'|'.$audit->auditable_id] ?? strtolower(ActivityLog::recordLabel($audit))),
             'contract' => ($id = $audit->getAttribute('contract_id')) === null ? null : ($names[$id] ?? null),
             'when' => CarbonImmutable::parse($audit->created_at),
         ])->all();

@@ -124,6 +124,6 @@ final readonly class DashboardPeriod
 
     public function label(): string
     {
-        return $this->from->format('j M Y').($this->days() > 1 ? ' to '.$this->until->format('j M Y') : '');
+        return $this->from->format('d/m/Y').($this->days() > 1 ? ' to '.$this->until->format('d/m/Y') : '');
     }
 }

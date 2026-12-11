@@ -34,6 +34,17 @@ class SalesByContractChart extends ChartWidget
         return DashboardAccess::orders();
     }
 
+    /** @return array<string, mixed> a flat zero line for quiet days, never a dip below zero */
+    #[Override]
+    protected function getOptions(): array
+    {
+        return [
+            'scales' => ['y' => ['beginAtZero' => true, 'min' => 0], 'x' => ['grid' => ['display' => false]]],
+            'plugins' => ['legend' => ['position' => 'bottom']],
+            'interaction' => ['mode' => 'index', 'intersect' => false],
+        ];
+    }
+
     protected function getType(): string
     {
         return 'line';
@@ -51,8 +62,11 @@ class SalesByContractChart extends ChartWidget
                 'label' => $set['label'],
                 'data' => $set['data'],
                 'borderColor' => self::COLOURS[$i % count(self::COLOURS)],
-                'backgroundColor' => self::COLOURS[$i % count(self::COLOURS)],
+                'backgroundColor' => self::COLOURS[$i % count(self::COLOURS)].'26',
+                'fill' => true,
                 'tension' => 0.3,
+                'cubicInterpolationMode' => 'monotone',
+                'borderWidth' => 2,
                 'pointRadius' => 0,
             ], $series['datasets'], array_keys($series['datasets'])),
         ];

@@ -1,5 +1,5 @@
 <x-filament-widgets::widget>
-    <div class="flex flex-wrap items-end justify-between gap-4" data-test="dashboard-header">
+    <div class="flex flex-wrap items-end justify-between gap-4" data-test="dashboard-header" x-init="$el.closest('.fi-page')?.querySelector('.fi-header')?.classList.add('hidden')">
         <div>
             <h1 class="text-2xl font-semibold text-gray-900 dark:text-white">{{ $greeting }}</h1>
             <p class="text-sm text-gray-500">{{ $today }} &middot; Showing {{ $period->label() }}</p>

@@ -5,7 +5,6 @@ namespace App\Reports;
 use App\Allowances\Allowances;
 use App\Auth\StaffContracts;
 use App\Enums\ContractStatus;
-use App\Enums\RefundStatus;
 use App\Lunar\Models\OrderLine;
 use App\Models\AllowanceAccount;
 use App\Models\AllowanceEntry;
@@ -114,13 +113,6 @@ final class StaffReportReader
         }
 
         return $rows;
-    }
-
-    /** Refunds Stripe failed that nobody has repaid another way yet. */
-    public function failedRefundsNotRepaid(?Staff $staff, mixed $contractId = null): int
-    {
-        return $this->limit(RefundRequest::query()->withoutGlobalScope(ContractScope::class), $staff, 'contract_id', $contractId)
-            ->where('status', RefundStatus::Failed->value)->whereNull('alternative_refund_recorded_at')->count();
     }
 
     /**

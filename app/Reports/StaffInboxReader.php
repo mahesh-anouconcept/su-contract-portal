@@ -8,8 +8,10 @@ use App\Enums\OrderState;
 use App\Enums\RefundStatus;
 use App\Invoicing\InvoiceStatus;
 use App\Lunar\Models\OrderLine;
+use App\Lunar\Models\ProductVariant;
 use App\Models\Account;
 use App\Models\AllowanceAdjustmentRequest;
+use App\Models\Audit;
 use App\Models\ContractVersion;
 use App\Models\Invoice;
 use App\Models\InvoicePayment;
@@ -23,6 +25,7 @@ use App\Orders\SpendReport;
 use App\Orders\StaffOrderReader;
 use App\Returns\StaffReturnReader;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Lunar\Admin\Models\Staff;
 
 /**
@@ -340,5 +343,30 @@ final class StaffInboxReader
         }
 
         return $progress;
+    }
+
+    /**
+     * Plain names for the records audit rows are about, for sentences on the dashboard: a product variant by its SKU
+     * and an order by its number. Only those two fields are read (never changed values), inside the person's contracts.
+     * Records of other kinds are not named here.
+     *
+     * @param  Collection<int, Audit>  $audits
+     * @return array<string, string> "audited type|id" => words, for example "product variant DEMO-POLO-S"
+     */
+    public function recordNames(Collection $audits, ?Staff $staff = null): array
+    {
+        $names = [];
+        $ids = fn (string $class) => $audits->where('auditable_type', (new $class)->getMorphClass())->pluck('auditable_id')->unique()->all();
+
+        // Variants carry no contract of their own: the ids come only from audit rows already limited to the person's contracts.
+        foreach (ProductVariant::query()->withoutGlobalScope(ContractScope::class)->whereKey($ids(ProductVariant::class))->get(['id', 'sku']) as $variant) {
+            $names[(new ProductVariant)->getMorphClass().'|'.$variant->id] = 'product variant '.$variant->sku;
+        }
+
+        foreach ($this->limit(OrderDetail::query()->withoutGlobalScope(ContractScope::class)->whereKey($ids(OrderDetail::class)), $staff, 'contract_id')->get(['id', 'order_id']) as $order) {
+            $names[(new OrderDetail)->getMorphClass().'|'.$order->id] = 'order #'.$order->order_id;
+        }
+
+        return $names;
     }
 }

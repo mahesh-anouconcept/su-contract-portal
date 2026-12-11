@@ -263,6 +263,33 @@ describe('failed refunds and the query budget', function () {
         expect(app(StaffDashboardFigures::class)->attention($period)['refunds_failed'])->toBe(2);
     });
 
+    it('counts orders, not refunds: one order with two failed refunds is one tile and one row', function () {
+        refundOn($this->a, $this->w['orderA'], 100, RefundStatus::Failed);
+        refundOn($this->a, $this->w['orderA'], 50, RefundStatus::Failed);
+        signedIn(limitedStaff(dashboardPerms(), [$this->a]));
+
+        expect(app(StaffDashboardFigures::class)->attention(DashboardPeriod::from('30d'))['refunds_failed'])->toBe(1);
+        Livewire::withQueryParams(['tab' => 'refund_failed'])->test(OrdersDesk::class)->assertCountTableRecords(1);
+    });
+
+    it('names variants and orders in recent activity by SKU and number, within the person’s contracts', function () {
+        signedIn(limitedStaff([...dashboardPerms(), 'ViewAny:Audit'], [$this->a]));
+        $texts = collect(app(StaffDashboardFigures::class)->recentActivity(DashboardPeriod::from('30d'), null, 200))->pluck('text');
+
+        expect($texts->filter(fn (string $text): bool => str_contains($text, 'product variant ') || str_contains($text, 'order #')))->not->toBeEmpty()
+            ->and($texts->filter(fn (string $text): bool => str_contains($text, 'product variant #')))->toBeEmpty();
+    });
+
+    it('names records in plain words and shows dates as DD/MM/YYYY', function () {
+        signedIn(superAdmin());
+        $header = Livewire::test(StaffDashboardHeader::class)->html();
+
+        expect(DashboardPeriod::from('7d')->label())->toMatch('#^\d{2}/\d{2}/\d{4} to \d{2}/\d{2}/\d{4}$#')
+            ->and($header)->toContain('classList.add(\'hidden\')');
+        $labels = app(StaffDashboardFigures::class)->salesByContract(DashboardPeriod::from('7d'))['labels'];
+        expect($labels[0])->toMatch('#^\d{2}/\d{2}$#');
+    });
+
     it('stays within a bounded number of queries for the whole dashboard', function () {
         approveBoth($this);
         signedIn(superAdmin());
@@ -295,7 +322,7 @@ describe('top products, recent activity and contract health', function () {
 
     it('shows recent activity as sentences, only from the contracts the person may see', function () {
         approveBoth($this);
-        DB::table('audits')->where('contract_id', $this->b->id)->limit(1)->get();
+        expect(DB::table('audits')->where('contract_id', $this->b->id)->count())->toBeGreaterThan(0);
         signedIn(limitedStaff([...dashboardPerms(), 'ViewAny:Audit'], [$this->a]));
         $rows = app(StaffDashboardFigures::class)->recentActivity(DashboardPeriod::from('30d'));
 
