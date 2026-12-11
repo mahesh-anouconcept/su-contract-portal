@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Auth\ClientMembership;
 use App\Auth\PanelAccess;
+use App\Auth\SessionLimits;
 use App\Branding\ClientTheme;
 use App\Models\User;
 use App\Support\ContractContext;
@@ -15,7 +16,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Runs on every signed-in client panel request, Livewire updates included, before any record
- * loads: ends sessions signed in under an older session version, refuses people without an
+ * loads: ends sessions signed in under an older session version or past the idle or absolute limit (SessionLimits), refuses people without an
  * active membership in an open contract, and sets the contract context from the membership.
  */
 final class ClientPanelAccess
@@ -27,7 +28,8 @@ final class ClientPanelAccess
     {
         $user = Auth::guard('web')->user();
 
-        if ($user instanceof User && (int) $request->session()->get(self::SESSION_VERSION, 0) !== (int) $user->getAttribute('session_version')) {
+        if ($user instanceof User
+            && ((int) $request->session()->get(self::SESSION_VERSION, 0) !== (int) $user->getAttribute('session_version') || SessionLimits::expired($request))) {
             Auth::guard('web')->logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();

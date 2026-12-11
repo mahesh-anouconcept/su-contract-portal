@@ -4,9 +4,13 @@ namespace App\Providers;
 
 use App\Auth\ClientAccess;
 use App\Branding\SignInBrand;
+use App\Health\BackupPasswordCheck;
 use App\Health\FailedJobsCheck;
 use App\Health\QueueBacklogCheck;
 use App\Policies\ExportPolicy;
+use App\Rules\WithinBcryptLimit;
+use App\Security\SecurityListeners;
+use App\Support\CanonicalUrl;
 use App\Support\ContractContext;
 use App\Support\FeatureManifests;
 use Filament\Actions\Exports\Models\Export;
@@ -45,7 +49,14 @@ class AppServiceProvider extends ServiceProvider
         // NIST 800-63B: length and a breach check, no composition rules. The breach check sends only
         // the first 5 characters of the password's SHA-1 hash (k-anonymity), never the password.
         Gate::policy(Export::class, ExportPolicy::class);
-        Password::defaults(fn (): Password => Password::min(12)->uncompromised());
+        Password::defaults(fn (): Password => Password::min(12)->uncompromised()->rules([new WithinBcryptLimit]));
+
+        SecurityListeners::register();
+
+        // Local and testing keep the request's own host (Herd, test clients).
+        if (! $this->app->environment(['local', 'testing'])) {
+            CanonicalUrl::apply();
+        }
 
         $this->registerHealthChecks();
     }
@@ -62,6 +73,7 @@ class AppServiceProvider extends ServiceProvider
                 ->failWhenUsedSpaceIsAbovePercentage((int) config('ops.disk_used_max_percent')),
             DatabaseCheck::new(),
             DebugModeCheck::new()->if(app()->isProduction()),
+            BackupPasswordCheck::new()->if(app()->isProduction()),
         ]);
     }
 }

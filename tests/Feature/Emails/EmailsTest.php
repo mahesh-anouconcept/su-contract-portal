@@ -89,7 +89,7 @@ it('renders every email with the brand, a signed link and no secrets or card det
 })->with(EmailType::cases());
 
 it('names the emails that have no contract, and refuses every other email without one', function () {
-    expect(EmailType::contractless())->toBe([EmailType::PasswordReset, EmailType::StaffInvitation, EmailType::SystemAlert]);
+    expect(EmailType::contractless())->toBe([EmailType::PasswordReset, EmailType::StaffInvitation, EmailType::SystemAlert, EmailType::SecurityAlert, EmailType::AccountChanged]);
 
     foreach (EmailType::contractless() as $type) {
         expect(SampleEmails::make($type, null)->contractId)->toBeNull();

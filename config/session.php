@@ -32,7 +32,19 @@ return [
     |
     */
 
-    'lifetime' => (int) env('SESSION_LIFETIME', 120),
+    'lifetime' => (int) env('SESSION_LIFETIME', 30),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Session Absolute Lifetime
+    |--------------------------------------------------------------------------
+    |
+    | The most minutes a sign-in may last, however active the person is
+    | (ASVS 3.3.2). SessionLimits enforces it on both panels.
+    |
+    */
+
+    'absolute_lifetime' => (int) env('SESSION_ABSOLUTE_LIFETIME', 720),
 
     'expire_on_close' => env('SESSION_EXPIRE_ON_CLOSE', false),
 
@@ -47,7 +59,7 @@ return [
     |
     */
 
-    'encrypt' => env('SESSION_ENCRYPT', false),
+    'encrypt' => env('SESSION_ENCRYPT', true),
 
     /*
     |--------------------------------------------------------------------------
@@ -127,9 +139,12 @@ return [
     |
     */
 
+    // The __Host- prefix (ASVS 3.4.4) pins the cookie to this host over HTTPS. Browsers accept it only
+    // when the cookie is Secure, has path "/" and sets no domain, so the prefix applies only then.
     'cookie' => env(
         'SESSION_COOKIE',
-        Str::slug((string) env('APP_NAME', 'laravel')).'-session'
+        (env('SESSION_SECURE_COOKIE', true) && env('SESSION_PATH', '/') === '/' && ! env('SESSION_DOMAIN') ? '__Host-' : '')
+            .Str::slug((string) env('APP_NAME', 'laravel')).'-session'
     ),
 
     /*
@@ -169,7 +184,7 @@ return [
     |
     */
 
-    'secure' => env('SESSION_SECURE_COOKIE'),
+    'secure' => env('SESSION_SECURE_COOKIE', true),
 
     /*
     |--------------------------------------------------------------------------

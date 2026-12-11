@@ -25,6 +25,8 @@ enum EmailType: string
     case PasswordReset = 'password_reset';
     case StaffInvitation = 'staff_invitation';
     case SystemAlert = 'system_alert';
+    case SecurityAlert = 'security_alert';
+    case AccountChanged = 'account_changed';
 
     public function label(): string
     {
@@ -46,6 +48,8 @@ enum EmailType: string
             self::PasswordReset => 'Password reset',
             self::StaffInvitation => 'Staff invitation',
             self::SystemAlert => 'System alert',
+            self::SecurityAlert => 'Security alert (super admin)',
+            self::AccountChanged => 'Sign-in details changed',
         };
     }
 
@@ -58,7 +62,7 @@ enum EmailType: string
     /** @return list<self> */
     public static function contractless(): array
     {
-        return [self::PasswordReset, self::StaffInvitation, self::SystemAlert];
+        return [self::PasswordReset, self::StaffInvitation, self::SystemAlert, self::SecurityAlert, self::AccountChanged];
     }
 
     /** Money, access and approval emails, and every contract-less email: never switched off. */
