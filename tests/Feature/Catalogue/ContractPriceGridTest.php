@@ -11,6 +11,10 @@ use App\Lunar\Staff\ContractCatalogueWrites;
 use App\Lunar\Storefront;
 use App\Models\Audit;
 use App\Models\Contract;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 use Lunar\FieldTypes\Number;
 use Lunar\Models\Currency;
@@ -43,6 +47,108 @@ function gridCsv(Contract $contract, string $sku, string $price): string
 {
     return "contract_id,sku,contract_price\n{$contract->id},{$sku},{$price}\n";
 }
+
+it('opens the first accessible non-archived contract alphabetically', function () {
+    $later = Contract::factory()->create(['name' => 'Zulu']);
+    $first = Contract::factory()->create(['name' => 'Bravo']);
+    $archived = Contract::factory()->archived()->create(['name' => 'Able']);
+    Contract::factory()->create(['name' => 'Alpha']);
+    $variant = gridVariant('FIRST-AVAILABLE');
+    gridPrice($first, $variant, 1200);
+    signedIn(limitedStaff(['ViewAny:ContractCatalogue'], [$later, $first, $archived]));
+
+    Livewire::test(ContractCatalogue::class)
+        ->assertSet('contractId', $first->id)
+        ->assertFormSet(['contractId' => $first->id])
+        ->assertCanSeeTableRecords([$variant]);
+});
+
+it('opens the accessible contract specified in the URL', function () {
+    $first = Contract::factory()->create(['name' => 'Alpha']);
+    $linked = Contract::factory()->create(['name' => 'Bravo']);
+    $variant = gridVariant('LINKED');
+    gridPrice($linked, $variant, 1200);
+    signedIn(limitedStaff(['ViewAny:ContractCatalogue'], [$first, $linked]));
+
+    Livewire::withQueryParams(['contractId' => $linked->id])->test(ContractCatalogue::class)
+        ->assertSet('contractId', $linked->id)
+        ->assertFormSet(['contractId' => $linked->id])
+        ->assertCanSeeTableRecords([$variant]);
+});
+
+it('leaves the selection empty when staff have no accessible contract', function () {
+    Contract::factory()->create();
+    signedIn(limitedStaff(['ViewAny:ContractCatalogue']));
+
+    Livewire::test(ContractCatalogue::class)
+        ->assertSet('contractId', null)
+        ->assertActionHidden('exportCsv');
+});
+
+it('rejects a direct Livewire update to locked pending rows', function () {
+    $contract = Contract::factory()->create();
+    $variant = gridVariant('LOCKED-ROW');
+    gridPrice($contract, $variant, 1200);
+    signedIn(staffWith(['ViewAny:ContractCatalogue', 'Update:ContractPrice']));
+    $page = Livewire::test(ContractCatalogue::class, ['contractId' => $contract->id]);
+
+    expect(fn () => $page->set('pendingRows', [
+        $variant->id => ['wasSold' => true, 'before' => 1200, 'sell' => true, 'price' => 1],
+    ]))->toThrow(CannotUpdateLockedPropertyException::class);
+
+    $page->assertSet('pendingRows', []);
+    inContract($contract, fn () => expect(app(Catalogue::class)->unitPrice($variant->id))->toBe(1200));
+});
+
+it('returns 404 without rendering foreign rows when the Livewire contract ID is changed', function () {
+    [$own, $other] = Contract::factory()->count(2)->create()->all();
+    $ownVariant = gridVariant('VISIBLE-SKU');
+    $foreign = gridVariant('FOREIGN-SKU');
+    gridPrice($own, $ownVariant, 1200);
+    gridPrice($other, $foreign, 3500);
+    signedIn(limitedStaff(['ViewAny:ContractCatalogue'], [$own]));
+
+    $page = Livewire::test(ContractCatalogue::class, ['contractId' => $own->id])
+        ->assertCanSeeTableRecords([$ownVariant]);
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    try {
+        $page->set('contractId', $other->id)->assertNotFound()->assertDontSee($foreign->sku);
+        $queries = collect(DB::getQueryLog())->pluck('query')->implode("\n");
+    } finally {
+        DB::disableQueryLog();
+    }
+
+    expect($queries)->not->toContain((new ProductVariant)->getTable(), (new ContractProductVariant)->getTable());
+});
+
+it('shows the first product image and uses a placeholder for products without media', function () {
+    $contract = Contract::factory()->create();
+    $pictured = gridVariant('WITH-IMAGE');
+    $unpictured = gridVariant('WITHOUT-IMAGE');
+    gridPrice($contract, $pictured, 1200);
+    gridPrice($contract, $unpictured, 1200);
+    signedIn(staffWith(['ViewAny:ContractCatalogue']));
+    $this->freezeTime();
+    Storage::fake('local')->buildTemporaryUrlsUsing(
+        fn (string $path, DateTimeInterface $expiration): string => URL::temporarySignedRoute('storage.local', $expiration, ['path' => $path], absolute: false),
+    );
+    $product = Product::query()->findOrFail($pictured->product_id);
+    $first = $product->addMedia(public_path('images/brand/icon.png'))->preservingOriginal()->toMediaCollection('images', 'local');
+    $second = $product->addMedia(public_path('images/brand/logo.png'))->preservingOriginal()->toMediaCollection('images', 'local');
+    $thumbnail = $first->refresh()->getTemporaryUrl(now()->addMinutes(10), 'small');
+
+    Livewire::test(ContractCatalogue::class, ['contractId' => $contract->id])
+        ->assertSee($thumbnail)
+        ->assertDontSee($second->getPathRelativeToRoot('small'))
+        ->assertSeeHtml('data-product-image-placeholder')
+        ->assertSeeText('—')
+        ->assertDontSeeText('Not set');
+
+    $this->get($thumbnail)->assertOk();
+    $this->get(strtok($thumbnail, '?'))->assertForbidden();
+});
 
 it('shows the base and contract price and applies an inline edit with an audited reason only on Save', function () {
     $contract = Contract::factory()->create();
@@ -248,6 +354,24 @@ it('refuses a mixed CSV without staging any of its rows and round-trips a formul
 
     $page->callAction('saveChanges', ['reason' => 'CSV round trip'])->assertNotified('Catalogue changes saved');
     inContract($contract, fn () => expect(app(Catalogue::class)->unitPrice($variant->id))->toBe(1640));
+});
+
+it('re-imports the downloaded CSV unchanged, including protected and Unicode SKUs', function () {
+    $contract = Contract::factory()->create();
+    foreach (['=1+1', "'=1+1", 'ＡPOLO', '＋POLO'] as $sku) {
+        gridPrice($contract, gridVariant($sku), 1200);
+    }
+    signedIn(staffWith(['ViewAny:ContractCatalogue', 'Update:ContractPrice']));
+    $page = Livewire::test(ContractCatalogue::class, ['contractId' => $contract->id])
+        ->call('exportCsv');
+    $expected = "contract_id,sku,base_price,contract_price\n{$contract->id},'=1+1,,12.00\n{$contract->id},''=1+1,,12.00\n{$contract->id},ＡPOLO,,12.00\n{$contract->id},'＋POLO,,12.00\n";
+    $page->assertFileDownloaded("contract-{$contract->id}-prices.csv", $expected);
+    $download = base64_decode($page->effects['download']['content']);
+
+    $page->callAction('importCsv', ['csv' => $download])
+        ->assertNotified('CSV preview ready')
+        ->assertSet('pendingRows', [])
+        ->assertActionDisabled('saveChanges');
 });
 
 it('discards staged edits when switching contracts even when they share a variant', function () {

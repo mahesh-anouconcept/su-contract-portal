@@ -32,10 +32,13 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\HtmlString;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
+use Spatie\MediaLibrary\MediaCollections\Models\Media;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use UnitEnum;
 
@@ -86,7 +89,22 @@ class ContractCatalogue extends Page implements HasTable
     public function mount(): void
     {
         abort_unless(static::canAccess(), 403);
+        $this->contractId ??= $this->contractQuery()->orderBy('name')->orderBy('id')->value('id');
         $this->form->fill(['contractId' => $this->contract()?->id]);
+    }
+
+    public function updatedContractId(): void
+    {
+        abort_unless(static::canAccess(), 403);
+        abort_if($this->contractId !== null && $this->contract() === null, 404);
+
+        if ($this->pendingRows !== []) {
+            Notification::make()->warning()->title('Unsaved catalogue changes discarded')->send();
+        }
+
+        $this->clearPreview();
+        $this->form->fill(['contractId' => $this->contractId]);
+        $this->resetTable();
     }
 
     public function form(Schema $schema): Schema
@@ -97,25 +115,17 @@ class ContractCatalogue extends Page implements HasTable
                 ->getSearchResultsUsing(function (string $search): array {
                     abort_unless(static::canAccess(), 403);
 
-                    return StaffContracts::query()->where('status', '!=', ContractStatus::Archived->value)
+                    return $this->contractQuery()
                         ->whereLike('name', '%'.addcslashes($search, '%_\\').'%')->orderBy('name')->limit(50)->pluck('name', 'id')->all();
                 })
                 ->getOptionLabelUsing(function (mixed $value): ?string {
                     abort_unless(static::canAccess(), 403);
 
-                    return StaffContracts::query()->where('status', '!=', ContractStatus::Archived->value)->whereKey($value)->value('name');
+                    return $this->contractQuery()->whereKey($value)->value('name');
                 })
                 ->afterStateUpdated(function (mixed $state): void {
-                    abort_unless(static::canAccess(), 403);
-
-                    if ($this->pendingRows !== []) {
-                        Notification::make()->warning()->title('Unsaved catalogue changes discarded')->send();
-                    }
-
-                    $this->clearPreview();
-                    $this->contractCache = null;
                     $this->contractId = is_numeric($state) ? (int) $state : null;
-                    $this->resetTable();
+                    $this->updatedContractId();
                 }),
         ]);
     }
@@ -223,13 +233,25 @@ class ContractCatalogue extends Page implements HasTable
 
     public function table(Table $table): Table
     {
-        return $table
-            ->query(fn (): Builder => $this->variants(array_keys($this->overview()['variants'] + $this->previewRows()))->with(['product', 'values']))
-            ->defaultGroup(Group::make('product_id')->label('Product')->titlePrefixedWithLabel(false)
-                ->getTitleFromRecordUsing(function (ProductVariant $record): string {
-                    $product = $record->product;
+        $productTitles = [];
 
-                    return $this->productName($product instanceof Product ? $product : null, $record->product_id);
+        return $table
+            ->query(fn (): Builder => $this->variants(array_keys($this->overview()['variants'] + $this->previewRows()))->with(['product.media', 'values']))
+            ->defaultGroup(Group::make('product_id')->label('Product')->titlePrefixedWithLabel(false)
+                ->getTitleFromRecordUsing(function (ProductVariant $record) use (&$productTitles): HtmlString {
+                    if (isset($productTitles[$record->product_id])) {
+                        return $productTitles[$record->product_id];
+                    }
+
+                    $product = $record->product instanceof Product ? $record->product : null;
+                    $image = $product?->getFirstMedia((string) config('lunar.media.collection'),
+                        fn (Media $media): bool => str_starts_with((string) $media->mime_type, 'image/'));
+
+                    return $productTitles[$record->product_id] = new HtmlString(view('filament.staff.pages.contract-catalogue-product', [
+                        'productId' => $record->product_id,
+                        'name' => $this->productName($product, $record->product_id),
+                        'imageUrl' => $image === null ? null : $this->productImageUrl($image),
+                    ])->render());
                 }))
             ->groupingSettingsHidden()
             ->paginated([25, 50, 100])->defaultPaginationPageOption(25)
@@ -238,7 +260,7 @@ class ContractCatalogue extends Page implements HasTable
                     ->description(fn (ProductVariant $record): string => $record->getOption()),
                 TextColumn::make('base_price')->label('Base price')
                     ->state(fn (ProductVariant $record): ?string => $this->priceLabel($record->basePriceCents()))
-                    ->placeholder('Not set'),
+                    ->placeholder('—'),
                 ViewColumn::make('contract_price')->label('Contract price (AUD)')
                     ->view('filament.staff.pages.contract-catalogue-price'),
                 TextColumn::make('change')->label('Changes')->badge()->color('warning')
@@ -330,10 +352,16 @@ class ContractCatalogue extends Page implements HasTable
         }
 
         if ($this->contractCache?->id !== $this->contractId) {
-            $this->contractCache = StaffContracts::query()->where('status', '!=', ContractStatus::Archived->value)->find($this->contractId);
+            $this->contractCache = $this->contractQuery()->find($this->contractId);
         }
 
         return $this->contractCache;
+    }
+
+    /** @return Builder<Contract> */
+    private function contractQuery(): Builder
+    {
+        return StaffContracts::query()->where('status', '!=', ContractStatus::Archived->value);
     }
 
     public function canEditPrice(int $variantId): bool
@@ -462,6 +490,18 @@ class ContractCatalogue extends Page implements HasTable
     private function priceLabel(?int $cents): ?string
     {
         return $cents === null ? null : Cents::format($cents);
+    }
+
+    private function productImageUrl(Media $image): ?string
+    {
+        $conversion = $image->hasGeneratedConversion('small') ? 'small' : '';
+        $disk = $conversion === '' ? $image->disk : $image->conversions_disk;
+
+        if ($disk === 'public') {
+            return $image->getUrl($conversion);
+        }
+
+        return Storage::disk($disk)->providesTemporaryUrls() ? $image->getTemporaryUrl(now()->addMinutes(10), $conversion) : null;
     }
 
     private function productName(?Product $product, int $id): string

@@ -5,6 +5,7 @@ namespace App\Lunar\Staff;
 use App\Lunar\Models\ProductVariant;
 use App\Models\Contract;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use League\Csv\EscapeFormula;
@@ -15,6 +16,10 @@ final class ContractPriceCsv
     private const COLUMNS = ['contract_id', 'sku', 'base_price', 'contract_price'];
 
     private const IMPORT_COLUMNS = ['contract_id', 'sku', 'contract_price'];
+
+    // Some spreadsheet locales also recognise full-width formula markers.
+    // Match the complete characters, so unrelated UTF-8 characters stay intact.
+    private const ESCAPED_PREFIXES = [...EscapeFormula::FORMULA_STARTING_CHARS, ' ', "\n", "'", '＝', '＋', '－', '＠'];
 
     public const MAX_BYTES = 2_097_152;
 
@@ -46,7 +51,6 @@ final class ContractPriceCsv
                 throw ValidationException::withMessages(['file' => 'Use the exported CSV headers, or contract_id, sku, contract_price.']);
             }
 
-            $escaper = $this->formulaEscaper();
             $rows = [];
             $row = 1;
             while (($values = fgetcsv($stream, escape: '')) !== false) {
@@ -64,8 +68,8 @@ final class ContractPriceCsv
                 $fields = array_combine($header, $values);
                 $sku = (string) $fields['sku'];
                 // The four-column export protects formula-sensitive SKUs and leading apostrophes.
-                if ($header === self::COLUMNS) {
-                    [$sku] = $escaper->unescapeRecord([$sku]);
+                if ($header === self::COLUMNS && str_starts_with($sku, "'") && Str::startsWith(substr($sku, 1), self::ESCAPED_PREFIXES)) {
+                    $sku = substr($sku, 1);
                 }
 
                 $rows[$row] = ['contract_id' => $fields['contract_id'], 'sku' => $sku, 'contract_price' => $fields['contract_price']];
@@ -116,10 +120,9 @@ final class ContractPriceCsv
 
             try {
                 fputcsv($stream, self::COLUMNS, escape: '');
-                $escaper = $this->formulaEscaper();
                 foreach ($variants as $variant) {
-                    fputcsv($stream, $escaper->escapeRecord([
-                        $contract->getKey(),
+                    fputcsv($stream, array_map(self::escapeFormula(...), [
+                        (string) $contract->getKey(),
                         (string) $variant->sku,
                         self::dollars($variant->basePriceCents()),
                         self::dollars($prices[$variant->id] ?? null),
@@ -131,9 +134,9 @@ final class ContractPriceCsv
         }, "contract-{$contract->getKey()}-prices.csv", ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
-    private function formulaEscaper(): EscapeFormula
+    private static function escapeFormula(string $value): string
     {
-        return new EscapeFormula(special_chars: ["\xEF", ' ', "\n"]);
+        return Str::startsWith($value, self::ESCAPED_PREFIXES) ? "'".$value : $value;
     }
 
     private static function dollars(?int $cents): string
