@@ -68,7 +68,7 @@ final class DeliveredSweep
                     report($failed);
                     Log::error('An order could not be moved to delivered.', ['order_id' => $orderId, 'message' => mb_substr($failed->getMessage(), 0, 300)]);
 
-                    if (Cache::add("shipstation:delivered-failed:{$orderId}", true, now()->addDay())) {
+                    if (Cache::add("shipstation:delivered-failed:{$orderId}", true, now()->addHours(23))) {
                         $this->alerts->raise('An order could not be moved to delivered', [
                             "Order {$orderId} is due to be delivered but could not be moved. The sweep tries again each day.",
                             'Check the logs. This alert is sent at most once a day for the same order.',
