@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\UserInvitation;
 use App\Support\ContractContext;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 
@@ -102,6 +103,26 @@ it('lets an admin resend only to pending people they can see', function () {
 
     actAs($w['eastUser']);
     expect(fn () => $this->invitations->inviteNew('Bo', 'bo@example.test', $w['east']->id, $w['userRole']->id, $w['eastUser']))->toThrow(AuthorizationException::class);
+});
+
+it('checks for an existing main admin only after the contract and account locks, so a race gives the refusal', function () {
+    $w = $this->w;
+    $w['owner']->forceFill(['deactivated_at' => now()])->save();
+    guest();
+    $allowed = signedIn(staffWith(['Create:Membership']));
+    $this->invitations->inviteMainAdmin($w['contract'], 'Olga', 'olga@example.test', $w['main']->id, $allowed);
+    app(ContractContext::class)->set($w['contract']);
+    $steps = [];
+    DB::listen(function ($query) use (&$steps): void {
+        if (preg_match('/from "(contracts|accounts)".* for (no key )?update$/', $query->sql, $m) === 1) {
+            $steps[] = $m[1];
+        } elseif (str_contains($query->sql, '"is_main_admin"')) {
+            $steps[] = 'main admin check';
+        }
+    });
+
+    expect(fn () => $this->invitations->inviteMainAdmin($w['contract'], 'Pat', 'pat@example.test', $w['main']->id, $allowed))->toThrow(ClientAccessRefused::class, 'already has a main admin')
+        ->and($steps)->toBe(['contracts', 'accounts', 'main admin check']);
 });
 
 it('lets staff with the permission invite one main admin per contract', function () {

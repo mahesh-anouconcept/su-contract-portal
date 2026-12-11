@@ -71,13 +71,14 @@ final class ClientInvitations
                 throw new AuthorizationException('You don’t have permission to do that.');
             }
 
-            if (Membership::query()->where('is_main_admin', true)->whereNull('deactivated_at')->lockForWrite()->exists()) {
-                throw new ClientAccessRefused('This contract already has a main admin.');
-            }
-
             // Lock order: contract row, then account row, as AccountTree does.
             if (! AccountLock::exists($accountId)) {
                 throw new ClientAccessRefused('Choose one of this contract’s accounts.');
+            }
+
+            // Checked under the contract lock, so two invitations at once give this refusal, never a unique-index error.
+            if (Membership::query()->where('is_main_admin', true)->whereNull('deactivated_at')->lockForWrite()->exists()) {
+                throw new ClientAccessRefused('This contract already has a main admin.');
             }
 
             if (User::query()->where('email', $email)->exists()) {

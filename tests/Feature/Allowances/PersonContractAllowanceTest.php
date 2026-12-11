@@ -5,6 +5,7 @@ use App\Allowances\AllowanceRequests;
 use App\Allowances\Allowances;
 use App\Models\AllowanceAdjustmentRequest;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\StubOrderLines;
 
 /*
  * Decisions 6 and 8 (B4a): where each person pays for everything by card, the allowance is not in
@@ -65,4 +66,24 @@ it('judges by the order’s pinned version: a later allowance contract does not 
 
     expect(fn () => ($this->ask)())->toThrow(AllowanceRefused::class)
         ->and(fn () => ($this->cover)())->toThrow(AllowanceRefused::class);
+});
+
+it('treats an order with no saved terms as the live version does, in a request', function () {
+    ($this->setUpWorld)(['payer_model' => 'person', 'card_extras_allowed' => true]);
+    // Real orders always have saved terms (the database refuses removing them), so only a stubbed order has none.
+    $order = lunarOrder();
+    StubOrderLines::line($this->w['contract']->id, $this->w['eastUser']->id, $this->w['tops']->product_id, 1, ['paid_by_card' => true, 'payer' => 'employee', 'unit_cents' => 1100], $order->id);
+    $line = (int) DB::table('lunar_order_lines')->where('order_id', $order->id)->value('id');
+    $ask = function () use ($line) {
+        actAs($this->admin);
+
+        return app(AllowanceRequests::class)->request($this->w['eastUser'], $this->w['group']->id, 1, 'Extra top approved', $line, $this->admin);
+    };
+
+    expect($ask)->toThrow(AllowanceRefused::class, 'pay for everything by card')
+        ->and(AllowanceAdjustmentRequest::query()->count())->toBe(0);
+
+    publishContractVersion(orderRuleParts(['payer_model' => 'allowance', 'card_extras_allowed' => true], ['mode' => 'none']));
+
+    expect($ask()->status)->toBe(AllowanceAdjustmentRequest::PENDING);
 });

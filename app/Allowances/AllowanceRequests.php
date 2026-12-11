@@ -6,6 +6,7 @@ use App\Auth\ClientAccess;
 use App\Auth\ClientPermissions;
 use App\Enums\Payer;
 use App\Lunar\Models\OrderLine;
+use App\ContractEngine\ContractVersions;
 use App\Models\AllowanceAdjustmentRequest;
 use App\Models\AllowanceEntry;
 use App\Models\AllowanceGroup;
@@ -52,10 +53,12 @@ final class AllowanceRequests
                 throw new AllowanceRefused('Choose one of this person’s own items that they paid for by card.');
             }
 
-            // A contract where each person pays for everything has no allowance to cover items with. The order's own version decides.
+            // A contract where each person pays for everything has no allowance to cover items with. The order's own
+            // version decides. An order with no saved terms (only stubbed orders in tests) falls back to the live
+            // version, as Allowances::pinnedVersion does, so the check is never skipped.
             if ($orderLineId !== null) {
                 $orderId = (int) OrderLine::query()->whereKey($orderLineId)->value('order_id');
-                $version = OrderDetail::query()->where('order_id', $orderId)->first()?->version;
+                $version = OrderDetail::query()->where('order_id', $orderId)->first()?->version ?? app(ContractVersions::class)->live();
 
                 if ($version !== null && OrderRules::personPaysEverything($version)) {
                     throw new AllowanceRefused('This contract has each person pay for everything by card, so an item on it can’t be covered by an allowance.');
