@@ -7,7 +7,7 @@ use App\Filament\Staff\Resources\Products\ProductResource;
 return [
     'staff' => [
         'pages' => [
-            ProductOptionsPage::class => ['routes' => ['pages.product-options'], 'shield_exclude' => true],
+            ProductOptionsPage::class => ['routes' => ['pages.sizes-and-options'], 'shield_exclude' => true],
         ],
         'resources' => [
             ProductResource::class => [

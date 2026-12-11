@@ -30,7 +30,7 @@ class ProductOptionsPage extends Page implements HasTable
 {
     use InteractsWithTable;
 
-    protected static ?string $slug = 'product-options';
+    protected static ?string $slug = 'sizes-and-options';
 
     protected static ?string $title = 'Sizes and options';
 
