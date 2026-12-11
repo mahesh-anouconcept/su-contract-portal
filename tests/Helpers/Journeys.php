@@ -24,11 +24,11 @@ function realOrder(int $tops = 2, int $caps = 1, int $cycle = 14): array
 {
     app(ReferenceData::class)->provision(); // the AUD currency, language and GST come from the real seeder
     $w = shopWorld(approvals: ['mode' => 'su']);
-    $parts = orderParts(['card_extras' => true], ['mode' => 'su']);
+    $parts = orderRuleParts(['payer_model' => 'allowance', 'card_extras_allowed' => true], ['mode' => 'su']);
     $parts['delivery'] = contractParts(['branch'])['delivery'];
     $parts['invoices'] = [['type' => 'invoice_schedule', 'data' => ['billing_cycle_days' => $cycle, 'recipient_name' => 'Accounts', 'recipient_email' => 'ap@example.com', 'payment_terms_days' => 14]]];
     $parts['returns'] = [['type' => 'returns', 'data' => ['return_days' => 30, 'reasons' => ['Wrong size', 'Changed my mind']]]];
-    $w['version'] = publishVersion($parts);
+    $w['version'] = publishContractVersion($parts);
 
     foreach ([[$w['tops'], $tops], [$w['cap'], $caps]] as [$variant, $quantity]) {
         /** @var ProductVariant $variant */

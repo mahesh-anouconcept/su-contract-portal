@@ -22,9 +22,9 @@ it('bills only the units that shipped when the rest of an order was cancelled', 
     FakeSessions::use();
 
     $world = orderWorld(approvals: ['mode' => 'none']);
-    $parts = orderParts(approvals: ['mode' => 'none']);
+    $parts = orderRuleParts(approvals: ['mode' => 'none']);
     $parts['invoices'] = [['type' => 'invoice_schedule', 'data' => ['billing_cycle_days' => 14, 'recipient_name' => 'Accounts', 'recipient_email' => 'ap@example.com', 'payment_terms_days' => 14]]];
-    publishVersion($parts);
+    publishContractVersion($parts);
     [$w, $id] = shippingOrder($world);
     [$funded, $card] = shippingLines($id);
     $ssId = sendToShipStation($fake, $id);

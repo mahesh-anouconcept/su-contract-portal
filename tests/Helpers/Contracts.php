@@ -1,13 +1,15 @@
 <?php
 
 use App\Auth\ClientPermissions as P;
+use App\ContractEngine\Blocks\BlockRegistry;
 use App\ContractEngine\ContractParts;
-use App\ContractEngine\ContractVersions;
+use App\ContractEngine\ContractPublisher;
 use App\Enums\AllowanceMode;
 use App\Enums\ContractPartName;
 use App\Models\Contract;
 use App\Models\ContractPart;
 use App\Models\ContractVersion;
+use App\Support\ContractContext;
 use Lunar\Admin\Models\Staff;
 
 /**
@@ -39,18 +41,75 @@ function orderField(string $key, string $type = 'text', bool $required = false, 
 }
 
 /**
- * Publishes a version of the current contract as a super admin (signed in on the staff guard
- * just for the call). Starts today unless a Sydney date is given.
+ * Publishes the current contract the way the builder does: every part is saved through
+ * ContractParts::save, then ContractPublisher::publish checks and freezes them. There is no other way
+ * to make a version in tests, so a test can never hold a version the builder could not write.
+ *
+ * $parts are blocks by part name. A part you give replaces the builder defaults for that part, but a
+ * block the builder requires (who can order, approval, who pays, and so on) is added back if you leave it
+ * out. A part you leave out takes the defaults of builderBlocks(). A delivery block without a
+ * default_destination gets its first destination. $windows set the time-window fields of the blocks
+ * that hold them (`order_edit_hours`, `return_days`, `approval_expiry_days`, `cover_days`).
  *
  * @param  array<string, mixed>|null  $parts
  * @param  array<string, int>  $windows
  */
-function publishVersion(?array $parts = null, array $windows = [], ?string $on = null, AllowanceMode $mode = AllowanceMode::NextReset, ?Staff $by = null): ContractVersion
+function publishContractVersion(?array $parts = null, array $windows = [], ?string $on = null, AllowanceMode $mode = AllowanceMode::NextReset, ?Staff $by = null): ContractVersion
 {
-    $by ??= superAdmin();
+    $by ??= builderStaff();
+    $registry = app(BlockRegistry::class);
+    $contract = Contract::query()->findOrFail(app(ContractContext::class)->id());
+    $defaults = builderBlocks(['basic_info' => [
+        ['type' => 'client_details', 'data' => ['client_name' => $contract->client_name ?: $contract->name]],
+        ['type' => 'contract_dates', 'data' => ['starts_on' => null, 'ends_on' => $contract->ends_on?->toDateString()]],
+    ]]);
+    $given = $parts ?? contractParts();
+    $blocksByPart = [];
 
-    return asStaff($by, fn () => app(ContractVersions::class)->publish(
-        $parts ?? contractParts(), $windows, $on ?? now('Australia/Sydney')->toDateString(), $mode, $by,
+    foreach ($defaults as $part => $defaultBlocks) {
+        $blocks = $given[$part] ?? null;
+
+        if ($blocks === null) {
+            $blocksByPart[$part] = $defaultBlocks;
+
+            continue;
+        }
+
+        $present = array_column($blocks, 'type');
+
+        foreach ($defaultBlocks as $block) {
+            if (! in_array($block['type'], $present, true) && $registry->find(ContractPartName::from($part), $block['type'])->required()) {
+                $blocks[] = $block;
+            }
+        }
+
+        $blocksByPart[$part] = $blocks;
+    }
+
+    foreach (['order_edit_hours' => ['ordering', 'who_can_order'], 'return_days' => ['returns', 'returns'], 'approval_expiry_days' => ['ordering', 'approval']] as $window => [$part, $type]) {
+        if (isset($windows[$window])) {
+            $key = $window === 'approval_expiry_days' ? 'expiry_days' : $window;
+            $blocksByPart[$part] = array_map(fn (array $block): array => $block['type'] === $type ? [...$block, 'data' => [...$block['data'], $key => $windows[$window]]] : $block, $blocksByPart[$part]);
+        }
+    }
+
+    if (isset($windows['cover_days'])) {
+        $blocksByPart['ordering'][] = ['type' => 'allowance', 'data' => ['period_months' => 12, 'reset_basis' => 'anniversary', 'retroactive_policy' => 'forward_only', 'cover_days' => $windows['cover_days']]];
+    }
+
+    foreach ($blocksByPart as $part => $blocks) {
+        $blocksByPart[$part] = array_map(function (array $block): array {
+            if ($block['type'] === 'delivery' && ! isset($block['data']['default_destination']) && ($block['data']['destinations'] ?? []) !== []) {
+                $block['data']['default_destination'] = $block['data']['destinations'][0];
+            }
+
+            return $block;
+        }, $blocks);
+        saveBuilderPart($part, $blocksByPart[$part], $by);
+    }
+
+    return asStaff($by, fn () => app(ContractPublisher::class)->publish(
+        $on ?? now('Australia/Sydney')->toDateString(), $mode, $by, app(ContractParts::class)->stateToken(),
     ));
 }
 
@@ -70,7 +129,7 @@ function setCeiling(Contract $contract, ?array $permissions): ContractVersion
         $parts['client_access'] = [['type' => 'access_ceiling', 'data' => ['permissions' => $permissions]]];
     }
 
-    return inContract($contract, fn () => publishVersion($parts));
+    return inContract($contract, fn () => publishContractVersion($parts));
 }
 
 /**
@@ -93,7 +152,10 @@ function builderBlocks(array $overrides = []): array
         ],
         'client_access' => [['type' => 'access_ceiling', 'data' => ['permissions' => [P::ORDER_OWN, P::VIEW_PEOPLE]]]],
         'products_prices' => [['type' => 'products', 'data' => ['price_display' => 'show']]],
-        'ordering' => [['type' => 'who_can_order', 'data' => ['who_orders' => 'both', 'order_edit_hours' => 24]]],
+        'ordering' => [
+            ['type' => 'who_can_order', 'data' => ['who_orders' => 'both', 'order_edit_hours' => 24]],
+            ['type' => 'approval', 'data' => ['mode' => 'over_allocation_only', 'over_allocation_approver' => 'su', 'expiry_days' => 14]],
+        ],
         'payments' => [['type' => 'who_pays', 'data' => ['payer_model' => 'allowance', 'card_extras_allowed' => true]]],
         'delivery' => [['type' => 'delivery', 'data' => ['destinations' => ['branch'], 'default_destination' => 'branch']]],
         'returns' => [['type' => 'returns', 'data' => ['return_days' => 30, 'reasons' => ['Wrong size']]]],
@@ -132,7 +194,7 @@ function completeContract(Staff $by, array $overrides = []): void
 function contractWithVersion(): Contract
 {
     $world = clientWorld();
-    publishVersion(orderParts());
+    publishContractVersion(orderRuleParts());
 
     return $world['contract'];
 }

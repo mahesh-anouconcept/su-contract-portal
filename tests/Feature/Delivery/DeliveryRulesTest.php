@@ -25,7 +25,7 @@ function choiceKeys(array $choices): array
 }
 
 it('offers the person’s branch address', function () {
-    publishVersion(contractParts(['branch']));
+    publishContractVersion(contractParts(['branch']));
     actAs($this->world['eastUser']);
 
     $choices = $this->rules->choicesFor($this->world['eastUser']);
@@ -35,14 +35,14 @@ it('offers the person’s branch address', function () {
 });
 
 it('uses the nearest address up the tree when the person’s own account has none', function () {
-    publishVersion(contractParts(['branch']));
+    publishContractVersion(contractParts(['branch']));
     actAs($this->depotUser);
 
     expect(choiceKeys($this->rules->choicesFor($this->depotUser)))->toBe(['branch:'.$this->world['west']->id]);
 });
 
 it('offers the sub-agent’s own address, and the contract’s order decides the default', function () {
-    publishVersion(contractParts(['sub_agent', 'branch']));
+    publishContractVersion(contractParts(['sub_agent', 'branch']));
     giveAddress($this->depot);
     actAs($this->depotUser);
 
@@ -50,7 +50,7 @@ it('offers the sub-agent’s own address, and the contract’s order decides the
 });
 
 it('offers nothing for a destination the person has no address for', function () {
-    publishVersion(contractParts(['sub_agent', 'person']));
+    publishContractVersion(contractParts(['sub_agent', 'person']));
     actAs($this->world['eastUser']);
 
     // East is not under a sub-agent, and the person has no address yet: only "needs address".
@@ -59,7 +59,7 @@ it('offers nothing for a destination the person has no address for', function ()
 });
 
 it('resolves an allowed choice and refuses every key not on the list', function (Closure $key) {
-    publishVersion(contractParts(['branch']));
+    publishContractVersion(contractParts(['branch']));
     actAs($this->world['eastUser']);
 
     expect($this->rules->resolve($this->world['eastUser'], 'branch:'.$this->world['east']->id)->name)->toBe('East');
@@ -72,7 +72,7 @@ it('resolves an allowed choice and refuses every key not on the list', function 
 ])->throws(ContractRulesRefused::class);
 
 it('copies the address onto the order, so later edits never change it', function () {
-    publishVersion(contractParts(['branch']));
+    publishContractVersion(contractParts(['branch']));
     actAs($this->world['eastUser']);
     $copy = $this->rules->resolve($this->world['eastUser'], 'branch:'.$this->world['east']->id)->toOrderAddress();
 
@@ -82,8 +82,8 @@ it('copies the address onto the order, so later edits never change it', function
 });
 
 it('reads an order’s own version when one is given, not the live one', function () {
-    $v1 = publishVersion(contractParts(['branch']));
-    publishVersion(contractParts(['sub_agent']));
+    $v1 = publishContractVersion(contractParts(['branch']));
+    publishContractVersion(contractParts(['sub_agent']));
     actAs($this->depotUser);
 
     expect(choiceKeys($this->rules->choicesFor($this->depotUser)))->toBe(['sub_agent:'.$this->world['west']->id])
@@ -92,7 +92,7 @@ it('reads an order’s own version when one is given, not the live one', functio
 
 describe('ordering for someone else', function () {
     it('ships to the wearer’s allowed address', function () {
-        publishVersion(contractParts(['branch']));
+        publishContractVersion(contractParts(['branch']));
         $this->world['branchAdminRole']->forceFill(['permissions' => [...$this->world['branchAdminRole']->permissions, P::ORDER_FOR_OTHERS]])->save();
         actAs($this->world['eastAdmin']);
 
@@ -101,7 +101,7 @@ describe('ordering for someone else', function () {
     });
 
     it('refuses without "order for others", for people outside the subtree, peers and deactivated wearers', function (Closure $setup) {
-        publishVersion(contractParts(['branch']));
+        publishContractVersion(contractParts(['branch']));
         [$orderer, $wearer] = $setup->call($this);
         actAs($orderer);
 
@@ -133,7 +133,7 @@ describe('ordering for someone else', function () {
     ])->throws(AuthorizationException::class);
 
     it('refuses a wearer from another contract', function () {
-        publishVersion(contractParts(['branch']));
+        publishContractVersion(contractParts(['branch']));
         $foreign = inContract(Contract::factory()->create(), fn () => clientMember(Account::factory()->create(), null, mainAdmin: true));
         actAs($this->world['owner']);
 
@@ -142,7 +142,7 @@ describe('ordering for someone else', function () {
 });
 
 it('refuses guests and staff, and a contract with no live version', function () {
-    publishVersion(contractParts(['branch']), on: now('Australia/Sydney')->addDays(3)->toDateString());
+    publishContractVersion(contractParts(['branch']), on: now('Australia/Sydney')->addDays(3)->toDateString());
     expect(fn () => $this->rules->choicesFor($this->world['eastUser']))->toThrow(AuthorizationException::class);
 
     signedIn(superAdmin());

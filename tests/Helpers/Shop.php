@@ -38,7 +38,7 @@ use Lunar\Models\TaxZone;
  * @param  bool  $publish  false leaves the contract with no live version
  * @return array<string, mixed>
  */
-function shopWorld(array $whoPays = ['card_extras' => true], array $approvals = ['mode' => 'none'], int $allowance = 2, array $destinations = ['branch'], array $fields = [], bool $publish = true): array
+function shopWorld(array $whoPays = ['payer_model' => 'allowance', 'card_extras_allowed' => true], array $approvals = ['mode' => 'none'], int $allowance = 2, array $destinations = ['branch'], array $fields = [], bool $publish = true): array
 {
     if (! Language::query()->where('default', true)->exists()) {
         Language::factory()->create(['code' => 'en', 'default' => true]);
@@ -57,14 +57,14 @@ function shopWorld(array $whoPays = ['card_extras' => true], array $approvals = 
     }
 
     $w = clientWorld(published: $publish);
-    $parts = orderParts($whoPays, $approvals);
+    $parts = orderRuleParts($whoPays, $approvals);
     $parts['delivery'] = contractParts($destinations)['delivery'];
 
     if ($fields !== []) {
         $parts['ordering'][] = ['type' => 'custom_fields', 'data' => ['fields' => $fields]];
     }
 
-    $w['version'] = $publish ? publishVersion($parts) : null;
+    $w['version'] = $publish ? publishContractVersion($parts) : null;
     $group = CustomerGroup::query()->sole();
     $product = function (string $name, array $skus) use ($taxClass, $group, $aud): array {
         $product = Product::factory()->create(['status' => 'published', 'attribute_data' => collect(['name' => new TranslatedText(collect(['en' => new Text($name)]))])]);

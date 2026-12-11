@@ -237,7 +237,7 @@ describe('saving a tab', function () {
         $page = builderPage($this->a)
             ->set('data.ordering', formBlocks([
                 ['type' => 'who_can_order', 'data' => ['who_orders' => 'both', 'order_edit_hours' => 24]],
-                ['type' => 'approval', 'data' => ['approver' => 'manager', 'expiry_days' => 14]],
+                ['type' => 'approval', 'data' => ['mode' => 'su', 'expiry_days' => 14]],
             ]))
             ->call('savePart', 'ordering');
 
@@ -444,7 +444,7 @@ describe('every block', function () {
             'ordering' => [
                 ['type' => 'who_can_order', 'data' => ['who_orders' => 'both', 'order_edit_hours' => 24]],
                 ['type' => 'allowance', 'data' => ['period_months' => 12, 'reset_basis' => 'fixed_date', 'fixed_reset_date' => '2027-07-01', 'retroactive_policy' => 'cover', 'cover_days' => 60]],
-                ['type' => 'approval', 'data' => ['approver' => 'manager', 'expiry_days' => 14]],
+                ['type' => 'approval', 'data' => ['mode' => 'su', 'expiry_days' => 14]],
                 ['type' => 'custom_fields', 'data' => ['fields' => [['label' => 'PO number', 'type' => 'choice', 'filled_by' => 'orderer', 'choices' => ['A', 'B']]]]],
             ],
             'delivery' => [

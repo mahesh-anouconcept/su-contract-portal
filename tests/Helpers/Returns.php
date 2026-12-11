@@ -31,8 +31,8 @@ function returnWorld(?array $world = null, string $deliveredAt = '2027-03-01 02:
 {
     $world ??= orderWorld(approvals: ['mode' => 'none'], allowance: 4);
     // The order is placed under this version, so its return terms are the ones below.
-    publishVersion([
-        ...orderParts(approvals: ['mode' => 'none']),
+    publishContractVersion([
+        ...orderRuleParts(approvals: ['mode' => 'none']),
         'returns' => [['type' => 'returns', 'data' => ['return_days' => 30, 'reasons' => ['Wrong size', 'Changed my mind']]]],
         'invoices' => [['type' => 'invoice_schedule', 'data' => ['billing_cycle_days' => 14, 'recipient_name' => 'Accounts', 'recipient_email' => 'ap@example.com', 'payment_terms_days' => 14]]],
         ...$extraParts,

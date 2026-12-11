@@ -104,7 +104,7 @@ describe('the product page', function () {
         ($this->openAs)($this->person);
         Livewire::test(ProductPage::class, ['productId' => $this->w['capProduct']])->assertSee('You pay $5.50.');
 
-        $w = shopWorld(whoPays: ['card_extras' => false]);
+        $w = shopWorld(whoPays: ['payer_model' => 'allowance', 'card_extras_allowed' => false]);
         ($this->openAs)($w['eastUser']);
         Livewire::test(ProductPage::class, ['productId' => $w['capProduct']])->assertSee('doesn’t allow paying by card');
     });
@@ -180,7 +180,7 @@ describe('the cart page', function () {
     });
 
     it('shows the contract’s refusal when the person can’t pay for the extras', function () {
-        $w = shopWorld(whoPays: ['card_extras' => false]);
+        $w = shopWorld(whoPays: ['payer_model' => 'allowance', 'card_extras_allowed' => false]);
         stockCart($w['eastUser'], $w['tops'], 3);
         ($this->openAs)($w['eastUser']);
 
@@ -378,10 +378,10 @@ describe('terms and privacy', function () {
 
 describe('the help footer', function () {
     it('shows the contract’s own contact, and not another contract’s', function () {
-        $parts = orderParts();
+        $parts = orderRuleParts();
         $parts['delivery'] = contractParts(['branch'])['delivery'];
         $parts['basic_info'] = [['type' => 'help_contact', 'data' => ['email' => 'help@acme.example', 'phone' => '1300 123 456', 'hours' => 'Mon to Fri, 9 to 5', 'note' => 'Ask for Jo.']]];
-        publishVersion($parts);
+        publishContractVersion($parts);
         ($this->openAs)($this->person, http: true);
 
         $this->get('/')->assertOk()->assertSee('help@acme.example')->assertSee('1300 123 456')->assertSee('Mon to Fri, 9 to 5')->assertSee('Ask for Jo.')->assertSee('Terms of use')->assertSee('Privacy notice')
@@ -393,12 +393,12 @@ describe('the help footer', function () {
     });
 
     it('refuses a help block that is not a real contact', function () {
-        $parts = orderParts();
+        $parts = orderRuleParts();
         $parts['delivery'] = contractParts(['branch'])['delivery'];
 
         foreach ([['email' => 'not-an-email'], ['phone' => 'call me maybe'], ['note' => 'No way to reach us'], ['email' => 'a@b.example', 'note' => str_repeat('x', 301)]] as $data) {
             $bad = [...$parts, 'basic_info' => [['type' => 'help_contact', 'data' => $data]]];
-            expect(fn () => publishVersion($bad))->toThrow(ContractRulesRefused::class);
+            expect(fn () => publishContractVersion($bad))->toThrow(ContractRulesRefused::class);
         }
     });
 

@@ -17,7 +17,7 @@ use App\Models\Membership;
  * a payer is never an input here.
  *
  * - An item that counts against an allowance group is employer-funded while the wearer's
- *   allowance lasts. A quantity over what is left splits into a funded line and a rest line.
+ *   allowance lasts (never when the contract says the person pays everything). A quantity over what is left splits into a funded line and a rest line.
  * - The rest is paid by the person's card if the contract allows card extras, by the employer if
  *   the contract says the employer pays everything, and otherwise the order is refused.
  * - An item with no allowance group is the person's, or the employer's under the same two rules.
@@ -49,7 +49,7 @@ final class PayerSplit
         foreach ($items as $item) {
             $this->assertItem($item);
             $group = $this->rules->groupOfProduct($item->productId);
-            $funded = $group === null ? 0 : min($item->quantity, $left[$group] ?? 0);
+            $funded = $group === null || $pays['person_pays_all'] ? 0 : min($item->quantity, $left[$group] ?? 0);
             $rest = $item->quantity - $funded;
 
             if ($funded > 0) {
@@ -84,7 +84,7 @@ final class PayerSplit
         return $totals;
     }
 
-    /** @param  array{card_extras: bool, employer_pays_all: bool}  $pays */
+    /** @param  array{card_extras: bool, employer_pays_all: bool, person_pays_all: bool}  $pays */
     private function restLine(PricedItem $item, int $rest, ?int $group, int $funded, array $pays): PlannedLine
     {
         if ($pays['employer_pays_all']) {

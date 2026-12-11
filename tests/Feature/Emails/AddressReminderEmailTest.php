@@ -19,7 +19,7 @@ beforeEach(function () {
     fakeBreachCheck();
     $this->other = clientWorld();
     $this->w = clientWorld();
-    publishVersion(contractParts(['person']));
+    publishContractVersion(contractParts(['person']));
 });
 
 function drainReminders(): array

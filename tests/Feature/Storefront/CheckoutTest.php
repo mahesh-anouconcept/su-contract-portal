@@ -190,7 +190,7 @@ describe('refusals change nothing', function () {
     });
 
     it('refuses card extras on a contract that does not allow them, with no reserve and no order', function () {
-        $w = shopWorld(whoPays: ['card_extras' => false]);
+        $w = shopWorld(whoPays: ['payer_model' => 'allowance', 'card_extras_allowed' => false]);
         stockCart($w['eastUser'], $w['tops'], 3);
         $before = checkoutData();
 

@@ -41,7 +41,7 @@ it('keeps the ceiling in force until a newer version starts, then switches on it
     $w = $this->w;
     $tomorrow = now('Australia/Sydney')->addDay()->toDateString();
 
-    inContract($w['contract'], fn () => publishVersion([...contractParts(), 'client_access' => [['type' => 'access_ceiling', 'data' => ['permissions' => [P::ORDER_OWN]]]]], on: $tomorrow));
+    inContract($w['contract'], fn () => publishContractVersion([...contractParts(), 'client_access' => [['type' => 'access_ceiling', 'data' => ['permissions' => [P::ORDER_OWN]]]]], on: $tomorrow));
 
     expect($this->access->ceiling())->toBe(P::all())
         ->and($this->access->can($w['eastAdmin'], P::INVITE_PEOPLE))->toBeTrue();
@@ -60,7 +60,7 @@ it('gives clients no permissions before the first version starts, and when none 
 
     expect($this->access->ceiling())->toBe([]);
 
-    inContract($contract, fn () => publishVersion([...contractParts(), 'client_access' => [['type' => 'access_ceiling', 'data' => ['permissions' => P::all()]]]], on: now('Australia/Sydney')->addDays(2)->toDateString()));
+    inContract($contract, fn () => publishContractVersion([...contractParts(), 'client_access' => [['type' => 'access_ceiling', 'data' => ['permissions' => P::all()]]]], on: now('Australia/Sydney')->addDays(2)->toDateString()));
 
     expect($this->access->ceiling())->toBe([]);
 
