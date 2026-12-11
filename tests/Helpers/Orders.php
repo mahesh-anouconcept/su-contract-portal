@@ -15,6 +15,7 @@ use App\Orders\PlannedLine;
 use App\Support\ContractContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Lunar\Models\Currency;
 use Tests\Support\StubOrderLines;
 
 /** An empty Lunar order in the current contract, to attach order details to. */
@@ -50,6 +51,7 @@ function orderParts(array $whoPays = ['card_extras' => true], array $approvals =
 function orderWorld(array $whoPays = ['card_extras' => true], array $approvals = ['mode' => 'su'], int $allowance = 2): array
 {
     useStubOrders();
+    Currency::query()->firstOr(fn () => Currency::factory()->create(['code' => 'AUD', 'decimal_places' => 2, 'default' => true]));
     $w = clientWorld();
     $w['version'] = publishVersion(orderParts($whoPays, $approvals));
     $w['product'] = contractProduct();

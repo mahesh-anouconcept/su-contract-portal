@@ -27,6 +27,7 @@ function realOrder(int $tops = 2, int $caps = 1, int $cycle = 14): array
     $parts = orderParts(['card_extras' => true], ['mode' => 'su']);
     $parts['delivery'] = contractParts(['branch'])['delivery'];
     $parts['invoices'] = [['type' => 'invoice_schedule', 'data' => ['billing_cycle_days' => $cycle, 'recipient_name' => 'Accounts', 'recipient_email' => 'ap@example.com', 'payment_terms_days' => 14]]];
+    $parts['returns'] = [['type' => 'returns', 'data' => ['return_days' => 30, 'reasons' => ['Wrong size', 'Changed my mind']]]];
     $w['version'] = publishVersion($parts);
 
     foreach ([[$w['tops'], $tops], [$w['cap'], $caps]] as [$variant, $quantity]) {

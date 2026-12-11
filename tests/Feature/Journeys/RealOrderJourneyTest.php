@@ -82,6 +82,27 @@ it('cancels the rest of a part-shipped real order and refunds the card for it', 
         ->and(DB::table('lunar_order_lines')->where('id', $card)->value('cancelled'))->toBe(2);
 });
 
+it('returns units of a delivered real order: the card is refunded to the cent and the allowance gets its unit back', function () {
+    [$w, $id] = realOrder();
+    [$funded, $card] = ($this->lineIds)($id);
+    $ssId = ($this->approveAndSend)($id);
+    $this->fake->shipments = [shipStationShipment("SU-{$id}-1", $ssId, [$funded => 2, $card => 1], 5001, shipDate: '2027-03-01')];
+    app(ShipmentSync::class)->run();
+    $this->travelTo(CarbonImmutable::parse('2027-03-11 04:30:00', 'Australia/Sydney'));
+    app(ContractContext::class)->clear();
+    expect(app(DeliveredSweep::class)->run())->toBe(1);
+    app(ContractContext::class)->set($w['contract']);
+    $before = figures($w['eastUser'], $w['group'])[0];
+
+    $return = finishReturn($w['eastUser'], $id, [$funded => 1, $card => 1]);
+
+    // The cap cost $5.50 on the card; the polo was funded, so only the allowance moves.
+    expect($return->status)->toBe('completed')
+        ->and(refundCauses($id))->toBe(["return:{$return->rma}:{$card}" => 550])
+        ->and(lineCounts($card)['returned'])->toBe(1)->and(lineCounts($funded)['returned'])->toBe(1)
+        ->and(figures($w['eastUser'], $w['group'])[0])->toBe($before + 1);
+});
+
 describe('allowance cover on a delivered real order', function () {
     beforeEach(function () {
         // 3 polos: the allowance funds 2, the third is paid by card. Shipped 1 March, delivered 11 March (Sydney).
