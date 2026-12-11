@@ -53,16 +53,34 @@ final class WhoPaysBlock extends Block
     {
         return [
             'payer_model' => ['required', Rule::in(array_keys(self::MODELS))],
-            'card_extras_allowed' => ['required', 'boolean'],
+            // Card is the only way a person pays for everything, so that model needs no answer here.
+            'card_extras_allowed' => ['required_unless:payer_model,person', 'boolean'],
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected function normalise(array $data): array
+    {
+        $data['card_extras_allowed'] = $data['payer_model'] === 'person' ? true : (bool) $data['card_extras_allowed'];
+
+        return $data;
     }
 
     public function fields(): array
     {
         return [
-            Radio::make('payer_model')->label('Who pays?')->options(self::MODELS)->default('allowance')->required(),
+            Radio::make('payer_model')->label('Who pays?')->options(self::MODELS)->default('allowance')->required()->live()
+                ->descriptions([
+                    'allowance' => 'Each person has an allowance. Items it covers are paid by the company, and the person pays the rest.',
+                    'employer' => 'An order still goes through the person’s allowance first for the products it covers (entitlement, then approval, and the company pays). The company pays the rest, and nobody pays by card. The person’s allowance balance falls as they order.',
+                    'person' => 'The person pays for everything by card. Allowances are not used.',
+                ]),
             Toggle::make('card_extras_allowed')->label('People may pay by card for what the company doesn’t cover')->default(true)
-                ->helperText('Used only when the company pays an allowance. Off means an order past the allowance is refused. If the person pays for everything, card is always allowed.'),
+                ->visible(fn ($get): bool => $get('payer_model') !== 'person')
+                ->helperText('Used only when the company pays an allowance. Off means an order past the allowance is refused.'),
         ];
     }
 }

@@ -10,6 +10,8 @@ use App\Models\AllowanceAdjustmentRequest;
 use App\Models\AllowanceEntry;
 use App\Models\AllowanceGroup;
 use App\Models\Membership;
+use App\Models\OrderDetail;
+use App\Orders\OrderRules;
 use Illuminate\Support\Facades\DB;
 use Lunar\Admin\Models\Staff;
 
@@ -48,6 +50,16 @@ final class AllowanceRequests
             // "Apply to a paid order": the line must be this person's own and paid for by card.
             if ($orderLineId !== null && ! OrderLine::query()->whereKey($orderLineId)->where('membership_id', $target->getKey())->where('payer', Payer::Employee->value)->exists()) {
                 throw new AllowanceRefused('Choose one of this person’s own items that they paid for by card.');
+            }
+
+            // A contract where each person pays for everything has no allowance to cover items with. The order's own version decides.
+            if ($orderLineId !== null) {
+                $orderId = (int) OrderLine::query()->whereKey($orderLineId)->value('order_id');
+                $version = OrderDetail::query()->where('order_id', $orderId)->first()?->version;
+
+                if ($version !== null && OrderRules::personPaysEverything($version)) {
+                    throw new AllowanceRefused('This contract has each person pay for everything by card, so an item on it can’t be covered by an allowance.');
+                }
             }
 
             $request = new AllowanceAdjustmentRequest;

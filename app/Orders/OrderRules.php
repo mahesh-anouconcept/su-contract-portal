@@ -69,6 +69,12 @@ final class OrderRules
             : throw new ContractRulesRefused('Who can order is not set up correctly in this contract.');
     }
 
+    /** Does the person pay for everything by card, with no allowance in use? */
+    public static function personPaysEverything(ContractVersion $version): bool
+    {
+        return (self::block($version, self::WHO_PAYS_BLOCK)['payer_model'] ?? null) === 'person';
+    }
+
     /** The contract's approval mode. No block means Southern Uniforms approves every order. */
     public static function approvalMode(ContractVersion $version): ApprovalMode
     {

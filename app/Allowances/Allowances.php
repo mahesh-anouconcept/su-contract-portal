@@ -11,8 +11,10 @@ use App\Models\AllowanceAdjustmentRequest;
 use App\Models\AllowanceEntry;
 use App\Models\AllowanceGroup;
 use App\Models\AllowanceRule;
+use App\Models\ContractVersion;
 use App\Models\Membership;
 use App\Models\OrderDetail;
+use App\Orders\OrderRules;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -345,8 +347,14 @@ final class Allowances
                 throw new AllowanceRefused('Only items the person paid for by card can be covered.');
             }
 
-            // The cover window is the one the order was placed under (its pinned version), not today's.
-            $coverDays = $this->coverDays($line->orderId);
+            // The order's own rules apply: its pinned version, not today's.
+            $version = $this->pinnedVersion($line->orderId);
+
+            if ($version !== null && OrderRules::personPaysEverything($version)) {
+                throw new AllowanceRefused('This contract has each person pay for everything by card, so no allowance can be used to cover an item.');
+            }
+
+            $coverDays = $this->coverDays($version);
 
             if ($line->deliveredOn !== null && Periods::today()->greaterThan(Periods::date($line->deliveredOn)->addDays($coverDays))) {
                 throw new AllowanceRefused("This item was delivered more than {$coverDays} days ago, so it can’t be covered. The extra allowance still counts for future orders.");
@@ -620,13 +628,17 @@ final class Allowances
     }
 
     /**
-     * The cover window in days: the one in the version the order is pinned to. A line with no saved
-     * order terms (only possible in tests with stubbed orders) falls back to the live version, then to the default.
+     * The version the order is pinned to. A line with no saved order terms (only possible in tests with
+     * stubbed orders) falls back to the live version.
      */
-    private function coverDays(int $orderId): int
+    private function pinnedVersion(int $orderId): ?ContractVersion
     {
-        $version = OrderDetail::query()->where('order_id', $orderId)->first()?->version ?? app(ContractVersions::class)->live();
+        return OrderDetail::query()->where('order_id', $orderId)->first()?->version ?? app(ContractVersions::class)->live();
+    }
 
+    /** The cover window in days, from that version (the default when there is none). */
+    private function coverDays(?ContractVersion $version): int
+    {
         return $version === null ? ContractSnapshot::WINDOWS['cover_days'][0] : TimeWindows::of($version)->all()['cover_days'];
     }
 
