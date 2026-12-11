@@ -11,6 +11,7 @@ use App\Lunar\Staff\ContractCatalogueWrites;
 use App\Lunar\Storefront;
 use App\Models\Audit;
 use App\Models\Contract;
+use App\Support\ContractContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
@@ -61,6 +62,8 @@ it('opens the first accessible non-archived contract alphabetically', function (
         ->assertSet('contractId', $first->id)
         ->assertFormSet(['contractId' => $first->id])
         ->assertCanSeeTableRecords([$variant]);
+
+    expect(app(ContractContext::class)->has())->toBeFalse();
 });
 
 it('opens the accessible contract specified in the URL', function () {
@@ -114,7 +117,8 @@ it('returns 404 without rendering foreign rows when the Livewire contract ID is 
     DB::flushQueryLog();
     DB::enableQueryLog();
     try {
-        $page->set('contractId', $other->id)->assertNotFound()->assertDontSee($foreign->sku);
+        $page->set('contractId', $other->id)->assertOk()->assertSet('contractId', null)->assertDontSee($foreign->sku);
+        expect($page->instance()->contract())->toBeNull();
         $queries = collect(DB::getQueryLog())->pluck('query')->implode("\n");
     } finally {
         DB::disableQueryLog();

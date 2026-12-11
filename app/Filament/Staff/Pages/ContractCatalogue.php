@@ -6,6 +6,7 @@ use App\Auth\PanelAccess;
 use App\Auth\StaffContracts;
 use App\Enums\ContractStatus;
 use App\Filament\Outcome;
+use App\Lunar\Models\Media;
 use App\Lunar\Models\Product;
 use App\Lunar\Models\ProductVariant;
 use App\Lunar\Staff\Cents;
@@ -38,7 +39,6 @@ use Illuminate\Support\HtmlString;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
-use Spatie\MediaLibrary\MediaCollections\Models\Media;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use UnitEnum;
 
@@ -96,7 +96,11 @@ class ContractCatalogue extends Page implements HasTable
     public function updatedContractId(): void
     {
         abort_unless(static::canAccess(), 403);
-        abort_if($this->contractId !== null && $this->contract() === null, 404);
+        // A contract this person may not use (another contract, archived, or a rewritten
+        // id) leaves the page empty, as on the other contract pages: nothing of it loads.
+        if ($this->contractId !== null && $this->contract() === null) {
+            $this->contractId = null;
+        }
 
         if ($this->pendingRows !== []) {
             Notification::make()->warning()->title('Unsaved catalogue changes discarded')->send();

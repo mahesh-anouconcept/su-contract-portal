@@ -75,7 +75,7 @@ describe('contract lists, pickers and links', function () {
         $select = $page->instance()->form->getComponent('contractId');
 
         expect($select->getSearchResults(''))->toHaveKey($this->a->id)->not->toHaveKey($this->b->id)
-            ->and($select->getOptionLabel())->toBeNull();
+            ->and($select->getOptionLabel())->toBe($this->a->name);
 
         $page->set('data.contractId', $this->b->id)->set('contractId', $this->b->id);
         expect($page->instance()->contract())->toBeNull();
