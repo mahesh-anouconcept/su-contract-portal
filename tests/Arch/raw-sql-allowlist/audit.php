@@ -14,6 +14,9 @@ return [
         ['return $this->getConnection()->transaction(fn (): mixed => parent::incrementOrDecrement($column, $amount, $extra, $method));', 'Transaction around increment/decrement and its audit row.'],
         ['return $this->getConnection()->transaction(fn (): mixed => parent::incrementOrDecrementEach($columns, $extra, $method));', 'Transaction around incrementEach/decrementEach and its audit row.'],
     ],
+    'app/Audit/RowLock.php' => [
+        ['return $this->getConnection()->getDriverName() === \'pgsql\'', 'Reads the driver name only, to choose FOR NO KEY UPDATE on PostgreSQL. No SQL is built from input.'],
+    ],
     'app/Audit/AuditChain.php' => [
         ['$connection = $audit->getConnection();', 'Needed to check the transaction level and lock the chain head on the audit connection.'],
         ['$connection = (new Audit)->getConnection();', 'Audit connection for the verification snapshot.'],

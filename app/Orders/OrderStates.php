@@ -30,7 +30,7 @@ final class OrderStates
     /** Locks the order's row for the rest of the transaction. Another contract's order is not found. */
     public function lock(int $orderId): OrderDetail
     {
-        return OrderDetail::query()->where('order_id', $orderId)->lockForUpdate()->firstOrFail();
+        return OrderDetail::query()->where('order_id', $orderId)->lockForWrite()->firstOrFail();
     }
 
     /**

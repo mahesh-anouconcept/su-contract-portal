@@ -121,7 +121,7 @@ final class PersonAddresses
             $row->delete();
 
             if ($wasDefault) {
-                PersonAddress::query()->where('membership_id', $owner->id)->orderBy('id')->lockForUpdate()->first()
+                PersonAddress::query()->where('membership_id', $owner->id)->orderBy('id')->lockForWrite()->first()
                     ?->forceFill(['is_default' => true])->save();
             }
         });
@@ -188,7 +188,7 @@ final class PersonAddresses
             $ids = $this->access->visibleTo($actor)->filter(fn (Membership $person): bool => $person->isActive() && ! $person->is_recipient)->pluck('id');
             $cutoff = now()->subDays(self::REMINDER_EVERY_DAYS);
 
-            return Membership::query()->whereKey($ids)->whereDoesntHave('addresses')->orderBy('id')->lockForUpdate()->get()
+            return Membership::query()->whereKey($ids)->whereDoesntHave('addresses')->orderBy('id')->lockForWrite()->get()
                 ->filter(fn (Membership $person): bool => $person->address_reminder_sent_at === null || $person->address_reminder_sent_at->lte($cutoff))
                 ->filter(fn (Membership $person): bool => User::query()->whereKey($person->user_id)->whereNotNull('activated_at')->exists())
                 ->each(fn (Membership $person): bool => $person->forceFill(['address_reminder_sent_at' => now()])->save())
@@ -213,7 +213,7 @@ final class PersonAddresses
         if ($by instanceof Staff) {
             StaffActor::require($by, self::STAFF_PERMISSION);
 
-            return Membership::query()->whereKey($person->getKey())->lockForUpdate()->first()
+            return Membership::query()->whereKey($person->getKey())->lockForWrite()->first()
                 ?? throw new AuthorizationException('You don’t have permission to do that.');
         }
 
@@ -233,7 +233,7 @@ final class PersonAddresses
     /** The address re-read under a lock, and only if it is this person's. */
     private function lockAddressOf(Membership $owner, PersonAddress $address): PersonAddress
     {
-        return PersonAddress::query()->whereKey($address->getKey())->where('membership_id', $owner->id)->lockForUpdate()->first()
+        return PersonAddress::query()->whereKey($address->getKey())->where('membership_id', $owner->id)->lockForWrite()->first()
             ?? throw new AuthorizationException('You don’t have permission to do that.');
     }
 
@@ -242,7 +242,7 @@ final class PersonAddresses
     {
         PersonAddress::query()->where('membership_id', $owner->id)->where('is_default', true)
             ->when($except !== null, fn ($query) => $query->whereKeyNot($except))
-            ->lockForUpdate()->get()
+            ->lockForWrite()->get()
             ->each(fn (PersonAddress $other): bool => $other->forceFill(['is_default' => false])->save());
     }
 

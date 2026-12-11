@@ -36,9 +36,10 @@ use Lunar\Models\TaxZone;
  * @param  list<string>  $destinations
  * @param  list<array<string, mixed>>  $fields
  * @param  bool  $publish  false leaves the contract with no live version
+ * @param  string  $whoOrders  the who_can_order block: people, others or both
  * @return array<string, mixed>
  */
-function shopWorld(array $whoPays = ['payer_model' => 'allowance', 'card_extras_allowed' => true], array $approvals = ['mode' => 'none'], int $allowance = 2, array $destinations = ['branch'], array $fields = [], bool $publish = true): array
+function shopWorld(array $whoPays = ['payer_model' => 'allowance', 'card_extras_allowed' => true], array $approvals = ['mode' => 'none'], int $allowance = 2, array $destinations = ['branch'], array $fields = [], bool $publish = true, string $whoOrders = 'both'): array
 {
     if (! Language::query()->where('default', true)->exists()) {
         Language::factory()->create(['code' => 'en', 'default' => true]);
@@ -57,7 +58,7 @@ function shopWorld(array $whoPays = ['payer_model' => 'allowance', 'card_extras_
     }
 
     $w = clientWorld(published: $publish);
-    $parts = orderRuleParts($whoPays, $approvals);
+    $parts = orderRuleParts($whoPays, $approvals, $whoOrders);
     $parts['delivery'] = contractParts($destinations)['delivery'];
 
     if ($fields !== []) {

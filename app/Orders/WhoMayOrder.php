@@ -1,0 +1,83 @@
+<?php
+
+namespace App\Orders;
+
+use App\Auth\ClientAccess;
+use App\Auth\ClientPermissions;
+use App\ContractEngine\ContractRulesRefused;
+use App\Enums\WhoOrders;
+use App\Models\ContractVersion;
+use App\Models\Membership;
+use Illuminate\Auth\Access\AuthorizationException;
+
+/**
+ * The one server rule for who may order. It runs, in this order:
+ *
+ * 1. the contract's `who_can_order` block (read through OrderRules): people order for themselves,
+ *    admins order for others, or both;
+ * 2. the access ceiling and the person's role (ClientAccess::can applies both);
+ * 3. for another person's order, that the buyer can see the wearer (down the tree, never sideways).
+ *
+ * Cart add, checkout, bulk orders, recipients and submission all call it, so no entry point can
+ * skip a step. Every refusal is a refusal: a missing or unknown block value refuses too.
+ */
+final class WhoMayOrder
+{
+    public function __construct(private readonly ClientAccess $access) {}
+
+    /** May this person start a cart at all? They need a way to order that the block allows. */
+    public function mayUseCart(Membership $person, ContractVersion $version): bool
+    {
+        try {
+            $who = OrderRules::whoOrders($version);
+        } catch (ContractRulesRefused) {
+            return false;
+        }
+
+        if (! $this->access->can($person, ClientPermissions::ORDER_OWN)) {
+            return false;
+        }
+
+        return $who !== WhoOrders::Others || $this->access->can($person, ClientPermissions::ORDER_FOR_OTHERS);
+    }
+
+    /**
+     * @throws OrderRefused when the contract does not allow this kind of order, or the block is damaged
+     * @throws AuthorizationException when the person's role (or reach) does not allow it
+     */
+    public function assertMayOrder(Membership $buyer, Membership $wearer, ContractVersion $version): void
+    {
+        $ownOrder = $buyer->is($wearer);
+        $this->assertBlockAllows($version, forOthers: ! $ownOrder);
+
+        $allowed = $ownOrder
+            ? $this->access->can($buyer, ClientPermissions::ORDER_OWN)
+            : $wearer->isActive() && $this->access->can($buyer, ClientPermissions::ORDER_FOR_OTHERS) && $this->access->canSee($buyer, $wearer);
+
+        if (! $allowed) {
+            throw new AuthorizationException('You don’t have permission to do that.');
+        }
+    }
+
+    /**
+     * Step 1 alone: for entry points that act for others in general (bulk orders, adding recipients).
+     *
+     * @throws OrderRefused
+     */
+    public function assertBlockAllows(ContractVersion $version, bool $forOthers): void
+    {
+        try {
+            $who = OrderRules::whoOrders($version);
+        } catch (ContractRulesRefused $damaged) {
+            throw new OrderRefused($damaged->getMessage(), previous: $damaged);
+        }
+
+        if ($forOthers && $who === WhoOrders::People) {
+            throw new OrderRefused('This contract only lets people order for themselves.');
+        }
+
+        if (! $forOthers && $who === WhoOrders::Others) {
+            throw new OrderRefused('This contract only lets admins order for other people.');
+        }
+    }
+}

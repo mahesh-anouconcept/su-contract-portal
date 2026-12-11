@@ -30,9 +30,10 @@ function lunarOrder(): Order
  *
  * @param  array<string, mixed>  $whoPays  `payer_model` (allowance, employer, person) and `card_extras_allowed`
  * @param  array<string, mixed>  $approvals  `mode`, `over_allocation_approver`, `expiry_days`
+ * @param  string  $whoOrders  the who_can_order block's `who_orders`: people, others or both
  * @return array<string, mixed>
  */
-function orderRuleParts(array $whoPays = ['payer_model' => 'allowance', 'card_extras_allowed' => true], array $approvals = ['mode' => 'su']): array
+function orderRuleParts(array $whoPays = ['payer_model' => 'allowance', 'card_extras_allowed' => true], array $approvals = ['mode' => 'su'], string $whoOrders = 'both'): array
 {
     $approval = ['expiry_days' => 14, ...$approvals];
 
@@ -44,7 +45,7 @@ function orderRuleParts(array $whoPays = ['payer_model' => 'allowance', 'card_ex
         ...contractParts(),
         'payments' => [['type' => 'who_pays', 'data' => $whoPays]],
         'ordering' => [
-            ['type' => 'who_can_order', 'data' => ['who_orders' => 'both', 'order_edit_hours' => 24]],
+            ['type' => 'who_can_order', 'data' => ['who_orders' => $whoOrders, 'order_edit_hours' => 24]],
             ['type' => 'approval', 'data' => $approval],
         ],
     ];
@@ -58,12 +59,12 @@ function orderRuleParts(array $whoPays = ['payer_model' => 'allowance', 'card_ex
  * @param  array<string, mixed>  $approvals
  * @return array<string, mixed>
  */
-function orderWorld(array $whoPays = ['payer_model' => 'allowance', 'card_extras_allowed' => true], array $approvals = ['mode' => 'su'], int $allowance = 2): array
+function orderWorld(array $whoPays = ['payer_model' => 'allowance', 'card_extras_allowed' => true], array $approvals = ['mode' => 'su'], int $allowance = 2, string $whoOrders = 'both'): array
 {
     useStubOrders();
     Currency::query()->where('code', 'AUD')->firstOr(fn () => Currency::factory()->create(['code' => 'AUD', 'decimal_places' => 2, 'default' => true]));
     $w = clientWorld();
-    $w['version'] = publishContractVersion(orderRuleParts($whoPays, $approvals));
+    $w['version'] = publishContractVersion(orderRuleParts($whoPays, $approvals, $whoOrders));
     $w['contract']->refresh(); // publishing saved the contract again
     $w['product'] = contractProduct();
     $w['tops'] = allowanceGroup('Tops', [$w['product']], [['kind' => 'replacement', 'quantity' => $allowance]]);

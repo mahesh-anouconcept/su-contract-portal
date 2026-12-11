@@ -118,7 +118,7 @@ final class InvoiceSender
     /** The invoice, locked, only if it is a draft invoice of the current contract. */
     private function draft(int $invoiceId): Invoice
     {
-        $invoice = Invoice::query()->whereKey($invoiceId)->lockForUpdate()->firstOrFail();
+        $invoice = Invoice::query()->whereKey($invoiceId)->lockForWrite()->firstOrFail();
 
         if ($invoice->isCreditNote() || ! $invoice->isDraft()) {
             throw new InvoiceRefused('Only a draft invoice can be sent or discarded.');

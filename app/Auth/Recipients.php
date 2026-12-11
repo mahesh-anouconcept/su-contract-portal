@@ -3,9 +3,12 @@
 namespace App\Auth;
 
 use App\Allowances\Allowances;
+use App\ContractEngine\ContractVersions;
 use App\Models\Account;
 use App\Models\Membership;
 use App\Models\User;
+use App\Orders\OrderRefused;
+use App\Orders\WhoMayOrder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -22,7 +25,12 @@ final class Recipients
 {
     public const MAX_NAME = 100;
 
-    public function __construct(private readonly ClientAccess $access, private readonly Allowances $allowances) {}
+    public function __construct(
+        private readonly ClientAccess $access,
+        private readonly Allowances $allowances,
+        private readonly ContractVersions $versions,
+        private readonly WhoMayOrder $whoMayOrder,
+    ) {}
 
     /**
      * @throws ClientAccessRefused with a reason the person can read
@@ -37,6 +45,13 @@ final class Recipients
 
         return DB::transaction(function () use ($name, $accountId, $by): Membership {
             $actor = $this->access->actor($by, permission: ClientPermissions::ORDER_FOR_OTHERS);
+
+            // Recipients exist only to be ordered for: the contract must let admins order for others.
+            try {
+                $this->whoMayOrder->assertBlockAllows($this->versions->live() ?? throw new OrderRefused('Your contract isn’t ready for orders yet.'), forOthers: true);
+            } catch (OrderRefused $refused) {
+                throw new ClientAccessRefused($refused->getMessage());
+            }
 
             if (! in_array($accountId, $this->access->subtreeOf($actor), true) || ! $this->isUnderSubAgent($accountId)) {
                 throw new ClientAccessRefused('Recipients can only be added under one of your sub-agent accounts.');

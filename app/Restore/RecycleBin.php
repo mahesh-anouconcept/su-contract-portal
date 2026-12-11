@@ -211,7 +211,7 @@ final class RecycleBin
         DB::transaction(function () use ($contract, $by): void {
             $actor = $this->staffActor($by);
             $this->assertMaySee($actor, $contract->getKey());
-            $locked = Contract::query()->whereKey($contract->getKey())->lockForUpdate()->firstOrFail();
+            $locked = Contract::query()->whereKey($contract->getKey())->lockForWrite()->firstOrFail();
 
             if ($locked->status === ContractStatus::Archived) {
                 throw new RestoreRefused('This contract is already archived.');
@@ -232,7 +232,7 @@ final class RecycleBin
         DB::transaction(function () use ($contract, $by): void {
             $actor = $this->staffActor($by);
             $this->assertMaySee($actor, $contract->getKey());
-            $locked = Contract::query()->whereKey($contract->getKey())->lockForUpdate()->firstOrFail();
+            $locked = Contract::query()->whereKey($contract->getKey())->lockForWrite()->firstOrFail();
 
             if ($locked->status !== ContractStatus::Archived) {
                 throw new RestoreRefused('This contract is not archived.');
@@ -284,7 +284,7 @@ final class RecycleBin
     {
         $user = Auth::guard('web')->user();
         $signedIn = $user instanceof User && $by->user_id === $user->getKey() && $by->contract_id === $this->context->id();
-        $fresh = $signedIn ? Membership::query()->whereKey($by->getKey())->lockForUpdate()->first() : null;
+        $fresh = $signedIn ? Membership::query()->whereKey($by->getKey())->lockForWrite()->first() : null;
 
         $allowed = $fresh !== null
             && $fresh->isActive() && $fresh->is_main_admin && $fresh->can_restore
@@ -337,7 +337,7 @@ final class RecycleBin
      */
     private function lockTrashed(string $class, int $id): Model
     {
-        $record = $class::onlyTrashed()->whereKey($id)->lockForUpdate()->first();
+        $record = $class::onlyTrashed()->whereKey($id)->lockForWrite()->first();
 
         return $record instanceof ContractOwned && $record instanceof Recoverable
             ? $record
@@ -351,7 +351,7 @@ final class RecycleBin
     private function lockAny(string $class, int $id, bool $lock = true): Model
     {
         $query = $class::withTrashed()->whereKey($id);
-        $record = ($lock ? $query->lockForUpdate() : $query)->first();
+        $record = ($lock ? $query->lockForWrite() : $query)->first();
 
         return $record instanceof ContractOwned && $record instanceof Recoverable
             ? $record

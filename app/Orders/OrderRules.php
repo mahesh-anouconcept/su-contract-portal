@@ -4,6 +4,7 @@ namespace App\Orders;
 
 use App\ContractEngine\ContractRulesRefused;
 use App\Enums\ApprovalMode;
+use App\Enums\WhoOrders;
 use App\Models\ContractVersion;
 
 /**
@@ -24,6 +25,8 @@ final class OrderRules
     public const WHO_PAYS_BLOCK = 'who_pays';
 
     public const APPROVAL_BLOCK = 'approval';
+
+    public const WHO_CAN_ORDER_BLOCK = 'who_can_order';
 
     /**
      * Each builder payer model, as what the engine does with it:
@@ -49,6 +52,21 @@ final class OrderRules
             'person' => ['card_extras' => true, 'employer_pays_all' => false, 'person_pays_all' => true],
             default => throw new ContractRulesRefused('The payer setting in this contract is not one the portal knows.'),
         };
+    }
+
+    /**
+     * Who may order under this version: the `who_can_order` block's `who_orders` (people order for
+     * themselves, others = admins order for other people, both). The one source for this rule. A
+     * missing block or an unknown value is refused, never guessed.
+     */
+    public static function whoOrders(ContractVersion $version): WhoOrders
+    {
+        $value = self::block($version, self::WHO_CAN_ORDER_BLOCK)['who_orders'] ?? null;
+        $who = is_string($value) ? WhoOrders::tryFrom($value) : null;
+
+        return in_array($who, [WhoOrders::People, WhoOrders::Others, WhoOrders::Both], true)
+            ? $who
+            : throw new ContractRulesRefused('Who can order is not set up correctly in this contract.');
     }
 
     /** The contract's approval mode. No block means Southern Uniforms approves every order. */

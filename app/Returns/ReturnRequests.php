@@ -265,7 +265,7 @@ final class ReturnRequests
         }
 
         return $this->asStaff($found->order_id, $by, $permission, function (OrderDetail $locked, Staff $staff) use ($returnId, $work): mixed {
-            $return = OrderReturn::query()->whereKey($returnId)->where('order_id', $locked->order_id)->lockForUpdate()->firstOrFail();
+            $return = OrderReturn::query()->whereKey($returnId)->where('order_id', $locked->order_id)->lockForWrite()->firstOrFail();
 
             return $work($locked, $return, $staff);
         });
@@ -308,7 +308,7 @@ final class ReturnRequests
     private function lockClient(Membership $by): Membership
     {
         $current = $this->access->current();
-        $fresh = $current !== null && $current->is($by) ? Membership::query()->whereKey($by->getKey())->lockForUpdate()->first() : null;
+        $fresh = $current !== null && $current->is($by) ? Membership::query()->whereKey($by->getKey())->lockForWrite()->first() : null;
 
         if ($fresh === null || ! $fresh->isActive()) {
             throw new AuthorizationException('You don’t have permission to do that.');

@@ -53,7 +53,7 @@ final class ContractBranding
         try {
             return DB::transaction(function () use ($contract, $valid, $newPath, $by): Contract {
                 StaffActor::require($by, self::PERMISSION);
-                $locked = Contract::query()->whereKey($contract->getKey())->lockForUpdate()->firstOrFail();
+                $locked = Contract::query()->whereKey($contract->getKey())->lockForWrite()->firstOrFail();
 
                 $fields = Arr::except($valid, ['remove_logo']);
 
@@ -84,7 +84,7 @@ final class ContractBranding
     {
         return DB::transaction(function () use ($contract, $by): Contract {
             StaffActor::require($by, self::PERMISSION);
-            $locked = Contract::query()->whereKey($contract->getKey())->lockForUpdate()->firstOrFail();
+            $locked = Contract::query()->whereKey($contract->getKey())->lockForWrite()->firstOrFail();
             $locked->forceFill(['entry_key' => Str::random(24)])->save();
 
             return $locked;

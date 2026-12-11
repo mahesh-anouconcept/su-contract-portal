@@ -130,7 +130,7 @@ final class Leavers
     {
         return $this->context->run($target->contract, fn (): LeaverOutcome => DB::transaction(function () use ($target, $by, $on): LeaverOutcome {
             $staff = StaffActor::assert($by, self::PERMISSION);
-            $locked = Membership::query()->whereKey($target->getKey())->lockForUpdate()->firstOrFail();
+            $locked = Membership::query()->whereKey($target->getKey())->lockForWrite()->firstOrFail();
 
             return $this->mark($locked, 'staff', OrderActor::staff($staff), $staff, $on);
         }));
@@ -145,7 +145,7 @@ final class Leavers
     {
         $this->context->run($target->contract, fn () => DB::transaction(function () use ($target, $by): void {
             $staff = StaffActor::assert($by, self::PERMISSION);
-            $locked = Membership::query()->whereKey($target->getKey())->lockForUpdate()->firstOrFail();
+            $locked = Membership::query()->whereKey($target->getKey())->lockForWrite()->firstOrFail();
 
             if ($locked->left_on === null) {
                 return;
@@ -155,7 +155,7 @@ final class Leavers
                 throw new LeaverRefused('This person’s name and email were removed, so leaving can’t be undone.');
             }
 
-            if ($locked->is_main_admin && Membership::query()->where('is_main_admin', true)->whereNull('deactivated_at')->whereKeyNot($locked->getKey())->lockForUpdate()->exists()) {
+            if ($locked->is_main_admin && Membership::query()->where('is_main_admin', true)->whereNull('deactivated_at')->whereKeyNot($locked->getKey())->lockForWrite()->exists()) {
                 throw new LeaverRefused('This contract has a new main admin, so this person can’t be brought back as one.');
             }
 
@@ -174,10 +174,10 @@ final class Leavers
         }
 
         // The person's user row comes right after the person, before any audited write, as in removeNow and the purge.
-        $user = User::query()->whereKey($locked->user_id)->lockForUpdate()->firstOrFail();
+        $user = User::query()->whereKey($locked->user_id)->lockForWrite()->firstOrFail();
 
         $requests = AllowanceAdjustmentRequest::query()->where('membership_id', $locked->getKey())
-            ->where('status', AllowanceAdjustmentRequest::PENDING)->orderBy('id')->lockForUpdate()->get();
+            ->where('status', AllowanceAdjustmentRequest::PENDING)->orderBy('id')->lockForWrite()->get();
 
         $orders = $this->lockOrders($locked);
         $cancel = $orders->filter(fn (OrderDetail $order): bool => $order->wearer_membership_id === $locked->getKey() && in_array($order->state, self::CANCELLED_STATES, true));
@@ -201,7 +201,7 @@ final class Leavers
 
         $user->forceFill(['session_version' => $user->session_version + 1])->save();
 
-        UserInvitation::query()->active()->where('membership_id', $locked->getKey())->lockForUpdate()->get()
+        UserInvitation::query()->active()->where('membership_id', $locked->getKey())->lockForWrite()->get()
             ->each(fn (UserInvitation $invitation) => $invitation->forceFill(['revoked_at' => now()])->save());
 
         foreach ($cancel as $order) {
@@ -220,7 +220,7 @@ final class Leavers
             $request->forceFill(['status' => AllowanceAdjustmentRequest::DECLINED, 'decided_at' => now(), 'decision_note' => 'The person left the organisation'])->save();
         }
 
-        $addresses = PersonAddress::query()->where('membership_id', $locked->getKey())->orderBy('id')->lockForUpdate()->get();
+        $addresses = PersonAddress::query()->where('membership_id', $locked->getKey())->orderBy('id')->lockForWrite()->get();
         $addresses->each(fn (PersonAddress $address) => $address->delete());
 
         $outcome = new LeaverOutcome(

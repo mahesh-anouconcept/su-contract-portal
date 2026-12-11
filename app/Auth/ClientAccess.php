@@ -174,7 +174,7 @@ final class ClientAccess
                 throw new ClientAccessRefused('A role can only hold permissions this contract allows.');
             }
 
-            $role = $role === null ? new ClientRole : ClientRole::query()->whereKey($role->getKey())->lockForUpdate()->firstOrFail();
+            $role = $role === null ? new ClientRole : ClientRole::query()->whereKey($role->getKey())->lockForWrite()->firstOrFail();
             $role->fill(['name' => $name, 'level' => $level, 'permissions' => $chosen])->save();
 
             return $role;
@@ -186,7 +186,7 @@ final class ClientAccess
     {
         DB::transaction(function () use ($role, $by): void {
             $this->actor($by, mainAdminOnly: true);
-            $locked = ClientRole::query()->whereKey($role->getKey())->lockForUpdate()->firstOrFail();
+            $locked = ClientRole::query()->whereKey($role->getKey())->lockForWrite()->firstOrFail();
 
             if (Membership::query()->where('client_role_id', $locked->getKey())->exists()) {
                 throw new ClientAccessRefused('People still hold this role. Give them another role first.');
@@ -263,7 +263,7 @@ final class ClientAccess
 
             // Lock order, as in Leavers::mark: the person's user row, then the orders waiting on a client
             // approver (ascending id), and only then the first audited write (it takes the audit head).
-            $user = $active ? null : User::query()->whereKey($locked->user_id)->lockForUpdate()->firstOrFail();
+            $user = $active ? null : User::query()->whereKey($locked->user_id)->lockForWrite()->firstOrFail();
 
             if (! $active) {
                 app(OrderApprovals::class)->lockOrdersWaitingOnClient();
@@ -285,7 +285,7 @@ final class ClientAccess
      */
     public function actor(Membership $by, ?string $permission = null, bool $mainAdminOnly = false): Membership
     {
-        $fresh = $this->signedInIs($by) ? Membership::query()->whereKey($by->getKey())->lockForUpdate()->first() : null;
+        $fresh = $this->signedInIs($by) ? Membership::query()->whereKey($by->getKey())->lockForWrite()->first() : null;
         $this->assertMayAct($fresh, $permission, $mainAdminOnly);
 
         /** @var Membership $fresh */
@@ -308,7 +308,7 @@ final class ClientAccess
             throw new ClientAccessRefused('You can’t change your own access.');
         }
 
-        $locked = Membership::query()->whereKey([$by->getKey(), $target->getKey()])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+        $locked = Membership::query()->whereKey([$by->getKey(), $target->getKey()])->orderBy('id')->lockForWrite()->get()->keyBy('id');
         $actor = $locked->get($by->getKey());
         $this->assertMayAct($actor, $permission, $mainAdminOnly);
         /** @var Membership $actor */
@@ -347,9 +347,9 @@ final class ClientAccess
      */
     private function lockAccount(int $accountId): void
     {
-        Contract::query()->whereKey($this->context->id())->lockForUpdate()->firstOrFail();
+        Contract::query()->whereKey($this->context->id())->lockForWrite()->firstOrFail();
 
-        if (! Account::query()->whereKey($accountId)->lockForUpdate()->exists()) {
+        if (! Account::query()->whereKey($accountId)->lockForWrite()->exists()) {
             throw new AuthorizationException('You don’t have permission to do that.');
         }
     }

@@ -107,7 +107,7 @@ final class AllowanceRequests
 
     private function lockPending(AllowanceAdjustmentRequest $request): AllowanceAdjustmentRequest
     {
-        $locked = AllowanceAdjustmentRequest::query()->whereKey($request->getKey())->lockForUpdate()->firstOrFail();
+        $locked = AllowanceAdjustmentRequest::query()->whereKey($request->getKey())->lockForWrite()->firstOrFail();
 
         if ($locked->status !== AllowanceAdjustmentRequest::PENDING) {
             throw new AllowanceRefused('This request has already been decided.');

@@ -34,7 +34,7 @@ class AuditChain
         // The chain head is one row, locked for the rest of the transaction. Under READ COMMITTED a
         // second writer waits and then reads the new head; under REPEATABLE READ or SERIALIZABLE it
         // fails with a serialisation error. Either way two rows can never share a predecessor.
-        $head = $connection->table('audit_chain_head')->where('id', 1)->lockForUpdate();
+        $head = $connection->table('audit_chain_head')->where('id', 1)->lockForWrite();
         $previous = $head->value('hash');
 
         if (! is_string($previous)) {

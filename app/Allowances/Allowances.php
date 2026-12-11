@@ -42,7 +42,7 @@ final class Allowances
     public function start(Membership $person): void
     {
         DB::transaction(function () use ($person): void {
-            $locked = Membership::query()->whereKey($person->getKey())->lockForUpdate()->firstOrFail();
+            $locked = Membership::query()->whereKey($person->getKey())->lockForWrite()->firstOrFail();
 
             if (! $locked->isActive()) {
                 return;
@@ -351,7 +351,7 @@ final class Allowances
                 // Locked (after the order row, before the accounts), so one approval funds at
                 // most the units it approved, however often it is used.
                 $approved = AllowanceAdjustmentRequest::query()->whereKey($request->getKey())->where('status', AllowanceAdjustmentRequest::APPROVED)
-                    ->where('membership_id', $line->membershipId)->where('order_line_id', $line->id)->lockForUpdate()->first();
+                    ->where('membership_id', $line->membershipId)->where('order_line_id', $line->id)->lockForWrite()->first();
 
                 if ($approved === null) {
                     throw new AllowanceRefused('That request isn’t an approved request to cover this item.');
@@ -439,7 +439,7 @@ final class Allowances
     {
         $ids = array_values(array_unique($ids));
         sort($ids);
-        $locked = AllowanceAccount::query()->whereKey($ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+        $locked = AllowanceAccount::query()->whereKey($ids)->orderBy('id')->lockForWrite()->get()->keyBy('id');
 
         if ($locked->count() !== count($ids)) {
             throw (new ModelNotFoundException)->setModel(AllowanceAccount::class, $ids);

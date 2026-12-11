@@ -95,7 +95,7 @@ class PersonAddress extends Model implements AuditableContract, ContractOwned, R
     public function checkRestore(?Membership $by): void
     {
         DB::transaction(function (): void {
-            Membership::query()->withTrashed()->whereKey($this->membership_id)->lockForUpdate()->first();
+            Membership::query()->withTrashed()->whereKey($this->membership_id)->lockForWrite()->first();
 
             if (static::query()->where('membership_id', $this->membership_id)->count() >= PersonAddresses::MAX_PER_PERSON) {
                 throw new RestoreRefused('This person already has '.PersonAddresses::MAX_PER_PERSON.' addresses. Delete one first.');

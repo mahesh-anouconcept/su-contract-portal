@@ -69,14 +69,14 @@ final class ClientInvitations
                 throw new AuthorizationException('You don’t have permission to do that.');
             }
 
-            if (Membership::query()->where('is_main_admin', true)->whereNull('deactivated_at')->lockForUpdate()->exists()) {
+            if (Membership::query()->where('is_main_admin', true)->whereNull('deactivated_at')->lockForWrite()->exists()) {
                 throw new ClientAccessRefused('This contract already has a main admin.');
             }
 
             // Lock order: contract row, then account row, as AccountTree does.
-            Contract::query()->whereKey($this->context->id())->lockForUpdate()->firstOrFail();
+            Contract::query()->whereKey($this->context->id())->lockForWrite()->firstOrFail();
 
-            if (! Account::query()->whereKey($accountId)->lockForUpdate()->exists()) {
+            if (! Account::query()->whereKey($accountId)->lockForWrite()->exists()) {
                 throw new ClientAccessRefused('Choose one of this contract’s accounts.');
             }
 
@@ -117,9 +117,9 @@ final class ClientInvitations
         }
 
         return DB::transaction(function () use ($found, $password): bool {
-            $membership = Membership::query()->whereKey($found->membership_id)->lockForUpdate()->firstOrFail();
-            $user = User::query()->whereKey($membership->user_id)->lockForUpdate()->firstOrFail();
-            $invitation = UserInvitation::query()->whereKey($found->getKey())->lockForUpdate()->first();
+            $membership = Membership::query()->whereKey($found->membership_id)->lockForWrite()->firstOrFail();
+            $user = User::query()->whereKey($membership->user_id)->lockForWrite()->firstOrFail();
+            $invitation = UserInvitation::query()->whereKey($found->getKey())->lockForWrite()->first();
 
             if ($invitation === null || $invitation->used_at !== null || $invitation->revoked_at !== null
                 || $invitation->hasExpired() || $user->getAttribute('activated_at') !== null || ! $membership->isActive()) {
@@ -162,7 +162,7 @@ final class ClientInvitations
      */
     private function send(Membership $membership, ?Membership $createdBy, ?Staff $staff = null, ?UserInvitation $replacing = null): void
     {
-        $locked = Membership::query()->whereKey($membership->getKey())->lockForUpdate()->firstOrFail();
+        $locked = Membership::query()->whereKey($membership->getKey())->lockForWrite()->firstOrFail();
         $user = User::query()->findOrFail($locked->user_id);
 
         if ($locked->is_recipient) {
@@ -177,7 +177,7 @@ final class ClientInvitations
             throw new ClientAccessRefused('Only people who haven’t set their password yet can be sent an invitation.');
         }
 
-        $active = UserInvitation::query()->active()->where('membership_id', $locked->getKey())->lockForUpdate()->get();
+        $active = UserInvitation::query()->active()->where('membership_id', $locked->getKey())->lockForWrite()->get();
 
         if ($replacing !== null && $active->first()?->getKey() !== $replacing->getKey()) {
             return;

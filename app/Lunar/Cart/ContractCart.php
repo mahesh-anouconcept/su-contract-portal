@@ -66,7 +66,7 @@ final class ContractCart
             $variant = ProductVariant::query()->findOrFail($this->catalogue->variant($variantId)['id']);
             $cart = $this->find($membership, lock: true) ?? $this->open($membership);
             $line = $cart->lines()->where('purchasable_type', $variant->getMorphClass())
-                ->where('purchasable_id', $variant->getKey())->lockForUpdate()->first();
+                ->where('purchasable_id', $variant->getKey())->lockForWrite()->first();
 
             if ($quantity < 1) {
                 throw new CartRefused('Add at least one.');
@@ -138,7 +138,7 @@ final class ContractCart
         $membership = $this->access->current();
 
         if ($membership !== null && $lock) {
-            $membership = Membership::query()->whereKey($membership->getKey())->lockForUpdate()->first();
+            $membership = Membership::query()->whereKey($membership->getKey())->lockForWrite()->first();
         }
 
         Gate::forUser(Auth::guard(ClientAccess::GUARD)->user())->authorize('use', Cart::class);
@@ -149,7 +149,7 @@ final class ContractCart
     private function find(Membership $membership, bool $lock = false): ?Cart
     {
         $cart = Cart::query()->where('membership_id', $membership->getKey())->whereNull('completed_at')
-            ->when($lock, fn ($query) => $query->lockForUpdate())->first();
+            ->when($lock, fn ($query) => $query->lockForWrite())->first();
         $cart?->assertMemberOnly();
 
         return $cart;
@@ -179,7 +179,7 @@ final class ContractCart
     {
         $cart = $this->find($this->member(lock: true), lock: true) ?? throw (new ModelNotFoundException)->setModel(CartLine::class, [$lineId]);
         /** @var CartLine $line */
-        $line = $cart->lines()->whereKey($lineId)->lockForUpdate()->firstOrFail();
+        $line = $cart->lines()->whereKey($lineId)->lockForWrite()->firstOrFail();
 
         return [$cart, $line];
     }

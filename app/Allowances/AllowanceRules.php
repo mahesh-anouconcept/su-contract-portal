@@ -57,7 +57,7 @@ final class AllowanceRules
                 throw new AllowanceRefused('The cover window is between 0 and 365 days.');
             }
 
-            $settings = AllowanceSettings::query()->lockForUpdate()->first() ?? new AllowanceSettings;
+            $settings = AllowanceSettings::query()->lockForWrite()->first() ?? new AllowanceSettings;
             $settings->forceFill([
                 'reset_basis' => $basis,
                 'anchor_date' => $basis === AllowanceSettings::FIXED_DATE ? $anchorDate : null,
@@ -85,7 +85,7 @@ final class AllowanceRules
                 throw new AllowanceRefused('Give the group a name of up to 60 characters.');
             }
 
-            $locked = $group === null ? new AllowanceGroup : AllowanceGroup::query()->whereKey($group->getKey())->lockForUpdate()->firstOrFail();
+            $locked = $group === null ? new AllowanceGroup : AllowanceGroup::query()->whereKey($group->getKey())->lockForWrite()->firstOrFail();
 
             $taken = AllowanceGroup::query()->when($locked->exists, fn ($query) => $query->whereKeyNot($locked->getKey()))->pluck('name');
 
@@ -125,7 +125,7 @@ final class AllowanceRules
     {
         DB::transaction(function () use ($group, $by): void {
             StaffActor::assert($by, StaffActor::SET_UP);
-            $locked = AllowanceGroup::query()->whereKey($group->getKey())->lockForUpdate()->firstOrFail();
+            $locked = AllowanceGroup::query()->whereKey($group->getKey())->lockForWrite()->firstOrFail();
 
             if (AllowanceAccount::query()->where('allowance_group_id', $locked->getKey())->exists()) {
                 throw new AllowanceRefused('People already have an allowance in this group, so it can’t be deleted. Set its rules to 0 instead.');
@@ -146,7 +146,7 @@ final class AllowanceRules
     {
         DB::transaction(function () use ($group, $rules, $by): void {
             StaffActor::assert($by, StaffActor::SET_UP);
-            $locked = AllowanceGroup::query()->whereKey($group->getKey())->lockForUpdate()->firstOrFail();
+            $locked = AllowanceGroup::query()->whereKey($group->getKey())->lockForWrite()->firstOrFail();
             $new = array_map(fn (array $rule): AllowanceRule => $this->ruleFrom($locked, $rule), $rules);
             $ambiguous = $this->ambiguities($new);
 

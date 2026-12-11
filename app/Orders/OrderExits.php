@@ -283,7 +283,7 @@ final class OrderExits
     {
         $current = $this->access->current();
         $detail = OrderDetail::query()->where('order_id', $orderId)->firstOrFail();
-        $fresh = $current !== null && $current->is($by) ? Membership::query()->whereKey($by->getKey())->lockForUpdate()->first() : null;
+        $fresh = $current !== null && $current->is($by) ? Membership::query()->whereKey($by->getKey())->lockForWrite()->first() : null;
 
         if ($fresh === null || ! $fresh->isActive() || $detail->buyer_membership_id !== $fresh->getKey()) {
             throw new AuthorizationException('You don’t have permission to do that.');

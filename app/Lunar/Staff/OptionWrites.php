@@ -53,7 +53,7 @@ final class OptionWrites
         $clean = $this->validated(['name' => self::plain($name)], ['name' => ['required', 'string', 'max:60']]);
 
         return DB::transaction(function () use ($optionId, $clean): ProductOptionValue {
-            $option = ProductOption::query()->whereKey($optionId)->lockForUpdate()->firstOrFail();
+            $option = ProductOption::query()->whereKey($optionId)->lockForWrite()->firstOrFail();
             $this->refuseDuplicate($option, $clean['name'], null);
 
             $value = new ProductOptionValue;
@@ -74,8 +74,8 @@ final class OptionWrites
         $clean = $this->validated(['name' => self::plain($name)], ['name' => ['required', 'string', 'max:60']]);
 
         return DB::transaction(function () use ($valueId, $clean): ProductOptionValue {
-            $value = ProductOptionValue::query()->whereKey($valueId)->lockForUpdate()->firstOrFail();
-            $option = ProductOption::query()->whereKey($value->product_option_id)->lockForUpdate()->firstOrFail();
+            $value = ProductOptionValue::query()->whereKey($valueId)->lockForWrite()->firstOrFail();
+            $option = ProductOption::query()->whereKey($value->product_option_id)->lockForWrite()->firstOrFail();
             $this->refuseDuplicate($option, $clean['name'], $value->getKey());
 
             $names = $value->getAttribute('name');

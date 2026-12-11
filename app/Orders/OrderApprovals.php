@@ -166,7 +166,7 @@ final class OrderApprovals
         }
 
         $step = OrderApproval::query()->where('order_id', $locked->order_id)->where('kind', OrderApproval::CLIENT_ADMIN)
-            ->where('decision', OrderApproval::PENDING)->orderBy('step')->lockForUpdate()->first();
+            ->where('decision', OrderApproval::PENDING)->orderBy('step')->lockForWrite()->first();
 
         if ($step === null) {
             return false;
@@ -313,7 +313,7 @@ final class OrderApprovals
         $round = (int) OrderApproval::query()->where('order_id', $locked->order_id)->max('round');
 
         return OrderApproval::query()->where('order_id', $locked->order_id)->where('round', $round)
-            ->where('decision', OrderApproval::PENDING)->orderBy('step')->lockForUpdate()->first();
+            ->where('decision', OrderApproval::PENDING)->orderBy('step')->lockForWrite()->first();
     }
 
     private function openStep(OrderDetail $locked, int $round, int $step, string $kind): void

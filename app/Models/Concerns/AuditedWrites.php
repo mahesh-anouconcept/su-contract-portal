@@ -178,7 +178,7 @@ trait AuditedWrites
             ? $this->newQueryWithoutScope(SoftDeletingScope::class)
             : $this->newQuery();
 
-        $current = $query->whereKey($this->getKey())->lockForUpdate()->first();
+        $current = $query->whereKey($this->getKey())->lockForWrite()->first();
 
         if ($current === null) {
             throw new StaleRecord;

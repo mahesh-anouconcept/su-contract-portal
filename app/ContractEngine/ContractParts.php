@@ -68,13 +68,13 @@ final class ContractParts
     {
         return DB::transaction(function () use ($name, $blocks, $by, $loaded): ContractPart {
             StaffActor::require($by, self::UPDATE_PERMISSION);
-            $contract = Contract::query()->whereKey($this->context->id())->lockForUpdate()->firstOrFail();
+            $contract = Contract::query()->whereKey($this->context->id())->lockForWrite()->firstOrFail();
 
             if (in_array($contract->status, [ContractStatus::Ended, ContractStatus::Archived], true)) {
                 throw new ContractRulesRefused('This contract has ended, so it can’t be changed.');
             }
 
-            $part = ContractPart::query()->where('part', $name->value)->lockForUpdate()->first();
+            $part = ContractPart::query()->where('part', $name->value)->lockForWrite()->first();
 
             if (! hash_equals(self::tokenOf($part), $loaded)) {
                 throw new ContractRulesRefused('Someone else changed this tab. Reload to see their changes.');

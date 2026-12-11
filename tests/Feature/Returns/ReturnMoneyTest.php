@@ -204,7 +204,7 @@ describe('the lock order', function () {
         signedIn($staff);
         $locks = [];
         DB::listen(function ($query) use (&$locks): void {
-            if (str_contains($query->sql, 'for update')) {
+            if (preg_match('/for (no key )?update/', $query->sql) === 1) {
                 preg_match('/from "(\w+)"/', $query->sql, $table);
                 $locks[] = $table[1] ?? '?';
             }

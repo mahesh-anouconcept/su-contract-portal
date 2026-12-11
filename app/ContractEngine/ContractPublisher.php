@@ -66,7 +66,7 @@ final class ContractPublisher
     {
         return DB::transaction(function () use ($effectiveOn, $allowanceMode, $by, $seen): ContractVersion {
             StaffActor::require($by, ContractVersions::PUBLISH_PERMISSION);
-            $contract = Contract::query()->whereKey($this->context->id())->lockForUpdate()->firstOrFail();
+            $contract = Contract::query()->whereKey($this->context->id())->lockForWrite()->firstOrFail();
 
             if (in_array($contract->status, [ContractStatus::Ended, ContractStatus::Archived], true)) {
                 throw new ContractRulesRefused('This contract has ended, so it can’t be published.');

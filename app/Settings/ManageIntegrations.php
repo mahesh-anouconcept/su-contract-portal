@@ -221,7 +221,7 @@ final class ManageIntegrations
 
     private function put(string $key, #[SensitiveParameter] string $value): void
     {
-        $row = IntegrationSetting::query()->where('key', $key)->lockForUpdate()->first();
+        $row = IntegrationSetting::query()->where('key', $key)->lockForWrite()->first();
 
         if ($row !== null && Integrations::KEYS[$key]['secret'] && ! $this->readable($row)) {
             // Saved under an earlier app key: it cannot be read, so it is removed (audited) and replaced.

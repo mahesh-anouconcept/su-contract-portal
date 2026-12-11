@@ -321,7 +321,7 @@ describe('refund requests', function () {
         DB::transaction(fn () => $failed->forceFill(['status' => RefundStatus::Failed])->save());
         $locks = [];
         DB::listen(function ($q) use (&$locks) {
-            if (str_contains($q->sql, 'for update')) {
+            if (preg_match('/for (no key )?update/', $q->sql) === 1) {
                 $locks[] = str_contains($q->sql, 'order_details') ? 'order' : (str_contains($q->sql, 'refund_requests') ? 'refund' : 'other');
             }
         });
