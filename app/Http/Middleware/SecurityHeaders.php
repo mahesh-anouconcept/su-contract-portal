@@ -1,0 +1,74 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use Closure;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Vite;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * Security headers on every response (ASVS 14.4, 14.5, 9.1.1).
+ *
+ * Enforced now: frame-ancestors (no framing), nosniff, Referrer-Policy, Permissions-Policy, HSTS
+ * (production only) and no-store on signed-in pages. The content policy is Report-Only until its
+ * enforcement date (TASKS.md), because Filament, Livewire and Alpine still render inline code
+ * that needs a nonce review. Violations go to CspReportController.
+ */
+final class SecurityHeaders
+{
+    public const REPORT_PATH = '/csp-report';
+
+    public function handle(Request $request, Closure $next): Response
+    {
+        $nonce = Vite::useCspNonce();
+
+        $response = $next($request);
+
+        $response->headers->set('X-Frame-Options', 'DENY');
+        $response->headers->set('Content-Security-Policy', "frame-ancestors 'none'");
+        $response->headers->set('Content-Security-Policy-Report-Only', self::policy($nonce));
+        $response->headers->set('X-Content-Type-Options', 'nosniff');
+        $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
+        $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), usb=(), interest-cohort=()');
+
+        if (app()->isProduction()) {
+            $response->headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+        }
+
+        if ($this->isSignedIn($request)) {
+            $response->headers->set('Cache-Control', 'no-store, private');
+            $response->headers->set('Pragma', 'no-cache');
+        }
+
+        return $response;
+    }
+
+    /** The content policy. Alpine needs 'unsafe-eval'; Stripe needs its own script, frame and connection hosts. */
+    public static function policy(string $nonce): string
+    {
+        return implode('; ', [
+            "default-src 'self'",
+            "script-src 'self' 'nonce-{$nonce}' 'unsafe-eval' https://js.stripe.com",
+            "style-src 'self' 'unsafe-inline' https://fonts.bunny.net",
+            "img-src 'self' data: blob: https:",
+            "font-src 'self' data: https://fonts.bunny.net",
+            "connect-src 'self' https://api.stripe.com",
+            'frame-src https://js.stripe.com https://hooks.stripe.com',
+            "object-src 'none'",
+            "base-uri 'self'",
+            "form-action 'self'",
+            'report-uri '.self::REPORT_PATH,
+        ]);
+    }
+
+    private function isSignedIn(Request $request): bool
+    {
+        if (! $request->hasSession()) {
+            return false;
+        }
+
+        return Auth::guard('web')->check() || Auth::guard('staff')->check();
+    }
+}

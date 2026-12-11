@@ -1,0 +1,74 @@
+<?php
+
+use App\Http\Middleware\SecurityHeaders;
+use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
+
+afterEach(fn () => SymfonyRequest::setTrustedHosts([]));
+
+it('forbids framing with X-Frame-Options and an enforced frame-ancestors', function () {
+    $response = $this->get('/login');
+
+    expect($response->headers->get('X-Frame-Options'))->toBe('DENY')
+        ->and($response->headers->get('Content-Security-Policy'))->toBe("frame-ancestors 'none'");
+});
+
+it('sets nosniff', function () {
+    expect($this->get('/login')->headers->get('X-Content-Type-Options'))->toBe('nosniff');
+});
+
+it('sets the referrer policy', function () {
+    expect($this->get('/login')->headers->get('Referrer-Policy'))->toBe('strict-origin-when-cross-origin');
+});
+
+it('sets a permissions policy that turns off camera, microphone and location', function () {
+    $policy = (string) $this->get('/login')->headers->get('Permissions-Policy');
+
+    expect($policy)->toContain('camera=()')->toContain('microphone=()')->toContain('geolocation=()');
+});
+
+it('sends the full content policy as Report-Only, with a nonce and the report address', function () {
+    $header = (string) $this->get('/login')->headers->get('Content-Security-Policy-Report-Only');
+
+    expect($header)
+        ->toContain("default-src 'self'")
+        ->toMatch("/script-src 'self' 'nonce-[A-Za-z0-9+\\/=_-]+' 'unsafe-eval' https:\\/\\/js\\.stripe\\.com/")
+        ->toContain("style-src 'self' 'unsafe-inline'")
+        ->toContain('frame-src https://js.stripe.com')
+        ->toContain('connect-src')->toContain('https://api.stripe.com')
+        ->toContain("object-src 'none'")->toContain("base-uri 'self'")->toContain("form-action 'self'")
+        ->toContain('report-uri '.SecurityHeaders::REPORT_PATH);
+});
+
+it('keeps the content policy Report-Only, never enforced', function () {
+    expect((string) $this->get('/login')->headers->get('Content-Security-Policy'))->not->toContain('default-src');
+});
+
+it('sends HSTS in production only', function () {
+    expect($this->get('/login')->headers->has('Strict-Transport-Security'))->toBeFalse();
+
+    app()->detectEnvironment(fn () => 'production');
+    $header = (string) $this->get('/login')->headers->get('Strict-Transport-Security');
+
+    expect($header)->toContain('max-age=31536000');
+});
+
+it('sends no-store on signed-in pages', function () {
+    signedIn(staffMember());
+    $response = $this->get('/admin');
+
+    expect((string) $response->headers->get('Cache-Control'))->toContain('no-store');
+});
+
+it('sets the headers on a refused request too', function () {
+    $response = $this->get('/admin');
+
+    expect($response->headers->get('X-Frame-Options'))->toBe('DENY');
+});
+
+it('redirects plain HTTP to HTTPS in .htaccess, using the server name and not the Host header', function () {
+    $rules = (string) file_get_contents(public_path('.htaccess'));
+
+    expect($rules)->toContain('RewriteCond %{HTTPS} !=on')
+        ->and($rules)->toContain('RewriteRule ^ https://%{SERVER_NAME}%{REQUEST_URI} [L,R=301]')
+        ->and($rules)->not->toContain('%{HTTP_HOST}');
+});
