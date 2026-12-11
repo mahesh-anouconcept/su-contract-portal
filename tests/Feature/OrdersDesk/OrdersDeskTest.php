@@ -6,6 +6,7 @@ use App\Filament\Staff\Pages\OrdersDesk;
 use App\Models\OrderDetail;
 use App\Support\ContractContext;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 
@@ -124,6 +125,10 @@ describe('what the desk lists', function () {
 
     it('searches by order number, person name and email, and stays inside the query budget', function () {
         signedIn(superAdmin());
+        // The search also matches emails, and a faker email can hold the digits of an order number. Letters-only emails cannot.
+        foreach (['a', 'b'] as $contract) {
+            $this->w[$contract]['eastUser']->user->forceFill(['email' => 'zq-'.Str::lower(Str::random(12)).'@example.test'])->save();
+        }
         $name = $this->w['a']['eastUser']->user->name;
 
         DB::enableQueryLog();
