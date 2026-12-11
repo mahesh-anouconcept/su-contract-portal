@@ -286,3 +286,9 @@ Paths per task are listed in each task's pull request plan.
   4. B4c (freight, decoration, pick lists), after the owner answers the freight and decoration question.
   5. CSP enforcement before 01/01/2027 (see the S2a note).
   6. A1 needs read-only Aeralife access from the owner.
+
+## Progress, 12/12/2026 (redesign)
+
+- Merged: #60 (picker modals, refund button), #63 (spend report net of refunds, Codex), #62 Redesign R1 (theme and shell), #65 Redesign R2 (dashboard and inboxes), #64 Redesign R4b (contract price grid, Codex).
+- Codex workspace is out of credits (12/12/2026). Claude builds alone, one lane, until the owner refills it.
+- Next: Redesign R3a (contract hub, people CSV import) on `claude/redesign-r3a-hub`; then R3b, R5, R7, R9, R8a, R6a, R4a, R8b (plan section 10).
