@@ -51,8 +51,16 @@ The owner or the lead, on a local database only. `migrate` first, never `migrate
 
 ## Checklist
 
-- [ ] Plan and draft PR
-- [ ] DemoSeeder
-- [ ] Tester guide
-- [ ] Tests
-- [ ] Full suite, pint, phpstan, composer audit
+- [x] Plan and draft PR
+- [x] DemoSeeder
+- [x] Tester guide
+- [x] Tests
+- [x] Full suite (1975 passed), pint, phpstan, composer audit
+
+## Findings for the lead
+
+- **Shipping real orders fails.** `ShipmentRecorder` updates order lines. Lunar's activity log rebuilds each line with Lunar's own tax-breakdown cast, which needs `currency_code` in every breakdown entry. `OrderWriter` writes its own shape without it. So no shipment, delivery or invoice can be seeded for real checkout orders. The seeder skips those steps and says so. A fix in `OrderWriter` (add `value` and `currency_code`) would unblock it.
+- **The builder and the order engine disagree.** The builder writes `who_pays.payer_model` and an `approval` block. The engine reads `who_pays.card_extras`, `employer_pays_all` and an `approvals` block. The seeder publishes a second version that carries both.
+- **No screen or rule creates product options (sizes).** The seeder opens the `write-lunar-catalogue` gate for its own run so the global writer can save them.
+- **No service creates accounts (branches).** The seeder saves them through the audited model.
+- **The super admin keeps an authenticator secret.** The database floor refuses to clear it. The key is printed once.

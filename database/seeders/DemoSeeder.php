@@ -12,6 +12,7 @@ use App\Auth\Notifications\ClientInvited;
 use App\Auth\StaffRoles;
 use App\Auth\TermsAcceptance;
 use App\Branding\ContractBranding;
+use App\ContractEngine\AccountAddresses;
 use App\ContractEngine\ContractParts;
 use App\ContractEngine\ContractPublisher;
 use App\ContractEngine\ContractVersions;
@@ -24,7 +25,9 @@ use App\Enums\OrderState;
 use App\Enums\WhoOrders;
 use App\Invoicing\BusinessDetailsStore;
 use App\Invoicing\InvoiceGenerator;
+use App\Lunar\Cart\ContractCart;
 use App\Lunar\GlobalCatalogueWriter;
+use App\Lunar\Models\ContractProduct;
 use App\Lunar\Models\OrderLine;
 use App\Lunar\Models\Product;
 use App\Lunar\Models\ProductVariant;
@@ -34,12 +37,14 @@ use App\Lunar\Staff\ProductWrites;
 use App\Lunar\Staff\StockWrites;
 use App\Lunar\Staff\VariantWrites;
 use App\Models\Account;
+use App\Models\AllowanceGroup;
 use App\Models\ClientRole;
 use App\Models\Contract;
 use App\Models\ContractVersion;
 use App\Models\Invoice;
 use App\Models\Membership;
 use App\Models\OrderDetail;
+use App\Models\PersonAddress;
 use App\Models\Role;
 use App\Models\ShipStationDispatch;
 use App\Models\User;
@@ -62,12 +67,12 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Lunar\Admin\Models\Staff;
 use Lunar\Models\Channel;
-use Spatie\LaravelBlink\BlinkFacade as Blink;
 use Lunar\Models\ProductOption;
 use Lunar\Models\ProductOptionValue;
 use Lunar\Models\ProductType;
 use PragmaRX\Google2FAQRCode\Google2FA;
 use RuntimeException;
+use Spatie\LaravelBlink\BlinkFacade as Blink;
 
 /**
  * Demo data for hand testing: three contracts (employer pays with approval, allowance, employee
@@ -142,7 +147,7 @@ final class DemoSeeder extends Seeder
         }
 
         $this->password = Str::random(20);
-        $this->resetPasswords = filter_var(env('DEMO_RESET_PASSWORDS', false), FILTER_VALIDATE_BOOLEAN);
+        $this->resetPasswords = filter_var(getenv('DEMO_RESET_PASSWORDS'), FILTER_VALIDATE_BOOLEAN);
 
         $realNotifications = Notification::getFacadeRoot();
         $defaultGuard = Auth::getDefaultDriver();
@@ -358,7 +363,11 @@ final class DemoSeeder extends Seeder
         }
     }
 
-    /** Head office and one branch, each with a delivery address. @param  array<string, mixed>  $setup */
+    /**
+     * Head office and one branch, each with a delivery address.
+     *
+     * @param  array<string, mixed>  $setup
+     */
     private function accounts(array $setup): void
     {
         foreach ([[$setup['address'], null], [$setup['branch'], 'Head office']] as [$address, $parent]) {
@@ -370,7 +379,7 @@ final class DemoSeeder extends Seeder
 
             $account = new Account(['name' => $name, 'who_orders' => WhoOrders::Both, 'parent_id' => $parent === null ? null : Account::query()->where('name', $parent)->value('id')]);
             $account->save();
-            app(\App\ContractEngine\AccountAddresses::class)->save($account, [
+            app(AccountAddresses::class)->save($account, [
                 'address_recipient' => $name, 'address_line_one' => $line, 'address_suburb' => $suburb, 'address_state' => $state,
                 'address_postcode' => $postcode, 'address_phone' => '02 9000 0000', 'is_sub_agent' => false,
             ], $this->staff());
@@ -427,10 +436,10 @@ final class DemoSeeder extends Seeder
     {
         $rules = app(AllowanceRules::class);
         $rules->saveSettings('anniversary', null, 12, 60, $this->staff());
-        $group = \App\Models\AllowanceGroup::query()->where('name', 'Tops')->first();
+        $group = AllowanceGroup::query()->where('name', 'Tops')->first();
 
         if ($group === null) {
-            $polo = (int) \App\Lunar\Models\ContractProduct::query()->whereIn('product_id', Product::query()->get()->filter(fn (Product $product): bool => $product->translateAttribute('name') === self::PRODUCTS['polo'][0])->pluck('id'))->value('product_id');
+            $polo = (int) ContractProduct::query()->whereIn('product_id', Product::query()->get()->filter(fn (Product $product): bool => $product->translateAttribute('name') === self::PRODUCTS['polo'][0])->pluck('id'))->value('product_id');
             $group = $rules->saveGroup(null, 'Tops', [$polo], $this->staff());
             $rules->saveRules($group, [['kind' => 'starter', 'quantity' => 4], ['kind' => 'replacement', 'quantity' => 4]], $this->staff());
         }
@@ -535,8 +544,8 @@ final class DemoSeeder extends Seeder
             if ($member === null) {
                 $member = $this->asClient($admin, fn (): Membership => app(ClientInvitations::class)->inviteNew($name, $email, $branch, $role->getKey(), $admin));
                 $this->accept($member, 'Employee ('.$contract->name.')');
-            } elseif ($this->resetPassword($member, 'Employee ('.$contract->name.')')) {
-                // reprinted
+            } else {
+                $this->resetPassword($member, 'Employee ('.$contract->name.')');
             }
 
             $members[$local] = $member;
@@ -544,7 +553,7 @@ final class DemoSeeder extends Seeder
 
         $this->addresses($setup, $members);
         if ($this->ordersMissing($key)) {
-            $this->withAuthenticator($admin, fn () => $this->orders($key, $contract, $admin, array_values($members), $catalogue));
+            $this->withAuthenticator($admin, fn () => $this->orders($key, $admin, array_values($members), $catalogue));
         }
     }
 
@@ -591,13 +600,18 @@ final class DemoSeeder extends Seeder
         return true;
     }
 
-    /** One delivery address per person, added by staff. @param  array<string, mixed>  $setup @param  array<string, Membership>  $members */
+    /**
+     * One delivery address per person, added by staff.
+     *
+     * @param  array<string, mixed>  $setup
+     * @param  array<string, Membership>  $members
+     */
     private function addresses(array $setup, array $members): void
     {
         $this->signInStaff();
 
         foreach (array_values($members) as $index => $member) {
-            if (\App\Models\PersonAddress::query()->where('membership_id', $member->getKey())->exists()) {
+            if (PersonAddress::query()->where('membership_id', $member->getKey())->exists()) {
                 continue;
             }
 
@@ -669,7 +683,7 @@ final class DemoSeeder extends Seeder
      * @param  list<Membership>  $employees
      * @param  array<string, array{product: Product, variants: array<string, ProductVariant>}>  $catalogue
      */
-    private function orders(string $key, Contract $contract, Membership $admin, array $employees, array $catalogue): void
+    private function orders(string $key, Membership $admin, array $employees, array $catalogue): void
     {
         $v = fn (string $product, string $size): ProductVariant => $catalogue[$product]['variants'][$size];
 
@@ -678,7 +692,7 @@ final class DemoSeeder extends Seeder
             $this->order($key.'-1', $alex, [[$v('polo', 'M'), 2]]); // waits for the client admin
             $second = $this->order($key.'-2', $sam, [[$v('trousers', '34'), 1], [$v('cap', 'One size'), 1]]);
             $this->approve($second, $admin);
-            $this->delivered($key.'-3', $alex, $admin, [[$v('vest', 'L'), 2]], $contract);
+            $this->delivered($key.'-3', $alex, $admin, [[$v('vest', 'L'), 2]]);
         }
 
         if ($key === 'allowance') {
@@ -704,7 +718,7 @@ final class DemoSeeder extends Seeder
         app(TermsAcceptance::class)->accept($user); // people who place sample orders have accepted the terms; the others see the terms page
 
         return $this->asClient($person, function () use ($person, $items, $checkoutKey): int {
-            $cart = app(\App\Lunar\Cart\ContractCart::class);
+            $cart = app(ContractCart::class);
 
             foreach ($items as [$variant, $quantity]) {
                 $cart->add($variant->getKey(), $quantity);
@@ -731,7 +745,7 @@ final class DemoSeeder extends Seeder
      *
      * @param  list<array{0: ProductVariant, 1: int}>  $items
      */
-    private function delivered(string $label, Membership $person, Membership $admin, array $items, Contract $contract): void
+    private function delivered(string $label, Membership $person, Membership $admin, array $items): void
     {
         $this->backdated(16, function () use ($label, $person, $admin, $items): void {
             $orderId = $this->order($label, $person, $items);
@@ -776,7 +790,6 @@ final class DemoSeeder extends Seeder
             app(InvoiceGenerator::class)->run();
         }
 
-        unset($contract);
     }
 
     private function orderIdFor(string $label): int
@@ -829,6 +842,5 @@ final class DemoSeeder extends Seeder
         }
 
         $out->line('Returns are not seeded: the returns feature is not on main yet.');
-        unset($out);
     }
 }
