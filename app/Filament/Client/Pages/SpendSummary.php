@@ -4,7 +4,6 @@ namespace App\Filament\Client\Pages;
 
 use App\Auth\ClientAccess;
 use App\Auth\ClientPermissions;
-use App\Orders\OrderSummary;
 use App\Orders\SpendReport;
 use BackedEnum;
 use Carbon\Exceptions\InvalidFormatException;
@@ -68,7 +67,7 @@ class SpendSummary extends Page implements HasSchemas
     {
         return $schema->components([
             EmbeddedSchema::make('form'),
-            View::make('filament.orders.spend-summary')->viewData(fn (): array => ['rows' => $this->display()]),
+            View::make('filament.orders.spend-summary')->viewData(fn (): array => ['spendRows' => $this->rows()]),
         ]);
     }
 
@@ -90,7 +89,7 @@ class SpendSummary extends Page implements HasSchemas
         ];
     }
 
-    /** @return list<array{month: string, branch: string, orders: int, employer_cents: int, card_cents: int, refunded_cents: int}> */
+    /** @return list<array{month: string, branch: string, orders: int, company_cents: int, allowance_cents: int, employer_cents: int, card_cents: int, refunded_cents: int, contract_id?: int}> read once per render */
     private function rows(): array
     {
         return app(SpendReport::class)->rows(app(ClientAccess::class)->current(), $this->date('from'), $this->date('until'));
@@ -110,18 +109,5 @@ class SpendSummary extends Page implements HasSchemas
         } catch (InvalidFormatException) {
             return null;
         }
-    }
-
-    /** @return list<array{month: string, branch: string, orders: int, employer: string, card: string, total: string}> */
-    private function display(): array
-    {
-        return array_map(fn (array $row): array => [
-            'month' => Carbon::createFromFormat('Y-m-d', $row['month'].'-01')->format('F Y'),
-            'branch' => $row['branch'],
-            'orders' => $row['orders'],
-            'employer' => OrderSummary::dollars($row['employer_cents']),
-            'card' => OrderSummary::dollars($row['card_cents']),
-            'total' => OrderSummary::dollars($row['employer_cents'] + $row['card_cents']),
-        ], $this->rows());
     }
 }

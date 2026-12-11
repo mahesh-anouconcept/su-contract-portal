@@ -1,5 +1,4 @@
 {{-- Spend by branch and month. Escaped output only. --}}
-@php($spendRows = $this->rows())
 <div class="overflow-x-auto text-sm text-gray-950 dark:text-white">
     @if ($spendRows === [])
         <p class="py-6 text-gray-500 dark:text-gray-400">No orders in this period.</p>
