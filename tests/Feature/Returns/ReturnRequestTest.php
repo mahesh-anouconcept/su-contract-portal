@@ -76,6 +76,29 @@ describe('who may ask (client)', function () {
         expect(fn () => askReturn($this->w['eastUser']->fresh(), $this->order, [$this->card => 1]))->toThrow(AuthorizationException::class);
     });
 
+    it('refuses a client admin with the permission when the wearer has left, and an active buyer when the wearer has left; staff can still ask', function () {
+        grantClientPermissions($this->w['branchAdminRole'], [P::REQUEST_RETURNS]);
+        DB::table('order_details')->where('order_id', $this->order)->update(['wearer_membership_id' => $this->w['westUser']->id]);
+        DB::table('contract_user')->where('id', $this->w['westUser']->id)->update(['deactivated_at' => now()]);
+
+        expect(fn () => askReturn($this->w['eastAdmin'], $this->order, [$this->card => 1]))->toThrow(AuthorizationException::class)
+            ->and(fn () => askReturn($this->w['eastUser']->fresh(), $this->order, [$this->card => 1]))->toThrow(AuthorizationException::class)
+            ->and(returnCount())->toBe(0);
+
+        expect(askReturn(returnStaff(), $this->order, [$this->card => 1])->requested_by_type)->toBe('staff');
+    });
+
+    it('refuses a client admin with the permission when the buyer has left, and staff can still ask', function () {
+        grantClientPermissions($this->w['branchAdminRole'], [P::REQUEST_RETURNS]);
+        markAsStaff($this->w['eastUser'], leaverStaff());
+        app(ContractContext::class)->set($this->w['contract']);
+
+        expect(fn () => askReturn($this->w['eastAdmin'], $this->order, [$this->card => 1]))->toThrow(AuthorizationException::class)
+            ->and(returnCount())->toBe(0);
+
+        expect(askReturn(returnStaff(), $this->order, [$this->card => 1])->requested_by_type)->toBe('staff');
+    });
+
     it('lets the owner staff ask on the person’s behalf', function () {
         $staff = returnStaff();
         $return = askReturn($staff, $this->order, [$this->card => 1]);

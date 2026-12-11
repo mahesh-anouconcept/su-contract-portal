@@ -324,6 +324,13 @@ final class ReturnRequests
             return false;
         }
 
+        // A leaver or deactivated buyer or wearer makes the return staff only.
+        $people = array_filter([$order->buyer_membership_id, $order->wearer_membership_id]);
+
+        if (Membership::query()->whereIn('id', $people)->whereNotNull('deactivated_at')->exists()) {
+            return false;
+        }
+
         if ($order->buyer_membership_id === $me->getKey()) {
             return true;
         }

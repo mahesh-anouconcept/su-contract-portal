@@ -198,5 +198,10 @@ Each item is a later fix task. It is not a merge condition, unless it is marked 
 ## 11C (PR #47) follow-ups (11/12/2026)
 - Done (`LeaversShipStationTest`): the leaver against ShipStation push race. Both lock the order row first.
 
-## 16B-1 (PR #48) follow-ups (11/12/2026)
-- `OrderExits::cancelRest` locks allowance accounts before its first audited write, so it takes the audit chain head after the accounts. `leave`, Leavers and `ReturnCompletion` take the head first. Align `cancelRest` in a separate task.
+## 16B-1 returns (PR #48) follow-ups (11/12/2026)
+- **Deadlock (lock order).** `Allowances::cover`, `adjust`, the allowance resets and `OrderExits::cancelRest` all lock allowance accounts before the audit head. `ReturnCompletion`, `leave` and Leavers take the audit head first. When two of them clash on the same account, Postgres aborts one. The rollback is clean and no money is lost. Fix: settle on one rule for when the audit head is taken, and align every caller.
+- **Stranded cover (main, money).** `cancelRest` on a card line that was covered before it shipped never releases the unshipped covers. One allowance unit stays charged, though it is not billed.
+- **Double subtraction.** In `Allowances::coverable`, a cover made after a return subtracts the returned covered units twice.
+- **Return emails to a leaver.** They still go to a buyer who has left. Decide whether to stop them. Keep the refunded email, because it is a money record.
+- **`return_days = 0`.** A client faulty request is refused after the delivery day and becomes staff only. This is documented and matches Fable decision 2.
+- Fixed in this PR: a client cannot request a return when the order's buyer or wearer is a leaver or deactivated. Only staff can (plan item 8).
