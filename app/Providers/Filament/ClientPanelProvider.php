@@ -22,6 +22,8 @@ use App\Http\Middleware\RequireTermsAccepted;
 use App\Http\Middleware\UsePanelGuard;
 use App\Support\ContractContext;
 use App\Support\FeatureManifests;
+use App\Support\ShellTheme;
+use Filament\FontProviders\LocalFontProvider;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -94,7 +96,9 @@ class ClientPanelProvider extends PanelProvider
             ->brandLogo(fn (): string => $this->logoUrl())
             ->brandLogoHeight('3rem')
             ->favicon(fn (): string => asset('images/brand/icon.png'))
-            ->colors(['primary' => '#242256'])
+            ->colors(ShellTheme::colors())
+            ->font(ShellTheme::FONT, provider: LocalFontProvider::class)
+            ->viteTheme(ShellTheme::PORTAL_THEME)
             ->login(Login::class)
             // Each feature declares its own pages and resources in app/Features.
             ->pages(array_keys($features->clientPages()))

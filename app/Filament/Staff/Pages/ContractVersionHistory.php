@@ -33,11 +33,11 @@ class ContractVersionHistory extends Page implements HasTable
 
     protected static ?string $title = 'Contract versions';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Contracts';
+    protected static string|UnitEnum|null $navigationGroup = 'Manage';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-document-duplicate';
 
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 7;
 
     public static function canAccess(): bool
     {

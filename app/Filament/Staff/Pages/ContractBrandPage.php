@@ -37,11 +37,11 @@ class ContractBrandPage extends Page
 
     protected static ?string $title = 'Contract branding';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Contracts';
+    protected static string|UnitEnum|null $navigationGroup = 'Manage';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-paint-brush';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 10;
 
     public static function canAccess(): bool
     {

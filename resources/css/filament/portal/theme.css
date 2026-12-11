@@ -1,0 +1,8 @@
+@import '../../../../vendor/filament/filament/resources/css/theme.css';
+@import '../../tokens.css';
+@import '../shell.css';
+
+@source '../../../../app/Filament/**/*';
+@source '../../../../app/Lunar/**/*';
+@source '../../../../resources/views/**/*';
+@source '../../../../vendor/lunarphp/lunar/resources/views/**/*';

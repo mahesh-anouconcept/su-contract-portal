@@ -3,6 +3,7 @@
 namespace App\Branding;
 
 use App\Models\Contract;
+use App\Support\ShellTheme;
 use Filament\Support\Colors\ColorManager;
 use Filament\Support\Facades\FilamentColor;
 
@@ -16,7 +17,8 @@ final class ClientTheme
     {
         $brand = ContractBrand::for($contract);
 
-        $colours = ['primary' => $brand->primary];
+        // The house navy keeps the designed shade scale; a contract's own colour gets Filament's generated one.
+        $colours = ['primary' => strtolower($brand->primary) === strtolower(ShellTheme::NAVY) ? ShellTheme::PRIMARY : $brand->primary];
 
         if ($brand->accent !== null) {
             $colours['info'] = $brand->accent;

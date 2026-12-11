@@ -47,11 +47,11 @@ class InvoicesPage extends Page implements HasTable
 
     protected static ?string $navigationLabel = 'Invoices';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Orders';
+    protected static string|UnitEnum|null $navigationGroup = 'Work';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-document-text';
 
-    protected static ?int $navigationSort = 5;
+    protected static ?int $navigationSort = 4;
 
     public static function canAccess(): bool
     {
@@ -95,7 +95,7 @@ class InvoicesPage extends Page implements HasTable
                 TextColumn::make('number')->label('Number')->state(fn (Invoice $record): string => $record->number ?? 'Draft')->searchable(),
                 TextColumn::make('kind')->label('Type')->state(fn (Invoice $record): string => InvoiceStatus::kindLabel($record)),
                 TextColumn::make('billing_day')->label('Billing day')->date('j M Y'),
-                TextColumn::make('status')->label('Status')->badge()->color('gray')->state(fn (Invoice $record): string => InvoiceStatus::label($record)),
+                TextColumn::make('status')->label('Status')->badge()->color(fn (string $state, Invoice $record): string => InvoiceStatus::color($record))->state(fn (Invoice $record): string => InvoiceStatus::label($record)),
                 TextColumn::make('total_cents')->label('Total')->state(fn (Invoice $record): string => Cents::format($record->total_cents)),
                 TextColumn::make('balance')->label('Still owed')->state(fn (Invoice $record): string => $record->status === Invoice::SENT && ! $record->isCreditNote() ? Cents::format(InvoicePayments::balance($record)) : '—'),
                 TextColumn::make('due_on')->label('Due')->date('j M Y')->placeholder('—'),

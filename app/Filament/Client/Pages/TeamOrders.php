@@ -76,7 +76,7 @@ class TeamOrders extends Page implements HasTable
             ->columns([
                 TextColumn::make('order_id')->label('Order')->prefix('#')->sortable(),
                 TextColumn::make('created_at')->label('Date')->dateTime('j M Y', 'Australia/Sydney')->sortable(),
-                TextColumn::make('state')->label('Status')->badge()->formatStateUsing(fn (OrderState $state): string => $state->label()),
+                TextColumn::make('state')->label('Status')->badge()->color(fn (OrderState $state): string => $state->color())->formatStateUsing(fn (OrderState $state): string => $state->label()),
                 TextColumn::make('buyer.user.name')->label('Placed by'),
                 TextColumn::make('wearer.user.name')->label('For'),
                 TextColumn::make('wearer.account.name')->label('Branch'),

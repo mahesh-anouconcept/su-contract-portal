@@ -56,11 +56,11 @@ class StaffReports extends Page implements HasSchemas, HasTable
 
     protected static ?string $navigationLabel = 'Reports';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Reports and activity';
+    protected static string|UnitEnum|null $navigationGroup = 'Manage';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-chart-bar';
 
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 6;
 
     /** @var array<string, mixed> */
     public ?array $data = [];

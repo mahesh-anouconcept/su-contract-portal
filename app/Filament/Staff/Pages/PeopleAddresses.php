@@ -36,11 +36,11 @@ class PeopleAddresses extends Page implements HasTable
 
     protected static ?string $title = 'People’s addresses';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Contracts';
+    protected static string|UnitEnum|null $navigationGroup = 'Manage';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-home';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 9;
 
     public static function canAccess(): bool
     {

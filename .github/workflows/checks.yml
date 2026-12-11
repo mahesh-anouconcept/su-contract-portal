@@ -59,6 +59,9 @@ jobs:
           npm ci --ignore-scripts --no-fund
           npm audit --audit-level=high
 
+      - name: Build the panel themes (the release uploads this same public/build folder; cPanel has no Node)
+        run: npm run build
+
       - name: Create the non-owner app role used by audit tests
         env:
           PGPASSWORD: postgres

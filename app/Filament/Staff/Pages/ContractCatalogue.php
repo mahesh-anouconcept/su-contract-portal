@@ -46,13 +46,13 @@ class ContractCatalogue extends Page implements HasSchemas, HasTable
 
     protected static ?string $slug = 'contract-catalogue';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Catalogue';
+    protected static string|UnitEnum|null $navigationGroup = 'Manage';
 
     protected static ?string $navigationLabel = 'Contract catalogue';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-currency-dollar';
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $title = 'Contract catalogue';
 

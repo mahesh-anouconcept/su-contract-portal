@@ -40,11 +40,11 @@ class AccountsPage extends Page implements HasTable
 
     protected static ?string $title = 'Accounts';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Contracts';
+    protected static string|UnitEnum|null $navigationGroup = 'Manage';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-building-office-2';
 
-    protected static ?int $navigationSort = 4;
+    protected static ?int $navigationSort = 11;
 
     public static function canAccess(): bool
     {

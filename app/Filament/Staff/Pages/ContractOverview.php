@@ -32,11 +32,11 @@ class ContractOverview extends Page
 
     protected static ?string $navigationLabel = 'Contract overview';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Reports and activity';
+    protected static string|UnitEnum|null $navigationGroup = 'Manage';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-presentation-chart-line';
 
-    protected static ?int $navigationSort = 0;
+    protected static ?int $navigationSort = 2;
 
     public static function canAccess(): bool
     {

@@ -45,7 +45,7 @@ class DispatchPage extends Page implements HasTable
 
     protected static ?string $title = 'Dispatch';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Orders';
+    protected static string|UnitEnum|null $navigationGroup = 'Work';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-truck';
 

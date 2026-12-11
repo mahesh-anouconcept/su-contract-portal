@@ -1,0 +1,74 @@
+/*
+ * Design tokens from the approved Figma design v1 (foundations page). Both panel themes import this file.
+ * Fonts are self-hosted (SIL Open Font License), so the content security policy needs no font host.
+ */
+@font-face {
+    font-family: 'Inter Variable';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 900;
+    src: url('../fonts/inter-latin-wght-normal.woff2') format('woff2-variations');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+    font-family: 'Inter Variable';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 900;
+    src: url('../fonts/inter-latin-ext-wght-normal.woff2') format('woff2-variations');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+:root {
+    --gray-25: #fbfbfc;
+    --gray-50: #f6f7f9;
+    --gray-100: #eef0f3;
+    --gray-200: #e4e7ec;
+    --gray-300: #d0d5dd;
+    --gray-400: #98a2b3;
+    --gray-500: #667085;
+    --gray-600: #475467;
+    --gray-700: #344054;
+    --gray-800: #1d2939;
+    --gray-900: #0e1726;
+
+    --navy-50: #eeeef8;
+    --navy-100: #dcdcf0;
+    --navy-200: #b9b8e0;
+    --navy-500: #4b48a0;
+    --navy-700: #302d73;
+    --navy-800: #242256;
+    --navy-900: #1a1840;
+
+    --leaf-50: #f3f8ea;
+    --leaf-500: #8fb949;
+    --leaf-700: #5e8a24;
+
+    /* Semantic tokens. The brand slot is the only part a client contract may change. */
+    --bg-canvas: var(--gray-50);
+    --bg-surface: #ffffff;
+    --bg-subtle: var(--gray-25);
+    --bg-muted: var(--gray-100);
+    --border-default: var(--gray-200);
+    --border-subtle: var(--gray-100);
+    --text-primary: var(--gray-900);
+    --text-secondary: var(--gray-600);
+    --text-tertiary: var(--gray-500);
+    --brand-primary: var(--navy-800);
+    --brand-subtle: var(--navy-50);
+    --brand-accent: var(--leaf-500);
+
+    --shadow-raised: 0 1px 2px #1018280d;
+    --shadow-card: 0 1px 3px #1018280f, 0 1px 2px #1018280a;
+    --shadow-popover: 0 4px 8px -2px #1018280f, 0 12px 24px -4px #10182814;
+    --shadow-modal: 0 8px 16px -4px #1018280f, 0 24px 48px -12px #10182824;
+    --focus-ring: 0 0 0 3px #3a6ff047;
+}
+
+@theme {
+    --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji';
+    --color-leaf-50: #f3f8ea;
+    --color-leaf-500: #8fb949;
+    --color-leaf-700: #5e8a24;
+}
