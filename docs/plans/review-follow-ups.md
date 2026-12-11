@@ -283,3 +283,6 @@ Each item is a later fix task. It is not a merge condition, unless it is marked 
 ## B4b journeys (PR #57) follow-ups (11/12/2026)
 - **Checkout page wording:** a person with no ordering choice (for example `others` for someone who may only order for themselves) sees "This action is unauthorized." from the cart's gate. It is safe, but it should say why in plain words.
 - **Search tests:** `assertDontSee` on a faker name (for example `AllowanceScreensTest.php:51`) can fail if one name holds another. It is rare. Give those people fixed names if it ever flakes.
+
+## B4b review (PR #57) follow-ups (11/12/2026)
+- **Route `demoWorld` setup through real services.** Today `demoWorld` and `shopWorld` write the setup rows directly (catalogue, prices, allowance groups and rules, addresses, accounts, memberships). Only the onboarding journey uses real services for setup.

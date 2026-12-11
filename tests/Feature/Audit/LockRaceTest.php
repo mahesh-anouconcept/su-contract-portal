@@ -23,10 +23,10 @@ use Illuminate\Support\Str;
 pest()->group('two-connections');
 
 /** @return array{0: string, 1: int, 2: int} the database name, the contract id and the account id */
-function raceDatabase(): array
+function raceDatabase(?string &$database = null): array
 {
     $base = config('database.connections.pgsql');
-    $database = 'su_portal_race_'.Str::lower(Str::random(8));
+    $database = 'su_portal_race_'.Str::lower(Str::random(8)); // set by reference, so a failed setup is still dropped
     config([
         'database.connections.race_admin' => $base,
         'database.connections.race_a' => [...$base, 'database' => $database],
@@ -46,7 +46,7 @@ function raceDatabase(): array
     return [$database, $contract, $account];
 }
 
-function raceCleanup(string $database, string $testConnection): void
+function raceCleanup(?string $database, string $testConnection): void
 {
     DB::setDefaultConnection($testConnection);
     app(ContractContext::class)->clear();
@@ -55,7 +55,10 @@ function raceCleanup(string $database, string $testConnection): void
         DB::connection($name)->disconnect();
     }
 
-    DB::connection('race_admin')->statement('drop database if exists '.$database.' with (force)');
+    if ($database !== null) {
+        DB::connection('race_admin')->statement('drop database if exists '.$database.' with (force)');
+    }
+
     DB::connection('race_admin')->disconnect();
     DB::purge('race_a');
     DB::purge('race_admin');
@@ -94,7 +97,7 @@ function finishRaceWorker(array $worker): array
     $code = proc_close($worker['process']);
     $lines = array_values(array_filter(array_map('trim', explode("\n", (string) $output))));
 
-    return ['lines' => $lines, 'exit' => $code, 'commit' => collect($lines)->first(fn (string $l): bool => str_starts_with($l, 'COMMIT ')), 'error' => collect($lines)->first(fn (string $l): bool => str_starts_with($l, 'ERROR '))];
+    return ['lines' => $lines, 'exit' => $code, 'waited' => in_array('WAITED', $lines, true), 'commit' => collect($lines)->first(fn (string $l): bool => str_starts_with($l, 'COMMIT ')), 'error' => collect($lines)->first(fn (string $l): bool => str_starts_with($l, 'ERROR '))];
 }
 
 function commitTimeOf(?string $line): float
@@ -104,9 +107,10 @@ function commitTimeOf(?string $line): float
 
 it('does not deadlock an audited write against a contract held for write, and waits its turn on the audit chain', function () {
     $testConnection = DB::getDefaultConnection();
-    [$database, $contract, $account] = raceDatabase();
+    $database = null;
 
     try {
+        [$database, $contract, $account] = raceDatabase($database);
         $race = DB::connection('race_a');
         $race->statement("set lock_timeout = '20s'");
 
@@ -122,7 +126,7 @@ it('does not deadlock an audited write against a contract held for write, and wa
         $other = finishRaceWorker($worker);
 
         // No deadlock on either side, and this write came after the other session's commit: it waited for the head, it did not skip the queue.
-        expect($other['error'])->toBeNull()->and($other['exit'])->toBe(0)->and($other['commit'])->not->toBeNull()
+        expect($other['error'])->toBeNull()->and($other['exit'])->toBe(0)->and($other['waited'])->toBeTrue()->and($other['commit'])->not->toBeNull()
             ->and($returned)->toBeGreaterThanOrEqual(commitTimeOf($other['commit']))
             ->and($race->table('allowance_groups')->where('contract_id', $contract)->count())->toBe(1)
             ->and(app(AuditChain::class)->problem())->toBeNull();
@@ -133,9 +137,10 @@ it('does not deadlock an audited write against a contract held for write, and wa
 
 it('control: the same race does deadlock when the contract is held with FOR UPDATE, so the test can fail', function () {
     $testConnection = DB::getDefaultConnection();
-    [$database, $contract, $account] = raceDatabase();
+    $database = null;
 
     try {
+        [$database, $contract, $account] = raceDatabase($database);
         $race = DB::connection('race_a');
         $race->statement("set lock_timeout = '20s'");
         $race->beginTransaction();
@@ -162,9 +167,10 @@ it('control: the same race does deadlock when the contract is held with FOR UPDA
 
 it('serialises two writers of one contract: an account closed in flight is gone when the waiting writer gets the lock', function () {
     $testConnection = DB::getDefaultConnection();
-    [$database, $contract, $account] = raceDatabase();
+    $database = null;
 
     try {
+        [$database, $contract, $account] = raceDatabase($database);
         $race = DB::connection('race_a');
         $race->statement("set lock_timeout = '20s'");
 
@@ -176,7 +182,7 @@ it('serialises two writers of one contract: an account closed in flight is gone 
         $race->commit();
         $other = finishRaceWorker($worker);
 
-        expect($other['error'])->toBeNull()->and($other['exit'])->toBe(0)
+        expect($other['error'])->toBeNull()->and($other['exit'])->toBe(0)->and($other['waited'])->toBeTrue()
             ->and($returned)->toBeGreaterThanOrEqual(commitTimeOf($other['commit']))
             ->and($attached)->toBe([]); // the attach sees the account gone, instead of landing on it
     } finally {
