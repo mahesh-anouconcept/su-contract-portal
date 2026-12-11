@@ -5,7 +5,9 @@ namespace App\Orders;
 use App\Allowances\StaffActor;
 use App\Auth\ClientAccess;
 use App\Auth\ClientPermissions;
+use App\Auth\StaffContracts;
 use App\ContractEngine\TimeWindows;
+use App\Emails\EmailLink;
 use App\Emails\OrderEmails;
 use App\Enums\ApprovalMode;
 use App\Enums\OrderState;
@@ -13,9 +15,11 @@ use App\Models\Account;
 use App\Models\Membership;
 use App\Models\OrderApproval;
 use App\Models\OrderDetail;
+use App\Notifications\ApprovalPassedToStaff;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Lunar\Admin\Models\Staff;
 
 /**
@@ -124,6 +128,94 @@ final class OrderApprovals
             && $approver->getKey() !== $wearerId
             && $this->access->can($approver, ClientPermissions::APPROVE_ORDERS)
             && $this->access->canSee($approver, $buyer);
+    }
+
+    /**
+     * The orders that have a client step open, in ascending order id. A caller that must re-route
+     * them (a person left, or was deactivated) locks all of them in this order first, then calls
+     * rerouteIfNoApprover() on each, so the lock order holds (Task 11C).
+     *
+     * @return list<int>
+     */
+    public function ordersWaitingOnClient(): array
+    {
+        return OrderApproval::query()->where('kind', OrderApproval::CLIENT_ADMIN)->where('decision', OrderApproval::PENDING)
+            ->distinct()->orderBy('order_id')->pluck('order_id')->map(fn (mixed $id): int => (int) $id)->all();
+    }
+
+    /** Locks every order with a client step open, in ascending id, before any audited write. Inside a transaction. */
+    public function lockOrdersWaitingOnClient(): void
+    {
+        foreach ($this->ordersWaitingOnClient() as $orderId) {
+            $this->states->lock($orderId);
+        }
+    }
+
+    /**
+     * Sends a locked order's open client step to Southern Uniforms if nobody on the client's side
+     * may decide it any more (the last approver left or was deactivated). The step's time starts
+     * again, the change is audited with the step, and the staff who may approve are told. Returns
+     * false, changing nothing, if the step is not open or an approver is still there. The caller
+     * holds the order lock inside a transaction.
+     */
+    public function rerouteIfNoApprover(OrderDetail $locked): bool
+    {
+        if ($locked->state !== OrderState::AwaitingApproval) {
+            return false;
+        }
+
+        $step = OrderApproval::query()->where('order_id', $locked->order_id)->where('kind', OrderApproval::CLIENT_ADMIN)
+            ->where('decision', OrderApproval::PENDING)->orderBy('step')->lockForUpdate()->first();
+
+        if ($step === null) {
+            return false;
+        }
+
+        $buyer = $locked->buyer_membership_id === null ? null : Membership::query()->find($locked->buyer_membership_id);
+
+        if ($buyer !== null && $this->hasClientApprover($buyer, $locked->wearer_membership_id)) {
+            return false;
+        }
+
+        $step->forceFill(['kind' => OrderApproval::SU, 'expires_at' => TimeWindows::of($locked->version)->approvalExpiresAt(now())])->save();
+        $this->tellStaff($locked);
+
+        return true;
+    }
+
+    /**
+     * Re-routes every open client step in the contract that has no approver left. For a plain
+     * deactivation; a person leaving locks the orders itself (Leavers). Runs inside a transaction.
+     *
+     * @return list<int> the orders re-routed
+     */
+    public function rerouteAllWithoutApprover(): array
+    {
+        $done = [];
+
+        foreach ($this->ordersWaitingOnClient() as $orderId) {
+            if ($this->rerouteIfNoApprover($this->states->lock($orderId))) {
+                $done[] = $orderId;
+            }
+        }
+
+        return $done;
+    }
+
+    private function tellStaff(OrderDetail $order): void
+    {
+        $staff = StaffContracts::recipientsFor($order->contract_id, self::APPROVE_PERMISSION);
+
+        if ($staff->isEmpty()) {
+            return;
+        }
+
+        Notification::send($staff, new ApprovalPassedToStaff(
+            $order->contract_id,
+            '#'.$order->order_id,
+            $order->employer_total_cents + $order->card_total_cents,
+            EmailLink::to('staff-approvals', 7),
+        ));
     }
 
     private function decide(int $orderId, Staff|Membership $by, bool $approve, ?string $text): void

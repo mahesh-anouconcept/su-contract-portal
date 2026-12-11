@@ -29,8 +29,10 @@ return [
                 'Create:Membership' => 'Invite a contract’s main client admin',
                 'ViewAny:PersonAddress' => 'See people’s delivery addresses',
                 'Update:PersonAddress' => 'Add and change people’s delivery addresses',
+                'Leave:Membership' => 'Mark a person as a leaver, and undo it',
+                'Erase:Membership' => 'Remove a leaver’s personal data now (needs a fresh code)',
             ],
         ],
     ],
-    'action_only' => ['Create:Membership', 'ViewAny:PersonAddress', 'Update:PersonAddress'],
+    'action_only' => ['Create:Membership', 'ViewAny:PersonAddress', 'Update:PersonAddress', 'Leave:Membership', 'Erase:Membership'],
 ];

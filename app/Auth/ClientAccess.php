@@ -8,6 +8,7 @@ use App\Models\Account;
 use App\Models\ClientRole;
 use App\Models\Membership;
 use App\Models\User;
+use App\Orders\OrderApprovals;
 use App\Support\ContractContext;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
@@ -249,15 +250,28 @@ final class ClientAccess
         DB::transaction(function () use ($target, $active, $by): void {
             [, $locked] = $this->lockActorAndTarget($by, $target, ClientPermissions::DEACTIVATE_PEOPLE);
 
+            if ($active && $locked->left_on !== null) {
+                throw new ClientAccessRefused('This person has left. Contact Southern Uniforms if they have come back.');
+            }
+
             if ($locked->isActive() === $active) {
                 return;
             }
 
-            $locked->forceFill(['deactivated_at' => $active ? null : now()])->save();
+            // Lock order, as in Leavers::mark: the person's user row, then the orders waiting on a client
+            // approver (ascending id), and only then the first audited write (it takes the audit head).
+            $user = $active ? null : User::query()->whereKey($locked->user_id)->lockForUpdate()->firstOrFail();
 
             if (! $active) {
-                $user = User::query()->whereKey($locked->user_id)->lockForUpdate()->firstOrFail();
+                app(OrderApprovals::class)->lockOrdersWaitingOnClient();
+            }
+
+            $locked->forceFill(['deactivated_at' => $active ? null : now()])->save();
+
+            if ($user !== null) {
                 $user->forceFill(['session_version' => $user->session_version + 1])->save();
+                // Task 11C: an order that waited only on this person now waits for Southern Uniforms.
+                app(OrderApprovals::class)->rerouteAllWithoutApprover();
             }
         });
     }

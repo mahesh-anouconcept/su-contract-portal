@@ -13,6 +13,7 @@ final class EmailLink
         'orders' => 'filament.portal.pages.orders',
         'approvals' => 'filament.portal.pages.approvals',
         'my-details' => 'filament.portal.pages.my-details',
+        'staff-approvals' => 'filament.lunar.pages.order-approvals',
         'invoices' => 'filament.portal.pages.invoices',
         'returns' => 'filament.portal.pages.returns',
     ];

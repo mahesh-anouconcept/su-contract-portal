@@ -7,6 +7,7 @@ use App\Auth\Notifications\StaffInvited;
 use App\Enums\EmailType;
 use App\Models\Contract;
 use App\Notifications\AddressReminder;
+use App\Notifications\ApprovalPassedToStaff;
 use App\Notifications\ApprovalRequest;
 use App\Notifications\ApprovalResult;
 use App\Notifications\CardReceipt;
@@ -37,6 +38,7 @@ final class SampleEmails
         return match ($type) {
             EmailType::OrderConfirmation => new OrderConfirmation(self::need($id), 'SAMPLE-1001', $lines, 9500, '1 Sample Street, Sampletown NSW 2000', $url, true),
             EmailType::ApprovalRequest => new ApprovalRequest(self::need($id), 'Sample Buyer', 'SAMPLE-1001', $lines, 9500, $url, true),
+            EmailType::ApprovalPassedToStaff => new ApprovalPassedToStaff(self::need($id), 'SAMPLE-1001', 9500, $url, true),
             EmailType::ApprovalResult => new ApprovalResult(self::need($id), 'SAMPLE-1001', true, $url, true),
             EmailType::Shipped => new OrderShipped(self::need($id), 'SAMPLE-1001', 'Sample Carrier', 'SAMPLE123', $url, true),
             EmailType::InvoiceSent => new InvoiceSent(self::need($id), 'INV-SAMPLE', 9500, now()->addDays(14), $url, true),

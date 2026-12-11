@@ -32,6 +32,9 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property bool $can_restore
  * @property bool $is_recipient a person ordered for who never signs in (App\Auth\Recipients)
  * @property Carbon|null $deactivated_at
+ * @property Carbon|null $left_on the Sydney date the person left (Task 11C); set only on a deactivated person
+ * @property string|null $left_by_type client|staff
+ * @property Carbon|null $personal_data_removed_at when the name and email were de-identified
  * @property Carbon|null $started_on the start date anniversary allowance periods count from
  * @property string|null $department
  * @property string|null $employment_type
@@ -62,6 +65,8 @@ class Membership extends Model implements AuditableContract, ContractOwned, Reco
             'can_restore' => 'boolean',
             'is_recipient' => 'boolean',
             'deactivated_at' => 'datetime',
+            'left_on' => 'date',
+            'personal_data_removed_at' => 'datetime',
             'started_on' => 'date',
             'address_reminder_sent_at' => 'datetime',
         ];
@@ -137,6 +142,10 @@ class Membership extends Model implements AuditableContract, ContractOwned, Reco
         // One live place per person, across contracts: a plain existence check, no other contract's data is read.
         if (DB::table($this->getTable())->where('user_id', $this->user_id)->whereNull('deleted_at')->where('id', '!=', $this->getKey())->exists()) {
             throw new RestoreRefused('This person already has a live place in a contract, so restoring this one would clash.');
+        }
+
+        if ($this->left_on !== null) {
+            throw new RestoreRefused('This person has left. Restoring them would bring back a leaver.');
         }
 
         if ($by !== null && $this->is_main_admin) {
