@@ -324,7 +324,8 @@ describe('refund notice', function () {
     it('is not sent when the refund fails', function () {
         app(RefundReconciler::class)->apply(($this->refund)('failed'));
 
-        expect(DB::table('jobs')->count())->toBe(0);
+        // The payer gets no refund notice. The failed refund does raise a payment alert, which is now emailed to the super admins (S2a).
+        expect(implode("\n", drainOrderEmails()))->not->toContain('Refund for order')->toContain('Security alert: Payment needs a person');
     });
 
     it('is not sent when the settlement is rolled back', function () {

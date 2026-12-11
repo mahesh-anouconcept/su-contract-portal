@@ -3,6 +3,7 @@
 namespace App\Lunar\Http;
 
 use App\Auth\PanelAccess;
+use App\Auth\SessionLimits;
 use App\Support\FeatureManifests;
 use Closure;
 use Filament\Facades\Filament;
@@ -14,7 +15,8 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Runs on every authenticated staff panel request, Livewire updates included (persistent).
  * - Runs before the panel's access gate. A session whose stored session version differs from the
- *   person's current one (deactivation advances it) is signed out, even while they are deactivated.
+ *   person's current one (deactivation advances it) is signed out, even while they are deactivated. So is a session past
+ *   the idle or absolute limit (SessionLimits).
  * - Only active staff holding a role on the `staff` guard get past it (Lunar lets any staff in).
  * - Until MFA is enrolled, only the MFA setup page and sign-out are reachable.
  * - With MFA, only the (empty) dashboard, the screens that features declare in their manifest
@@ -83,7 +85,8 @@ final class StaffPanelAccess
     private function sessionRevoked(Request $request, mixed $staff): bool
     {
         return $staff !== null
-            && (int) $request->session()->get(self::SESSION_VERSION, 0) !== (int) $staff->getAttribute('session_version');
+            && ((int) $request->session()->get(self::SESSION_VERSION, 0) !== (int) $staff->getAttribute('session_version')
+                || SessionLimits::expired($request));
     }
 
     /** Does the class serving this route belong to the page or resource that declares the route? */

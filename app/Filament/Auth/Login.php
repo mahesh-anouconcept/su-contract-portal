@@ -6,6 +6,8 @@ use App\Auth\ClientMembership;
 use App\Auth\PanelAccess;
 use App\Branding\ClientTheme;
 use App\Branding\SignInBrand;
+use App\Security\SecurityAlerts;
+use App\Security\SecurityEvents;
 use DanHarrin\LivewireRateLimiting\Exceptions\TooManyRequestsException;
 use Filament\Auth\Http\Responses\Contracts\LoginResponse;
 use Filament\Auth\Pages\Login as FilamentLogin;
@@ -51,6 +53,7 @@ class Login extends FilamentLogin
             $response = parent::authenticate();
         } catch (ValidationException $exception) {
             RateLimiter::hit($key, self::ACCOUNT_DECAY_SECONDS);
+            $this->auditFailure();
 
             throw $exception;
         }
@@ -60,6 +63,29 @@ class Login extends FilamentLogin
         }
 
         return $response;
+    }
+
+    /**
+     * Audits the failure (ASVS 7.2.1): a wrong code when the one-time code step was showing, otherwise a
+     * wrong password or an account that may not sign in. The 10th failure also writes the lockout and
+     * alerts the super admins. Rows hold a hashed email, never a password or code.
+     */
+    private function auditFailure(): void
+    {
+        $guard = Filament::getAuthGuard();
+        $email = (string) ($this->data['email'] ?? '');
+        $key = $this->accountThrottleKey();
+
+        SecurityEvents::record(filled($this->userUndertakingMultiFactorAuthentication) ? 'mfa_code_failed' : 'sign_in_failed', $guard, $email);
+
+        if (RateLimiter::attempts($key) === self::ACCOUNT_MAX_FAILURES) {
+            SecurityEvents::record('account_locked', $guard, $email);
+            SecurityAlerts::raise(
+                'lockout:'.$key,
+                'Repeated failed sign-ins locked an account',
+                ['Panel: '.$guard, 'The account was locked for 15 minutes after '.self::ACCOUNT_MAX_FAILURES.' failures.', 'See the activity log for the event.'],
+            );
+        }
     }
 
     /** No "remember me": a long-lived cookie would skip both the password and the app code. */

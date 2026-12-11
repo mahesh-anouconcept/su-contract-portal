@@ -3,6 +3,7 @@
 use App\Http\Controllers\BrandedSignInController;
 use App\Http\Controllers\BrandLogoController;
 use App\Http\Controllers\ClientInvitationController;
+use App\Http\Controllers\CspReportController;
 use App\Http\Controllers\EmailLinkController;
 use App\Http\Controllers\ShipStationWebhookController;
 use App\Http\Controllers\StaffInvitationController;
@@ -48,7 +49,10 @@ Route::get('email-link/{page}', EmailLinkController::class)
 // Stripe's webhook: CSRF-exempt (see bootstrap/app.php); the controller verifies the signature
 // over the raw body. Register this URL with Stripe for payment_intent.succeeded,
 // payment_intent.payment_failed, payment_intent.canceled, charge.refunded, refund.updated and refund.failed.
-Route::post('stripe/webhook', StripeWebhookController::class)->name('stripe.webhook');
+Route::post('stripe/webhook', StripeWebhookController::class)->middleware('throttle:120,1')->name('stripe.webhook');
+
+// Browsers post content-policy violation reports here (Report-Only mode). Rate- and size-limited; see CspReportController.
+Route::post('csp-report', CspReportController::class)->middleware('throttle:20,1')->name('csp-report');
 
 // ShipStation's webhook: CSRF-exempt (see bootstrap/app.php). The throttle runs before the controller
 // checks the secret token in the address. The body is never read: the webhook only asks for a poll.
