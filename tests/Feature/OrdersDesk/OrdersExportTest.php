@@ -143,10 +143,10 @@ describe('limits', function () {
 
     it('writes the audit row before the first byte, with who, the filters and the row count', function () {
         $admin = signedIn(superAdmin());
-        $response = app(OrdersExport::class)->download($admin, $this->a->id, 'awaiting_approval', 'Rose');
+        $response = app(OrdersExport::class)->download($admin, $this->a->id, 'awaiting_approval', 'Zq-no-such-person');
 
         $row = DB::table('audits')->where('event', 'orders_exported')->first(); // before the response is sent
-        expect($row->user_id)->toBe($admin->id)->and(json_decode($row->new_values, true))->toBe(['rows' => 0, 'contract_id' => $this->a->id, 'state' => 'awaiting_approval', 'search' => 'Rose'])
+        expect($row->user_id)->toBe($admin->id)->and(json_decode($row->new_values, true))->toBe(['rows' => 0, 'contract_id' => $this->a->id, 'state' => 'awaiting_approval', 'search' => 'Zq-no-such-person']) // a search no faker name can match
             ->and($response)->not->toBeNull();
     });
 });
