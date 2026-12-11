@@ -20,7 +20,11 @@ use Throwable;
  *
  * - One poll at a time (a cache lock, with the schedule's own no-overlap).
  * - A 429 stops the run early; the bookmark stays, so the next run resumes.
- * - One bad shipment (reported, never thrown) cannot block the bookmark.
+ * - One bad shipment (reported, never thrown) cannot stop the others. On any failure the bookmark stays
+ *   exactly where the run started (the fetch filters on creation date, so no shipment date is used), and
+ *   that decision is saved in the sync state, so a capped and resumed run keeps it. Every run retries the
+ *   shipment. Staff are alerted at most once a day per shipment. If the bookmark would stay more than
+ *   FIRST_LOOKBACK_DAYS behind, it is released and staff get one final "apply it by hand" alert.
  * - At most MAX_PAGES pages are read in a run. If a list is longer, the bookmark stays, the page reached is
  *   saved, staff are alerted, and the next run goes on from there (created list, then voided list).
  * - A shipment whose key starts with SU- but matches none of our dispatches raises one alert per ShipStation
@@ -54,6 +58,12 @@ final class ShipmentSync
         private readonly ShippingAlerts $alerts,
     ) {}
 
+    /** Whether a shipment failed in this poll (saved across a capped run, so the bookmark stays). */
+    private bool $held = false;
+
+    /** @var list<ShipStationShipment> the shipments that failed in this run */
+    private array $failed = [];
+
     public function run(): string
     {
         $lock = Cache::lock('shipstation:shipment-sync', 240);
@@ -72,6 +82,8 @@ final class ShipmentSync
     private function poll(): string
     {
         $state = ShipStationSyncState::shipments();
+        $this->held = (bool) $state->resume_held;
+        $this->failed = [];
         $started = CarbonImmutable::now();
         $state->forceFill(['last_run_at' => $started])->save();
         $storeId = $this->settings->storeId();
@@ -104,28 +116,74 @@ final class ShipmentSync
                 return $this->capped($state, 'voided', $reached, $began);
             }
         } catch (ShipStationRateLimited $limited) {
+            $this->keepHold($state);
             $state->forceFill(['last_error' => "ShipStation asked us to slow down ({$limited->retryAfterSeconds} seconds). The next run goes on."])->save();
 
             return self::SLOWED;
         } catch (ShipStationFailed $failed) {
+            $this->keepHold($state);
             $state->forceFill(['last_error' => mb_substr($failed->getMessage(), 0, 300)])->save();
 
             return self::FAILED;
         }
 
-        $state->forceFill(['cursor_at' => $began, 'last_success_at' => CarbonImmutable::now(), 'last_error' => null, 'resume_list' => null, 'resume_page' => null, 'resume_started_at' => null])->save();
+        $bookmark = $began;
+        $error = null;
+
+        if ($this->held) {
+            // The bookmark stays where it was. On the very first run there is none: keep the first look-back window.
+            $kept = $state->cursor_at ?? $began->subDays(self::FIRST_LOOKBACK_DAYS - self::OVERLAP_DAYS);
+
+            if ($kept->lt(CarbonImmutable::now()->subDays(self::FIRST_LOOKBACK_DAYS))) {
+                $this->release();
+            } else {
+                $bookmark = $kept;
+                $error = 'A shipment could not be applied. Every run tries it again.';
+            }
+        }
+
+        $state->forceFill(['cursor_at' => $bookmark, 'last_success_at' => CarbonImmutable::now(), 'last_error' => $error, 'resume_list' => null, 'resume_page' => null, 'resume_started_at' => null, 'resume_held' => false])->save();
 
         return self::RAN;
+    }
+
+    /** A run that stopped early must not forget a failure that a resumed run will not read again. */
+    private function keepHold(ShipStationSyncState $state): void
+    {
+        if ($state->resume_list !== null && $this->held) {
+            $state->forceFill(['resume_held' => true])->save();
+        }
+    }
+
+    /** The hold reached its limit: the bookmark moves on, and staff must apply the shipment by hand. */
+    private function release(): void
+    {
+        $names = $this->failed === []
+            ? ['A shipment that failed earlier in this poll (see the earlier alerts and the log)']
+            : array_map(fn (ShipStationShipment $s): string => "{$s->orderKey} (ShipStation order id {$s->orderId}, shipment {$s->shipmentId})", $this->failed);
+
+        foreach ($names as $name) {
+            Log::error('A ShipStation shipment could not be applied after 7 days. Apply it by hand.', ['shipment' => $name]);
+        }
+
+        $this->alerts->raise('A ShipStation shipment could not be applied after 7 days: apply it by hand', [
+            'The portal tried for '.self::FIRST_LOOKBACK_DAYS.' days and now stops. Apply it by hand, then check the order:',
+            ...$names,
+            'This alert is sent once.',
+        ]);
     }
 
     /** The page cap was reached: keep the bookmark, remember where to go on, and tell staff. */
     private function capped(ShipStationSyncState $state, string $list, int $nextPage, CarbonImmutable $began): string
     {
-        $state->forceFill(['resume_list' => $list, 'resume_page' => $nextPage, 'resume_started_at' => $began, 'last_error' => 'ShipStation has more shipments than one run reads. The next run goes on.'])->save();
-        $this->alerts->raise('ShipStation has more shipments than one poll reads', [
-            "The {$list} list stopped at page ".($nextPage - 1).' of the run. The bookmark did not move, and the next run goes on from page '.$nextPage.'.',
-            'If this repeats, check ShipStation for a large import of shipments.',
-        ]);
+        $state->forceFill(['resume_list' => $list, 'resume_page' => $nextPage, 'resume_started_at' => $began, 'resume_held' => $this->held, 'last_error' => 'ShipStation has more shipments than one run reads. The next run goes on.'])->save();
+
+        if (Cache::add('shipstation:capped-alert', true, now()->addDay())) {
+            $this->alerts->raise('ShipStation has more shipments than one poll reads', [
+                "The {$list} list stopped at page ".($nextPage - 1).' of the run. The bookmark did not move, and the next run goes on from page '.$nextPage.'.',
+                'If this repeats, check ShipStation for a large import of shipments. This alert is sent at most once a day.',
+            ]);
+        }
 
         return self::RAN;
     }
@@ -166,8 +224,18 @@ final class ShipmentSync
                 ]);
             }
         } catch (Throwable $failed) {
-            // One bad shipment must not stop the others or the bookmark; it is tried again on the next poll.
-            Log::error('A ShipStation shipment could not be applied.', ['shipment' => $shipment->shipmentId, 'exception' => $failed::class]);
+            // One bad shipment must not stop the others. Keep the bookmark where it is so it is tried again.
+            $this->held = true;
+            $this->failed[] = $shipment;
+            Log::error('A ShipStation shipment could not be applied.', ['order_key' => $shipment->orderKey, 'shipstation_order_id' => $shipment->orderId, 'shipment' => $shipment->shipmentId, 'message' => mb_substr($failed->getMessage(), 0, 300)]);
+
+            if (Cache::add("shipstation:apply-failed:{$shipment->shipmentId}", true, now()->addDay())) {
+                $this->alerts->raise('A ShipStation shipment could not be applied', [
+                    "Order {$shipment->orderKey} (ShipStation order id {$shipment->orderId}, shipment {$shipment->shipmentId}) could not be applied. The portal tries again every run.",
+                    'Check the logs. This alert is sent at most once a day for the same shipment.',
+                ]);
+            }
+
             report($failed);
         }
     }
