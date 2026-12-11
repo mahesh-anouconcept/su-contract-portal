@@ -4,13 +4,14 @@ use App\Allowances\Allowances;
 use App\Allowances\Balance;
 use App\Allowances\OrderLines;
 use App\Auth\ClientPermissions as P;
+use App\ContractEngine\ContractVersions;
 use App\Enums\Payer;
 use App\Models\AllowanceAccount;
 use App\Models\AllowanceGroup;
 use App\Models\AllowanceGroupProduct;
 use App\Models\AllowanceRule;
-use App\Models\AllowanceSettings;
 use App\Models\ClientRole;
+use App\Models\ContractVersion;
 use App\Models\Membership;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -53,13 +54,32 @@ function allowanceGroup(string $name, array $productIds = [], array $rules = [['
     return $group;
 }
 
-/** The current contract's allowance settings, saved directly. */
-function allowanceSettings(array $attributes): AllowanceSettings
+/**
+ * Sets the current contract's allowance settings the one way the engine reads them: publishes a new
+ * version, starting today, whose `allowance` block holds them. Keys: reset_basis, anchor_date,
+ * period_months, cover_window_days. Every other block stays as the live version has it.
+ *
+ * @param  array<string, mixed>  $attributes
+ */
+function allowanceSettings(array $attributes): ContractVersion
 {
-    $settings = AllowanceSettings::current();
-    $settings->forceFill($attributes)->save();
+    $parts = [];
 
-    return $settings;
+    foreach (app(ContractVersions::class)->live()?->snapshot['parts'] ?? [] as $part => $blocks) {
+        $parts[$part] = array_values(array_map(
+            fn (array $block): array => ['type' => $block['type'], 'data' => $block['data']],
+            array_filter($blocks, fn (array $block): bool => $block['type'] !== 'allowance'),
+        ));
+    }
+
+    $parts['ordering'][] = ['type' => 'allowance', 'data' => [
+        'period_months' => $attributes['period_months'] ?? 12,
+        'reset_basis' => $attributes['reset_basis'] ?? 'anniversary',
+        'fixed_reset_date' => $attributes['anchor_date'] ?? null,
+        'cover_days' => $attributes['cover_window_days'] ?? 60,
+    ]];
+
+    return publishContractVersion($parts, withDefaults: true);
 }
 
 function allowanceAccount(Membership $person, AllowanceGroup $group): AllowanceAccount
@@ -91,7 +111,6 @@ function allowanceData(): string
         DB::table('allowance_adjustment_requests')->orderBy('id')->get(),
         DB::table('allowance_rules')->orderBy('id')->get(),
         DB::table('allowance_groups')->orderBy('id')->get(),
-        DB::table('allowance_settings')->orderBy('id')->get(),
         DB::table('audits')->count(),
     ]);
 }

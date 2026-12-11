@@ -6,7 +6,6 @@ use App\Allowances\Allowances;
 use App\Lunar\Models\Product;
 use App\Models\AllowanceGroup;
 use App\Models\AllowanceRule;
-use App\Models\AllowanceSettings;
 use App\Models\Audit;
 use App\Models\Membership;
 use App\Support\ContractContext;
@@ -138,21 +137,9 @@ describe('groups and settings', function () {
             ->and(fn () => $this->rules->deleteGroup($this->tops, $this->staff))->toThrow(AllowanceRefused::class, 'already have an allowance');
     });
 
-    it('saves settings and refuses bad ones', function () {
-        $this->rules->saveSettings('fixed_date', '2027-03-01', 18, 30, $this->staff);
-        $settings = AllowanceSettings::current();
-
-        expect([$settings->reset_basis, $settings->anchor_date->toDateString(), $settings->period_months, $settings->cover_window_days])->toBe(['fixed_date', '2027-03-01', 18, 30])
-            ->and(fn () => $this->rules->saveSettings('fixed_date', null, 12, 60, $this->staff))->toThrow(AllowanceRefused::class, 'date periods start')
-            ->and(fn () => $this->rules->saveSettings('fixed_date', '2027-02-30', 12, 60, $this->staff))->toThrow(AllowanceRefused::class, 'date periods start')
-            ->and(fn () => $this->rules->saveSettings('anniversary', null, 9, 60, $this->staff))->toThrow(AllowanceRefused::class, '6, 12, 18, 24 or 36')
-            ->and(fn () => $this->rules->saveSettings('anniversary', null, 12, 400, $this->staff))->toThrow(AllowanceRefused::class, 'between 0 and 365')
-            ->and(fn () => $this->rules->saveSettings('weekly', null, 12, 60, $this->staff))->toThrow(AllowanceRefused::class, 'when allowances reset');
-    });
-
     it('audits every set-up change under the contract', function () {
         $before = Audit::query()->where('contract_id', $this->w['contract']->id)->count();
-        $this->rules->saveSettings('anniversary', null, 12, 60, $this->staff);
+        $this->rules->saveGroup(null, 'Hats', [], $this->staff);
         $this->rules->saveRules($this->tops, [['kind' => 'starter', 'quantity' => 1]], $this->staff);
 
         expect(Audit::query()->where('contract_id', $this->w['contract']->id)->count())->toBe($before + 2)
@@ -171,8 +158,7 @@ describe('who may set up allowances', function () {
             signedIn($who);
             expect(fn () => $this->rules->saveRules($this->tops, [['kind' => 'starter', 'quantity' => 9]], $who))->toThrow(AuthorizationException::class)
                 ->and(fn () => $this->rules->saveGroup(null, 'Hats', [], $who))->toThrow(AuthorizationException::class)
-                ->and(fn () => $this->rules->deleteGroup($this->tops, $who))->toThrow(AuthorizationException::class)
-                ->and(fn () => $this->rules->saveSettings('anniversary', null, 6, 60, $who))->toThrow(AuthorizationException::class);
+                ->and(fn () => $this->rules->deleteGroup($this->tops, $who))->toThrow(AuthorizationException::class);
         }
 
         signedIn($this->staff);

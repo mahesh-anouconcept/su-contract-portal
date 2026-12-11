@@ -2,9 +2,10 @@
 
 use App\Allowances\AllowanceRefused;
 use App\Allowances\Allowances;
+use App\ContractEngine\ContractVersions;
+use App\ContractEngine\TimeWindows;
 use App\Invoicing\InvoiceGenerator;
 use App\Models\AllowanceEntry;
-use App\Models\AllowanceSettings;
 use App\Models\RefundRequest;
 use App\Orders\OrderApprovals;
 use App\Orders\OrderExits;
@@ -133,7 +134,7 @@ describe('allowance cover on a delivered real order', function () {
     });
 
     it('closes the cover window the set number of days after delivery', function () {
-        $days = AllowanceSettings::current()->cover_window_days;
+        $days = TimeWindows::of(app(ContractVersions::class)->live())->all()['cover_days'];
 
         $this->travelTo(CarbonImmutable::parse('2027-03-11 12:00:00', 'Australia/Sydney')->addDays($days));
         expect(app(Allowances::class)->cover($this->card, 1, 'Approved by client HR by phone', $this->staff))->toHaveCount(1);
