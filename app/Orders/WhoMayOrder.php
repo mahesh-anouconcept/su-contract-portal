@@ -42,6 +42,23 @@ final class WhoMayOrder
     }
 
     /**
+     * Which kinds of order the block allows, for screens that offer choices. A missing or damaged block
+     * allows neither. This only decides what a screen offers: the server still refuses through assertMayOrder.
+     *
+     * @return array{own: bool, others: bool}
+     */
+    public function kindsAllowedBy(?ContractVersion $version): array
+    {
+        try {
+            $who = $version === null ? null : OrderRules::whoOrders($version);
+        } catch (ContractRulesRefused) {
+            $who = null;
+        }
+
+        return ['own' => $who === WhoOrders::People || $who === WhoOrders::Both, 'others' => $who === WhoOrders::Others || $who === WhoOrders::Both];
+    }
+
+    /**
      * @throws OrderRefused when the contract does not allow this kind of order, or the block is damaged
      * @throws AuthorizationException when the person's role (or reach) does not allow it
      */

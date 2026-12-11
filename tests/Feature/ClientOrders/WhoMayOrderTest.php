@@ -8,6 +8,8 @@ use App\ContractEngine\ContractVersions;
 use App\Enums\OrderState;
 use App\Enums\Payer;
 use App\Enums\WhoOrders;
+use App\Filament\Client\Pages\BulkOrder;
+use App\Filament\Client\Pages\CheckoutPage;
 use App\Lunar\Cart\CartRefused;
 use App\Lunar\Cart\ContractCart;
 use App\Lunar\Models\Cart;
@@ -23,6 +25,7 @@ use App\Support\ContractContext;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Livewire\Livewire;
 
 /*
  * Decision 1 (B4a): the who_can_order block is the one rule for who may order. It is checked
@@ -202,5 +205,43 @@ describe('each step refuses on its own, against the live rule at the time', func
         publishWhoOrders('others');
         actAs($this->w['eastUser']);
         expect(app(OrderSubmission::class)->submit($pinnedBoth, $this->w['eastUser'])->state)->not->toBe(OrderState::Draft);
+    });
+});
+
+describe('the screens offer only what the block allows', function () {
+    beforeEach(fn () => usePanel('portal'));
+
+    it('offers only “Me” under people, however the role reads', function () {
+        $w = whoWorld('people');
+        stockCart($w['eastAdmin'], $w['tops'], 1);
+
+        Livewire::test(CheckoutPage::class)->assertSet('wearerId', $w['eastAdmin']->id)->assertDontSee('Who is this order for?');
+    });
+
+    it('offers only other people under others, and starts on the first of them, not on “Me”', function () {
+        $w = whoWorld('others');
+        stockCart($w['eastAdmin'], $w['tops'], 1);
+
+        Livewire::test(CheckoutPage::class)->assertSet('wearerId', $w['eastUser']->id)->assertDontSee('Me (');
+    });
+
+    it('offers “Me” first and other people too under both', function () {
+        $w = whoWorld('both');
+        stockCart($w['eastAdmin'], $w['tops'], 1);
+
+        Livewire::test(CheckoutPage::class)->assertSet('wearerId', $w['eastAdmin']->id)->assertSee('Who is this order for?')->assertSee('Me (')->assertSee($w['eastUser']->user->name);
+    });
+
+    it('offers nobody in a bulk order under people, and the people below under others and both', function () {
+        $item = fn ($w) => [['wearer_id' => $w['eastUser']->id, 'items' => [['variant_id' => $w['tops']->id, 'quantity' => 1]]]];
+        $w = whoWorld('people');
+        actAs($w['eastAdmin']);
+        Livewire::test(BulkOrder::class)->fillForm(['rows' => $item($w)])->call('place')->assertHasFormErrors();
+
+        foreach (['others', 'both'] as $who) {
+            publishWhoOrders($who);
+            actAs($w['eastAdmin']);
+            Livewire::test(BulkOrder::class)->fillForm(['rows' => $item($w)])->call('place')->assertHasNoFormErrors();
+        }
     });
 });

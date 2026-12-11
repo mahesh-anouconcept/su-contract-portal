@@ -5,6 +5,7 @@ namespace App\Filament\Client\Pages;
 use App\Auth\ClientAccess;
 use App\Auth\ClientPermissions;
 use App\ContractEngine\ContractRulesRefused;
+use App\ContractEngine\ContractVersions;
 use App\ContractEngine\DeliveryRules;
 use App\Enums\CheckoutFieldType;
 use App\Filament\Client\Pages\Concerns\ChecksShopAccess;
@@ -15,6 +16,7 @@ use App\Orders\Checkout;
 use App\Orders\CheckoutPreview;
 use App\Orders\OrderRefused;
 use App\Orders\OrderSummary;
+use App\Orders\WhoMayOrder;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -59,7 +61,39 @@ class CheckoutPage extends Page
     public function mount(): void
     {
         $this->checkoutKey = (string) Str::uuid();
-        $this->wearerId = self::me()?->getKey();
+        // Under "others only" the first person they may order for, not themselves.
+        $this->wearerId = ($this->people()[0]['id'] ?? null) ?? self::me()?->getKey();
+    }
+
+    /**
+     * Only the people the contract's who-can-order block lets this person order for. Offered here for
+     * convenience: Checkout checks the same rule again on the server.
+     *
+     * @return list<array{id: int, name: string}>
+     */
+    private function people(): array
+    {
+        $me = self::me();
+
+        if ($me === null) {
+            return [];
+        }
+
+        $access = app(ClientAccess::class);
+        $allowed = app(WhoMayOrder::class)->kindsAllowedBy(app(ContractVersions::class)->live());
+        $people = [];
+
+        if ($allowed['own']) {
+            $people[] = ['id' => $me->getKey(), 'name' => 'Me ('.$me->user?->name.')'];
+        }
+
+        if ($allowed['others'] && $access->can($me, ClientPermissions::ORDER_FOR_OTHERS)) {
+            foreach ($access->visibleTo($me) as $person) {
+                $people[] = ['id' => $person->getKey(), 'name' => (string) $person->user?->name];
+            }
+        }
+
+        return $people;
     }
 
     public function getBreadcrumbs(): array
@@ -119,19 +153,7 @@ class CheckoutPage extends Page
     #[Override]
     public function content(Schema $schema): Schema
     {
-        $me = self::me();
-        $access = app(ClientAccess::class);
-        $people = [];
-
-        if ($me !== null) {
-            $people[] = ['id' => $me->getKey(), 'name' => 'Me ('.$me->user?->name.')'];
-
-            if ($access->can($me, ClientPermissions::ORDER_FOR_OTHERS)) {
-                foreach ($access->visibleTo($me) as $person) {
-                    $people[] = ['id' => $person->getKey(), 'name' => (string) $person->user?->name];
-                }
-            }
-        }
+        $people = $this->people();
 
         ['preview' => $preview, 'problem' => $problem] = $this->preview();
         $choices = $preview->choices ?? [];
