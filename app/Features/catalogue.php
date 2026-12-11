@@ -1,10 +1,14 @@
 <?php
 
+use App\Filament\Staff\Pages\ProductOptionsPage;
 use App\Filament\Staff\Resources\Products\ProductResource;
 
 /** Products, variants, images and stock counts. */
 return [
     'staff' => [
+        'pages' => [
+            ProductOptionsPage::class => ['routes' => ['pages.product-options'], 'shield_exclude' => true],
+        ],
         'resources' => [
             ProductResource::class => [
                 'routes' => ['resources.catalogue-products.index', 'resources.catalogue-products.create', 'resources.catalogue-products.edit'],
@@ -29,10 +33,12 @@ return [
                 'Create:ProductImage' => 'Upload product images',
                 'Update:ProductImage' => 'Change the order of product images',
                 'Delete:ProductImage' => 'Delete product images',
+                'Manage:ProductOptionValues' => 'Add and rename option values such as sizes and colours',
+                'Create:ProductOption' => 'Add a new option such as Size or Colour (also needs the option values permission)',
                 'Update:ProductStock' => 'Set stock counts (a reason is required)',
             ],
         ],
     ],
     // The variant, image and stock permissions are tabs and buttons on the product screen.
-    'action_only' => ['ViewAny:ProductVariant', 'Create:ProductVariant', 'Update:ProductVariant', 'Delete:ProductVariant', 'ViewAny:ProductImage', 'Create:ProductImage', 'Update:ProductImage', 'Delete:ProductImage', 'Update:ProductStock'],
+    'action_only' => ['ViewAny:ProductVariant', 'Create:ProductVariant', 'Update:ProductVariant', 'Delete:ProductVariant', 'ViewAny:ProductImage', 'Create:ProductImage', 'Update:ProductImage', 'Delete:ProductImage', 'Update:ProductStock', 'Manage:ProductOptionValues', 'Create:ProductOption'],
 ];
