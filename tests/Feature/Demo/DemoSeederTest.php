@@ -1,6 +1,7 @@
 <?php
 
 use App\Auth\ClientAccess;
+use App\ContractEngine\ContractVersions;
 use App\Enums\OrderState;
 use App\Models\Account;
 use App\Models\Contract;
@@ -71,9 +72,13 @@ it('creates exactly the listed people, contracts and orders', function () {
 
     $states = fn (string $name): array => inContract(Contract::query()->where('name', $name)->firstOrFail(), fn (): array => OrderDetail::query()->orderBy('order_id')->get()->map(fn (OrderDetail $order): string => $order->state->value)->all());
 
-    expect($states('Demo Employer Pays'))->toBe([OrderState::AwaitingApproval->value, OrderState::Approved->value, OrderState::Approved->value])
-        ->and($states('Demo Allowance'))->toBe([OrderState::Approved->value])
-        ->and($states('Demo Employee Pays'))->toBe([]);
+    $delivered = OrderState::Delivered->value;
+
+    expect($states('Demo Employer Pays'))->toBe([
+        OrderState::AwaitingApproval->value, OrderState::Approved->value, OrderState::SentToShipstation->value, OrderState::Shipped->value, $delivered, $delivered, $delivered,
+    ])
+        ->and($states('Demo Allowance'))->toBe([OrderState::Approved->value, OrderState::AwaitingPayment->value, $delivered, $delivered])
+        ->and($states('Demo Employee Pays'))->toBe([OrderState::Approved->value, OrderState::Shipped->value, $delivered, OrderState::AwaitingPayment->value]);
 
     expect(Contract::query()->orderBy('id')->pluck('brand_primary')->all())->toBe(['#1F3A5F', '#7A2E2E', '#2E5E3E'])
         ->and(DB::table('business_details')->count())->toBe(1);
@@ -96,7 +101,7 @@ it('keeps contract A and contract B apart', function () {
             ->and(OrderDetail::query()->whereKey($inB['orders'])->count())->toBe(0)
             ->and(Account::query()->whereKey($inB['accounts'])->count())->toBe(0)
             ->and(app(ClientAccess::class)->visibleTo($admin)->pluck('id')->intersect($inB['people'])->all())->toBe([])
-            ->and(OrderDetail::query()->count())->toBe(3);
+            ->and(OrderDetail::query()->count())->toBe(7);
     });
 
     expect(app(ContractContext::class)->has())->toBeFalse();
@@ -126,4 +131,38 @@ it('prints one shared password, which works, and leaves client authenticator set
     expect(Hash::check($password, $staff->password))->toBeTrue()
         ->and($output)->toContain((string) $staff->getAppAuthenticationSecret())
         ->and(file_exists(base_path('.env.demo')))->toBeFalse();
+});
+
+it('gives every screen data through the real services, with nothing skipped or left behind', function () {
+    $output = seedDemo();
+
+    expect($output)->not->toContain('Skipped:')
+        // ShipStation's demo settings are removed again, and no Stripe or ShipStation call was made.
+        ->and(DB::table('integration_settings')->count())->toBe(0)
+        ->and(DB::table('stripe_events')->count())->toBeGreaterThan(0)
+        ->and(DB::table('shipments')->where('status', 'applied')->count())->toBe(8);
+
+    // Who can order and who pays follow main's keys, and each contract has one client main admin.
+    $rules = fn (string $name): array => inContract(Contract::query()->where('name', $name)->firstOrFail(), function (): array {
+        $parts = app(ContractVersions::class)->live()->snapshot['parts'];
+        $block = fn (string $part, string $type): array => collect($parts[$part])->firstWhere('type', $type)['data'];
+
+        return [
+            $block('payments', 'who_pays')['payer_model'], $block('ordering', 'approval')['mode'], $block('ordering', 'who_can_order')['who_orders'],
+            collect($parts['ordering'])->contains('type', 'allowance'), Membership::query()->where('is_main_admin', true)->count(),
+        ];
+    });
+
+    expect($rules('Demo Employer Pays'))->toBe(['employer', 'client_admin', 'both', false, 1])
+        ->and($rules('Demo Allowance'))->toBe(['allowance', 'none', 'people', true, 1])
+        ->and($rules('Demo Employee Pays'))->toBe(['person', 'none', 'people', false, 1]);
+
+    // Invoices: the employer contract's invoice was sent; the allowance contract's is a draft waiting for review.
+    $invoice = fn (string $name): array => inContract(Contract::query()->where('name', $name)->firstOrFail(), fn (): array => DB::table('invoices')->where('contract_id', app(ContractContext::class)->id())->pluck('status')->all());
+    expect($invoice('Demo Employer Pays'))->toBe(['sent'])->and($invoice('Demo Allowance'))->toBe(['draft'])->and($invoice('Demo Employee Pays'))->toBe([]);
+
+    // Returns: the allowance order is split (the card gets $15.40 back (a $14.00 cap plus GST), the allowance gets its unit back); the person-pays order is refunded in full.
+    expect(DB::table('order_returns')->where('status', 'completed')->count())->toBe(3)
+        ->and(DB::table('refund_requests')->orderBy('id')->pluck('amount_cents')->map(fn ($cents): int => (int) $cents)->all())->toBe([1540, 2200, 1430])
+        ->and(DB::table('refund_requests')->pluck('status')->unique()->all())->toBe(['done']);
 });

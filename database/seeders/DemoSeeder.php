@@ -15,16 +15,15 @@ use App\Branding\ContractBranding;
 use App\ContractEngine\AccountAddresses;
 use App\ContractEngine\ContractParts;
 use App\ContractEngine\ContractPublisher;
-use App\ContractEngine\ContractVersions;
 use App\ContractEngine\DeliveryRules;
 use App\ContractEngine\PersonAddresses;
 use App\Enums\AllowanceMode;
 use App\Enums\ContractPartName;
 use App\Enums\ContractStatus;
 use App\Enums\OrderState;
-use App\Enums\WhoOrders;
 use App\Invoicing\BusinessDetailsStore;
 use App\Invoicing\InvoiceGenerator;
+use App\Invoicing\InvoiceSender;
 use App\Lunar\Cart\ContractCart;
 use App\Lunar\GlobalCatalogueWriter;
 use App\Lunar\Models\ContractProduct;
@@ -41,19 +40,28 @@ use App\Models\AllowanceGroup;
 use App\Models\ClientRole;
 use App\Models\Contract;
 use App\Models\ContractVersion;
+use App\Models\IntegrationSetting;
 use App\Models\Invoice;
 use App\Models\Membership;
 use App\Models\OrderDetail;
+use App\Models\OrderReturn;
 use App\Models\PersonAddress;
+use App\Models\RefundRequest;
 use App\Models\Role;
+use App\Models\Shipment;
 use App\Models\ShipStationDispatch;
 use App\Models\User;
 use App\Orders\Checkout;
-use App\Orders\OrderActor;
 use App\Orders\OrderApprovals;
-use App\Orders\OrderStates;
+use App\Payments\RefundSender;
+use App\Payments\StripeEventProcessor;
+use App\Returns\ReturnCompletion;
+use App\Returns\ReturnRequests;
+use App\Settings\Integrations;
 use App\Shipping\Data\ShipStationShipment;
-use App\Shipping\ShipmentRecorder;
+use App\Shipping\DeliveredSweep;
+use App\Shipping\Ports\ShipStationApi;
+use App\Shipping\ShipmentSync;
 use App\Shipping\ShipStationOrders;
 use App\Support\ContractContext;
 use Carbon\CarbonImmutable;
@@ -73,6 +81,11 @@ use Lunar\Models\ProductType;
 use PragmaRX\Google2FAQRCode\Google2FA;
 use RuntimeException;
 use Spatie\LaravelBlink\BlinkFacade as Blink;
+use Stripe\ApiRequestor;
+use Stripe\Event;
+use Stripe\HttpClient\CurlClient;
+use Stripe\StripeClient;
+use Tests\Support\FakeStripe;
 
 /**
  * Demo data for hand testing: three contracts (employer pays with approval, allowance, employee
@@ -96,25 +109,60 @@ final class DemoSeeder extends Seeder
     /** The people and settings of each demo contract. */
     public const CONTRACTS = [
         'employer' => [
-            'name' => 'Demo Employer Pays', 'primary' => '#1F3A5F', 'accent' => '#8FB949', 'payer' => 'employer', 'cycle' => 14, 'approver' => 'client_admin',
+            'name' => 'Demo Employer Pays', 'primary' => '#1F3A5F', 'accent' => '#8FB949', 'payer' => 'employer', 'cycle' => 14, 'approver' => 'client_admin', 'who_orders' => 'both',
             'admin' => ['Erin Employer', 'admin.employer'], 'employees' => [['Alex Employer', 'alex.employer'], ['Sam Employer', 'sam.employer']],
             'prices' => ['polo' => 2800, 'trousers' => 4500, 'vest' => 2200, 'cap' => 1500],
             'address' => ['Head office', '1 Harris Street', 'Pyrmont', 'NSW', '2009'],
             'branch' => ['Parramatta branch', '2 Macquarie Street', 'Parramatta', 'NSW', '2150'],
         ],
         'allowance' => [
-            'name' => 'Demo Allowance', 'primary' => '#7A2E2E', 'accent' => '#E0A030', 'payer' => 'allowance', 'cycle' => 30, 'approver' => null,
+            'name' => 'Demo Allowance', 'primary' => '#7A2E2E', 'accent' => '#E0A030', 'payer' => 'allowance', 'cycle' => 30, 'approver' => 'none', 'who_orders' => 'people',
             'admin' => ['Alana Allowance', 'admin.allowance'], 'employees' => [['Casey Allowance', 'casey.allowance'], ['Jordan Allowance', 'jordan.allowance']],
             'prices' => ['polo' => 2600, 'trousers' => 4300, 'cap' => 1400],
             'address' => ['Head office', '10 Collins Street', 'Melbourne', 'VIC', '3000'],
             'branch' => ['Richmond branch', '20 Swan Street', 'Richmond', 'VIC', '3121'],
         ],
         'employee' => [
-            'name' => 'Demo Employee Pays', 'primary' => '#2E5E3E', 'accent' => '#2E86AB', 'payer' => 'person', 'cycle' => 30, 'approver' => null,
+            'name' => 'Demo Employee Pays', 'primary' => '#2E5E3E', 'accent' => '#2E86AB', 'payer' => 'person', 'cycle' => 30, 'approver' => 'none', 'who_orders' => 'people',
             'admin' => ['Eli Employee', 'admin.employee'], 'employees' => [['Riley Employee', 'riley.employee'], ['Taylor Employee', 'taylor.employee']],
             'prices' => ['polo' => 2400, 'trousers' => 4100, 'vest' => 2000, 'cap' => 1300],
             'address' => ['Head office', '5 Queen Street', 'Brisbane City', 'QLD', '4000'],
             'branch' => ['Fortitude Valley branch', '8 Brunswick Street', 'Fortitude Valley', 'QLD', '4006'],
+        ],
+    ];
+
+    /** How many days ago the demo contracts went live. The sample orders are spread over the days since. */
+    private const CONTRACT_AGE_DAYS = 65;
+
+    /**
+     * The sample orders of each contract. `who` is the employee's number (0 or 1) or `admin`; `items` are product, size, units;
+     * `ago` is the day the order was placed (days before today); `to` is how far it goes: placed, sent, shipped, delivered;
+     * `shipped` is the day it shipped (an order is delivered 10 days after, as the delivery sweep decides); `return` is a
+     * return on a delivered order: the day it is finished, and the units as product, size, who paid (`funded` or `card`), units.
+     * A card order is paid (through the Stripe payment event) unless `unpaid` is set. An order that waits for approval is
+     * approved by the client admin unless `to` is `placed` for a contract with approval.
+     */
+    private const ORDERS = [
+        'employer' => [
+            'employer-1' => ['who' => 0, 'items' => [['polo', 'M', 2]], 'ago' => 2, 'to' => 'placed'], // waits for the client admin
+            'employer-2' => ['who' => 1, 'items' => [['trousers', '34', 1], ['cap', 'One size', 1]], 'ago' => 3, 'to' => 'approved'],
+            'employer-3' => ['who' => 0, 'items' => [['vest', 'L', 2]], 'ago' => 6, 'to' => 'sent'],
+            'employer-4' => ['who' => 1, 'items' => [['polo', 'L', 1], ['cap', 'One size', 2]], 'ago' => 9, 'to' => 'shipped', 'shipped' => 4],
+            'employer-5' => ['who' => 0, 'items' => [['trousers', '32', 1]], 'ago' => 20, 'to' => 'delivered', 'shipped' => 14],
+            'employer-6' => ['who' => 1, 'items' => [['polo', 'M', 3]], 'ago' => 45, 'to' => 'delivered', 'shipped' => 40], // billed in the invoice run
+            'employer-7' => ['who' => 0, 'items' => [['polo', 'S', 2], ['vest', 'M', 1]], 'ago' => 28, 'to' => 'delivered', 'shipped' => 20, 'return' => [8, [['polo', 'S', 'funded', 1], ['vest', 'M', 'funded', 1]]]],
+        ],
+        'allowance' => [
+            'allowance-1' => ['who' => 0, 'items' => [['polo', 'L', 2]], 'ago' => 1, 'to' => 'placed'], // both units come from the allowance
+            'allowance-2' => ['who' => 0, 'items' => [['polo', 'M', 1], ['cap', 'One size', 2]], 'ago' => 0, 'to' => 'placed', 'unpaid' => true], // the caps wait for the card
+            'allowance-3' => ['who' => 'admin', 'items' => [['polo', 'M', 2], ['cap', 'One size', 1]], 'ago' => 55, 'to' => 'delivered', 'shipped' => 50], // billed in the invoice run
+            'allowance-4' => ['who' => 1, 'items' => [['polo', 'S', 2], ['cap', 'One size', 2]], 'ago' => 30, 'to' => 'delivered', 'shipped' => 25, 'return' => [12, [['polo', 'S', 'funded', 1], ['cap', 'One size', 'card', 1]]]], // split refund
+        ],
+        'employee' => [
+            'employee-1' => ['who' => 0, 'items' => [['polo', 'M', 1], ['cap', 'One size', 1]], 'ago' => 1, 'to' => 'placed'],
+            'employee-2' => ['who' => 1, 'items' => [['trousers', '36', 1]], 'ago' => 8, 'to' => 'shipped', 'shipped' => 4],
+            'employee-3' => ['who' => 0, 'items' => [['vest', 'L', 1], ['cap', 'One size', 1]], 'ago' => 30, 'to' => 'delivered', 'shipped' => 25, 'return' => [12, [['vest', 'L', 'card', 1], ['cap', 'One size', 'card', 1]]]],
+            'employee-4' => ['who' => 1, 'items' => [['polo', 'L', 1]], 'ago' => 0, 'to' => 'placed', 'unpaid' => true],
         ],
     ];
 
@@ -140,6 +188,19 @@ final class DemoSeeder extends Seeder
     /** @var list<string> steps that could not be done through the app's services, for the printed report */
     private array $skipped = [];
 
+    /** The real "now" of this run: the sample history is laid out in days before it. */
+    private CarbonImmutable $today;
+
+    private ?DemoShipStationApi $shipStation = null;
+
+    private ?FakeStripe $stripe = null;
+
+    /** @var array<string, mixed> the Stripe settings the app had before the fake was put in */
+    private array $stripeConfig = [];
+
+    /** @var list<string> the ShipStation settings this run saved, removed again at the end */
+    private array $madeSettings = [];
+
     public function run(): void
     {
         if (! app()->environment('local', 'testing')) {
@@ -152,12 +213,15 @@ final class DemoSeeder extends Seeder
         $realNotifications = Notification::getFacadeRoot();
         $defaultGuard = Auth::getDefaultDriver();
         $now = Carbon::getTestNow();
+        $this->today = CarbonImmutable::now();
         Notification::fake(); // no email leaves, and the invitation links can be read back
 
         try {
             $this->build();
         } finally {
+            $this->removeFakes();
             Carbon::setTestNow($now);
+            CarbonImmutable::setTestNow($now);
             Notification::swap($realNotifications);
             app(ContractContext::class)->clear();
             Auth::guard('web')->forgetUser();
@@ -174,6 +238,7 @@ final class DemoSeeder extends Seeder
         $this->ensureChannel();
         $this->staff = $this->superAdmin();
         $this->signInStaff();
+        $this->installFakes();
 
         app(BusinessDetailsStore::class)->save([
             'legal_name' => 'Southern Uniforms Pty Ltd (demo)', 'abn' => '51824753556', 'address' => '1 Example Street, Sydney NSW 2000',
@@ -185,6 +250,69 @@ final class DemoSeeder extends Seeder
         foreach (self::CONTRACTS as $key => $setup) {
             $this->contract($key, $setup, $catalogue);
         }
+    }
+
+    /**
+     * Stripe and ShipStation never get a real call: Stripe's transport is the test fake (so a payment intent and a refund
+     * exist in memory only), and ShipStation is a small stand-in that accepts every order and returns the shipments the
+     * seeder hands it. The services above them are the real ones. ShipStation's key and store id are saved (audited) only
+     * if the owner has not set them, and removed again at the end.
+     */
+    private function installFakes(): void
+    {
+        if (! class_exists(FakeStripe::class)) {
+            throw new RuntimeException('The demo seeder needs the development packages (the test Stripe fake). Run composer install without --no-dev.');
+        }
+
+        $this->stripeConfig = ['secret' => config('services.stripe.secret'), 'webhook' => config('services.stripe.webhook_secret')];
+        $this->stripe = FakeStripe::install();
+        $this->shipStation = new DemoShipStationApi;
+        app()->instance(ShipStationApi::class, $this->shipStation);
+
+    }
+
+    /** Saves the ShipStation settings the send and the poll need, when the first order reaches them (so a run with nothing to ship saves nothing). */
+    private function shipStationReady(): void
+    {
+        foreach (['shipstation.api_key' => ['secret', 'demo-key'], 'shipstation.api_secret' => ['secret', 'demo-secret'], 'shipstation.store_id' => ['value', '4242']] as $key => [$column, $value]) {
+            if (! app(Integrations::class)->has($key)) {
+                $this->signInStaff();
+                $row = new IntegrationSetting;
+                $row->forceFill(['key' => $key, $column => $value] + ($column === 'secret' ? ['secret_set' => true, 'secret_version' => 1] : []))->save();
+                $this->madeSettings[] = $key;
+                app(Integrations::class)->flush();
+            }
+        }
+
+        foreach ([ShipStationOrders::class, ShipmentSync::class] as $class) {
+            app()->forgetInstance($class);
+        }
+    }
+
+    private function removeFakes(): void
+    {
+        if ($this->staff !== null) {
+            $this->signInStaff();
+        }
+
+        foreach ($this->madeSettings as $key) {
+            IntegrationSetting::query()->where('key', $key)->first()?->delete();
+        }
+
+        $this->madeSettings = [];
+        app(Integrations::class)->flush();
+        config()->set('services.stripe.secret', $this->stripeConfig['secret'] ?? null);
+        config()->set('services.stripe.webhook_secret', $this->stripeConfig['webhook'] ?? null);
+        ApiRequestor::setHttpClient(CurlClient::instance()); // Stripe's own default transport again
+        app()->forgetInstance(StripeClient::class);
+        app()->forgetInstance(ShipStationApi::class);
+
+        foreach ([ShipStationOrders::class, ShipmentSync::class] as $class) {
+            app()->forgetInstance($class);
+        }
+
+        $this->stripe = null;
+        $this->shipStation = null;
     }
 
     /** A fresh local database has no sales channel yet; Lunar's installer makes one on a real site. */
@@ -320,12 +448,17 @@ final class DemoSeeder extends Seeder
             $contract->save();
         }
 
+        // The contract went live CONTRACT_AGE_DAYS ago, so every sample order can be placed on its own day under it.
         app(ContractContext::class)->run($contract, function () use ($key, $setup, $catalogue, $contract): void {
-            $this->branding($contract, $setup);
-            $this->contractCatalogue($contract, $setup, $catalogue);
-            $this->accounts($setup);
-            $this->settings($key, $setup);
-            $this->people($key, $contract, $setup, $catalogue);
+            $this->backdated(self::CONTRACT_AGE_DAYS, function () use ($key, $setup, $catalogue, $contract): void {
+                $this->branding($contract, $setup);
+                $this->contractCatalogue($contract, $setup, $catalogue);
+                $this->accounts($setup);
+                $this->settings($key, $setup);
+                $this->people($key, $contract, $setup, $catalogue);
+            });
+            $this->orders($key, $contract, $catalogue);
+            $this->invoices($key);
         });
     }
 
@@ -377,7 +510,7 @@ final class DemoSeeder extends Seeder
                 continue;
             }
 
-            $account = new Account(['name' => $name, 'who_orders' => WhoOrders::Both, 'parent_id' => $parent === null ? null : Account::query()->where('name', $parent)->value('id')]);
+            $account = new Account(['name' => $name, 'parent_id' => $parent === null ? null : Account::query()->where('name', $parent)->value('id')]);
             $account->save();
             app(AccountAddresses::class)->save($account, [
                 'address_recipient' => $name, 'address_line_one' => $line, 'address_suburb' => $suburb, 'address_state' => $state,
@@ -401,41 +534,43 @@ final class DemoSeeder extends Seeder
             return;
         }
 
-        // The contract started 20 days ago, so the delivered sample order can have been placed under it.
-        $this->backdated(20, function () use ($key, $setup): void {
-            $parts = app(ContractParts::class);
+        $parts = app(ContractParts::class);
 
-            foreach ($this->builderBlocks($key, $setup) as $part => $list) {
-                $name = ContractPartName::from($part);
-                $parts->save($name, $list, $this->staff(), $parts->token($name));
-            }
+        foreach ($this->builderBlocks($key, $setup) as $part => $list) {
+            $name = ContractPartName::from($part);
+            $parts->save($name, $list, $this->staff(), $parts->token($name));
+        }
 
-            app(ContractPublisher::class)->publish(now('Australia/Sydney')->toDateString(), AllowanceMode::NextReset, $this->staff(), $parts->stateToken());
-            $this->addOrderRules($setup);
-        });
+        app(ContractPublisher::class)->publish(now('Australia/Sydney')->toDateString(), AllowanceMode::NextReset, $this->staff(), $parts->stateToken());
     }
 
     /**
-     * Runs the callback with the clock set back, then puts the clock back as it was.
+     * Runs the callback with the clock set back to this many days before today, then puts the clock back as it was.
      *
-     * @param  Closure(): void  $callback
+     * @template T
+     *
+     * @param  Closure(): T  $callback
+     * @return T
      */
-    private function backdated(int $days, Closure $callback): void
+    private function backdated(int $days, Closure $callback): mixed
     {
         $before = Carbon::getTestNow();
-        Carbon::setTestNow(CarbonImmutable::now()->subDays($days));
+        $beforeImmutable = CarbonImmutable::getTestNow();
+        $then = $this->today->subDays($days);
+        Carbon::setTestNow($then);
+        CarbonImmutable::setTestNow($then);
 
         try {
-            $callback();
+            return $callback();
         } finally {
             Carbon::setTestNow($before);
+            CarbonImmutable::setTestNow($beforeImmutable);
         }
     }
 
     private function allowance(): void
     {
         $rules = app(AllowanceRules::class);
-        $rules->saveSettings('anniversary', null, 12, 60, $this->staff());
         $group = AllowanceGroup::query()->where('name', 'Tops')->first();
 
         if ($group === null) {
@@ -455,14 +590,13 @@ final class DemoSeeder extends Seeder
     {
         $today = now('Australia/Sydney');
         $payer = (string) $setup['payer'];
-        $ordering = [['type' => 'who_can_order', 'data' => ['who_orders' => 'both', 'order_edit_hours' => 24]]];
+        $ordering = [
+            ['type' => 'who_can_order', 'data' => ['who_orders' => $setup['who_orders'], 'order_edit_hours' => 24]],
+            ['type' => 'approval', 'data' => ['mode' => $setup['approver'], 'expiry_days' => 14]],
+        ];
 
         if ($payer === 'allowance') {
-            $ordering[] = ['type' => 'allowance', 'data' => ['period_months' => 12, 'reset_basis' => 'anniversary', 'retroactive_policy' => 'forward_only', 'cover_days' => 60]];
-        }
-
-        if ($setup['approver'] !== null) {
-            $ordering[] = ['type' => 'approval', 'data' => ['approver' => $setup['approver'], 'expiry_days' => 14]];
+            $ordering[] = ['type' => 'allowance', 'data' => ['period_months' => 12, 'reset_basis' => 'anniversary', 'cover_days' => 60]];
         }
 
         return [
@@ -475,36 +609,13 @@ final class DemoSeeder extends Seeder
                 ['type' => 'branches', 'data' => ['label' => 'Branch']],
             ],
             'client_access' => [['type' => 'access_ceiling', 'data' => ['permissions' => P::all()]]],
-            'products_prices' => [['type' => 'products', 'data' => ['price_display' => 'show']]],
+            'products_prices' => [['type' => 'products', 'data' => []]],
             'ordering' => $ordering,
-            'payments' => [['type' => 'who_pays', 'data' => ['payer_model' => $payer, 'card_extras_allowed' => $payer !== 'employer']]],
+            'payments' => [['type' => 'who_pays', 'data' => $payer === 'person' ? ['payer_model' => 'person'] : ['payer_model' => $payer, 'card_extras_allowed' => $payer === 'allowance']]],
             'delivery' => [['type' => 'delivery', 'data' => ['destinations' => ['person', 'branch'], 'default_destination' => 'person']]],
             'returns' => [['type' => 'returns', 'data' => ['return_days' => 30, 'reasons' => ['Wrong size', 'Faulty item']]]],
             'invoices' => [['type' => 'invoice_schedule', 'data' => ['billing_cycle_days' => $setup['cycle'], 'recipient_name' => 'Accounts', 'recipient_email' => 'accounts@'.$key.'.'.self::DOMAIN, 'payment_terms_days' => 14]]],
         ];
-    }
-
-    /**
-     * The order engine reads who pays and who approves from blocks the builder does not write yet
-     * (`who_pays.card_extras` and `employer_pays_all`, and an `approvals` block). The next version
-     * carries the builder's blocks plus those fields, so orders behave as each contract says.
-     *
-     * @param  array<string, mixed>  $setup
-     */
-    private function addOrderRules(array $setup): void
-    {
-        $live = app(ContractVersions::class)->live() ?? throw new RuntimeException('The contract has no live version.');
-        $parts = $live->snapshot['parts'];
-        $payer = (string) $setup['payer'];
-
-        foreach ($parts['payments'] as $index => $block) {
-            if ($block['type'] === 'who_pays') {
-                $parts['payments'][$index]['data'] += ['card_extras' => $payer !== 'employer', 'employer_pays_all' => $payer === 'employer'];
-            }
-        }
-
-        $parts['ordering'][] = ['type' => 'approvals', 'data' => ['mode' => $setup['approver'] ?? 'none']];
-        app(ContractVersions::class)->publish($parts, $live->snapshot['windows'], now('Australia/Sydney')->toDateString(), AllowanceMode::NextReset, $this->staff());
     }
 
     // ------------------------------------------------------------------ people
@@ -552,18 +663,6 @@ final class DemoSeeder extends Seeder
         }
 
         $this->addresses($setup, $members);
-        if ($this->ordersMissing($key)) {
-            $this->withAuthenticator($admin, fn () => $this->orders($key, $admin, array_values($members), $catalogue));
-        }
-    }
-
-    /** Are any of this contract's sample orders still to place? (A run that has nothing to do leaves no trace.) */
-    private function ordersMissing(string $key): bool
-    {
-        $labels = ['employer' => ['employer-1', 'employer-2', 'employer-3'], 'allowance' => ['allowance-1']][$key] ?? [];
-        $keys = array_map(fn (string $label): string => $this->checkoutKey($label), $labels);
-
-        return OrderDetail::query()->whereIn('checkout_key', $keys)->count() < count($keys);
     }
 
     private function membershipOf(string $email): ?Membership
@@ -680,32 +779,131 @@ final class DemoSeeder extends Seeder
     // ------------------------------------------------------------------ orders
 
     /**
-     * @param  list<Membership>  $employees
+     * The sample orders of one contract, each taken as far as its row in ORDERS says, through the real services:
+     * the cart and checkout, the Stripe payment event, the client admin's approval, ShipStation's send, the shipment
+     * poll, the delivery sweep, and a return with its refund. Every step is checked first, so a second run does nothing.
+     *
      * @param  array<string, array{product: Product, variants: array<string, ProductVariant>}>  $catalogue
      */
-    private function orders(string $key, Membership $admin, array $employees, array $catalogue): void
+    private function orders(string $key, Contract $contract, array $catalogue): void
     {
-        $v = fn (string $product, string $size): ProductVariant => $catalogue[$product]['variants'][$size];
+        $this->signInStaff();
+        $setup = self::CONTRACTS[$key];
+        $admin = $this->membershipOf($setup['admin'][1].'@'.self::DOMAIN) ?? throw new RuntimeException("The admin of {$contract->name} is missing.");
+        $employees = array_map(fn (array $row): Membership => $this->membershipOf($row[1].'@'.self::DOMAIN) ?? throw new RuntimeException("{$row[0]} is missing."), $setup['employees']);
 
-        if ($key === 'employer') {
-            [$alex, $sam] = $employees;
-            $this->order($key.'-1', $alex, [[$v('polo', 'M'), 2]]); // waits for the client admin
-            $second = $this->order($key.'-2', $sam, [[$v('trousers', '34'), 1], [$v('cap', 'One size'), 1]]);
-            $this->approve($second, $admin);
-            $this->delivered($key.'-3', $alex, $admin, [[$v('vest', 'L'), 2]]);
+        if (collect(self::ORDERS[$key])->every(fn (array $spec, string $label): bool => ! $this->pending($label, $spec))) {
+            return;
         }
 
-        if ($key === 'allowance') {
-            $this->order($key.'-1', $employees[0], [[$v('polo', 'L'), 2]]); // both units come from the allowance
-        }
+        $this->withAuthenticator($admin, function () use ($key, $admin, $employees, $catalogue): void {
+            foreach (self::ORDERS[$key] as $label => $spec) {
+                $person = $spec['who'] === 'admin' ? $admin : $employees[$spec['who']];
+                $items = array_map(fn (array $item): array => [$catalogue[$item[0]]['variants'][$item[1]], $item[2]], $spec['items']);
+                $orderId = $this->order($label, $person, $items, $spec['ago']);
+                $this->advance($label, $orderId, $spec, $admin, $person, $catalogue);
+            }
+        });
     }
 
     /**
-     * Places an order through the real cart and checkout, as the person it is for. Returns the order id.
+     * Is there still something to do for this order? (A run that has nothing to do changes nothing at all, not even a temporary secret.)
+     *
+     * @param  array<string, mixed>  $spec
+     */
+    private function pending(string $label, array $spec): bool
+    {
+        $id = $this->orderIdFor($label);
+
+        if ($id === 0) {
+            return true;
+        }
+
+        $state = $this->state($id);
+        $waiting = [OrderState::AwaitingPayment, OrderState::AwaitingApproval];
+        $until = match ($spec['to']) {
+            'placed' => ($spec['unpaid'] ?? false) ? [] : [OrderState::AwaitingPayment],
+            'approved' => $waiting,
+            'sent' => [...$waiting, OrderState::Approved],
+            'shipped' => [...$waiting, OrderState::Approved, OrderState::SentToShipstation],
+            default => [...$waiting, OrderState::Approved, OrderState::SentToShipstation, OrderState::Shipped],
+        };
+
+        return in_array($state, $until, true) || (isset($spec['return']) && ! OrderReturn::query()->where('order_id', $id)->exists());
+    }
+
+    /**
+     * Takes a placed order as far as the row says.
+     *
+     * @param  array<string, mixed>  $spec
+     * @param  array<string, array{product: Product, variants: array<string, ProductVariant>}>  $catalogue
+     */
+    private function advance(string $label, int $orderId, array $spec, Membership $admin, Membership $person, array $catalogue): void
+    {
+        $to = (string) $spec['to'];
+        $ago = (int) $spec['ago'];
+
+        if ($this->state($orderId) === OrderState::AwaitingPayment && ! ($spec['unpaid'] ?? false)) {
+            $this->backdated($ago, fn () => $this->pay($orderId));
+        }
+
+        if ($to === 'placed') {
+            return;
+        }
+
+        if ($this->state($orderId) === OrderState::AwaitingApproval) {
+            $this->backdated($ago, fn () => $this->asClient($admin, fn () => app(OrderApprovals::class)->approve($orderId, $admin, 'Demo approval')));
+        }
+
+        if ($to === 'approved') {
+            return;
+        }
+
+        if ($this->state($orderId) === OrderState::Approved) {
+            $this->shipStationReady();
+            $this->backdated($ago, fn () => app(ShipStationOrders::class)->push($orderId) || $this->gap("Order #{$orderId} was not accepted by the ShipStation stand-in."));
+        }
+
+        if ($to === 'sent') {
+            return;
+        }
+
+        $shipped = (int) $spec['shipped'];
+
+        if ($this->state($orderId) === OrderState::SentToShipstation) {
+            $this->backdated($shipped, fn () => $this->ship($orderId));
+        }
+
+        if ($to === 'shipped') {
+            return;
+        }
+
+        $deliveredAgo = $shipped - DeliveredSweep::DAYS;
+
+        if ($this->state($orderId) === OrderState::Shipped) {
+            $this->backdated($deliveredAgo, fn () => app(DeliveredSweep::class)->run());
+        }
+
+        if (isset($spec['return']) && $this->state($orderId) === OrderState::Delivered && ! OrderReturn::query()->where('order_id', $orderId)->exists()) {
+            [$returnedAgo, $units] = $spec['return'];
+            $this->backdated((int) $returnedAgo, fn () => $this->giveBack($orderId, $person, $units, $catalogue));
+        }
+    }
+
+    private function gap(string $note): bool
+    {
+        $this->skipped[] = $note;
+
+        return false;
+    }
+
+    /**
+     * Places an order through the real cart and checkout, as the person it is for, on the day it is meant to be placed.
+     * Returns the order id.
      *
      * @param  list<array{0: ProductVariant, 1: int}>  $items
      */
-    private function order(string $label, Membership $person, array $items): int
+    private function order(string $label, Membership $person, array $items, int $ago): int
     {
         $checkoutKey = $this->checkoutKey($label);
         $found = OrderDetail::query()->where('checkout_key', $checkoutKey)->first();
@@ -717,7 +915,7 @@ final class DemoSeeder extends Seeder
         $user = User::query()->findOrFail($person->user_id);
         app(TermsAcceptance::class)->accept($user); // people who place sample orders have accepted the terms; the others see the terms page
 
-        return $this->asClient($person, function () use ($person, $items, $checkoutKey): int {
+        return $this->backdated($ago, fn (): int => $this->asClient($person, function () use ($person, $items, $checkoutKey): int {
             $cart = app(ContractCart::class);
 
             foreach ($items as [$variant, $quantity]) {
@@ -728,68 +926,97 @@ final class DemoSeeder extends Seeder
                 ?? throw new RuntimeException('The person has no delivery choice.');
 
             return app(Checkout::class)->place($person->getKey(), $choice->key, [], $checkoutKey)->order_id;
-        });
+        }));
     }
 
-    private function approve(int $orderId, Membership $admin): void
+    /** Stripe says the card payment worked: the same verified-event path the real webhook uses. */
+    private function pay(int $orderId): void
     {
-        if ($this->state($orderId) === OrderState::AwaitingApproval) {
-            $this->asClient($admin, fn () => app(OrderApprovals::class)->approve($orderId, $admin, 'Demo approval'));
+        $order = OrderDetail::query()->where('order_id', $orderId)->firstOrFail();
+        $intent = $order->payment_intent_id ?? throw new RuntimeException("Order #{$orderId} has no payment intent.");
+        $cents = (int) $order->card_total_cents;
+
+        if ($this->stripe !== null) {
+            $this->stripe->intents[$intent]['status'] = 'succeeded';
+            $this->stripe->intents[$intent]['amount_received'] = $cents;
+        }
+
+        app(StripeEventProcessor::class)->handle(Event::constructFrom([
+            'id' => 'evt_demo_paid_'.$orderId, 'object' => 'event', 'type' => 'payment_intent.succeeded', 'livemode' => false,
+            'data' => ['object' => [
+                'id' => $intent, 'object' => 'payment_intent', 'amount' => $cents, 'amount_received' => $cents, 'currency' => 'aud', 'status' => 'succeeded',
+                'metadata' => ['order_id' => (string) $orderId, 'contract_id' => (string) app(ContractContext::class)->id()],
+            ]],
+        ]));
+    }
+
+    /** ShipStation reports one shipment holding every unit; the real poll records it. */
+    private function ship(int $orderId): void
+    {
+        $dispatch = ShipStationDispatch::query()->where('order_id', $orderId)->firstOrFail();
+        $units = OrderLine::query()->where('order_id', $orderId)->where('line_type', 'product')->orderBy('id')->get()
+            ->map(fn (OrderLine $line): array => ['key' => (string) $line->getKey(), 'quantity' => (int) $line->quantity])->all();
+        $shipStation = $this->shipStation ?? throw new RuntimeException('The ShipStation stand-in is not set up.');
+        $shipStation->shipments = [new ShipStationShipment(
+            9_000_000 + $orderId, (int) $dispatch->shipstation_order_id, $dispatch->order_key, 'DEMO'.str_pad((string) $orderId, 8, '0', STR_PAD_LEFT),
+            'australia_post', now('Australia/Sydney')->toDateString(), false, $units,
+        )];
+        app(ShipmentSync::class)->run();
+        $shipStation->shipments = [];
+
+        if (! Shipment::query()->where('order_id', $orderId)->where('status', Shipment::APPLIED)->exists()) {
+            $this->gap("Order #{$orderId}: the shipment was not applied by the shipment poll.");
         }
     }
 
     /**
-     * Places an order, approves it, and moves it through a made-up shipment to delivered, 16 days
-     * ago (the clock is set back for these steps), then runs the contract's billing so a draft
-     * invoice exists. No ShipStation call is made.
+     * The person asks for a return, staff approve it, receive the items as new and complete it. Money goes back through
+     * the real refund request; the Stripe fake then accepts it, so no real refund is made.
      *
-     * @param  list<array{0: ProductVariant, 1: int}>  $items
+     * @param  list<array{0: string, 1: string, 2: string, 3: int}>  $units  product, size, funded or card, count
+     * @param  array<string, array{product: Product, variants: array<string, ProductVariant>}>  $catalogue
      */
-    private function delivered(string $label, Membership $person, Membership $admin, array $items): void
+    private function giveBack(int $orderId, Membership $person, array $units, array $catalogue): void
     {
-        $this->backdated(16, function () use ($label, $person, $admin, $items): void {
-            $orderId = $this->order($label, $person, $items);
-            $this->approve($orderId, $admin);
+        $wanted = [];
 
-            // Recording a shipment updates the order lines. Lunar's activity log then reads each line's tax
-            // breakdown as Lunar writes it (with a currency_code), but checkout writes its own shape without
-            // one, so the update fails. Skipped, not worked around: a code change in checkout is needed.
-            if (! str_contains((string) DB::table('lunar_order_lines')->where('order_id', $orderId)->value('tax_breakdown'), 'currency_code')) {
-                $this->skipped[] = "Order #{$orderId} stays approved: shipping and delivery are skipped, so there is no draft invoice. ShipmentRecorder fails on lines that checkout wrote (their tax breakdown has no currency_code).";
-
-                return;
-            }
-
-            $states = app(OrderStates::class);
-            $system = OrderActor::system('Demo data');
-
-            if ($this->state($orderId) === OrderState::Approved) {
-                $dispatch = new ShipStationDispatch;
-                $dispatch->forceFill([
-                    'order_id' => $orderId, 'batch' => ShipStationOrders::FIRST_BATCH, 'order_key' => ShipStationDispatch::keyFor($orderId, ShipStationOrders::FIRST_BATCH),
-                    'shipstation_order_id' => 8_000_000 + $orderId, 'store_id' => 'demo', 'status' => ShipStationDispatch::SENT, 'attempts' => 1, 'sent_at' => now(),
-                ])->save();
-                $states->move($orderId, OrderState::SentToShipstation, $system, 'Demo data: made-up dispatch');
-            }
-
-            if ($this->state($orderId) === OrderState::SentToShipstation) {
-                $dispatch = ShipStationDispatch::query()->where('order_id', $orderId)->firstOrFail();
-                $units = OrderLine::query()->where('order_id', $orderId)->where('line_type', 'product')->orderBy('id')->get()
-                    ->map(fn (OrderLine $line): array => ['key' => (string) $line->getKey(), 'quantity' => (int) $line->quantity])->all();
-                app(ShipmentRecorder::class)->record(new ShipStationShipment(
-                    9_000_000 + $orderId, (int) $dispatch->shipstation_order_id, $dispatch->order_key, 'DEMO'.str_pad((string) $orderId, 8, '0', STR_PAD_LEFT), 'australia_post', now('Australia/Sydney')->toDateString(), false, $units,
-                ), $dispatch);
-            }
-
-            if ($this->state($orderId) === OrderState::Shipped) {
-                $states->move($orderId, OrderState::Delivered, $system, 'Demo data: delivered');
-            }
-        });
-
-        if ($this->state($this->orderIdFor($label)) === OrderState::Delivered) {
-            app(InvoiceGenerator::class)->run();
+        foreach ($units as [$product, $size, $paidBy, $count]) {
+            $line = OrderLine::query()->where('order_id', $orderId)->where('line_type', 'product')
+                ->where('identifier', $catalogue[$product]['variants'][$size]->sku)
+                ->where('payer', $paidBy === 'card' ? 'employee' : 'employer')->orderBy('id')->first()
+                ?? throw new RuntimeException("Order #{$orderId} has no {$paidBy} line for {$product} {$size}.");
+            $wanted[$line->getKey()] = $count;
         }
 
+        $return = $this->asClient($person, fn (): OrderReturn => app(ReturnRequests::class)->request($orderId, $person, 'change_of_mind', 'Wrong size', 'Demo return', $wanted, ReturnRequests::newToken()));
+        $this->signInStaff();
+        $requests = app(ReturnRequests::class);
+        $requests->approve($return->id, $this->staff(), 'Demo approval');
+        $received = $return->fresh('lines')->lines->mapWithKeys(fn ($line): array => [$line->order_line_id => ['received' => $line->quantity, 'condition' => 'as_new']])->all();
+        $requests->receive($return->id, $received, $this->staff());
+        app(ReturnCompletion::class)->complete($return->id, $this->staff());
+
+        foreach (RefundRequest::query()->where('order_id', $orderId)->where('status', 'pending')->pluck('id') as $refund) {
+            app(RefundSender::class)->send((int) $refund);
+        }
+    }
+
+    // ---------------------------------------------------------------- invoices
+
+    /**
+     * The contract's billing run, as the daily schedule does it. The employer contract's draft is then sent (a numbered
+     * invoice with a PDF); the allowance contract's draft is left for you to review and send.
+     */
+    private function invoices(string $key): void
+    {
+        $this->signInStaff();
+        app(InvoiceGenerator::class)->run();
+
+        if ($key === 'employer') {
+            foreach (Invoice::query()->where('status', Invoice::DRAFT)->pluck('id') as $id) {
+                app(InvoiceSender::class)->send((int) $id, $this->staff());
+            }
+        }
     }
 
     private function orderIdFor(string $label): int
@@ -841,6 +1068,5 @@ final class DemoSeeder extends Seeder
             $out->warn('Skipped: '.$note);
         }
 
-        $out->line('Returns are not seeded: the returns feature is not on main yet.');
     }
 }
