@@ -54,6 +54,11 @@ jobs:
       - name: Install dependencies from composer.lock
         run: composer install --no-interaction --no-progress --prefer-dist
 
+      - name: Front-end package audit (npm ci, then known vulnerabilities)
+        run: |
+          npm ci --ignore-scripts --no-fund
+          npm audit --audit-level=high
+
       - name: Create the non-owner app role used by audit tests
         env:
           PGPASSWORD: postgres

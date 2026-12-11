@@ -227,3 +227,8 @@ Paths per task are listed in each task's pull request plan.
      - Update the local database with `migrate`, never `migrate:fresh`.
      - Add a `DemoSeeder`. It is idempotent and refuses to run in production. It builds three contracts, one of each type (employer pays with approval, allowance, employee pays), through the app's own services. It adds only a few users: one super admin, plus one contract admin and two employees per contract.
      - Do a browser check of sign-in, shop, checkout and approval.
+
+### Progress, 11/12/2026: Task S2a (OWASP hardening, PR #51, `claude/security-hardening`)
+
+- **S2a** is built: security headers, Host pinning, session limits, security-event audit rows, throttled alerts, account-change emails and the smaller audit fixes. See `docs/features/task-s2a-owasp.md`. S2b (Stripe test and live keys) and S2c (AES-256-GCM, Argon2id) are not started.
+- **Next step (CSP enforcement):** before 01/01/2027, read the `Content policy violation` log lines from real pages (staff panel, client portal, checkout with Stripe), fix or allow what they show, then change `SecurityHeaders` to send the policy as `Content-Security-Policy` instead of `Content-Security-Policy-Report-Only`. Until then only `frame-ancestors` is enforced.
