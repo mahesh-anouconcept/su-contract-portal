@@ -118,9 +118,32 @@ final class ContractPublisher
         }
 
         $data = $this->dataByType($parts);
+        $this->refuseChargesTheShopCannotMakeYet($data);
 
         if (($data['who_pays']['payer_model'] ?? null) === 'person' && ($data['approval']['mode'] ?? null) === 'over_allocation_only') {
             throw new ContractRulesRefused('When the person pays for everything, “only orders past the allowance” has no meaning. In Approval, choose one of: '.collect(ApprovalBlock::MODES)->except('over_allocation_only')->implode('; ').'.');
+        }
+    }
+
+    /**
+     * Checkout writes product lines only, so a freight charge or a decoration price would be agreed with the
+     * client but never billed. Until the engine charges them (B4c), a version that carries one is refused.
+     * A free or "included in the item price" freight, and decoration with no price, publish as usual.
+     *
+     * @param  array<string, array<string, mixed>>  $data  the first block of each type
+     *
+     * @throws ContractRulesRefused
+     */
+    private function refuseChargesTheShopCannotMakeYet(array $data): void
+    {
+        if (in_array($data['freight']['mode'] ?? null, ['employer', 'employee'], true)) {
+            throw new ContractRulesRefused('Freight that someone pays can’t be published yet, because checkout doesn’t charge it. In Delivery, choose “Free freight” or “Included in the item price”.');
+        }
+
+        foreach ($data['decoration']['applies'] ?? [] as $row) {
+            if (($row['price_cents'] ?? 0) > 0) {
+                throw new ContractRulesRefused('A decoration price can’t be published yet, because checkout doesn’t charge it. In Embroidery and decoration, set each price to 0.00 (included in the item price).');
+            }
         }
     }
 

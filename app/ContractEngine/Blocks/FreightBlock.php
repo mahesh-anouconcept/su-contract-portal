@@ -45,7 +45,7 @@ final class FreightBlock extends Block
 
     public function description(): string
     {
-        return 'Who pays freight and how it is worked out. Choose “Included in the item price” when prices already carry the shipping, so no freight is added.';
+        return 'Who pays freight and how it is worked out. Choose “Included in the item price” when prices already carry the shipping, so no freight is added. Not active yet: checkout does not charge freight, so only “Free freight” and “Included in the item price” can be published. Charged freight comes later.';
     }
 
     public function part(): ContractPartName
