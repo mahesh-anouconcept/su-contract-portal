@@ -101,3 +101,106 @@ The audit found no High findings. S2 fixes everything below.
 | 11 | 6.1.1 / A02 | Low | A production health check fails when `BACKUP_ARCHIVE_PASSWORD` is empty. |
 
 The lead OKs the shared files these fixes need: `bootstrap/app.php`, `config/session.php`, `config/app.php`, `config/hashing.php`, `routes/web.php`, `.github/workflows/checks.yml`, `public/.htaccess`, `package-lock.json`, `ClientPanelProvider`, `StaffPanelAccess` and `ClientPanelAccess`.
+
+## Changes from the Fable plan review (11/12/2026)
+
+S2 is split into three PRs. They are built in this order: **S2a OWASP fixes, then S2b Stripe test and live, then S2c AES-256-GCM and Argon2id.** This PR (#51) builds S2a.
+
+### S2a: OWASP fixes (this PR)
+
+**Headers**
+- These are enforced at once:
+  - `frame-ancestors 'none'` and `X-Frame-Options: DENY`
+  - `nosniff`
+  - Referrer-Policy and Permissions-Policy
+  - HSTS, in production only
+  - `Cache-Control: no-store` on signed-in pages
+- The content policy (CSP) starts as Report-Only, with an enforcement date before launch recorded in TASKS.md. The policy:
+  - `default-src 'self'`
+  - `script-src 'self' 'nonce-…' 'unsafe-eval' https://js.stripe.com`, with the nonce from `Vite::useCspNonce`
+  - `style-src 'self' 'unsafe-inline'`
+  - Stripe allowed in `frame-src` and `connect-src`
+  - `object-src 'none'`
+  - `base-uri 'self'` and `form-action 'self'`
+- No package is used.
+- The CSP report endpoint is rate-limited, size-limited and logged.
+
+**Host and redirects**
+- `trustHosts` is set to the `APP_URL` host. Laravel skips it in local and testing, so the test allows for that.
+- Before using `forceRootUrl`, confirm there is one canonical host. Check `BrandedSignInController`. Do not trust proxies.
+- `.htaccess` redirects to HTTPS.
+
+**Security events**
+- Audit rows record:
+  - failed sign-ins
+  - lockouts
+  - wrong one-time codes
+  - logouts
+- 403 responses are reported.
+- The person is notified when their password, email or MFA settings change (ASVS 2.2.3 and 2.5).
+
+**Alerts**
+- Alerts are an explicit queued notification to super admins, not a log channel.
+- Each alert key is sent at most once per 15 minutes, with a count of the suppressed repeats.
+- Alerts never contain secrets.
+
+**Sessions and cookies**
+- 30 minutes idle and 12 hours absolute, on both panels.
+- Remember-me is limited to the same bounds.
+- Cookie defaults: `secure` and `encrypt` are on.
+- Use the `__Host-` cookie prefix where the cookie path and domain allow it (ASVS 3.4.4).
+
+**Other fixes**
+- Commit the npm lockfile and run `npm audit` in CI.
+- Refuse passwords over 72 bytes while bcrypt is in use.
+- Throttle the Stripe webhook.
+- Turn on client panel `strictAuthorization()`.
+- Add a health check that fails when the backup password is empty in production.
+- Confirm in tests that the existing 12-character minimum, the breached-password check and upload validation still hold.
+
+### S2b: Stripe test and live keys (next PR)
+
+**Moving the existing keys**
+- `pk_` and `sk_` keys move by their prefix.
+- `whsec_` moves with its secret key's set.
+- The move writes explicit audit rows, and it runs before S2c.
+
+**Mode changes**
+- Live outside production stays refused.
+- Every mode change needs step-up (already true in `ManageIntegrations`).
+
+**Webhook**
+- It verifies against both secrets.
+- It processes an event only when `livemode` matches both the set that verified it and the active mode.
+- Otherwise it answers 200 and logs, so Stripe does not disable the endpoint.
+
+**In-flight payments**
+- Record the mode on each payment.
+- Refuse a mode switch while payments that have not finished exist.
+- `StalePaymentSweep` and refunds skip payments made in the other mode.
+
+### S2c: AES-256-GCM and Argon2id (last PR)
+
+**GCM**
+- `Encrypter::decrypt` reads one cipher only, so a fallback is needed.
+- Bind a decorator that encrypts with GCM. Payloads with an empty `tag` go to a stock CBC `Encrypter` using the same keys. No hand-written crypto.
+- Release order:
+  1. Drain the queue.
+  2. Deploy with the fallback.
+  3. Run `security:reencrypt`, through model saves or explicit audit rows.
+  4. Confirm zero CBC rows remain.
+  5. Remove the fallback in a later release.
+- No forced sign-out: the fallback still reads sessions, cookies and encrypted jobs.
+- Name every place MFA secrets are encrypted. `User::casts()` has no `encrypted` cast, so find where it happens.
+
+**Argon2id**
+- Switch before launch, with no migration period. Keep `HASH_VERIFY=true`.
+- Reset the synthetic passwords. Keep `rehash_on_login` off: it is off on purpose, because it would write credentials without an audit row.
+- Fallback: bcrypt cost 12 with `BCRYPT_LIMIT=72`.
+- The production health check confirms `PASSWORD_ARGON2ID` exists, because CI does not run on cPanel.
+
+**Post-quantum (corrected wording)**
+- The app adds no post-quantum code.
+- AES-256 at rest is considered quantum-resistant.
+- TLS traffic, including outbound calls to Stripe, ShipStation and Neon, stays exposed to "record now, decrypt later" until those hosts support hybrid post-quantum TLS.
+- Never describe the app as "post-quantum secure".
