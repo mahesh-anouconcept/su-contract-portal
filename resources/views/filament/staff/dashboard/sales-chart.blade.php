@@ -12,7 +12,7 @@
                 </div>
             </div>
 
-            <div class="relative h-[220px]" x-data="{ points: @js($points), active: null }">
+            <div class="relative min-h-[220px] flex-1" x-data="{ points: @js($points), active: null }">
                 @foreach ($scale as $i => $label)
                     <div class="absolute inset-x-0 flex items-center gap-3" style="top: calc(10px + {{ $i }} * (100% - 28px) / {{ count($scale) - 1 }}); transform: translateY(-50%)">
                         <span class="su-caption w-9 shrink-0">{{ $label }}</span>

@@ -2,8 +2,11 @@
  * Staff shell and dashboard (Figma "Staff dashboard" 13:2). The sidebar runs the full height with the brand
  * block at the top; the 56 px top bar sits beside it. Filament's own `fi-*` classes are the hooks.
  */
-:root {
+.fi-body {
     --topbar-height: 3.5rem;
+}
+
+:root {
     --text-disabled: #98a2b3;
     --text-link: #2451c2;
     --text-inverse: #ffffff;
