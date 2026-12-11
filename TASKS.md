@@ -23,8 +23,9 @@ Only edit files inside your task's paths. Shared files (`composer.json`, `routes
 | 12D | People's addresses, add-your-address prompt, G-NAF address suggestions | Claude | Codex | Merged (PR #25) 10/12/2026 | Route its address email through Task 17's AddressReminder |
 | 13A, 13B, 14 | Storefront and checkout; my orders, ordering for others, approvals inbox; Stripe and refunds | Claude | Codex | Merged (PR #37, #38, #34) 10/12/2026. PR #30 closed (superseded by #34) | Wire order, receipt and refund emails |
 | 21 | Integration settings for the super admin (Stripe, ShipStation keys) | Claude | Codex | Merged (PR #40) 10/12/2026 | Codex reviews merged work after the fact when back |
-| 11A, 11B, 15, 16 | Orders desk and people; dashboards, reports, activity log; invoices and receipts (Xero in version 2); order changes and ShipStation | Claude | Codex | Plans reviewed (PR #20). Not built | **Next to build**, one at a time, from main (see Progress, 11/12/2026) |
-| 11C | Leavers: people who left a contract (deferred from 11A) | Claude | Codex | In review (PR #47, branch `claude/leavers`) | Fix the interim review findings, then the final Codex review. Merge waits for the cross-review, green CI and the owner OK |
+| 11A, 11B, 15, 16A | Orders desk and people; dashboards, reports, activity log; employer invoices (Xero in version 2); ShipStation dispatch, shipments and delivered | Claude | Codex | Merged (PR #43, #46, #44, #45) 11/12/2026 | Codex reviews merged work after the fact when back. Follow-ups in `docs/plans/review-follow-ups.md` |
+| 16B | Returns (16B-1), exchanges (16B-2), order edits (16B-3) | Claude | Codex | 16B-1 in review (PR #48, branch `claude/returns`). Plan: `docs/plans/task-16b-returns-exchanges-edits.md` | Fix the 16B-1 interim review, final Fable review, merge. Then 16B-3, then 16B-2 |
+| 11C | Leavers: people who left a contract (deferred from 11A) | Claude | Codex | Merged (PR #47) 11/12/2026 | Codex reviews merged work after the fact when back |
 | 17–20 | Emails; staff catalogue screens; recycle bin and restore; deploy and operations | Claude | Codex | Merged (PR #29, #31, #32, #28) 10/12/2026 and 11/12/2026 | Follow-ups: email triggers, recycle bin gap |
 | R1 | Rulebook: Claude subagent reviews first, then one final Codex review | Claude | Codex | Merged (PR #13) 10/12/2026 | Done |
 | 11 | Back office for Southern Uniforms staff (scope: launch scope map, PR #14) | Claude | Codex | Split into 11A and 11B (see above) | See 11A, 11B |
@@ -227,3 +228,23 @@ Paths per task are listed in each task's pull request plan.
      - Update the local database with `migrate`, never `migrate:fresh`.
      - Add a `DemoSeeder`. It is idempotent and refuses to run in production. It builds three contracts, one of each type (employer pays with approval, allowance, employee pays), through the app's own services. It adds only a few users: one super admin, plus one contract admin and two employees per contract.
      - Do a browser check of sign-in, shop, checkout and approval.
+
+### Progress, 11/12/2026 (later): 11A, 11B, 11C, 15 and 16A merged
+
+- **Merged to main:** 11A (#43), 16A ShipStation (#45), 11B reports (#46), 15 invoices (#44) and 11C leavers (#47).
+  - Each one went through an Opus interim review and a Fable final review, and had green CI.
+  - Owner OK: blanket approval.
+- **Package added:** `barryvdh/laravel-dompdf` ^3.1.2 and `dompdf/dompdf` ^3.1.6, for invoice PDFs. Fable approved them for the owner. They are recorded in `docs/plans/package-review.md`.
+- **Secret scan:** `.gitleaksignore` lists two exact findings, both a fake Stripe-style key in an old test commit from the 11B branch. Only checked fake values may be added there.
+- **Owner checks before go-live:**
+  - Does cPanel have the PHP `dom` and `mbstring` extensions? dompdf needs them.
+  - ShipStation has no sandbox, so set up a test store before any live call.
+  - Privacy notice wording: audit history cannot be edited.
+  - Must records be kept 7 years or 5?
+  - Each client contract's privacy terms.
+- **Next step:**
+  1. 16B-1 returns (PR #48): fix the interim review, then the final Fable review, then merge.
+  2. 16B-3 order edits, then 16B-2 exchanges. Use the same plan file.
+  3. A1 needs read-only Aeralife access from the owner.
+  4. Last: the demo seeder and the browser check (see the step above).
+- **Branch updates:** merge `origin/main` into the branch. Do not rebase: force-push is not allowed in this setup.
