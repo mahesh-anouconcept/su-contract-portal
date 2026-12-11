@@ -247,4 +247,5 @@ Paths per task are listed in each task's pull request plan.
   2. 16B-3 order edits, then 16B-2 exchanges. Use the same plan file.
   3. A1 needs read-only Aeralife access from the owner.
   4. Last: the demo seeder and the browser check (see the step above).
+- **CI time limit:** raised from 30 to 45 minutes on 11/12/2026. The suite has about 2,000 tests and takes 21 to 23 minutes, and runs on other branches went past 30. Speed it up before it reaches 40 minutes, for example by splitting it into parallel CI jobs.
 - **Branch updates:** AGENTS.md says to rebase onto `main`. This session's permission settings block force-push, so on 11/12/2026 branches were brought up to date by merging `origin/main` into them instead. Squash-merge keeps main linear. Merging `main` in is acceptable when force-push is not available.
