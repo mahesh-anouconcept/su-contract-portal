@@ -64,6 +64,7 @@ function orderWorld(array $whoPays = ['payer_model' => 'allowance', 'card_extras
     Currency::query()->where('code', 'AUD')->firstOr(fn () => Currency::factory()->create(['code' => 'AUD', 'decimal_places' => 2, 'default' => true]));
     $w = clientWorld();
     $w['version'] = publishContractVersion(orderRuleParts($whoPays, $approvals));
+    $w['contract']->refresh(); // publishing saved the contract again
     $w['product'] = contractProduct();
     $w['tops'] = allowanceGroup('Tops', [$w['product']], [['kind' => 'replacement', 'quantity' => $allowance]]);
 

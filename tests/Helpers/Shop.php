@@ -65,6 +65,7 @@ function shopWorld(array $whoPays = ['payer_model' => 'allowance', 'card_extras_
     }
 
     $w['version'] = $publish ? publishContractVersion($parts) : null;
+    $w['contract']->refresh(); // publishing saved the contract again
     $group = CustomerGroup::query()->sole();
     $product = function (string $name, array $skus) use ($taxClass, $group, $aud): array {
         $product = Product::factory()->create(['status' => 'published', 'attribute_data' => collect(['name' => new TranslatedText(collect(['en' => new Text($name)]))])]);

@@ -376,7 +376,7 @@ describe('what the builder and the engine refuse', function () {
     it('refuses to publish a person-pays contract with the over-allowance approval mode', function () {
         ($this->saveAll)(['payments' => [['type' => 'who_pays', 'data' => ['payer_model' => 'person', 'card_extras_allowed' => true]]]]);
 
-        expect($this->publish)->toThrow(ContractRulesRefused::class, 'choose none, su, client_admin or both')
+        expect($this->publish)->toThrow(ContractRulesRefused::class, 'A client admin approves first, then Southern Uniforms')
             ->and(ContractVersion::query()->count())->toBe(0);
     });
 

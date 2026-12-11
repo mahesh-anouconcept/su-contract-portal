@@ -2,6 +2,7 @@
 
 namespace App\ContractEngine;
 
+use App\ContractEngine\Blocks\ApprovalBlock;
 use App\ContractEngine\Blocks\BlockRegistry;
 use App\Enums\AllowanceMode;
 use App\Enums\ContractPartName;
@@ -119,7 +120,7 @@ final class ContractPublisher
         $data = $this->dataByType($parts);
 
         if (($data['who_pays']['payer_model'] ?? null) === 'person' && ($data['approval']['mode'] ?? null) === 'over_allocation_only') {
-            throw new ContractRulesRefused('When the person pays for everything, “only orders past the allowance” has no meaning. In Approval, choose none, su, client_admin or both.');
+            throw new ContractRulesRefused('When the person pays for everything, “only orders past the allowance” has no meaning. In Approval, choose one of: '.collect(ApprovalBlock::MODES)->except('over_allocation_only')->implode('; ').'.');
         }
     }
 

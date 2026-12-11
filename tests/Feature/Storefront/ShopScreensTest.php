@@ -58,6 +58,13 @@ describe('the shop home', function () {
             ->assertDontSee(ProductPage::getUrl(['productId' => $theirProduct]));
     });
 
+    it('hides the allowance balances when the person pays for everything', function () {
+        $w = shopWorld(whoPays: ['payer_model' => 'person', 'card_extras_allowed' => true]);
+        ($this->openAs)($w['eastUser']);
+
+        Livewire::test(Shop::class)->assertSee('Polo shirt')->assertDontSee('My allowance')->assertDontSee('left');
+    });
+
     it('searches only inside the contract and shows an empty state', function () {
         ($this->openAs)($this->person);
 
@@ -98,6 +105,19 @@ describe('the product page', function () {
             ->assertSee('Polo shirt')->assertSee('Choose a size')
             ->call('chooseVariant', $this->w['tops']->id)->assertSee('$11.00')->assertSee('In stock')->assertSee('Covered by your allowance.')
             ->set('quantity', 1)->call('step', 2)->assertSee('2 covered by your allowance. You pay $11.00 for the other 1.');
+    });
+
+    it('says an employer-paid item without an allowance is paid by the employer, not covered by an allowance', function () {
+        $w = shopWorld(whoPays: ['payer_model' => 'employer', 'card_extras_allowed' => false]);
+        ($this->openAs)($w['eastUser']);
+
+        Livewire::test(ProductPage::class, ['productId' => $w['capProduct']])
+            ->call('chooseVariant', $w['cap']->id)->assertSee('Paid by your employer.')->assertDontSee('Covered by your allowance.')
+            ->assertDontSee('You pay');
+
+        Livewire::test(ProductPage::class, ['productId' => $w['topsProduct']])
+            ->call('chooseVariant', $w['tops']->id)->set('quantity', 1)->call('step', 2)
+            ->assertSee('2 covered by your allowance. The other 1 paid by your employer.');
     });
 
     it('says what the person pays when no allowance applies, and when the contract refuses card extras', function () {
@@ -231,6 +251,22 @@ describe('checkout and confirmation', function () {
             ->call('placeOrder')->assertHasErrors(['fields.'.fieldKey('po_number')])->assertNoRedirect()
             ->set('fields.'.fieldKey('po_number'), 'PO-1')->call('placeOrder')->assertHasNoErrors()->assertRedirect();
     });
+
+    it('tells the person when an over-allowance order needs approval, for every way of going past it', function (array $whoPays, string $variant, int $quantity, bool $needsNote) {
+        $w = shopWorld(whoPays: $whoPays, approvals: ['mode' => 'over_allocation_only']);
+        stockCart($w['eastUser'], $w[$variant], $quantity);
+        ($this->openAs)($w['eastUser']);
+
+        $page = Livewire::test(CheckoutPage::class);
+
+        $needsNote
+            ? $page->assertSee('This order goes beyond the allowance, so it needs approval before it is sent.')
+            : $page->assertDontSee('needs approval');
+    })->with([
+        'employer, within the allowance' => [['payer_model' => 'employer', 'card_extras_allowed' => false], 'tops', 1, false],
+        'employer, beyond the allowance' => [['payer_model' => 'employer', 'card_extras_allowed' => false], 'cap', 1, true],
+        'allowance with a card extra' => [['payer_model' => 'allowance', 'card_extras_allowed' => true], 'tops', 3, true],
+    ]);
 
     it('places one order when the button is pressed twice', function () {
         stockCart($this->person, $this->w['tops'], 1);

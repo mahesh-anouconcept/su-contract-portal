@@ -53,6 +53,8 @@ function returnWorld(?array $world = null, string $deliveredAt = '2027-03-01 02:
         test()->travelBack();
     }
 
+    $w['contract']->refresh(); // publishing saved the contract again
+
     return [...$w, 'orderId' => $id, 'funded' => $funded, 'card' => $card];
 }
 

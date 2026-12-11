@@ -268,3 +268,10 @@ Each item is a later fix task. It is not a merge condition, unless it is marked 
 ## B3 accounts and options (PR #53) follow-ups (11/12/2026)
 1. **Main admin who left:** `hasMainAdmin()` ignores `left_on`. Check that the leavers flow always replaces the main admin before the contract can run without one.
 2. **Race test:** the lock added to `addPerson`, `moveAccount` and `inviteMainAdmin` is tested only for the refusal. A real two-connection race test is not written.
+
+## B2 (PR #54) final review follow-ups (11/12/2026), planned for B4
+- `recheck` freezes the stored data, not the normalised output. A hand-written `"1"` publishes, then the engine refuses it. This is deny-safe.
+- `OrderApprovals.php:342` counts fully cancelled lines. It matters only for `restart()`.
+- Real-path journeys for the employer and person payer models through ship, invoice and return.
+- On a person contract, the staff allowance cover is not blocked.
+- Two rare search flakes: `StaffScreensTest.php:83` ("Ivy" matches faker emails) and `OrdersDeskTest.php:130` (an order number can match digits in a faker email).
