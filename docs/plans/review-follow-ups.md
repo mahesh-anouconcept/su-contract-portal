@@ -201,12 +201,13 @@ Each item is a later fix task. It is not a merge condition, unless it is marked 
 ## 16A ShipStation (PR #45) follow-ups (11/12/2026)
 1. **`ShipmentSync`:** on a capped first run, `$since` uses `$started`, so pages that resume later can skip shipments. This only happens above 5,000 shipments in 8 days.
 2. **Client screens:** they still show the raw employer amount after cancel-the-rest. Affected: MyOrders, TeamOrders, TeamOrderExporter, OrderScreens and OrderSummary.
-3. **Decoration lines:** give them a real parent line id when Task 8 writes them, then drop the matching heuristic in `OrderExits`.
-4. **`DeliveredSweep`:** orders with no `ship_date` are never delivered or billed, and no alert is raised.
-5. **`ShipStationOrders`:** failed orders at the head of the list can starve later orders (`limit * 3`).
-6. **`DispatchPage`:** staff cannot mark voided or skipped shipments as resolved.
-7. **`PollShipStation`:** the cache lock can outlive a run that was killed, for up to 240 seconds.
-8. **Webhook token:** it sits in the URL path, so it appears in access logs. Rotate it with "New webhook address" if the logs are exposed.
+3. **Task 15 billing:** bill net of cancelled units. Done in PR #44 (`InvoiceCancelledUnitsTest`).
+4. **Decoration lines:** give them a real parent line id when Task 8 writes them, then drop the matching heuristic in `OrderExits`.
+5. **`DeliveredSweep`:** orders with no `ship_date` are never delivered or billed, and no alert is raised.
+6. **`ShipStationOrders`:** failed orders at the head of the list can starve later orders (`limit * 3`).
+7. **`DispatchPage`:** staff cannot mark voided or skipped shipments as resolved.
+8. **`PollShipStation`:** the cache lock can outlive a run that was killed, for up to 240 seconds.
+9. **Webhook token:** it sits in the URL path, so it appears in access logs. Rotate it with "New webhook address" if the logs are exposed.
 
 ## 11B reports (PR #46) follow-ups (11/12/2026)
 1. **`ActivityLog` masking:**
@@ -220,7 +221,7 @@ Each item is a later fix task. It is not a merge condition, unless it is marked 
 ## Task 15 invoices, final review follow-ups (11/12/2026)
 1. **Numbering test:** it does not exercise two real Sends, nor the `takeWithPdf` re-render path.
 2. **GST:** it can drift by 1 cent when a part return on one invoice is followed by a void of another invoice for the same line.
-3. **`MarkInvoiceEmailed`:** it fails (logged only) if the invoice was voided before the email went out.
+3. **`MarkInvoiceEmailed`:** it still runs if the invoice was voided before the email went out. It then fails, and the failure is only logged.
 4. **`Billables::delivered()`:** it loads every delivered order on each run, but the job timeout is 45 seconds.
 5. **Rolled-back Send:** it leaves an orphan PDF file.
 6. **StepUpTest:** "refuses a code already used at sign in" uses the real clock, so it can fail on TOTP timing. Freeze time in the test.
@@ -233,4 +234,5 @@ Each item is a later fix task. It is not a merge condition, unless it is marked 
 5. **Leaver tests:** "two leavers at the same time" runs one after the other. Rename it, or add a real race.
 6. **`ApprovalPassedToStaff`:** add a negative test for limited staff outside the contract.
 7. **Expired staff email link:** it redirects to the client sign-in.
-8. **Draft adjustment notes:** they do not block removal. Decision: accepted.
+8. **Plan checklist:** `docs/plans/task-11c-leavers.md` still has unticked review boxes. The work is done; tick them in the next 11C-area change.
+9. **Draft adjustment notes:** they do not block removal. Decision: accepted.

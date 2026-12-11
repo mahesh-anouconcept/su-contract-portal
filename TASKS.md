@@ -24,7 +24,7 @@ Only edit files inside your task's paths. Shared files (`composer.json`, `routes
 | 13A, 13B, 14 | Storefront and checkout; my orders, ordering for others, approvals inbox; Stripe and refunds | Claude | Codex | Merged (PR #37, #38, #34) 10/12/2026. PR #30 closed (superseded by #34) | Wire order, receipt and refund emails |
 | 21 | Integration settings for the super admin (Stripe, ShipStation keys) | Claude | Codex | Merged (PR #40) 10/12/2026 | Codex reviews merged work after the fact when back |
 | 11A, 11B, 15, 16A | Orders desk and people; dashboards, reports, activity log; employer invoices (Xero in version 2); ShipStation dispatch, shipments and delivered | Claude | Codex | Merged (PR #43, #46, #44, #45) 11/12/2026 | Codex reviews merged work after the fact when back. Follow-ups in `docs/plans/review-follow-ups.md` |
-| 16B | Returns (16B-1), exchanges (16B-2), order edits (16B-3) | Claude | Codex | 16B-1 in review (PR #48, branch `claude/returns`). Plan: `docs/plans/task-16b-returns-exchanges-edits.md` | Fix the 16B-1 interim review, final Fable review, merge. Then 16B-3, then 16B-2 |
+| 16B | Returns (16B-1), exchanges (16B-2), order edits (16B-3) | Claude | Codex | 16B-1 in review (PR #48, branch `claude/returns`). Plan: `docs/plans/task-16b-returns-exchanges-edits.md` (on branch `claude/returns` only, until #48 merges; #48 is a draft) | Fix the 16B-1 interim review, final Fable review, merge. Then 16B-3, then 16B-2 |
 | 11C | Leavers: people who left a contract (deferred from 11A) | Claude | Codex | Merged (PR #47) 11/12/2026 | Codex reviews merged work after the fact when back |
 | 17–20 | Emails; staff catalogue screens; recycle bin and restore; deploy and operations | Claude | Codex | Merged (PR #29, #31, #32, #28) 10/12/2026 and 11/12/2026 | Follow-ups: email triggers, recycle bin gap |
 | R1 | Rulebook: Claude subagent reviews first, then one final Codex review | Claude | Codex | Merged (PR #13) 10/12/2026 | Done |
@@ -247,4 +247,4 @@ Paths per task are listed in each task's pull request plan.
   2. 16B-3 order edits, then 16B-2 exchanges. Use the same plan file.
   3. A1 needs read-only Aeralife access from the owner.
   4. Last: the demo seeder and the browser check (see the step above).
-- **Branch updates:** merge `origin/main` into the branch. Do not rebase: force-push is not allowed in this setup.
+- **Branch updates:** AGENTS.md says to rebase onto `main`. This session's permission settings block force-push, so on 11/12/2026 branches were brought up to date by merging `origin/main` into them instead. Squash-merge keeps main linear. Merging `main` in is acceptable when force-push is not available.
