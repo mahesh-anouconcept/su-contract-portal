@@ -17,23 +17,6 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use Lunar\Admin\Models\Staff;
-
-/**
- * This file tests the version service and the snapshot checks themselves, below the builder, so it
- * freezes parts directly. No rule of the order engine is read from a version made here.
- *
- * @param  array<string, mixed>|null  $parts
- * @param  array<string, int>  $windows
- */
-function publishSnapshotDirect(?array $parts = null, array $windows = [], ?string $on = null, AllowanceMode $mode = AllowanceMode::NextReset, ?Staff $by = null): ContractVersion
-{
-    $by ??= superAdmin();
-
-    return asStaff($by, fn () => app(ContractVersions::class)->publish(
-        $parts ?? contractParts(), $windows, $on ?? now('Australia/Sydney')->toDateString(), $mode, $by,
-    ));
-}
 
 beforeEach(function () {
     $this->world = clientWorld(published: false);

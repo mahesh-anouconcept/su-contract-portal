@@ -80,7 +80,7 @@ The builder's keys are canonical, because they are validated and published throu
 
 - [ ] Plan review (Fable), with decisions
 - [ ] B1 build, review, merge
-- [ ] B2 build, review, merge
+- [x] B2 built (PR #54); review and merge pending
 - [ ] B3 build, review, merge
 - [ ] B4 build, review, merge
 

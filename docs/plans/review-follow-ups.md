@@ -254,3 +254,11 @@ Each item is a later fix task. It is not a merge condition, unless it is marked 
 ## B1 real order journey (PR #52) follow-ups (11/12/2026)
 1. **Demo branch:** `DemoSeeder.php` (about line 757) skips orders written in the old breakdown shape. Remove that workaround when the demo branch is rebased onto B1.
 2. **`ShipmentSync` re-alert:** the hourly-or-faster sync uses a 1-day alert key; fine. `DeliveredSweep` uses 23 hours so a daily sweep re-alerts every day.
+
+## B2 engine keys (PR #54) follow-ups (11/12/2026)
+1. **Per-person and per-rule approval overrides:** the builder has no form for them, so the engine paths (`people`, `rules` in the old `approvals` block, tie-breaking by strictness) were removed. If clients need "this department needs no approval", design the form and the engine together, and add the keys to the `approval` block.
+2. **`employer` model uses the allowance first:** an employer-pays-everything contract still takes units from the person's allowance for covered products, then the company pays the rest. The money is the same (the company pays), but the allowance balance falls. Decide whether `employer` should skip the allowance like `person` does.
+3. **`person` model ignores `card_extras_allowed`:** card is the only way to pay, so the setting does nothing. The builder form says so. Consider hiding the toggle when `person` is chosen.
+4. **Allowance, decoration, freight, invoice and staff-details keys** are still B4's: one source of truth each, or remove from the builder.
+5. **Demo seeder:** it publishes both key shapes (branch `claude/demo`). Remove the old shape when the demo branch is rebased onto B2.
+

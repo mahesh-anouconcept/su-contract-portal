@@ -4,28 +4,10 @@ use App\ContractEngine\CheckoutFields;
 use App\ContractEngine\ContractRulesRefused;
 use App\ContractEngine\ContractSnapshot;
 use App\ContractEngine\ContractVersions;
-use App\Enums\AllowanceMode;
 use App\Enums\FieldShowsOn;
 use App\Models\ContractVersion;
 use App\Models\OrderDetail;
 use Illuminate\Validation\ValidationException;
-use Lunar\Admin\Models\Staff;
-
-/**
- * This file tests the version service and the snapshot checks themselves, below the builder, so it
- * freezes parts directly. No rule of the order engine is read from a version made here.
- *
- * @param  array<string, mixed>|null  $parts
- * @param  array<string, int>  $windows
- */
-function publishSnapshotDirect(?array $parts = null, array $windows = [], ?string $on = null, AllowanceMode $mode = AllowanceMode::NextReset, ?Staff $by = null): ContractVersion
-{
-    $by ??= superAdmin();
-
-    return asStaff($by, fn () => app(ContractVersions::class)->publish(
-        $parts ?? contractParts(), $windows, $on ?? now('Australia/Sydney')->toDateString(), $mode, $by,
-    ));
-}
 
 beforeEach(function () {
     $this->world = clientWorld(published: false);
