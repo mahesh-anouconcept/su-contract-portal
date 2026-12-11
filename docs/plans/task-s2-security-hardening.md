@@ -78,7 +78,7 @@
 ## Checklist
 
 - [ ] Plan review (Fable), including the OWASP audit findings
-- [ ] Build
+- [x] Build (S2a, 11/12/2026; S2b and S2c remain)
 - [ ] Interim review (Opus)
 - [ ] Final review (Fable), CI green, merge
 
