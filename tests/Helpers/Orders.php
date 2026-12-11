@@ -51,7 +51,7 @@ function orderParts(array $whoPays = ['card_extras' => true], array $approvals =
 function orderWorld(array $whoPays = ['card_extras' => true], array $approvals = ['mode' => 'su'], int $allowance = 2): array
 {
     useStubOrders();
-    Currency::query()->firstOr(fn () => Currency::factory()->create(['code' => 'AUD', 'decimal_places' => 2, 'default' => true]));
+    Currency::query()->where('code', 'AUD')->firstOr(fn () => Currency::factory()->create(['code' => 'AUD', 'decimal_places' => 2, 'default' => true]));
     $w = clientWorld();
     $w['version'] = publishVersion(orderParts($whoPays, $approvals));
     $w['product'] = contractProduct();

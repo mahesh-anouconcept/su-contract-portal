@@ -1,6 +1,8 @@
 <?php
 
+use App\Models\OrderDetail;
 use App\Models\ShipStationSyncState;
+use App\Notifications\SystemAlert;
 use App\Orders\BillableFrom;
 use App\Orders\StaffOrderReader;
 use App\Shipping\DeliveredSweep;
@@ -8,6 +10,7 @@ use App\Shipping\ShipmentSync;
 use App\Support\ContractContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 
 /*
@@ -117,4 +120,27 @@ it('has a sync state row for the last run', function () {
     ($this->shipOrder)('2027-01-05');
 
     expect(ShipStationSyncState::shipments()->last_success_at)->not->toBeNull();
+});
+
+it('alerts once for an order that cannot move, and still moves the later orders and contracts', function () {
+    config(['emails.alert_to' => 'ops@example.test']);
+    [$wa, $a] = ($this->shipOrder)('2027-01-05', 5301);
+    [$wb, $b] = ($this->shipOrder)('2027-01-05', 5302);
+    $broken = true;
+    Event::listen('eloquent.updating: '.OrderDetail::class, function (OrderDetail $detail) use (&$broken, $a) {
+        if ($broken && (int) $detail->order_id === $a) {
+            throw new RuntimeException('disk full');
+        }
+    });
+
+    expect(($this->sweepAt)('2027-01-15 04:30:00'))->toBe(1)
+        ->and(stateOf($a))->toBe('shipped')->and(stateOf($b))->toBe('delivered')
+        ->and(app(ContractContext::class)->has())->toBeFalse();
+    Notification::assertSentOnDemandTimes(SystemAlert::class, 1);
+
+    expect(($this->sweepAt)('2027-01-16 04:30:00'))->toBe(0);
+    Notification::assertSentOnDemandTimes(SystemAlert::class, 1);
+
+    $broken = false;
+    expect(($this->sweepAt)('2027-01-17 04:30:00'))->toBe(1)->and(stateOf($a))->toBe('delivered');
 });

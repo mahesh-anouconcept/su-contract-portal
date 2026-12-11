@@ -244,3 +244,6 @@ Each item is a later fix task. It is not a merge condition, unless it is marked 
 7. **Expired staff email link:** it redirects to the client sign-in.
 8. **Plan checklist:** `docs/plans/task-11c-leavers.md` still has unticked review boxes. The work is done; tick them in the next 11C-area change.
 9. **Draft adjustment notes:** they do not block removal. Decision: accepted.
+
+## B1 real order journey (PR #52) follow-ups (11/12/2026)
+1. **Demo branch:** `DemoSeeder.php` (about line 757) skips orders written in the old breakdown shape. Remove that workaround when the demo branch is rebased onto B1.

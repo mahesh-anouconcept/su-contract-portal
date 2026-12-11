@@ -5,7 +5,7 @@
 
 ## What changed
 - **Shared builder:** `App\Orders\TaxBreakdowns::gst()` writes `{description: 'GST', identifier: 'gst', percentage, value (integer cents), currency_code: 'AUD'}`. `OrderWriter` (header and lines) and `tests/Support/StubOrderLines` both use it, so they cannot drift.
-- **Delivery date:** `OrderStates::apply()` now writes `delivered_on` (the Sydney calendar day) on every line of an order when it becomes Delivered. This is the single place every state move passes through, so `DeliveredSweep` and any other delivery move set it. The allowance cover window (`Allowances::cover`) counts from this column. Each line is saved one by one, so each change is audited.
+- **Delivery date:** `OrderStates::apply()` now writes `delivered_on` (the Sydney calendar day) on every line of an order when it becomes Delivered. This is the single place every state move passes through, so `DeliveredSweep` and any other delivery move set it. The allowance cover window (`Allowances::cover`) counts from this column. Each line is saved one by one, so each change is audited. The date is also written on fully cancelled lines and on non-product lines. This is harmless: nothing reads it for those lines.
 - **Journey helper:** `realOrder()` in `tests/Helpers/Journeys.php` uses services only: reference data from `App\Lunar\ReferenceData`, a real cart, `Checkout::place` and the card payment.
 
 ## Who, why, how to reverse, how tested

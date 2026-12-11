@@ -20,7 +20,9 @@ use Throwable;
  *
  * - One poll at a time (a cache lock, with the schedule's own no-overlap).
  * - A 429 stops the run early; the bookmark stays, so the next run resumes.
- * - One bad shipment (reported, never thrown) cannot block the bookmark.
+ * - One bad shipment (reported, never thrown) cannot stop the others. Staff are alerted once per
+ *   shipment, and the bookmark is held back to that shipment's day, so every run retries it until it
+ *   applies. A shipment with no date holds the bookmark where it is.
  * - At most MAX_PAGES pages are read in a run. If a list is longer, the bookmark stays, the page reached is
  *   saved, staff are alerted, and the next run goes on from there (created list, then voided list).
  * - A shipment whose key starts with SU- but matches none of our dispatches raises one alert per ShipStation
@@ -54,6 +56,12 @@ final class ShipmentSync
         private readonly ShippingAlerts $alerts,
     ) {}
 
+    /** The earliest day of a shipment that failed in this run (the bookmark must not pass it). */
+    private ?CarbonImmutable $heldBack = null;
+
+    /** Where this run started reading (the fallback hold-back for a shipment with no date). */
+    private ?CarbonImmutable $since = null;
+
     public function run(): string
     {
         $lock = Cache::lock('shipstation:shipment-sync', 240);
@@ -71,6 +79,7 @@ final class ShipmentSync
 
     private function poll(): string
     {
+        $this->heldBack = null;
         $state = ShipStationSyncState::shipments();
         $started = CarbonImmutable::now();
         $state->forceFill(['last_run_at' => $started])->save();
@@ -83,6 +92,7 @@ final class ShipmentSync
         }
 
         $since = ($state->cursor_at ?? $started->subDays(self::FIRST_LOOKBACK_DAYS))->subDays(self::OVERLAP_DAYS);
+        $this->since = $since;
         $resumeList = $state->resume_list ?? 'created';
         $resumePage = $state->resume_page ?? 1;
         $began = $state->resume_started_at ?? $started;
@@ -113,7 +123,8 @@ final class ShipmentSync
             return self::FAILED;
         }
 
-        $state->forceFill(['cursor_at' => $began, 'last_success_at' => CarbonImmutable::now(), 'last_error' => null, 'resume_list' => null, 'resume_page' => null, 'resume_started_at' => null])->save();
+        $bookmark = $this->heldBack !== null && $this->heldBack->lt($began) ? $this->heldBack : $began;
+        $state->forceFill(['cursor_at' => $bookmark, 'last_success_at' => CarbonImmutable::now(), 'last_error' => $this->heldBack !== null ? 'A shipment could not be applied. Every run tries it again.' : null, 'resume_list' => null, 'resume_page' => null, 'resume_started_at' => null])->save();
 
         return self::RAN;
     }
@@ -166,8 +177,18 @@ final class ShipmentSync
                 ]);
             }
         } catch (Throwable $failed) {
-            // One bad shipment must not stop the others or the bookmark; it is tried again on the next poll.
-            Log::error('A ShipStation shipment could not be applied.', ['shipment' => $shipment->shipmentId, 'exception' => $failed::class]);
+            // One bad shipment must not stop the others. Hold the bookmark back so it is tried again.
+            $day = $shipment->shipDate !== null ? CarbonImmutable::parse($shipment->shipDate)->startOfDay() : ($this->since ?? CarbonImmutable::now())->addDays(self::OVERLAP_DAYS);
+            $this->heldBack = $this->heldBack === null || $day->lt($this->heldBack) ? $day : $this->heldBack;
+            Log::error('A ShipStation shipment could not be applied.', ['order_key' => $shipment->orderKey, 'shipstation_order_id' => $shipment->orderId, 'shipment' => $shipment->shipmentId, 'message' => mb_substr($failed->getMessage(), 0, 300)]);
+
+            if (Cache::add("shipstation:apply-failed:{$shipment->shipmentId}", true, now()->addDays(30))) {
+                $this->alerts->raise('A ShipStation shipment could not be applied', [
+                    "Order {$shipment->orderKey} (ShipStation order id {$shipment->orderId}, shipment {$shipment->shipmentId}) could not be applied. The portal tries again every run.",
+                    'Check the logs. This alert is not repeated for the same shipment.',
+                ]);
+            }
+
             report($failed);
         }
     }

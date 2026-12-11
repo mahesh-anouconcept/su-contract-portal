@@ -10,6 +10,9 @@ use App\Orders\OrderActor;
 use App\Orders\OrderStates;
 use App\Support\ContractContext;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * Moves shipped orders to delivered (daily, 04:30 Sydney time). Task 15's BillableFrom reads this move.
@@ -25,7 +28,7 @@ final class DeliveredSweep
 
     public const TIMEZONE = 'Australia/Sydney';
 
-    public function __construct(private readonly OrderStates $states, private readonly ContractContext $context) {}
+    public function __construct(private readonly OrderStates $states, private readonly ContractContext $context, private readonly ShippingAlerts $alerts) {}
 
     /** Returns how many orders moved to delivered. */
     public function run(): int
@@ -58,7 +61,20 @@ final class DeliveredSweep
             $due = CarbonImmutable::createFromFormat('Y-m-d', substr($last, 0, 10), self::TIMEZONE)?->startOfDay()->addDays(self::DAYS);
 
             if ($due !== null && $due->lte($today)) {
-                $moved += $this->states->move((int) $orderId, OrderState::Delivered, OrderActor::system('delivery sweep'), 'No tracking confirmation: '.self::DAYS.' days after the last shipment') ? 1 : 0;
+                try {
+                    $moved += $this->states->move((int) $orderId, OrderState::Delivered, OrderActor::system('delivery sweep'), 'No tracking confirmation: '.self::DAYS.' days after the last shipment') ? 1 : 0;
+                } catch (Throwable $failed) {
+                    // One bad order must not stop the others. It is tried again on the next daily run.
+                    report($failed);
+                    Log::error('An order could not be moved to delivered.', ['order_id' => $orderId, 'message' => mb_substr($failed->getMessage(), 0, 300)]);
+
+                    if (Cache::add("shipstation:delivered-failed:{$orderId}", true, now()->addDays(30))) {
+                        $this->alerts->raise('An order could not be moved to delivered', [
+                            "Order {$orderId} is due to be delivered but could not be moved. The sweep tries again each day.",
+                            'Check the logs. This alert is not repeated for the same order.',
+                        ]);
+                    }
+                }
             }
         }
 
