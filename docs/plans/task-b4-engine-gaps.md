@@ -86,7 +86,8 @@ For each key, Fable decides one of:
 - [x] Plan review (Fable), with decisions
 - [x] B4a build (decisions 1 to 9; see `docs/features/task-b4a-engine-rules.md`)
 - [ ] B4a review, merge
-- [ ] B4b build, review, merge
+- [x] B4b build (PR #57; see `docs/features/task-b4b-journeys.md`)
+- [ ] B4b review, merge
 - [ ] B4c build, review, merge (after the demo, before launch)
 
 ## Changes from the Fable plan review (11/12/2026)

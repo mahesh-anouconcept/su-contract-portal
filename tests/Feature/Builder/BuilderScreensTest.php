@@ -99,12 +99,12 @@ describe('the contracts list', function () {
 
     it('searches by name and client, and filters by status', function () {
         signedIn(staffWith(['ViewAny:Contract']));
-        $live = Contract::factory()->create(['name' => 'Zeta', 'status' => ContractStatus::Live]);
-        DB::table('contracts')->where('id', $live->id)->update(['client_name' => 'Zebra Foods']);
+        $live = Contract::factory()->create(['name' => 'Zq-Zeta', 'status' => ContractStatus::Live]);
+        DB::table('contracts')->where('id', $live->id)->update(['client_name' => 'Zq-Zebra Foods']);
 
         Livewire::test(ContractList::class)
-            ->searchTable('zeta')->assertCanSeeTableRecords([$live])->assertCanNotSeeTableRecords([$this->a, $this->b])
-            ->searchTable('zebra')->assertCanSeeTableRecords([$live])->assertCanNotSeeTableRecords([$this->a])
+            ->searchTable('zq-zeta')->assertCanSeeTableRecords([$live])->assertCanNotSeeTableRecords([$this->a, $this->b])
+            ->searchTable('zq-zebra')->assertCanSeeTableRecords([$live])->assertCanNotSeeTableRecords([$this->a])
             ->searchTable('')->filterTable('status', 'live')->assertCanSeeTableRecords([$live])->assertCanNotSeeTableRecords([$this->a, $this->b]);
     });
 

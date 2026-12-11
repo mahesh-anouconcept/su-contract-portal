@@ -74,13 +74,14 @@ it('refuses the staff screens to staff without MFA and to guests', function () {
 it('lists staff with roles as badges, a status in words, search and filters', function () {
     signedIn(superAdmin());
     $active = staffMember(['first_name' => 'Ava', 'last_name' => 'Active']);
-    $invited = staffMember(['first_name' => 'Ivy', 'last_name' => 'Invited', 'activated_at' => null]);
+    // A search term no faker name or email can contain (as 'Zq-no-such-person' in PR #55).
+    $invited = staffMember(['first_name' => 'Ivy', 'last_name' => 'Zq-Invited', 'activated_at' => null]);
     $gone = staffMember(['first_name' => 'Dee', 'last_name' => 'Deactivated', 'deactivated_at' => now()]);
 
     Livewire::test(ManageStaff::class)
         ->assertCanSeeTableRecords([$active, $invited, $gone])
         ->assertSee(['Active', 'Invited', 'Deactivated', 'Order desk', 'Super admin'])
-        ->searchTable('Ivy')
+        ->searchTable('Zq-Invited')
         ->assertCanSeeTableRecords([$invited])
         ->assertCanNotSeeTableRecords([$active, $gone])
         ->searchTable(null)

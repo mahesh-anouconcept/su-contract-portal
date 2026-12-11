@@ -124,6 +124,10 @@ describe('what the desk lists', function () {
 
     it('searches by order number, person name and email, and stays inside the query budget', function () {
         signedIn(superAdmin());
+        // The search also matches emails, and a faker email can hold the digits of an order number. Letters-only emails cannot.
+        foreach (['a', 'b'] as $contract) {
+            $this->w[$contract]['eastUser']->user->forceFill(['email' => 'zq-'.fake()->unique()->lexify('????????????').'@example.test'])->save();
+        }
         $name = $this->w['a']['eastUser']->user->name;
 
         DB::enableQueryLog();
