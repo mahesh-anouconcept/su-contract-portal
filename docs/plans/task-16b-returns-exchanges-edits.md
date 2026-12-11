@@ -146,7 +146,7 @@ An edit that adds card value is refused, with the message "cancel and reorder".
 ## Checklist
 
 - [ ] Plan review (Fable)
-- [ ] 16B-1 build, review, merge
+- [x] 16B-1 build (review and merge pending)
 - [ ] 16B-2 build, review, merge
 - [ ] 16B-3 build, review, merge
 
