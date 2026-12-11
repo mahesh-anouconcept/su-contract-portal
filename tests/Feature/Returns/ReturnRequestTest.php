@@ -2,9 +2,12 @@
 
 use App\Auth\ClientPermissions as P;
 use App\Models\Contract;
+use App\People\PersonalData;
+use App\Returns\ReturnCompletion;
 use App\Returns\ReturnRefused;
 use App\Returns\ReturnRequests;
 use App\Returns\ReturnRules;
+use App\Support\ContractContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -204,12 +207,24 @@ describe('the return window', function () {
         expect(fn () => askReturn($w['eastUser'], $w['orderId'], [$w['card'] => 1]))->toThrow(ReturnRefused::class, 'window');
     });
 
-    it('blocks a change of mind when return_days is 0, but never a faulty item', function () {
+    it('with return_days 0 takes no change of mind at all, and a faulty item from the client only on the delivery day', function () {
         $w = returnWorld(deliveredAt: '2027-03-01 02:00:00', windows: ['return_days' => 0]);
         $this->travelTo(CarbonImmutable::parse('2027-03-01 03:00:00', 'UTC'));
 
         expect(fn () => askReturn($w['eastUser'], $w['orderId'], [$w['card'] => 1]))->toThrow(ReturnRefused::class, 'does not accept')
             ->and(askReturn($w['eastUser'], $w['orderId'], [$w['card'] => 1], 'faulty', 'Faulty item')->kind)->toBe('faulty');
+    });
+
+    it('with return_days 0 refuses a client’s faulty request the next day, and lets staff take it with a note', function () {
+        $w = returnWorld(deliveredAt: '2027-03-01 02:00:00', windows: ['return_days' => 0]); // 1 March, 1pm Sydney
+        $this->travelTo(CarbonImmutable::parse('2027-03-02 00:00:01', 'Australia/Sydney'));
+
+        expect(fn () => askReturn($w['eastUser'], $w['orderId'], [$w['card'] => 1], 'faulty', 'Faulty item'))->toThrow(ReturnRefused::class, 'Contact Southern Uniforms')
+            ->and(fn () => askReturn($w['eastUser'], $w['orderId'], [$w['card'] => 1]))->toThrow(ReturnRefused::class, 'does not accept')
+            ->and(returnCount())->toBe(0);
+
+        $return = askReturn(returnStaff(), $w['orderId'], [$w['card'] => 1], 'faulty', 'Faulty item', 'Zip failed; supplier fault');
+        expect($return->outside_window)->toBeTrue()->and(returnCount())->toBe(1);
     });
 
     it('lets only staff take a faulty item after the window, with a note and no cap, and refuses a change of mind', function () {
@@ -259,4 +274,41 @@ it('writes the order’s approvals, states and lines only through the services (
     expect(dbRefuses(fn () => DB::table('lunar_order_lines')->where('id', $this->card)->update(['returned' => 4])))->toBeTrue();
     expect(dbRefuses(fn () => DB::table('lunar_order_lines')->where('id', $this->card)->update(['shipped' => 1, 'returned' => 2])))->toBeTrue();
     expect(dbRefuses(fn () => DB::table('lunar_order_lines')->where('id', $this->card)->update(['returned' => 3])))->toBeFalse();
+});
+
+describe('a leaver', function () {
+    it('cannot ask for a return, staff can, and an open return keeps the person’s data until it is finished', function () {
+        $buyer = $this->w['eastUser'];
+        markAsStaff($buyer, leaverStaff());
+        app(ContractContext::class)->set($this->w['contract']);
+
+        expect(fn () => askReturn($buyer, $this->order, [$this->funded => 1]))->toThrow(AuthorizationException::class)
+            ->and(returnCount())->toBe(0)
+            ->and(app(PersonalData::class)->blockers($buyer->fresh()))->toBe([]);
+
+        $staff = returnStaff();
+        $return = askReturn($staff, $this->order, [$this->funded => 1]);
+        $blocker = ['A return for this person’s orders is not finished.'];
+
+        expect(app(PersonalData::class)->blockers($buyer->fresh()))->toBe($blocker);
+
+        app(ReturnRequests::class)->approve($return->id, $staff);
+        expect(app(PersonalData::class)->blockers($buyer->fresh()))->toBe($blocker);
+
+        app(ReturnRequests::class)->receive($return->id, [$this->funded => ['received' => 1, 'condition' => 'as_new']], $staff);
+        expect(app(PersonalData::class)->blockers($buyer->fresh()))->toBe($blocker);
+
+        app(ReturnCompletion::class)->complete($return->id, $staff);
+        expect(app(PersonalData::class)->blockers($buyer->fresh()))->toBe([]);
+    });
+
+    it('stops blocking when the open return is rejected', function () {
+        $buyer = $this->w['eastUser'];
+        $return = askReturn($buyer, $this->order, [$this->funded => 1]);
+        expect(app(PersonalData::class)->blockers($buyer->fresh()))->toBe(['A return for this person’s orders is not finished.']);
+
+        app(ReturnRequests::class)->reject($return->id, returnStaff(), 'Not eligible under the contract');
+
+        expect(app(PersonalData::class)->blockers($buyer->fresh()))->toBe([]);
+    });
 });

@@ -3,13 +3,16 @@
 use App\Allowances\Allowances;
 use App\Models\Contract;
 use App\Models\Invoice;
+use App\Models\OrderDetail;
 use App\Models\OrderReturn;
 use App\Models\RefundRequest;
 use App\Notifications\SystemAlert;
+use App\Orders\BillableFrom;
 use App\Orders\OrderExits;
 use App\Orders\OrderRefused;
 use App\Orders\RefundCap;
 use App\Orders\SpendReport;
+use App\Orders\StaffOrderReader;
 use App\Orders\StaffRefunds;
 use App\Returns\ReturnCompletion;
 use App\Returns\ReturnRefused;
@@ -117,6 +120,104 @@ describe('a mixed order nets to zero', function () {
         // Billing: the draft shrinks to nothing.
         runBilling();
         expect(Invoice::query()->where('kind', 'invoice')->sole()->status)->toBe('discarded');
+    });
+});
+
+describe('a cover before shipping', function () {
+    /**
+     * A card line of 2 units at $11.00. One unit is covered from the allowance before anything ships
+     * (the card was refunded for it then), and the units ship and come back one at a time.
+     */
+    function coveredBeforeShipping(array $w): void
+    {
+        DB::table('lunar_order_lines')->where('id', $w['card'])->update(['quantity' => 2, 'shipped' => 0, 'total' => 2200, 'sub_total' => 2000, 'tax_total' => 200]);
+        app(Allowances::class)->cover($w['card'], 1, 'Approved by the client by phone', signedIn(staffWith(['Adjust:Allowance'])));
+    }
+
+    function shipTo(int $lineId, int $shipped): void
+    {
+        DB::table('lunar_order_lines')->where('id', $lineId)->update(['shipped' => $shipped]);
+    }
+
+    function coverReversals(int $lineId): int
+    {
+        return DB::table('allowance_entries')->where('order_line_id', $lineId)->where('type', 'return')->count();
+    }
+
+    it('completes both returns when the covered unit ships and comes back first, with one card refund and one cover reversal', function () {
+        coveredBeforeShipping($this->w);
+        expect(array_sum(refundCauses($this->order)))->toBe(1100);
+
+        shipTo($this->card, 1);
+        $first = finishReturn($this->buyer, $this->order, [$this->card => 1]);
+        expect($first->status)->toBe('completed')->and(coverReversals($this->card))->toBe(1)
+            ->and(DB::table('refund_requests')->where('cause', 'like', 'return:%')->count())->toBe(0);
+
+        shipTo($this->card, 2);
+        $second = finishReturn($this->buyer, $this->order, [$this->card => 1]);
+
+        expect($second->status)->toBe('completed')
+            ->and(DB::table('refund_requests')->where('cause', 'like', 'return:%')->pluck('amount_cents', 'cause')->all())->toBe(["return:{$second->rma}:{$this->card}" => 1100])
+            ->and(coverReversals($this->card))->toBe(1)
+            ->and(lineCounts($this->card)['returned'])->toBe(2);
+
+        runBilling();
+        expect((int) DB::table('invoice_lines')->where('order_line_id', $this->card)->sum('units'))->toBe(0)
+            ->and(Invoice::query()->sole()->total_cents)->toBe(2200); // the funded line only
+    });
+
+    it('never bills a covered unit that came back, while the other unit is still held', function () {
+        coveredBeforeShipping($this->w);
+        shipTo($this->card, 1);
+        finishReturn($this->buyer, $this->order, [$this->card => 1]);
+        shipTo($this->card, 2);
+
+        runBilling();
+
+        // The funded line (2 units) only: the covered card unit went back, so it is not billed.
+        expect((int) DB::table('invoice_lines')->where('order_line_id', $this->card)->sum('units'))->toBe(0)
+            ->and(Invoice::query()->sole()->total_cents)->toBe(2200);
+    });
+
+    it('completes both returns in the other order: both units shipped, the card unit returned first', function () {
+        coveredBeforeShipping($this->w);
+        shipTo($this->card, 2);
+
+        $first = finishReturn($this->buyer, $this->order, [$this->card => 1]);
+        $second = finishReturn($this->buyer, $this->order, [$this->card => 1]);
+
+        expect([$first->status, $second->status])->toBe(['completed', 'completed'])
+            ->and(DB::table('refund_requests')->where('cause', 'like', 'return:%')->count())->toBe(1)
+            ->and(coverReversals($this->card))->toBe(1)
+            ->and(lineCounts($this->card)['returned'])->toBe(2);
+
+        runBilling();
+        expect((int) DB::table('invoice_lines')->where('order_line_id', $this->card)->sum('units'))->toBe(0);
+    });
+});
+
+describe('the lock order', function () {
+    it('takes the order, then the audit chain head, then the allowance accounts', function () {
+        $return = askReturn($this->buyer, $this->order, [$this->funded => 1]);
+        $staff = returnStaff();
+        receiveReturn($return->fresh('lines'), $staff);
+        signedIn($staff);
+        $locks = [];
+        DB::listen(function ($query) use (&$locks): void {
+            if (str_contains($query->sql, 'for update')) {
+                preg_match('/from "(\w+)"/', $query->sql, $table);
+                $locks[] = $table[1] ?? '?';
+            }
+        });
+
+        app(ReturnCompletion::class)->complete($return->id, $staff);
+
+        $head = array_search('audit_chain_head', $locks, true);
+        $account = array_search('allowance_accounts', $locks, true);
+
+        expect($head)->not->toBeFalse()->and($account)->not->toBeFalse()
+            ->and(array_search('order_details', $locks, true))->toBeLessThan($head)
+            ->and($head)->toBeLessThan($account);
     });
 });
 
@@ -279,6 +380,23 @@ describe('spend reports', function () {
         $rows = collect(app(SpendReport::class)->rows($this->w['owner']));
 
         expect($rows->sum('employer_cents'))->toBe(2200);
+    });
+});
+
+describe('what the desk shows', function () {
+    it('takes returned employer units off the employer-pays figure, on the desk reader and on a plain read', function () {
+        $staff = returnStaff();
+        expect(BillableFrom::of(app(StaffOrderReader::class)->order($this->order, $staff))->employerCents)->toBe(2200);
+
+        finishReturn($this->buyer, $this->order, [$this->funded => 1]);
+
+        expect(BillableFrom::of(app(StaffOrderReader::class)->order($this->order, $staff))->employerCents)->toBe(1100)
+            ->and(BillableFrom::of(OrderDetail::query()->where('order_id', $this->order)->with('version')->firstOrFail())->employerCents)->toBe(1100);
+
+        finishReturn($this->buyer, $this->order, [$this->funded => 1]);
+
+        expect(BillableFrom::of(app(StaffOrderReader::class)->order($this->order, $staff))->employerCents)->toBe(0)
+            ->and(BillableFrom::of(app(StaffOrderReader::class)->order($this->order, $staff))->label())->toBe('Nothing to bill');
     });
 });
 

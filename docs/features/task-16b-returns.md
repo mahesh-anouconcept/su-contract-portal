@@ -15,7 +15,7 @@ A return moves only forward. The database refuses any other move (trigger `order
 
 - Units that have **shipped**, less units already returned, less units in other open returns (requested, approved or received). Rejected returns free their units. Exchanged units count as 0 until 16B-2.
 - The count is read again under the order row lock, so a request racing a shipment sees the new `shipped` count. The database also refuses `returned > shipped` on a product line.
-- **Window.** It is open before delivery. It closes at the end of the Sydney day, `return_days` days after the portal recorded delivery, so daylight saving never moves it by an hour. `return_days = 0` blocks change-of-mind returns only.
+- **Window.** It is open before delivery. It closes at the end of the Sydney day, `return_days` days after the portal recorded delivery, so daylight saving never moves it by an hour. `return_days = 0` means no change-of-mind returns at all. A faulty item can then be requested by the client only on the delivery day (the window closes at the end of that Sydney day). From the next day only staff can take it, with a note.
 - **Faulty items after the window** can be taken only on a staff request, with a note, and with no cap on the window. The client screen says "Contact Southern Uniforms".
 - **Change of mind** needs a reason from the contract's list. If the contract's Decoration block says decorated items cannot come back for a change of mind, a decorated item is refused (it can still come back faulty).
 - The terms are read from the contract version the order was placed under.
@@ -30,7 +30,7 @@ A return moves only forward. The database refuses any other move (trigger `order
 
 ## Money (completion)
 
-Every amount is integer cents and goes only through `RefundRequests` and `Allowances`. The lock order is: staff actor, order row, return row, allowance accounts (ascending id), refund rows. A return never locks an invoice and never runs the billing.
+Every amount is integer cents and goes only through `RefundRequests` and `Allowances`. The lock order is: staff actor, order row, return row, audit chain head, allowance accounts (ascending id), refund rows. Completing moves the return to `completed` first (the first audited write, which takes the audit chain head), then locks the accounts: the same order `OrderExits` and Leavers use. Any refusal later rolls the move back. A return never locks an invoice and never runs the billing.
 
 For each line, the units staff accepted (received, not wearer-damaged) are added to `returned`, then:
 
@@ -38,13 +38,13 @@ For each line, the units staff accepted (received, not wearer-damaged) are added
 | --- | --- |
 | Employer line, no allowance | Nothing is refunded. The next `invoices:bill` run shrinks the draft or issues an adjustment note. |
 | Employer line funded by an allowance | Each unit goes back to the allowance (`returnUnit`). Billing credits it the same way. |
-| Card line | Card units first, `max(0, min(n, shipped - returned_before - employer_units))`, are refunded at the unit price, cause `return:{RMA}:{line}`. The rest were covered by the allowance, so each gives its allowance unit back, with no money. |
+| Card line | Card units first, `max(0, min(n, (shipped - returned_before) - (employer_units - covered_returned)))` (one rule, `CoveredUnits`; `covered_returned` is the line's allowance RETURN entries, so a cover made before shipping still splits correctly), are refunded at the unit price, cause `return:{RMA}:{line}`. The rest were covered by the allowance, so each gives its allowance unit back, with no money. |
 | Decoration | Credited **only for units received as faulty**. A card-paid decoration line is refunded its share. An employer-paid one counts the units as returned, and billing credits them. A decoration that does not link to one product line raises a staff alert. |
 | Freight | Never refunded. |
 
 **One refund cap.** A card refund is limited to the line's shipped value, less the refunds that count: `staff:`, `return:` and `cover:` (pending, sent, done, or failed and repaid another way). `cancel_rest`, `exit:` and `edit:` refunds are for units that never shipped and do not count. If the cap cuts a return refund, staff get an alert. The same cap now stops a staff refund (`StaffRefunds`) after return refunds.
 
-**Spend reports** subtract the employer-paid units that were returned, so they match the invoices.
+**Spend reports** and the orders desk (the "Employer pays" column and the export, through `BillableFrom`) subtract the employer-paid units that were returned, so they match the invoices. Billing uses the same `CoveredUnits` rule, so a covered unit that came back is never billed.
 
 ## Screens and buttons
 
@@ -62,7 +62,7 @@ Return freight is not charged in the portal. The slip says Southern Uniforms wil
 
 ## Emails
 
-Required emails (they cannot be switched off), sent to the order's buyer after the commit: return requested, return approved or rejected, return received, and return completed (with the card refund and the number of items accepted).
+Sent to the order's buyer after the commit. Return requested, return approved or rejected, and return received follow the contract's email switch. Return completed (with the card refund and the number of items accepted) is required and cannot be switched off, because it is a money record.
 
 ## Data and audit
 
@@ -71,6 +71,10 @@ Required emails (they cannot be switched off), sent to the order's buyer after t
 
 ## Follow-ups
 
-- **11C (leavers).** Open returns must block `PersonalData::blockers()`. 11C had not merged when this was built, so `PersonalData` is untouched. Add it when `claude/leavers` merges.
 - **16B-2 (exchanges)** adds `exchanged` to the units formula (it is 0 now) and the replacement order.
-- **Billable-from date.** `BillableFrom` still counts only cancelled units, so an order whose whole employer part was returned still shows a billable-from date. Billing itself is correct.
+- **Lock order in `OrderExits::cancelRest` (on `main`, not changed here).** It locks the allowance accounts before its first audited write (the state move), so it takes the audit chain head after the accounts. `leave`, Leavers and returns take the head first. Align `cancelRest` in a separate task.
+- **Database cap.** The database cap trigger on returned units is left as it is; Task 16B-3 changes it.
+
+## Leavers
+
+An open return (requested, approved or received) blocks removing a leaver's personal data (`PersonalData::blockers()`). A leaver's own return can only be requested by staff: a deactivated buyer is refused.

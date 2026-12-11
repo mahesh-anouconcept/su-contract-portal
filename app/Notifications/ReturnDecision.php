@@ -5,7 +5,7 @@ namespace App\Notifications;
 use App\Emails\EmailContent;
 use App\Enums\EmailType;
 
-/** To the buyer: their return was approved or rejected. Required. Task 16B. */
+/** To the buyer: their return was approved or rejected. The contract can switch it off. Task 16B. */
 final class ReturnDecision extends QueuedPortalNotification
 {
     public function __construct(

@@ -11,6 +11,7 @@ use App\Models\InvoiceWriteOff;
 use App\Models\OrderDetail;
 use App\Models\OrderStateChange;
 use App\Orders\BillableFrom;
+use App\Orders\CoveredUnits;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
@@ -77,7 +78,7 @@ final class Billables
         if ($line->line_type === 'product') {
             return match ($line->payer) {
                 Payer::Employer->value => max(0, $line->shipped - $line->returned),
-                default => max(0, min($line->employer_units, $line->shipped - $line->returned)),
+                default => $line->employer_units > 0 ? CoveredUnits::billable($line, CoveredUnits::givenBack($line->id)) : 0,
             };
         }
 

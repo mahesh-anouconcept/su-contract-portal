@@ -1,6 +1,8 @@
 <?php
 
 use App\Auth\ClientPermissions as P;
+use App\Emails\ContractEmails;
+use App\Enums\EmailType;
 use App\Filament\Client\Pages\MyOrders;
 use App\Filament\Client\Pages\Returns;
 use App\Filament\Client\Pages\TeamOrders;
@@ -16,6 +18,7 @@ use App\Notifications\ReturnRequested;
 use App\Returns\ReturnCompletion;
 use App\Returns\ReturnRequests;
 use App\Support\ContractContext;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
@@ -119,6 +122,22 @@ describe('the return record', function () {
 
         expect(fn () => recordOf($this->return->id)->set('returnId', $this->bReturn->id))->toThrow(CannotUpdateLockedPropertyException::class);
         recordOf($this->return->id)->assertSee('Returns slip '.$this->return->rma)->assertSee('Polo shirt');
+    });
+});
+
+describe('staff without MFA', function () {
+    it('are sent to set up MFA, and see nothing of the returns desk or a return record', function () {
+        foreach (['/admin/returns-desk', "/admin/returns-desk/return?return={$this->return->id}"] as $path) {
+            $this->flushSession();
+            signedIn(staffMember(mfa: false, roles: ['super_admin']));
+            $this->get($path)->assertRedirect('/admin/multi-factor-authentication/set-up');
+
+            $this->flushSession();
+            signedIn(staffWith(['ViewAny:OrderReturn', 'Approve:OrderReturn', 'Receive:OrderReturn'], ['app_authentication_secret' => null]));
+            $this->get($path)->assertRedirect('/admin/multi-factor-authentication/set-up');
+        }
+
+        expect(DB::table('order_returns')->where('id', $this->return->id)->value('status'))->toBe('requested');
     });
 });
 
@@ -234,5 +253,36 @@ describe('emails', function () {
 
         Notification::assertSentTo($this->w['eastUser']->user, ReturnRequested::class, fn ($mail, $channels) => true);
         Notification::assertSentToTimes($this->w['eastUser']->user, ReturnRequested::class, 2);
+    });
+});
+
+describe('which emails the contract may switch off', function () {
+    it('lets the contract switch off requested, decision and received, but the refunded email always goes', function () {
+        $emails = app(ContractEmails::class);
+        $switcher = staffWith(['View:ContractEmailsPage']);
+
+        foreach ([EmailType::ReturnRequested, EmailType::ReturnDecision, EmailType::ReturnReceived] as $type) {
+            $emails->set($this->w['contract'], $type, false, $switcher);
+        }
+
+        expect(fn () => $emails->set($this->w['contract'], EmailType::ReturnCompleted, false, $switcher))->toThrow(AuthorizationException::class);
+
+        $buyer = $this->w['eastUser']->user;
+        $second = askReturn($this->w['eastUser'], $this->w['orderId'], [$this->w['funded'] => 1]);
+        $staff = returnStaff();
+        app(ReturnRequests::class)->approve($second->id, $staff);
+        app(ReturnRequests::class)->receive($second->id, [$this->w['funded'] => ['received' => 1, 'condition' => 'as_new']], $staff);
+        app(ReturnCompletion::class)->complete($second->id, $staff);
+
+        Notification::assertSentToTimes($buyer, ReturnRequested::class, 1); // only the first, asked before the switch
+        Notification::assertNotSentTo($buyer, ReturnDecision::class);
+        Notification::assertNotSentTo($buyer, ReturnReceived::class);
+        Notification::assertSentToTimes($buyer, ReturnCompleted::class, 1);
+    });
+
+    it('still sends the refunded email when the other three are on', function () {
+        expect(EmailType::ReturnCompleted->required())->toBeTrue()
+            ->and(array_map(fn (EmailType $type): string => $type->value, array_values(array_filter(EmailType::switchableTypes(), fn (EmailType $type): bool => str_starts_with($type->value, 'return_')))))
+            ->toBe(['return_requested', 'return_decision', 'return_received']);
     });
 });

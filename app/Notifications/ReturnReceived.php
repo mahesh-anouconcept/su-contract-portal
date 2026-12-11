@@ -5,7 +5,7 @@ namespace App\Notifications;
 use App\Emails\EmailContent;
 use App\Enums\EmailType;
 
-/** To the buyer: the returned items arrived. Required. Task 16B. */
+/** To the buyer: the returned items arrived. The contract can switch it off. Task 16B. */
 final class ReturnReceived extends QueuedPortalNotification
 {
     public function __construct(

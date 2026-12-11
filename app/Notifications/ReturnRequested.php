@@ -5,7 +5,7 @@ namespace App\Notifications;
 use App\Emails\EmailContent;
 use App\Enums\EmailType;
 
-/** To the buyer: a return was requested for their order (by them, a client admin or Southern Uniforms). Required. Task 16B. */
+/** To the buyer: a return was requested for their order (by them, a client admin or Southern Uniforms). The contract can switch it off. Task 16B. */
 final class ReturnRequested extends QueuedPortalNotification
 {
     public function __construct(

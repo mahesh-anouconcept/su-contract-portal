@@ -64,7 +64,7 @@ enum EmailType: string
     /** Money, access and approval emails, and every contract-less email: never switched off. */
     public function required(): bool
     {
-        return ! in_array($this, [self::OrderConfirmation, self::ApprovalResult, self::Shipped, self::AddressReminder], true);
+        return ! in_array($this, [self::OrderConfirmation, self::ApprovalResult, self::Shipped, self::ReturnRequested, self::ReturnDecision, self::ReturnReceived, self::AddressReminder], true);
     }
 
     /** Only these can be switched off per contract. */

@@ -197,3 +197,6 @@ Each item is a later fix task. It is not a merge condition, unless it is marked 
 
 ## 11C (PR #47) follow-ups (11/12/2026)
 - Done (`LeaversShipStationTest`): the leaver against ShipStation push race. Both lock the order row first.
+
+## 16B-1 (PR #48) follow-ups (11/12/2026)
+- `OrderExits::cancelRest` locks allowance accounts before its first audited write, so it takes the audit chain head after the accounts. `leave`, Leavers and `ReturnCompletion` take the head first. Align `cancelRest` in a separate task.

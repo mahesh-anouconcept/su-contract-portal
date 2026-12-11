@@ -11,6 +11,7 @@ use App\Models\AllowanceEntry;
 use App\Models\OrderDetail;
 use App\Models\OrderReturn;
 use App\Models\OrderReturnLine;
+use App\Orders\CoveredUnits;
 use App\Orders\LinkedDecoration;
 use App\Orders\OrderSummary;
 use App\Orders\PlacedLine;
@@ -25,7 +26,7 @@ use Lunar\Admin\Models\Staff;
 /**
  * Finishes a received return: the only place a return moves money or allowance (Task 16B-1). One
  * transaction, in the lock order of the plan: the staff member (`Approve:OrderReturn`), the order row,
- * the return row, the allowance accounts in ascending id, then the refund rows. It runs only from
+ * the return row (its move to completed is the first audited write, so the audit chain head comes next), the allowance accounts in ascending id, then the refund rows. It runs only from
  * `received`, so a repeat or a double click changes nothing (the second is refused), and the
  * refund cause `return:{RMA}:{line}` is unique too. Money is integer cents and goes only through
  * RefundRequests and Allowances. It never locks an invoice and never runs the billing.
@@ -34,7 +35,7 @@ use Lunar\Admin\Models\Staff;
  * (the database refuses more than shipped), then:
  * - an employer line: nothing is refunded. A funded line gives each unit back to the allowance
  *   (returnUnit). The next billing run takes the units off the draft or issues an adjustment note.
- * - a card line: card units first, `max(0, min(n, shipped - returned_before - employer_units))`, are refunded at
+ * - a card line: card units first (CoveredUnits::cardUnits: what is held, less the covered units still held), are refunded at
  *   the unit price, up to what is left of the shared cap (RefundCap). The rest were covered by the
  *   allowance, so each gives its allowance unit back (returnUnit), with no money.
  * - decoration is credited only for units staff received as faulty: a card-paid decoration line is
@@ -60,6 +61,10 @@ final class ReturnCompletion
                 throw new ReturnRefused('Only a received return can be completed.');
             }
 
+            // The first audited write takes the audit chain head, before any allowance account is locked:
+            // the same order OrderExits and Leavers use. The transaction rolls it back if anything below refuses.
+            $return->forceFill(['status' => OrderReturn::COMPLETED, 'completed_by_staff_id' => $staff->getKey(), 'completed_at' => now()])->save();
+
             $parts = $return->lines()->get()->filter(fn (OrderReturnLine $part): bool => (int) $part->accepted_quantity > 0)->values();
             $accountIds = AllowanceEntry::query()->whereIn('order_line_id', $parts->pluck('order_line_id'))
                 ->whereIn('type', [AllowanceEntry::RESERVE, AllowanceEntry::COVER])->distinct()->pluck('allowance_account_id')->map(fn (mixed $id): int => (int) $id)->all();
@@ -82,7 +87,6 @@ final class ReturnCompletion
                 $summary['lines'][] = ['order_line_id' => $part->order_line_id, 'accepted' => $part->accepted_quantity, 'condition' => $part->condition, 'refunded_cents' => $refunded];
             }
 
-            $return->forceFill(['status' => OrderReturn::COMPLETED, 'completed_by_staff_id' => $staff->getKey(), 'completed_at' => now()])->save();
             AuditRow::write($return, 'return_completed', $staff, [], [
                 'staff_id' => $staff->getKey(), 'order_id' => $locked->order_id, 'rma' => $return->rma, ...$summary,
             ], $locked->contract_id);
@@ -119,7 +123,7 @@ final class ReturnCompletion
         }
 
         $line->forceFill(['returned' => $before + $units])->save();
-        $cardUnits = $line->payer === Payer::Employee->value ? max(0, min($units, $line->shipped - $before - $line->employer_units)) : 0;
+        $cardUnits = $line->payer === Payer::Employee->value ? CoveredUnits::cardUnits($line, $units, $before, CoveredUnits::givenBack($line->id)) : 0;
         $allowanceUnits = $line->payer === Payer::Employee->value ? $units - $cardUnits : ($line->allowance_group_id !== null ? $units : 0);
 
         for ($unit = 0; $unit < $allowanceUnits; $unit++) {
