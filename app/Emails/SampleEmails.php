@@ -6,6 +6,7 @@ use App\Auth\Notifications\ClientInvited;
 use App\Auth\Notifications\StaffInvited;
 use App\Enums\EmailType;
 use App\Models\Contract;
+use App\Notifications\AccountChanged;
 use App\Notifications\AddressReminder;
 use App\Notifications\ApprovalPassedToStaff;
 use App\Notifications\ApprovalRequest;
@@ -17,6 +18,7 @@ use App\Notifications\OrderShipped;
 use App\Notifications\PasswordReset;
 use App\Notifications\PortalNotification;
 use App\Notifications\Refund;
+use App\Notifications\SecurityAlert;
 use App\Notifications\SystemAlert;
 use Illuminate\Support\Facades\URL;
 use InvalidArgumentException;
@@ -45,6 +47,8 @@ final class SampleEmails
             EmailType::PasswordReset => new PasswordReset($url, true),
             EmailType::StaffInvitation => new StaffInvited($url, true),
             EmailType::SystemAlert => new SystemAlert('Sample alert', ['This is a test of the alert email.'], true),
+            EmailType::SecurityAlert => new SecurityAlert('Sample alert', ['This is a test of the security alert email.'], true),
+            EmailType::AccountChanged => new AccountChanged(['password'], true),
         };
     }
 

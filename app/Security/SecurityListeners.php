@@ -1,0 +1,66 @@
+<?php
+
+namespace App\Security;
+
+use App\Auth\SessionLimits;
+use App\Models\User;
+use App\Notifications\AccountChanged;
+use Illuminate\Auth\Events\Login;
+use Illuminate\Auth\Events\Logout;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
+use Lunar\Admin\Models\Staff;
+use Throwable;
+
+/**
+ * Wires the security events that no single screen owns:
+ * - a sign-in starts the session clocks (SessionLimits);
+ * - a logout writes an audit row (a failure to audit never keeps a person signed in);
+ * - a change to a person's password, email address or app code emails that person (ASVS 2.2.3, 2.5).
+ */
+final class SecurityListeners
+{
+    public static function register(): void
+    {
+        Event::listen(Login::class, static fn (Login $login) => SessionLimits::start());
+
+        Event::listen(Logout::class, static function (Logout $logout): void {
+            try {
+                SecurityEvents::record('logout', $logout->guard, null, $logout->user);
+            } catch (Throwable $failed) {
+                report($failed);
+            }
+        });
+
+        User::updated(static fn (User $person) => self::tellPerson($person));
+        Staff::updated(static fn (Staff $person) => self::tellPerson($person));
+    }
+
+    private static function tellPerson(Model $person): void
+    {
+        // The first password set by an invitation is the person's own doing, not a change.
+        $activating = $person->wasChanged('activated_at') && $person->getOriginal('activated_at') === null;
+
+        $changes = array_values(array_filter([
+            $person->wasChanged('password') && ! $activating ? 'password' : null,
+            $person->wasChanged('email') ? 'email address' : null,
+            $person->wasChanged('app_authentication_secret') ? 'authenticator app' : null,
+        ]));
+
+        if ($changes === []) {
+            return;
+        }
+
+        // An email change goes to the address that held the account before the change.
+        $address = (string) ($person->wasChanged('email') ? $person->getOriginal('email') : $person->getAttribute('email'));
+
+        // Removed people and recipients carry a placeholder `.invalid` address: nobody to tell.
+        if ($address === '' || Str::endsWith(Str::lower($address), '.invalid') || Str::endsWith(Str::lower((string) $person->getAttribute('email')), '.invalid')) {
+            return;
+        }
+
+        Notification::route('mail', $address)->notify(new AccountChanged($changes));
+    }
+}
