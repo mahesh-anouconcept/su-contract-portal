@@ -8,7 +8,6 @@ use App\Models\Membership;
 use App\Models\RefundRequest;
 use App\Orders\OrderSummary;
 use App\Orders\SpendReport;
-use Illuminate\Support\Carbon;
 
 /**
  * The staff reports as plain lines of text, for the screen and for the CSV file, so the two never
@@ -35,7 +34,7 @@ final class ReportLines
             'allowances' => ['Contract', 'Item group', 'People', 'Units left', 'Units reserved', 'Units used'],
             'refunds' => ['Contract', 'Order', 'Amount', 'Status', 'Repaid another way', 'Reason it failed', 'Date (portal time)'],
             'people' => ['Contract', 'Name', 'Email', 'Branch', 'Role', 'Status'],
-            default => ['Contract', 'Month', 'Branch', 'Orders', 'Employer paid', 'Paid by card', 'Refunded', 'Total'],
+            default => ['Contract', ...SpendReport::HEADINGS],
         };
     }
 
@@ -46,18 +45,7 @@ final class ReportLines
      */
     public static function spend(array $row, array $contracts, bool $csv): array
     {
-        $money = fn (int $cents): string => self::money($cents, $csv);
-
-        return [
-            $contracts[$row['contract_id'] ?? 0] ?? '',
-            $csv ? $row['month'] : Carbon::createFromFormat('Y-m-d', $row['month'].'-01')->format('F Y'),
-            $row['branch'],
-            (string) $row['orders'],
-            $money($row['employer_cents']),
-            $money($row['card_cents']),
-            $money($row['refunded_cents']),
-            $money($row['employer_cents'] + $row['card_cents']),
-        ];
+        return [$contracts[$row['contract_id'] ?? 0] ?? '', ...SpendReport::cells($row, $csv)];
     }
 
     /**
