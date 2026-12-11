@@ -5,11 +5,11 @@ namespace App\Orders;
 use App\Allowances\AllowanceRules;
 use App\Allowances\Allowances;
 use App\Auth\ClientAccess;
-use App\Auth\ClientPermissions;
 use App\Emails\OrderEmails;
 use App\Enums\OrderState;
 use App\Enums\Payer;
 use App\Lunar\Models\ContractProduct;
+use App\Models\ContractVersion;
 use App\Models\Membership;
 use App\Models\OrderDetail;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -34,13 +34,14 @@ final class OrderSubmission
         private readonly Allowances $allowances,
         private readonly OrderApprovals $approvals,
         private readonly OrderEmails $emails,
+        private readonly WhoMayOrder $whoMayOrder,
     ) {}
 
     public function submit(int $orderId, Membership $wearer): OrderDetail
     {
         return DB::transaction(function () use ($orderId, $wearer): OrderDetail {
-            $buyer = $this->signedInBuyer($wearer);
             $locked = $this->states->lock($orderId);
+            $buyer = $this->signedInBuyer($wearer, $locked->version);
 
             if ($locked->state !== OrderState::Draft) {
                 throw new OrderRefused('This order has already been submitted.');
@@ -88,8 +89,8 @@ final class OrderSubmission
         });
     }
 
-    /** The signed-in person is the buyer, and may order for themselves or for the wearer. */
-    private function signedInBuyer(Membership $wearer): Membership
+    /** The signed-in person is the buyer, and the order's pinned contract version lets them order for themselves or for the wearer. */
+    private function signedInBuyer(Membership $wearer, ContractVersion $version): Membership
     {
         $buyer = $this->access->current();
 
@@ -97,11 +98,9 @@ final class OrderSubmission
             throw new AuthorizationException('You don’t have permission to do that.');
         }
 
-        $allowed = $buyer->is($wearer)
-            ? $this->access->can($buyer, ClientPermissions::ORDER_OWN)
-            : $wearer->isActive() && $this->access->can($buyer, ClientPermissions::ORDER_FOR_OTHERS) && $this->access->canSee($buyer, $wearer);
+        $this->whoMayOrder->assertMayOrder($buyer, $wearer, $version);
 
-        return $allowed ? $buyer : throw new AuthorizationException('You don’t have permission to do that.');
+        return $buyer;
     }
 
     /** @param  list<PlacedLine>  $placed */

@@ -34,7 +34,7 @@ final class StaffContractGrants
         DB::transaction(function () use ($target, $limited, $contractIds, $by): void {
             SuperAdminFloor::lock();
             $by = $this->authorize($by);
-            $target = Staff::query()->whereKey($target->getKey())->lockForUpdate()->firstOrFail();
+            $target = Staff::query()->whereKey($target->getKey())->lockForWrite()->firstOrFail();
 
             if ($target->is($by)) {
                 throw new StaffRoleRefused('You can’t change your own contract access. Ask another super admin.');

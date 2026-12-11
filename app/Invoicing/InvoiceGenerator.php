@@ -134,7 +134,7 @@ final class InvoiceGenerator
         $newest = collect($adds)->map(fn (array $add): ContractVersion => $add['due']->version)->sortByDesc('number')->first();
         $terms = Billables::termsIn($newest->snapshot);
         $contract = $this->context->contract();
-        $draft = Invoice::query()->where('kind', Invoice::KIND_INVOICE)->where('status', Invoice::DRAFT)->whereDate('billing_day', $today->toDateString())->lockForUpdate()->first();
+        $draft = Invoice::query()->where('kind', Invoice::KIND_INVOICE)->where('status', Invoice::DRAFT)->whereDate('billing_day', $today->toDateString())->lockForWrite()->first();
 
         if ($draft === null) {
             $draft = new Invoice;
@@ -196,7 +196,7 @@ final class InvoiceGenerator
         }
 
         foreach (array_keys($touched) as $invoiceId) {
-            $draft = Invoice::query()->whereKey($invoiceId)->lockForUpdate()->firstOrFail();
+            $draft = Invoice::query()->whereKey($invoiceId)->lockForWrite()->firstOrFail();
 
             if ($draft->lines()->doesntExist()) {
                 $draft->forceFill(['status' => Invoice::DISCARDED, 'total_cents' => 0, 'gst_cents' => 0])->save();
@@ -234,7 +234,7 @@ final class InvoiceGenerator
         ksort($notes);
 
         // Every original is locked, in ascending id, before the first note takes a number (lock order: contract, invoices, counter).
-        $originals = Invoice::query()->whereIn('id', array_keys($notes))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+        $originals = Invoice::query()->whereIn('id', array_keys($notes))->orderBy('id')->lockForWrite()->get()->keyBy('id');
 
         foreach ($notes as $invoiceId => $pieces) {
             $ids[] = $this->issueCreditNote($originals->get($invoiceId) ?? throw (new ModelNotFoundException)->setModel(Invoice::class, [$invoiceId]), $pieces, Invoice::CREDIT_RETURN, $today)->id;

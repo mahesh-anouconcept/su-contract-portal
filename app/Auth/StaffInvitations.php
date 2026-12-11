@@ -104,7 +104,7 @@ final class StaffInvitations
             // Activating changes who may count as a super admin: the staff-access lock comes before the row lock.
             SuperAdminFloor::lock();
             $invitee = $this->lockInvitee($found->staff_id);
-            $invitation = StaffInvitation::query()->whereKey($found->getKey())->lockForUpdate()->first();
+            $invitation = StaffInvitation::query()->whereKey($found->getKey())->lockForWrite()->first();
 
             if ($invitation === null || $invitation->used_at !== null || $invitation->revoked_at !== null
                 || $invitation->hasExpired() || $invitee->getAttribute('activated_at') !== null) {
@@ -185,7 +185,7 @@ final class StaffInvitations
     public function reissueFirstAdmin(string $email): string
     {
         return $this->asFirstAdminCommand(function () use ($email): string {
-            $everyone = Staff::withTrashed()->lockForUpdate()->get();
+            $everyone = Staff::withTrashed()->lockForWrite()->get();
             $staff = $everyone->first();
 
             if ($everyone->count() !== 1 || $staff === null || $staff->trashed() || ! $staff->hasRole(Role::SUPER_ADMIN, StaffRoles::GUARD)
@@ -249,7 +249,7 @@ final class StaffInvitations
 
     private function revokeActive(int $staffId): void
     {
-        foreach (StaffInvitation::query()->active()->where('staff_id', $staffId)->lockForUpdate()->get() as $invitation) {
+        foreach (StaffInvitation::query()->active()->where('staff_id', $staffId)->lockForWrite()->get() as $invitation) {
             $invitation->revoked_at = now();
             $invitation->save();
         }
@@ -257,7 +257,7 @@ final class StaffInvitations
 
     private function lockInvitee(int $staffId): Staff
     {
-        return Staff::query()->whereKey($staffId)->lockForUpdate()->firstOrFail();
+        return Staff::query()->whereKey($staffId)->lockForWrite()->firstOrFail();
     }
 
     private function authorize(Staff $by): void

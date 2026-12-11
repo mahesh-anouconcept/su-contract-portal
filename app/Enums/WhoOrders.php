@@ -2,11 +2,10 @@
 
 namespace App\Enums;
 
-/** The "Who orders here?" answer on an account. */
+/** The contract's who-can-order answer (the `who_can_order` block). */
 enum WhoOrders: string
 {
     case People = 'people';
     case Others = 'others';
     case Both = 'both';
-    case None = 'none';
 }

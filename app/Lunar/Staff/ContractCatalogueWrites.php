@@ -51,7 +51,7 @@ final class ContractCatalogueWrites
             // Archived products are left out: they are neither listed nor removed, so they never block a save.
             $live = Product::query()->select('id')->toBase();
             $wanted = Product::query()->whereKey(array_map('intval', $clean['product_ids']))->pluck('id')->map(fn (mixed $id): int => (int) $id)->all();
-            $current = ContractProduct::query()->whereIn('product_id', $live)->lockForUpdate()->get()->keyBy('product_id');
+            $current = ContractProduct::query()->whereIn('product_id', $live)->lockForWrite()->get()->keyBy('product_id');
 
             if ($loadedProductIds !== null) {
                 $this->assertUnchanged($current->keys()->map(fn (mixed $id): int => (int) $id)->all(), $loadedProductIds);
@@ -83,7 +83,7 @@ final class ContractCatalogueWrites
         $wanted = array_values(array_unique(array_map('intval', $clean['variant_ids'])));
 
         $this->inContract($contract, function () use ($product, $wanted, $loadedVariantIds): void {
-            if (! ContractProduct::query()->where('product_id', $product->getKey())->lockForUpdate()->exists()) {
+            if (! ContractProduct::query()->where('product_id', $product->getKey())->lockForWrite()->exists()) {
                 throw new ContractMismatch('This contract does not sell that product.');
             }
 
@@ -113,7 +113,7 @@ final class ContractCatalogueWrites
         $this->actor('Update:ContractProduct');
 
         $this->inContract($contract, function () use ($variant, $sell): void {
-            $selection = ContractProductVariant::query()->where('product_variant_id', $variant->getKey())->lockForUpdate()->first();
+            $selection = ContractProductVariant::query()->where('product_variant_id', $variant->getKey())->lockForWrite()->first();
 
             if ($sell && $selection === null) {
                 if (! ContractProduct::query()->where('product_id', $variant->product_id)->exists()) {
@@ -140,7 +140,7 @@ final class ContractCatalogueWrites
         ]);
 
         return $this->inContract($contract, function () use ($variant, $clean): Price {
-            if (! ContractProductVariant::query()->where('product_variant_id', $variant->getKey())->lockForUpdate()->exists()) {
+            if (! ContractProductVariant::query()->where('product_variant_id', $variant->getKey())->lockForWrite()->exists()) {
                 throw new ContractMismatch('This contract does not sell that variant.');
             }
 
@@ -220,7 +220,7 @@ final class ContractCatalogueWrites
      */
     private function sellProduct(int $productId): void
     {
-        $row = ContractProduct::withTrashed()->where('product_id', $productId)->lockForUpdate()->first();
+        $row = ContractProduct::withTrashed()->where('product_id', $productId)->lockForWrite()->first();
 
         if ($row === null) {
             $row = new ContractProduct;
@@ -238,7 +238,7 @@ final class ContractCatalogueWrites
      */
     private function sellVariant(int $productId, int $variantId): void
     {
-        $selection = ContractProductVariant::withTrashed()->where('product_variant_id', $variantId)->lockForUpdate()->first();
+        $selection = ContractProductVariant::withTrashed()->where('product_variant_id', $variantId)->lockForWrite()->first();
 
         if ($selection === null) {
             $selection = new ContractProductVariant;

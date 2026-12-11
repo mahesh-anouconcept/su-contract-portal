@@ -27,7 +27,7 @@ final class VariantWrites
         $clean = $this->validated($data, $this->rules(null));
 
         return DB::transaction(function () use ($product, $clean): ProductVariant {
-            $product = Product::query()->whereKey($product->getKey())->lockForUpdate()->firstOrFail();
+            $product = Product::query()->whereKey($product->getKey())->lockForWrite()->firstOrFail();
             $taxClass = TaxClass::query()->where('default', true)->first()
                 ?? throw ValidationException::withMessages(['sku' => 'Set up a default tax class before adding variants.']);
 
@@ -47,7 +47,7 @@ final class VariantWrites
         $clean = $this->validated($data, $this->rules($variant->getKey()));
 
         return DB::transaction(function () use ($variant, $clean): ProductVariant {
-            $variant = ProductVariant::query()->whereKey($variant->getKey())->lockForUpdate()->firstOrFail();
+            $variant = ProductVariant::query()->whereKey($variant->getKey())->lockForDelete()->firstOrFail();
             $variant->fill(['sku' => $clean['sku']])->save();
             $this->syncOptionValues($variant, $clean['option_value_ids'] ?? []);
 
@@ -61,7 +61,7 @@ final class VariantWrites
         $this->actor('Delete:ProductVariant');
 
         DB::transaction(function () use ($variant): void {
-            ProductVariant::query()->whereKey($variant->getKey())->lockForUpdate()->firstOrFail()->delete();
+            ProductVariant::query()->whereKey($variant->getKey())->lockForWrite()->firstOrFail()->delete();
         });
     }
 

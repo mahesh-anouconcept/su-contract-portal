@@ -183,13 +183,13 @@ final class AccountTree
     /** Serialises writes to one contract's tree. The contract context was set by the screen or caller. */
     private function lockContract(): void
     {
-        Contract::query()->whereKey(app(ContractContext::class)->id())->lockForUpdate()->firstOrFail();
+        Contract::query()->whereKey(app(ContractContext::class)->id())->lockForWrite()->firstOrFail();
     }
 
     /** The account in the current contract (the contract scope hides every other contract's), or a refusal. */
     private function find(int $id, string $message = 'That account isn’t in this contract.'): Account
     {
-        return Account::query()->whereKey($id)->lockForUpdate()->first() ?? throw new AccountsRefused($message);
+        return Account::query()->whereKey($id)->lockForWrite()->first() ?? throw new AccountsRefused($message);
     }
 
     private static function name(string $name): string

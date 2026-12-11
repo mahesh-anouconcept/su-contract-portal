@@ -55,7 +55,7 @@ it('records the full before-image when deleting a partly loaded record', functio
     inContract($this->a, fn () => Account::select('id', 'contract_id')->findOrFail($account->id)->delete());
 
     $deleted = inContract($this->a, fn () => Audit::where('event', 'deleted')->firstOrFail());
-    expect($deleted->old_values)->toMatchArray(['name' => 'Full name', 'who_orders' => 'people']);
+    expect($deleted->old_values)->toMatchArray(['name' => 'Full name']);
 });
 
 it('cannot read another contract’s audit rows', function () {

@@ -259,7 +259,7 @@ describe('orders and money', function () {
         leaverOrder($w, $w['westUser']); // an open client step in the contract: also locked, in order
         $locks = [];
         DB::listen(function ($query) use (&$locks): void {
-            if (str_contains($query->sql, 'for update')) {
+            if (preg_match('/for (no key )?update/', $query->sql) === 1) {
                 preg_match('/from "(\w+)"/', $query->sql, $table);
                 $locks[] = $table[1] ?? '?';
             }
@@ -402,7 +402,7 @@ describe('approvals', function () {
         $w['owner']->forceFill(['deactivated_at' => now()])->save();
         $locks = [];
         DB::listen(function ($query) use (&$locks): void {
-            if (str_contains($query->sql, 'for update')) {
+            if (preg_match('/for (no key )?update/', $query->sql) === 1) {
                 preg_match('/from "(\w+)"/', $query->sql, $table);
                 $locks[] = $table[1] ?? '?';
             }
@@ -424,7 +424,7 @@ describe('approvals', function () {
         leaverOrder($w, $w['eastUser']);
         $locks = [];
         DB::listen(function ($query) use (&$locks): void {
-            if (str_contains($query->sql, 'for update')) {
+            if (preg_match('/for (no key )?update/', $query->sql) === 1) {
                 preg_match('/from "(\w+)"/', $query->sql, $table);
                 $locks[] = $table[1] ?? '?';
             }

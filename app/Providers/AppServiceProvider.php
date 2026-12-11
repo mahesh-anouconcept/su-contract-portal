@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Audit\RowLock;
 use App\Auth\ClientAccess;
 use App\Branding\SignInBrand;
 use App\Health\BackupPasswordCheck;
@@ -52,6 +53,7 @@ class AppServiceProvider extends ServiceProvider
         Password::defaults(fn (): Password => Password::min(12)->uncompromised()->rules([new WithinBcryptLimit]));
 
         SecurityListeners::register();
+        RowLock::register();
 
         // Local and testing keep the request's own host (Herd, test clients).
         if (! $this->app->environment(['local', 'testing'])) {

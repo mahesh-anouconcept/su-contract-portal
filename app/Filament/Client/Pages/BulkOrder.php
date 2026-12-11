@@ -17,6 +17,7 @@ use App\Orders\BulkOrders;
 use App\Orders\OrderRefused;
 use App\Orders\OrderSummary;
 use App\Orders\OrderViews;
+use App\Orders\WhoMayOrder;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -165,6 +166,10 @@ class BulkOrder extends Page implements HasSchemas
     /** @return array<int, string> the people this person may order for */
     private function people(): array
     {
+        if (! app(WhoMayOrder::class)->kindsAllowedBy(app(ContractVersions::class)->live())['others']) {
+            return [];
+        }
+
         $ids = app(OrderViews::class)->visibleIds(app(ClientAccess::class)->current(), ClientPermissions::ORDER_FOR_OTHERS);
 
         return Membership::query()->with('user')->whereKey($ids)->get()
@@ -176,7 +181,8 @@ class BulkOrder extends Page implements HasSchemas
     {
         $me = app(ClientAccess::class)->current();
 
-        if ($me === null || ! $me->isActive() || ! app(ClientAccess::class)->can($me, ClientPermissions::ORDER_FOR_OTHERS)) {
+        if ($me === null || ! $me->isActive() || ! app(ClientAccess::class)->can($me, ClientPermissions::ORDER_FOR_OTHERS)
+            || ! app(WhoMayOrder::class)->kindsAllowedBy(app(ContractVersions::class)->live())['others']) {
             return [];
         }
 

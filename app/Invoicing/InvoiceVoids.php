@@ -36,7 +36,7 @@ final class InvoiceVoids
         return DB::transaction(function () use ($invoiceId, $reason, $doNotBillAgain, $by): Invoice {
             $staff = StaffActor::assert($by, self::PERMISSION);
             $this->locks->contract();
-            $invoice = Invoice::query()->whereKey($invoiceId)->lockForUpdate()->firstOrFail();
+            $invoice = Invoice::query()->whereKey($invoiceId)->lockForWrite()->firstOrFail();
 
             if ($invoice->isCreditNote() || $invoice->status !== Invoice::SENT) {
                 throw new InvoiceRefused('Only a sent invoice can be voided.');

@@ -154,7 +154,7 @@ final class StepUp
     {
         if ($principal instanceof Model) {
             DB::transaction(function () use ($principal): void {
-                $stored = (int) $principal->newQuery()->whereKey($principal->getKey())->lockForUpdate()->value('session_version');
+                $stored = (int) $principal->newQuery()->whereKey($principal->getKey())->lockForWrite()->value('session_version');
                 $principal->forceFill(['session_version' => $stored + 1])->save();
                 $this->audit($principal, 'step_up_sessions_ended', null, null);
             });

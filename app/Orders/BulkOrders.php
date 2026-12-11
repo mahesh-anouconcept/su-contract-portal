@@ -49,6 +49,7 @@ final class BulkOrders
         private readonly Checkout $checkout,
         private readonly ContractVersions $versions,
         private readonly DeliveryRules $delivery,
+        private readonly WhoMayOrder $whoMayOrder,
     ) {}
 
     /**
@@ -67,6 +68,9 @@ final class BulkOrders
         if ($me === null || $visible === []) {
             throw new AuthorizationException('You don’t have permission to do that.');
         }
+
+        $live = $this->versions->live() ?? throw new OrderRefused('Your contract isn’t ready for orders yet.');
+        $this->whoMayOrder->assertBlockAllows($live, forOthers: true);
 
         if (preg_match('/^[0-9a-f-]{36}$/', $batchKey) !== 1) {
             throw new OrderRefused('This page is no longer valid. Reload it and try again.');
@@ -149,7 +153,7 @@ final class BulkOrders
             // write from another tab can slip in between this person's lines and their checkout. A refusal
             // or failure rolls back the lines added here; Checkout::place nests as a savepoint.
             [$order, $again] = DB::transaction(function () use ($me, $row, $wearer, $choice, $fields, $key): array {
-                Membership::query()->whereKey($me->getKey())->lockForUpdate()->firstOrFail();
+                Membership::query()->whereKey($me->getKey())->lockForWrite()->firstOrFail();
 
                 // A repeated submit that waited on the lock finds the first one's order here.
                 if (($existing = $this->placedAlready($me, $key)) !== null) {

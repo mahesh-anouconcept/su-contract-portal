@@ -66,7 +66,7 @@ final class ContractCart
             $variant = ProductVariant::query()->findOrFail($this->catalogue->variant($variantId)['id']);
             $cart = $this->find($membership, lock: true) ?? $this->open($membership);
             $line = $cart->lines()->where('purchasable_type', $variant->getMorphClass())
-                ->where('purchasable_id', $variant->getKey())->lockForUpdate()->first();
+                ->where('purchasable_id', $variant->getKey())->lockForWrite()->first();
 
             if ($quantity < 1) {
                 throw new CartRefused('Add at least one.');
@@ -113,7 +113,7 @@ final class ContractCart
     public function remove(int $lineId): Cart
     {
         return DB::transaction(function () use ($lineId): Cart {
-            [$cart, $line] = $this->lockedLine($lineId);
+            [$cart, $line] = $this->lockedLine($lineId, forDelete: true);
             $line->delete();
 
             return $this->calculate($cart);
@@ -138,7 +138,7 @@ final class ContractCart
         $membership = $this->access->current();
 
         if ($membership !== null && $lock) {
-            $membership = Membership::query()->whereKey($membership->getKey())->lockForUpdate()->first();
+            $membership = Membership::query()->whereKey($membership->getKey())->lockForWrite()->first();
         }
 
         Gate::forUser(Auth::guard(ClientAccess::GUARD)->user())->authorize('use', Cart::class);
@@ -149,7 +149,7 @@ final class ContractCart
     private function find(Membership $membership, bool $lock = false): ?Cart
     {
         $cart = Cart::query()->where('membership_id', $membership->getKey())->whereNull('completed_at')
-            ->when($lock, fn ($query) => $query->lockForUpdate())->first();
+            ->when($lock, fn ($query) => $query->lockForWrite())->first();
         $cart?->assertMemberOnly();
 
         return $cart;
@@ -175,11 +175,12 @@ final class ContractCart
     }
 
     /** @return array{Cart, CartLine} */
-    private function lockedLine(int $lineId): array
+    private function lockedLine(int $lineId, bool $forDelete = false): array
     {
         $cart = $this->find($this->member(lock: true), lock: true) ?? throw (new ModelNotFoundException)->setModel(CartLine::class, [$lineId]);
+        $lines = $cart->lines()->whereKey($lineId);
         /** @var CartLine $line */
-        $line = $cart->lines()->whereKey($lineId)->lockForUpdate()->firstOrFail();
+        $line = ($forDelete ? $lines->lockForDelete() : $lines->lockForWrite())->firstOrFail();
 
         return [$cart, $line];
     }

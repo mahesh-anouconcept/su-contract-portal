@@ -110,8 +110,8 @@ final class PersonalData
     {
         $this->context->run($target->contract, fn () => DB::transaction(function () use ($target, $by): void {
             $staff = StaffActor::assert($by, self::ERASE_PERMISSION);
-            $locked = Membership::query()->whereKey($target->getKey())->lockForUpdate()->firstOrFail();
-            $user = User::query()->whereKey($locked->user_id)->lockForUpdate()->firstOrFail();
+            $locked = Membership::query()->whereKey($target->getKey())->lockForWrite()->firstOrFail();
+            $user = User::query()->whereKey($locked->user_id)->lockForDelete()->firstOrFail();
 
             if ($locked->left_on === null) {
                 throw new LeaverRefused('Only a person who has left can have their personal data removed.');
@@ -157,7 +157,7 @@ final class PersonalData
 
         foreach ($addressDue as $id) {
             DB::transaction(function () use ($id, &$done): void {
-                $person = Membership::query()->whereKey($id)->lockForUpdate()->first();
+                $person = Membership::query()->whereKey($id)->lockForWrite()->first();
 
                 if ($person !== null && $person->left_on !== null && $this->deleteAddresses($person, null) > 0) {
                     $done['addresses']++;
@@ -181,13 +181,13 @@ final class PersonalData
             foreach ($page as $id) {
                 $after = (int) $id;
                 $removed = DB::transaction(function () use ($id): bool {
-                    $person = Membership::query()->whereKey($id)->lockForUpdate()->first();
+                    $person = Membership::query()->whereKey($id)->lockForWrite()->first();
 
                     if ($person === null || $person->left_on === null || $person->personal_data_removed_at !== null) {
                         return false;
                     }
 
-                    $user = User::query()->whereKey($person->user_id)->lockForUpdate()->firstOrFail();
+                    $user = User::query()->whereKey($person->user_id)->lockForDelete()->firstOrFail();
 
                     if ($this->hasOtherLiveMembership($person) || $this->blockers($person) !== []) {
                         return false;
@@ -221,7 +221,7 @@ final class PersonalData
     /** Deletes the person's addresses (live and in the recycle bin) for good. Returns how many. */
     private function deleteAddresses(Membership $person, ?Authenticatable $by): int
     {
-        $addresses = PersonAddress::withTrashed()->where('membership_id', $person->getKey())->orderBy('id')->lockForUpdate()->get();
+        $addresses = PersonAddress::withTrashed()->where('membership_id', $person->getKey())->orderBy('id')->lockForDelete()->get();
 
         if ($addresses->isEmpty()) {
             return 0;

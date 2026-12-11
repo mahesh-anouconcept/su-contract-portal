@@ -48,7 +48,7 @@ final class RestoreGrants
     {
         DB::transaction(function () use ($target, $by): void {
             $by = $this->authorize($by, $target, self::STEP_UP_GRANT);
-            $target = Staff::query()->whereKey($target->getKey())->lockForUpdate()->firstOrFail();
+            $target = Staff::query()->whereKey($target->getKey())->lockForWrite()->firstOrFail();
 
             if (! PanelAccess::isActiveStaffWithMfa($target)) {
                 throw new StaffRoleRefused('Only active staff with an authenticator app set up can be allowed to restore.');
@@ -66,7 +66,7 @@ final class RestoreGrants
     {
         DB::transaction(function () use ($target, $by): void {
             $by = $this->authorize($by, $target, self::STEP_UP_REVOKE);
-            $grant = StaffRestoreGrant::query()->active()->where('staff_id', $target->getKey())->lockForUpdate()->first();
+            $grant = StaffRestoreGrant::query()->active()->where('staff_id', $target->getKey())->lockForWrite()->first();
 
             if ($grant === null) {
                 throw new StaffRoleRefused('This person isn’t allowed to restore.');
@@ -84,7 +84,7 @@ final class RestoreGrants
      */
     public function revokeForDeactivation(Staff $target, Staff $by): void
     {
-        $grant = StaffRestoreGrant::query()->active()->where('staff_id', $target->getKey())->lockForUpdate()->first();
+        $grant = StaffRestoreGrant::query()->active()->where('staff_id', $target->getKey())->lockForWrite()->first();
 
         if ($grant !== null) {
             $this->revokeGrant($grant, $by);
@@ -116,7 +116,7 @@ final class RestoreGrants
                 throw new StaffRoleRefused('Enter a fresh code from your authenticator app to change who may restore.');
             }
 
-            $locked = Membership::query()->whereKey($target->getKey())->lockForUpdate()->firstOrFail();
+            $locked = Membership::query()->whereKey($target->getKey())->lockForWrite()->firstOrFail();
 
             if ($allowed && (! $locked->is_main_admin || ! $locked->isActive())) {
                 throw new StaffRoleRefused('Only a contract’s active main admin can be allowed to restore.');

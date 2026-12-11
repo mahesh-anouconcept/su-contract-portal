@@ -342,6 +342,22 @@ describe('unpaid invoices', function () {
 });
 
 describe('remove personal data now', function () {
+    it('takes FOR UPDATE on the user whose email it changes, and on the addresses it deletes for good', function () {
+        $staff = signedIn(leaverStaff(['Erase:Membership']));
+        eraseCode($staff, $this->person);
+        $locks = [];
+        DB::listen(function ($query) use (&$locks): void {
+            if (preg_match('/for (no key )?update$/', $query->sql, $wording) === 1 && preg_match('/from "(\w+)"/', $query->sql, $table) === 1) {
+                $locks[$table[1]][] = $wording[0];
+            }
+        });
+
+        app(PersonalData::class)->removeNow($this->person, $staff);
+
+        // The first lock on each row decides; a later, lighter re-lock inside an audited save changes nothing.
+        expect($locks['users'][0])->toBe('for update')->and($locks['person_addresses'][0])->toBe('for update');
+    });
+
     it('removes name, email and sign-in for staff with Erase:Membership and a fresh code, and frees the email', function () {
         $staff = signedIn(leaverStaff(['Erase:Membership']));
         // The only open order of the person ended when they left.

@@ -87,7 +87,7 @@ final class RefundRequests
             }
 
             $this->states->lock((int) $orderId);
-            $request = RefundRequest::query()->whereKey($refundRequestId)->lockForUpdate()->firstOrFail();
+            $request = RefundRequest::query()->whereKey($refundRequestId)->lockForWrite()->firstOrFail();
 
             if ($request->status !== RefundStatus::Failed || $request->alternative_refund_recorded_at !== null) {
                 throw new OrderRefused('Only a failed refund without a recorded alternative can take one.');

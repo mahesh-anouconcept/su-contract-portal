@@ -2,7 +2,6 @@
 
 namespace Database\Factories;
 
-use App\Enums\WhoOrders;
 use App\Models\Account;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -18,7 +17,6 @@ class AccountFactory extends Factory
     {
         return [
             'name' => fake()->city(),
-            'who_orders' => WhoOrders::People,
         ];
     }
 }

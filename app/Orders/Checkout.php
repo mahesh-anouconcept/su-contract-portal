@@ -59,6 +59,7 @@ final class Checkout
         private readonly OrderSubmission $submission,
         private readonly TermsAcceptance $terms,
         private readonly PaymentIntentService $payments,
+        private readonly WhoMayOrder $whoMayOrder,
     ) {}
 
     /**
@@ -74,6 +75,7 @@ final class Checkout
         $choices = $this->delivery->choicesFor($wearer, $version);
         $buyer = $this->buyer();
         $wearer = Membership::query()->findOrFail($wearer->getKey());
+        $this->whoMayOrder->assertMayOrder($buyer, $wearer, $version);
         $plan = $this->split->plan($wearer, $this->items($cart), $version);
         $totals = PayerSplit::totals($plan);
 
@@ -119,6 +121,7 @@ final class Checkout
             $cart = $this->carts->assertCheckoutReady();
             $version = $this->liveVersion();
             $wearer = Membership::query()->findOrFail($wearerId);
+            $this->whoMayOrder->assertMayOrder($buyer, $wearer, $version);
             $choice = $this->delivery->resolve($wearer, $deliveryKey, $version);
             $plan = $this->split->plan($wearer, $this->items($cart), $version);
             $order = $this->writer->write($wearer, $plan, $version, $choice, $this->billingAddress($buyer, $choice, PayerSplit::totals($plan)['card_cents'] > 0));
@@ -167,7 +170,7 @@ final class Checkout
             throw new AuthorizationException('Accept the terms of use and privacy notice before you order.');
         }
 
-        return $lock ? Membership::query()->whereKey($buyer->getKey())->lockForUpdate()->firstOrFail() : $buyer;
+        return $lock ? Membership::query()->whereKey($buyer->getKey())->lockForWrite()->firstOrFail() : $buyer;
     }
 
     private function liveVersion(): ContractVersion
@@ -225,7 +228,7 @@ final class Checkout
     /** The cart is finished: it is kept as history and the person's next cart starts empty. */
     private function complete(Cart $priced): void
     {
-        $cart = Cart::query()->whereKey($priced->getKey())->lockForUpdate()->firstOrFail();
+        $cart = Cart::query()->whereKey($priced->getKey())->lockForWrite()->firstOrFail();
         $cart->forceFill(['completed_at' => now()])->save();
     }
 

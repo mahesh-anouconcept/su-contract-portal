@@ -2,6 +2,7 @@
 
 namespace App\Auth;
 
+use App\ContractEngine\AccountLock;
 use App\ContractEngine\ContractSnapshot;
 use App\ContractEngine\ContractVersions;
 use App\Models\Account;
@@ -174,7 +175,7 @@ final class ClientAccess
                 throw new ClientAccessRefused('A role can only hold permissions this contract allows.');
             }
 
-            $role = $role === null ? new ClientRole : ClientRole::query()->whereKey($role->getKey())->lockForUpdate()->firstOrFail();
+            $role = $role === null ? new ClientRole : ClientRole::query()->whereKey($role->getKey())->lockForWrite()->firstOrFail();
             $role->fill(['name' => $name, 'level' => $level, 'permissions' => $chosen])->save();
 
             return $role;
@@ -186,7 +187,7 @@ final class ClientAccess
     {
         DB::transaction(function () use ($role, $by): void {
             $this->actor($by, mainAdminOnly: true);
-            $locked = ClientRole::query()->whereKey($role->getKey())->lockForUpdate()->firstOrFail();
+            $locked = ClientRole::query()->whereKey($role->getKey())->lockForDelete()->firstOrFail();
 
             if (Membership::query()->where('client_role_id', $locked->getKey())->exists()) {
                 throw new ClientAccessRefused('People still hold this role. Give them another role first.');
@@ -261,9 +262,13 @@ final class ClientAccess
                 return;
             }
 
+            if ($active) {
+                $this->assertMayReactivate($locked);
+            }
+
             // Lock order, as in Leavers::mark: the person's user row, then the orders waiting on a client
             // approver (ascending id), and only then the first audited write (it takes the audit head).
-            $user = $active ? null : User::query()->whereKey($locked->user_id)->lockForUpdate()->firstOrFail();
+            $user = $active ? null : User::query()->whereKey($locked->user_id)->lockForWrite()->firstOrFail();
 
             if (! $active) {
                 app(OrderApprovals::class)->lockOrdersWaitingOnClient();
@@ -275,8 +280,25 @@ final class ClientAccess
                 $user->forceFill(['session_version' => $user->session_version + 1])->save();
                 // Task 11C: an order that waited only on this person now waits for Southern Uniforms.
                 app(OrderApprovals::class)->rerouteAllWithoutApprover();
+                MainAdminAlert::afterDeactivating($locked);
             }
         });
+    }
+
+    /**
+     * Reactivation needs an active account to come back to, and never makes a second main admin.
+     * Locks the contract row, then the account row (the order AccountTree uses), so a deactivation
+     * or an invitation in flight finishes first.
+     */
+    private function assertMayReactivate(Membership $locked): void
+    {
+        if (! AccountLock::exists((int) $locked->account_id)) {
+            throw new ClientAccessRefused('This person’s account is deactivated, so they can’t be reactivated. Restore the account first.');
+        }
+
+        if ($locked->is_main_admin && Membership::query()->where('is_main_admin', true)->whereNull('deactivated_at')->whereKeyNot($locked->getKey())->exists()) {
+            throw new ClientAccessRefused('This contract has a new main admin, so this person can’t be reactivated as the main admin. Ask Southern Uniforms.');
+        }
     }
 
     /**
@@ -285,7 +307,7 @@ final class ClientAccess
      */
     public function actor(Membership $by, ?string $permission = null, bool $mainAdminOnly = false): Membership
     {
-        $fresh = $this->signedInIs($by) ? Membership::query()->whereKey($by->getKey())->lockForUpdate()->first() : null;
+        $fresh = $this->signedInIs($by) ? Membership::query()->whereKey($by->getKey())->lockForWrite()->first() : null;
         $this->assertMayAct($fresh, $permission, $mainAdminOnly);
 
         /** @var Membership $fresh */
@@ -308,7 +330,7 @@ final class ClientAccess
             throw new ClientAccessRefused('You can’t change your own access.');
         }
 
-        $locked = Membership::query()->whereKey([$by->getKey(), $target->getKey()])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+        $locked = Membership::query()->whereKey([$by->getKey(), $target->getKey()])->orderBy('id')->lockForWrite()->get()->keyBy('id');
         $actor = $locked->get($by->getKey());
         $this->assertMayAct($actor, $permission, $mainAdminOnly);
         /** @var Membership $actor */
@@ -347,9 +369,7 @@ final class ClientAccess
      */
     private function lockAccount(int $accountId): void
     {
-        Contract::query()->whereKey($this->context->id())->lockForUpdate()->firstOrFail();
-
-        if (! Account::query()->whereKey($accountId)->lockForUpdate()->exists()) {
+        if (! AccountLock::exists($accountId)) {
             throw new AuthorizationException('You don’t have permission to do that.');
         }
     }

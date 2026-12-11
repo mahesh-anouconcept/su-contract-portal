@@ -103,7 +103,7 @@ final class StaffRoles
             throw new StaffRoleRefused('You can’t change your own roles. Ask another admin.');
         }
 
-        $target = Staff::query()->whereKey($target->getKey())->lockForUpdate()->firstOrFail();
+        $target = Staff::query()->whereKey($target->getKey())->lockForWrite()->firstOrFail();
         $before = $this->rolesOf($target);
         $requested = Role::query()->with('permissions')->where('guard_name', self::GUARD)->whereKey($roleIds)->get();
 
@@ -277,7 +277,7 @@ final class StaffRoles
             return;
         }
 
-        $admins = Staff::query()->where('admin', true)->orderBy('id')->lockForUpdate()->get();
+        $admins = Staff::query()->where('admin', true)->orderBy('id')->lockForWrite()->get();
 
         foreach ($admins as $admin) {
             $before = $this->rolesOf($admin);

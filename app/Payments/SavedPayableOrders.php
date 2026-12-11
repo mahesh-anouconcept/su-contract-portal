@@ -37,7 +37,7 @@ final class SavedPayableOrders implements PayableOrders
             return null;
         }
 
-        $locked = OrderDetail::query()->where('order_id', $orderId)->lockForUpdate()->first();
+        $locked = OrderDetail::query()->where('order_id', $orderId)->lockForWrite()->first();
 
         if ($locked === null) {
             return null;

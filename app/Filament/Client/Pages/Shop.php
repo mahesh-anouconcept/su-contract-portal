@@ -2,6 +2,7 @@
 
 namespace App\Filament\Client\Pages;
 
+use App\ContractEngine\ContractRulesRefused;
 use App\Filament\Client\Pages\Concerns\ChecksShopAccess;
 use App\Lunar\Storefront;
 use BackedEnum;
@@ -78,10 +79,20 @@ class Shop extends Page
     {
         $shop = app(Storefront::class);
         $open = $shop->isOpen();
+        $allowance = [];
+        $allowanceProblem = null;
+
+        try {
+            $allowance = $open ? $shop->allowanceSummary(self::me()) : [];
+        } catch (ContractRulesRefused $damaged) {
+            // A damaged contract version says so, instead of failing the whole shop page.
+            $allowanceProblem = $damaged->getMessage();
+        }
 
         return $schema->components([View::make('filament.shop.home')->viewData([
             'open' => $open,
-            'allowance' => $open ? $shop->allowanceSummary(self::me()) : [],
+            'allowance' => $allowance,
+            'allowanceProblem' => $allowanceProblem,
             'categories' => $open ? $shop->categories() : [],
             'products' => $open ? $shop->page($this->search, $this->category, $this->page) : null,
         ])]);

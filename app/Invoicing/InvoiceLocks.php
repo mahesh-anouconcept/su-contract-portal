@@ -24,6 +24,6 @@ final class InvoiceLocks
             throw new LogicException('Lock the contract inside a transaction.');
         }
 
-        return Contract::query()->whereKey($this->context->id())->lockForUpdate()->firstOrFail();
+        return Contract::query()->whereKey($this->context->id())->lockForWrite()->firstOrFail();
     }
 }

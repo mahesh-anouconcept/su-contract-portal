@@ -4,6 +4,7 @@ namespace App\Auth;
 
 use App\Allowances\Allowances;
 use App\Auth\Notifications\ClientInvited;
+use App\ContractEngine\AccountLock;
 use App\Models\Account;
 use App\Models\Contract;
 use App\Models\Membership;
@@ -61,23 +62,23 @@ final class ClientInvitations
      */
     public function inviteMainAdmin(Contract $contract, string $name, string $email, int $accountId, Staff $by): Membership
     {
-        return $this->context->run($contract, fn (): Membership => DB::transaction(function () use ($name, $email, $accountId, $by): Membership {
+        return $this->context->run($contract, fn (): Membership => DB::transaction(function () use ($contract, $name, $email, $accountId, $by): Membership {
             SuperAdminFloor::lock(); // the actor's roles are re-read after any role change in flight commits
             $staff = $by->is(Auth::guard(StaffRoles::GUARD)->user()) ? Staff::query()->find($by->getKey()) : null;
 
-            if ($staff === null || ! PanelAccess::isActiveStaffWithMfa($staff) || ! app(StaffRoles::class)->permissionsOf($staff)->contains(self::STAFF_PERMISSION)) {
+            if ($staff === null || ! PanelAccess::isActiveStaffWithMfa($staff) || ! app(StaffRoles::class)->permissionsOf($staff)->contains(self::STAFF_PERMISSION)
+                || ! StaffContracts::allows($staff, $contract->getKey())) {
                 throw new AuthorizationException('You don’t have permission to do that.');
             }
 
-            if (Membership::query()->where('is_main_admin', true)->whereNull('deactivated_at')->lockForUpdate()->exists()) {
-                throw new ClientAccessRefused('This contract already has a main admin.');
+            // Lock order: contract row, then account row, as AccountTree does.
+            if (! AccountLock::exists($accountId)) {
+                throw new ClientAccessRefused('Choose one of this contract’s accounts.');
             }
 
-            // Lock order: contract row, then account row, as AccountTree does.
-            Contract::query()->whereKey($this->context->id())->lockForUpdate()->firstOrFail();
-
-            if (! Account::query()->whereKey($accountId)->lockForUpdate()->exists()) {
-                throw new ClientAccessRefused('Choose one of this contract’s accounts.');
+            // Checked under the contract lock, which serialises invitations: two at once give this refusal, never a unique-index error. No row lock: ClientAccess locks membership before contract, so locking it here would invert the order.
+            if (Membership::query()->where('is_main_admin', true)->whereNull('deactivated_at')->exists()) {
+                throw new ClientAccessRefused('This contract already has a main admin.');
             }
 
             if (User::query()->where('email', $email)->exists()) {
@@ -117,9 +118,9 @@ final class ClientInvitations
         }
 
         return DB::transaction(function () use ($found, $password): bool {
-            $membership = Membership::query()->whereKey($found->membership_id)->lockForUpdate()->firstOrFail();
-            $user = User::query()->whereKey($membership->user_id)->lockForUpdate()->firstOrFail();
-            $invitation = UserInvitation::query()->whereKey($found->getKey())->lockForUpdate()->first();
+            $membership = Membership::query()->whereKey($found->membership_id)->lockForWrite()->firstOrFail();
+            $user = User::query()->whereKey($membership->user_id)->lockForWrite()->firstOrFail();
+            $invitation = UserInvitation::query()->whereKey($found->getKey())->lockForWrite()->first();
 
             if ($invitation === null || $invitation->used_at !== null || $invitation->revoked_at !== null
                 || $invitation->hasExpired() || $user->getAttribute('activated_at') !== null || ! $membership->isActive()) {
@@ -162,7 +163,7 @@ final class ClientInvitations
      */
     private function send(Membership $membership, ?Membership $createdBy, ?Staff $staff = null, ?UserInvitation $replacing = null): void
     {
-        $locked = Membership::query()->whereKey($membership->getKey())->lockForUpdate()->firstOrFail();
+        $locked = Membership::query()->whereKey($membership->getKey())->lockForWrite()->firstOrFail();
         $user = User::query()->findOrFail($locked->user_id);
 
         if ($locked->is_recipient) {
@@ -177,7 +178,7 @@ final class ClientInvitations
             throw new ClientAccessRefused('Only people who haven’t set their password yet can be sent an invitation.');
         }
 
-        $active = UserInvitation::query()->active()->where('membership_id', $locked->getKey())->lockForUpdate()->get();
+        $active = UserInvitation::query()->active()->where('membership_id', $locked->getKey())->lockForWrite()->get();
 
         if ($replacing !== null && $active->first()?->getKey() !== $replacing->getKey()) {
             return;

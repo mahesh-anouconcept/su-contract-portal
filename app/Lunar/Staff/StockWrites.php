@@ -34,7 +34,7 @@ final class StockWrites
         ]);
 
         return DB::transaction(function () use ($variant, $clean, $staff): StockMovement {
-            $variant = ProductVariant::query()->whereKey($variant->getKey())->lockForUpdate()->firstOrFail();
+            $variant = ProductVariant::query()->whereKey($variant->getKey())->lockForWrite()->firstOrFail();
             $previous = (int) $variant->stock;
             $variant->stock = (int) $clean['quantity'];
 

@@ -189,6 +189,21 @@ describe('variants', function () {
         expect(ProductVariant::query()->find($variant->id))->toBeNull()->and(auditsOf($variant, 'deleted'))->toHaveCount(1);
     });
 
+    it('locks the variant FOR UPDATE when its SKU, a unique column, changes', function () {
+        catalogueStaff(['Create:ProductVariant', 'Update:ProductVariant']);
+        $variant = app(VariantWrites::class)->create($this->product, ['sku' => 'POLO-S']);
+        $locks = [];
+        DB::listen(function ($query) use (&$locks): void {
+            if (preg_match('/for (no key )?update$/', $query->sql, $wording) === 1 && str_contains($query->sql, 'from "lunar_product_variants"')) {
+                $locks[] = $wording[0];
+            }
+        });
+
+        app(VariantWrites::class)->update($variant, ['sku' => 'POLO-M']);
+
+        expect($locks[0])->toBe('for update');
+    });
+
     it('allows each variant permission to its holder and refuses everyone else', function (string $permission, string $method) {
         catalogueStaff(['Create:ProductVariant']);
         $variant = app(VariantWrites::class)->create($this->product, ['sku' => 'POLO-S']);

@@ -58,6 +58,23 @@ describe('the shop home', function () {
             ->assertDontSee(ProductPage::getUrl(['productId' => $theirProduct]));
     });
 
+    it('says plainly that the allowance can’t be shown when the contract version is damaged, and keeps the shop working', function () {
+        $w = shopWorld();
+        publishSnapshotDirect([...contractParts(), 'payments' => [['type' => 'who_pays', 'data' => ['payer_model' => 'union', 'card_extras_allowed' => true]]]]);
+        ($this->openAs)($w['eastUser']);
+
+        Livewire::test(Shop::class)
+            ->assertSuccessful()
+            ->assertSee('Your allowance can’t be shown right now')->assertSee('payer setting in this contract is not one the portal knows')
+            ->assertSee('Polo shirt')->assertDontSee('My allowance');
+    });
+
+    it('shows no such notice on a healthy contract', function () {
+        ($this->openAs)($this->person);
+
+        Livewire::test(Shop::class)->assertDontSee('can’t be shown right now');
+    });
+
     it('hides the allowance balances when the person pays for everything', function () {
         $w = shopWorld(whoPays: ['payer_model' => 'person', 'card_extras_allowed' => true]);
         ($this->openAs)($w['eastUser']);
