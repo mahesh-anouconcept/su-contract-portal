@@ -1,7 +1,10 @@
 <?php
 
 use App\Auth\ClientAccess;
+use App\ContractEngine\ContractParts;
+use App\ContractEngine\ContractPublisher;
 use App\ContractEngine\ContractVersions;
+use App\Enums\AllowanceMode;
 use App\Enums\OrderState;
 use App\Invoicing\BusinessDetailsStore;
 use App\Lunar\Models\Transaction;
@@ -335,6 +338,20 @@ it('refuses, before writing anything, a database from the first seeder version',
     expect(fn () => seedDemo())->toThrow(RuntimeException::class, 'migrate:fresh')
         ->and(demoCounts())->toBe($before);
 })->with(['version took effect too late' => ['late'], 'old snapshot keys' => ['keys']]);
+
+it('reseeds after a tester publishes a new contract version effective today', function () {
+    seedDemo();
+    $contract = Contract::query()->where('name', 'Demo Allowance')->firstOrFail();
+    $staff = Staff::query()->where('email', DemoSeeder::SUPER_ADMIN_EMAIL)->firstOrFail();
+    app(ContractContext::class)->run($contract, function () use ($staff): void {
+        asStaff($staff, fn () => app(ContractPublisher::class)->publish(
+            now('Australia/Sydney')->toDateString(), AllowanceMode::NextReset, $staff, app(ContractParts::class)->stateToken(),
+        ));
+    });
+    expect(DB::table('contract_versions')->where('contract_id', $contract->id)->count())->toBe(2);
+
+    expect(fn () => seedDemo())->not->toThrow(RuntimeException::class);
+});
 
 it('leaves an existing shipment bookmark alone when the run fails before the fakes are set up', function () {
     ShipStationSyncState::shipments()->forceFill(['cursor_at' => '2026-12-01 00:00:00'])->save();

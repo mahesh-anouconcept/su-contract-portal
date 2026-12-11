@@ -190,7 +190,12 @@ class FakeStripe implements ClientInterface
     /** @return array{0: string, 1: int} */
     private function errorBody(int $code, string $type, string $message): array
     {
-        return [json_encode(['error' => ['type' => $type, 'message' => $message]]), $code];
+        $error = ['type' => $type, 'message' => $message];
+        if ($code === 404) {
+            $error['code'] = 'resource_missing'; // as Stripe does for an id it does not know
+        }
+
+        return [json_encode(['error' => $error]), $code];
     }
 
     /** @return array{0: string, 1: int, 2: array<string, string>} */

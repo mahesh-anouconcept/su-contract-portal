@@ -371,14 +371,15 @@ final class DemoSeeder extends Seeder
 
     /**
      * Demo data from the first seeder version cannot be completed: its contract versions took effect too late for the
-     * backdated orders, and its snapshots used old keys. Refuse before anything is written.
+     * backdated orders, and its snapshots used old keys. Refuse before anything is written. Only version 1, the
+     * seeder's own, is checked: a tester may publish later versions in the builder.
      */
     private function refuseOldDemoData(): void
     {
         $oldest = CarbonImmutable::now()->subDays((int) collect(self::ORDERS)->flatten(1)->max('ago'));
         $ids = DB::table('contracts')->whereIn('name', array_column(self::CONTRACTS, 'name'))->pluck('id');
 
-        foreach (DB::table('contract_versions')->whereIn('contract_id', $ids)->get(['effective_from', 'snapshot']) as $version) {
+        foreach (DB::table('contract_versions')->whereIn('contract_id', $ids)->where('number', 1)->get(['effective_from', 'snapshot']) as $version) {
             $snapshot = (string) json_encode(json_decode((string) $version->snapshot));
 
             if (CarbonImmutable::parse($version->effective_from)->greaterThan($oldest) || str_contains($snapshot, '"approvals"') || str_contains($snapshot, '"approver"')) {

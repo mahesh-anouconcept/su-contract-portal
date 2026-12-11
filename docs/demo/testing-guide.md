@@ -182,9 +182,17 @@ Each has a head office and one branch, and one client main admin. Prices are sto
 3. Sign in as `taylor.employee@demo.example.test`. Set up the authenticator app.
 4. Place a NEW order. Choose any item and go to checkout.
 5. Pay with Stripe's test card 4242 4242 4242 4242, any future expiry date and any CVC.
-6. Expect the order to move to approved.
+6. Expect the order to stay "awaiting payment" for now. Stripe cannot reach a `.test` site, so it cannot tell the portal about the payment. Do step 7 so the portal hears about it.
+7. Forward Stripe's messages to your Mac with the free Stripe CLI. There is no screen in the portal that rechecks a payment.
+   1. Install the Stripe CLI and run `stripe login` once.
+   2. In a Terminal window, run `stripe listen --forward-to https://su-contract-portal.test/stripe/webhook`. Leave it running.
+   3. The CLI prints a secret that starts `whsec_`. In staff Integrations, replace the webhook signing secret with it. This secret is for local testing only. Never use it on a live site.
+   4. Pay again with the test card (steps 4 and 5). Expect the CLI to show the message was forwarded, and the order to move to approved.
+   5. If you skip this, the portal checks with Stripe itself after 60 minutes, and then marks the order paid or expired.
 
 Do not try to pay the seeded unpaid orders. Their payment numbers came from a stand-in, so Stripe does not know them.
+
+With real test keys and the scheduler running, the portal may ask Stripe about the seeded unpaid orders. Stripe answers that it does not know them. The portal skips them, writes one log line a day and sends no alert. The demo's sample unpaid orders stay unpaid. Ignore those log lines.
 
 ### B. A returned order
 

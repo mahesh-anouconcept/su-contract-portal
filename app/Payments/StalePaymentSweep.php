@@ -8,9 +8,11 @@ use App\Payments\Data\OrderRef;
 use App\Payments\Ports\PayableOrders;
 use App\Payments\Ports\PaymentAlerts;
 use App\Support\ContractContext;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Stripe\Exception\ApiErrorException;
+use Stripe\Exception\InvalidRequestException;
 use Stripe\PaymentIntent;
 use Stripe\StripeClient;
 
@@ -41,14 +43,31 @@ final class StalePaymentSweep
         foreach ($this->orders->staleAwaitingPayment($cutoff) as $ref) {
             try {
                 $handled += $this->sweepOne($ref, $cutoff) ? 1 : 0;
+            } catch (InvalidRequestException $e) {
+                if ($e->getStripeCode() !== 'resource_missing') {
+                    $this->reportStripeError($ref, $e);
+
+                    continue;
+                }
+
+                // Stripe does not know this payment number (deleted, or from another Stripe account). Retrying cannot help,
+                // so skip the order, say so once a day, and carry on with the others.
+                if (Cache::add("sweep-unknown-intent:{$ref->orderId}", true, now()->addDay())) {
+                    Log::warning('Stale payment sweep: Stripe does not know this order\'s payment number; skipped.', ['order_id' => $ref->orderId]);
+                }
             } catch (ApiErrorException $e) {
                 // One order's Stripe trouble must not stop the rest; the next minute tries it again.
-                Log::error('Stale payment sweep: Stripe error.', ['order_id' => $ref->orderId, 'error' => $e->getMessage()]);
-                $this->alerts->raise('sweep_stripe_error', ['order_id' => $ref->orderId, 'contract_id' => $ref->contractId]);
+                $this->reportStripeError($ref, $e);
             }
         }
 
         return $handled;
+    }
+
+    private function reportStripeError(OrderRef $ref, ApiErrorException $e): void
+    {
+        Log::error('Stale payment sweep: Stripe error.', ['order_id' => $ref->orderId, 'error' => $e->getMessage()]);
+        $this->alerts->raise('sweep_stripe_error', ['order_id' => $ref->orderId, 'contract_id' => $ref->contractId]);
     }
 
     private function sweepOne(OrderRef $ref, \DateTimeInterface $cutoff): bool
