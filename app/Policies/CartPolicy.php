@@ -11,8 +11,8 @@ use App\Orders\WhoMayOrder;
 
 /**
  * A member's own cart in the current contract (App\Lunar\Cart\ContractCart). Allowed for an
- * activated client person with MFA whose active membership may order for themselves and whose
- * contract's who-can-order rule gives them a way to order (WhoMayOrder). Staff and
+ * activated client person with MFA whose role and contract's who-can-order rule give them a way
+ * to order (WhoMayOrder::mayUseCart). Staff and
  * guests get nothing. ContractCart scopes every record to the member's own cart.
  */
 class CartPolicy
@@ -24,8 +24,7 @@ class CartPolicy
 
         return $membership !== null && $membership->isActive()
             && $user->getAttribute('activated_at') !== null && filled($user->getAppAuthenticationSecret())
-            && $access->can($membership, ClientPermissions::ORDER_OWN)
-            && self::contractAllowsOrdering($membership);
+            && self::contractAllowsOrdering($access, $membership);
     }
 
     /**
@@ -33,10 +32,12 @@ class CartPolicy
      * there is no ceiling either, so ClientAccess::can() has already refused: checkout then says
      * the contract is not ready.
      */
-    private static function contractAllowsOrdering(Membership $membership): bool
+    private static function contractAllowsOrdering(ClientAccess $access, Membership $membership): bool
     {
         $version = app(ContractVersions::class)->live();
 
-        return $version === null || app(WhoMayOrder::class)->mayUseCart($membership, $version);
+        return $version === null
+            ? $access->can($membership, ClientPermissions::ORDER_OWN)
+            : app(WhoMayOrder::class)->mayUseCart($membership, $version);
     }
 }

@@ -275,3 +275,7 @@ Each item is a later fix task. It is not a merge condition, unless it is marked 
 - Real-path journeys for the employer and person payer models through ship, invoice and return.
 - On a person contract, the staff allowance cover is not blocked.
 - Two rare search flakes: `StaffScreensTest.php:83` ("Ivy" matches faker emails) and `OrdersDeskTest.php:130` (an order number can match digits in a faker email).
+
+## B4a final review (PR #56) follow-ups (11/12/2026)
+- **Audit-head deadlock still possible in `ContractBranding::rotateEntryKey`** (`app/Branding/ContractBranding.php:87-88`). It changes the unique `entry_key` on the contract row. That lock blocks audit inserts for the contract, so it can still deadlock against the audit head. Fix later with a partial unique index, or by taking the audit head first.
+- **The generic `save()` keeps `lockForWrite` on purpose.** The interim reviewer raised this. The final reviewer confirmed it is correct.

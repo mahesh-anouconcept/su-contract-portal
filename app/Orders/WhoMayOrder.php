@@ -25,7 +25,8 @@ final class WhoMayOrder
 {
     public function __construct(private readonly ClientAccess $access) {}
 
-    /** May this person start a cart at all? They need a way to order that the block allows. */
+    /** May this person start a cart at all? They need a way to order that the block allows: the
+     * own-order permission under people, the for-others permission under others, either under both. */
     public function mayUseCart(Membership $person, ContractVersion $version): bool
     {
         try {
@@ -34,11 +35,14 @@ final class WhoMayOrder
             return false;
         }
 
-        if (! $this->access->can($person, ClientPermissions::ORDER_OWN)) {
-            return false;
-        }
+        $own = $this->access->can($person, ClientPermissions::ORDER_OWN);
+        $others = $this->access->can($person, ClientPermissions::ORDER_FOR_OTHERS);
 
-        return $who !== WhoOrders::Others || $this->access->can($person, ClientPermissions::ORDER_FOR_OTHERS);
+        return match ($who) {
+            WhoOrders::People => $own,
+            WhoOrders::Others => $others,
+            WhoOrders::Both => $own || $others,
+        };
     }
 
     /**

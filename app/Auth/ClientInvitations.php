@@ -76,8 +76,8 @@ final class ClientInvitations
                 throw new ClientAccessRefused('Choose one of this contract’s accounts.');
             }
 
-            // Checked under the contract lock, so two invitations at once give this refusal, never a unique-index error.
-            if (Membership::query()->where('is_main_admin', true)->whereNull('deactivated_at')->lockForWrite()->exists()) {
+            // Checked under the contract lock, which serialises invitations: two at once give this refusal, never a unique-index error. No row lock: ClientAccess locks membership before contract, so locking it here would invert the order.
+            if (Membership::query()->where('is_main_admin', true)->whereNull('deactivated_at')->exists()) {
                 throw new ClientAccessRefused('This contract already has a main admin.');
             }
 

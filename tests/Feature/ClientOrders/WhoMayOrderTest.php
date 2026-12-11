@@ -121,6 +121,66 @@ describe('who_orders = both', function () {
     });
 });
 
+/** An admin whose role holds only "Order for other people" (and the order list), not "order for themselves". */
+function onlyOrdersForOthers(array $w): void
+{
+    $w['branchAdminRole']->forceFill(['permissions' => [P::ORDER_FOR_OTHERS, P::VIEW_ORDERS]])->save();
+}
+
+describe('the cart follows the block and the matching permission', function () {
+    $bulk = fn ($w) => app(BulkOrders::class)->place([['wearer_id' => $w['eastUser']->id, 'items' => [['variant_id' => $w['tops']->id, 'quantity' => 1]]]], [], (string) Str::uuid());
+
+    it('gives an admin with only “order for others” the cart and bulk orders under others', function () use ($bulk) {
+        $w = whoWorld('others');
+        onlyOrdersForOthers($w);
+        actAs($w['eastAdmin']);
+
+        expect(app(ContractCart::class)->add($w['tops']->id, 1)->lines)->toHaveCount(1);
+        app(ContractCart::class)->remove(app(ContractCart::class)->view()->lines->first()->id);
+        expect($bulk($w)[0]['ok'])->toBeTrue();
+    });
+
+    it('gives that same admin the cart and bulk orders under both', function () use ($bulk) {
+        $w = whoWorld('both');
+        onlyOrdersForOthers($w);
+        actAs($w['eastAdmin']);
+
+        expect(app(ContractCart::class)->add($w['tops']->id, 1)->lines)->toHaveCount(1);
+        app(ContractCart::class)->remove(app(ContractCart::class)->view()->lines->first()->id);
+        expect($bulk($w)[0]['ok'])->toBeTrue();
+    });
+
+    it('refuses that admin the cart under people, where only ordering for oneself counts', function () {
+        $w = whoWorld('people');
+        onlyOrdersForOthers($w);
+        actAs($w['eastAdmin']);
+
+        expect(fn () => app(ContractCart::class)->add($w['tops']->id, 1))->toThrow(AuthorizationException::class);
+    });
+
+    it('refuses a person with only “order for themselves” the cart under others, and keeps it for them under people and both', function () {
+        $w = whoWorld('others');
+        actAs($w['eastUser']);
+        expect(fn () => app(ContractCart::class)->add($w['tops']->id, 1))->toThrow(AuthorizationException::class);
+
+        foreach (['people', 'both'] as $who) {
+            publishWhoOrders($who);
+            actAs($w['eastUser']);
+            expect(app(ContractCart::class)->add($w['tops']->id, 1)->lines)->not->toBeEmpty();
+        }
+    });
+
+    it('refuses a person with neither permission, whatever the block says', function () {
+        foreach (['people', 'others', 'both'] as $who) {
+            $w = whoWorld($who);
+            $w['branchAdminRole']->forceFill(['permissions' => [P::VIEW_ORDERS]])->save();
+            actAs($w['eastAdmin']);
+
+            expect(fn () => app(ContractCart::class)->add($w['tops']->id, 1))->toThrow(AuthorizationException::class);
+        }
+    });
+});
+
 describe('a missing or unknown value', function () {
     $version = fn (array $blocks): ContractVersion => (new ContractVersion)->forceFill(['snapshot' => ['parts' => ['ordering' => $blocks]]]);
 

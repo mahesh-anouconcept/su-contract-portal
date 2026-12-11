@@ -105,7 +105,7 @@ it('lets an admin resend only to pending people they can see', function () {
     expect(fn () => $this->invitations->inviteNew('Bo', 'bo@example.test', $w['east']->id, $w['userRole']->id, $w['eastUser']))->toThrow(AuthorizationException::class);
 });
 
-it('checks for an existing main admin only after the contract and account locks, so a race gives the refusal', function () {
+it('checks for an existing main admin after the contract and account locks, and takes no membership row lock after them (ClientAccess locks membership first)', function () {
     $w = $this->w;
     $w['owner']->forceFill(['deactivated_at' => now()])->save();
     guest();
@@ -114,15 +114,16 @@ it('checks for an existing main admin only after the contract and account locks,
     app(ContractContext::class)->set($w['contract']);
     $steps = [];
     DB::listen(function ($query) use (&$steps): void {
-        if (preg_match('/from "(contracts|accounts)".* for (no key )?update$/', $query->sql, $m) === 1) {
-            $steps[] = $m[1];
+        if (preg_match('/from "(contracts|accounts|contract_user)".* for (no key )?update/', $query->sql, $m) === 1 && ! str_contains($query->sql, '"is_main_admin"')) {
+            $steps[] = $m[1].' lock';
         } elseif (str_contains($query->sql, '"is_main_admin"')) {
-            $steps[] = 'main admin check';
+            // A plain existence check: the contract lock already serialises invitations, so no row lock here.
+            $steps[] = str_contains($query->sql, ' for ') ? 'main admin check with row lock' : 'main admin check';
         }
     });
 
     expect(fn () => $this->invitations->inviteMainAdmin($w['contract'], 'Pat', 'pat@example.test', $w['main']->id, $allowed))->toThrow(ClientAccessRefused::class, 'already has a main admin')
-        ->and($steps)->toBe(['contracts', 'accounts', 'main admin check']);
+        ->and($steps)->toBe(['contracts lock', 'accounts lock', 'main admin check']);
 });
 
 it('lets staff with the permission invite one main admin per contract', function () {

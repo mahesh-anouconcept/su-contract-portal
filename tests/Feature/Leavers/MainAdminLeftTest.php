@@ -10,6 +10,7 @@ use App\People\Leavers;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 
 /*
@@ -115,4 +116,39 @@ it('does not alert when deactivating someone who is not a main admin through set
     app(ClientAccess::class)->setActive($this->w['eastUser']->fresh(), false, $this->w['eastAdmin']->fresh());
 
     Notification::assertSentOnDemandTimes(SystemAlert::class, 0);
+});
+
+describe('the guards under setActive, through its public entry', function () {
+    // The tree never shows a main admin to a client person, so setActive's guards are defence in depth. To reach
+    // them, the locked row is read as a main admin in memory only (the visibility query reads the database, which
+    // still says no), as if the row had changed under the lock. setActive must still hold the line.
+    $readAsMainAdmin = function (int $id): void {
+        Event::listen('eloquent.retrieved: '.Membership::class, function (Membership $model) use ($id): void {
+            if ($model->getKey() === $id) {
+                $model->is_main_admin = true;
+            }
+        });
+    };
+
+    it('refuses, in setActive, to reactivate a main admin beside another active one', function () use ($readAsMainAdmin) {
+        grantClientPermissions($this->w['branchAdminRole'], [ClientPermissions::DEACTIVATE_PEOPLE]);
+        actAs($this->w['owner']);
+        app(ClientAccess::class)->setActive($this->w['eastUser'], false, $this->w['owner']);
+        $readAsMainAdmin($this->w['eastUser']->id);
+
+        expect(fn () => app(ClientAccess::class)->setActive(Membership::query()->findOrFail($this->w['eastUser']->id), true, $this->w['owner']->fresh()))
+            ->toThrow(ClientAccessRefused::class, 'new main admin')
+            ->and(DB::table('contract_user')->where('id', $this->w['eastUser']->id)->value('deactivated_at'))->not->toBeNull();
+    });
+
+    it('alerts the super admin, in setActive, when the last main admin is deactivated', function () use ($readAsMainAdmin) {
+        grantClientPermissions($this->w['branchAdminRole'], [ClientPermissions::DEACTIVATE_PEOPLE]);
+        DB::table('contract_user')->where('id', $this->w['owner']->id)->update(['is_main_admin' => false, 'client_role_id' => $this->w['branchAdminRole']->id]);
+        actAs($this->w['owner']);
+        $readAsMainAdmin($this->w['eastUser']->id);
+
+        app(ClientAccess::class)->setActive($this->w['eastUser']->fresh(), false, $this->w['owner']->fresh());
+
+        Notification::assertSentOnDemandTimes(SystemAlert::class, 1);
+    });
 });
