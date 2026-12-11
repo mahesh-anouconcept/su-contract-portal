@@ -1,10 +1,14 @@
 <?php
 
+use App\Allowances\Allowances;
 use App\Auth\ClientPermissions as P;
 use App\Filament\Client\Pages\SpendSummary;
 use App\Lunar\Models\OrderLine;
+use App\Models\RefundRequest;
+use App\Orders\OrderPayments;
 use App\Orders\OrderViews;
 use App\Orders\SpendReport;
+use App\Reports\StaffReportReader;
 use App\Support\ContractContext;
 use Illuminate\Support\Carbon;
 use Livewire\Livewire;
@@ -16,7 +20,7 @@ beforeEach(function () {
     grantClientPermissions($this->w['branchAdminRole'], [P::VIEW_REPORTS]);
     $this->eastFunded = placeShopOrder($this->w['eastUser'], $this->w['eastUser'], $this->w['tops'], 2);      // employer $22.00
     $this->eastMixed = placeShopOrder($this->w['eastUser'], $this->w['eastUser'], $this->w['tops'], 1);       // card $11.00 (allowance used up)
-    forceState($this->eastMixed->order_id, 'approved');
+    app(OrderPayments::class)->received($this->eastMixed->order_id);
     $this->eastRejected = placeShopOrder($this->w['eastUser'], $this->w['eastUser'], $this->w['cap'], 1);
     forceState($this->eastRejected->order_id, 'rejected');
     $this->west = placeShopOrder($this->w['westUser'], $this->w['westUser'], $this->w['tops'], 1);            // employer $11.00
@@ -32,8 +36,8 @@ describe('the spend summary', function () {
         $rows = app(SpendReport::class)->rows($this->w['owner']);
 
         expect($rows)->toBe([
-            ['month' => $month, 'branch' => 'East', 'orders' => 2, 'employer_cents' => 2200, 'card_cents' => 1100, 'refunded_cents' => 0],
-            ['month' => $month, 'branch' => 'West', 'orders' => 1, 'employer_cents' => 1100, 'card_cents' => 0, 'refunded_cents' => 0],
+            ['month' => $month, 'branch' => 'East', 'orders' => 2, 'company_cents' => 0, 'allowance_cents' => 2200, 'employer_cents' => 2200, 'card_cents' => 1100, 'refunded_cents' => 0],
+            ['month' => $month, 'branch' => 'West', 'orders' => 1, 'company_cents' => 0, 'allowance_cents' => 1100, 'employer_cents' => 1100, 'card_cents' => 0, 'refunded_cents' => 0],
         ]);
     });
 
@@ -91,17 +95,46 @@ describe('the spend summary', function () {
         $page->assertFileDownloaded();
 
         $csv = SpendReport::csv(app(SpendReport::class)->rows($this->w['eastAdmin']));
-        expect($csv)->toContain('Month,Branch,Orders,"Employer paid"')->toContain(',East,2,22.00,11.00,0.00,33.00')->not->toContain('West');
+        expect($csv)->toContain('Month,Branch,Orders,"Company account",Allowance,"Employee card"')
+            ->toContain(',East,2,0.00,22.00,11.00,0.00,33.00')->not->toContain('West');
     });
 
     it('keeps a branch name that starts like a formula from running in a spreadsheet', function () {
         $csv = SpendReport::csv([['month' => '2026-12', 'branch' => '=cmd|x', 'orders' => 1, 'employer_cents' => 100, 'card_cents' => 0, 'refunded_cents' => 0]]);
 
-        expect($csv)->toContain("'=cmd|x");
+        expect($csv)->toContain("'=cmd|x,1,1.00,0.00,0.00,0.00,1.00");
     });
 });
 
 describe('refunds', function () {
+    it('moves a card-paid unit covered by the allowance into allowance spend', function () {
+        $line = OrderLine::query()->where('order_id', $this->eastMixed->order_id)->where('payer', 'employee')->sole();
+        $line->forceFill(['shipped' => 1])->save();
+        forceState($this->eastMixed->order_id, 'delivered');
+        $staff = signedIn(staffWith(['Adjust:Allowance']));
+        $allowances = app(Allowances::class);
+        $allowances->adjust($this->w['eastUser'], $this->w['group']->id, 1, 'Extra top approved', 'Client HR', null, $staff);
+        $allowances->cover($line->id, 1, 'Approved by Client HR', $staff);
+        $refund = RefundRequest::query()->where('order_line_id', $line->id)->sole();
+        DB::table('refund_requests')->where('id', $refund->id)->update(['status' => 'done', 'stripe_refund_id' => 're_cover_for_report']);
+
+        actAs($this->w['owner']);
+        expect(app(SpendReport::class)->rows($this->w['owner'])[0])->toMatchArray([
+            'branch' => 'East', 'employer_cents' => 3300, 'allowance_cents' => 3300, 'card_cents' => 0, 'refunded_cents' => 1100,
+        ]);
+
+        $allowances->returnUnit($line->id);
+        $line->refresh()->forceFill(['returned' => 1])->save();
+
+        expect(app(SpendReport::class)->rows($this->w['owner'])[0])->toMatchArray([
+            'branch' => 'East', 'employer_cents' => 2200, 'allowance_cents' => 2200, 'card_cents' => 0, 'refunded_cents' => 1100,
+        ]);
+        $reader = app(StaffReportReader::class);
+        $reporter = signedIn(limitedStaff(['View:Reports'], [$this->w['contract']]));
+        expect($reader->spend($reporter, null)[0])->toMatchArray(['allowance_cents' => 2200, 'card_cents' => 0, 'refunded_cents' => 1100])
+            ->and($reader->spend($reporter, $this->theirs['contract']->id))->toBe([]);
+    });
+
     it('takes refunds off card spend, shows them in the CSV, and ignores refunds not yet done', function () {
         $line = OrderLine::query()->where('order_id', $this->eastMixed->order_id)->orderByDesc('total')->firstOrFail();
         $refund = fn (int $cents, string $cause, string $status, ?string $alternative = null): bool => DB::table('refund_requests')->insert([
@@ -119,7 +152,7 @@ describe('refunds', function () {
         expect($rows[0])->toMatchArray(['branch' => 'East', 'employer_cents' => 2200, 'card_cents' => 600, 'refunded_cents' => 500]);
 
         $csv = SpendReport::csv($rows);
-        expect(explode("\n", $csv)[0])->toContain('"Paid by card",Refunded,Total')
-            ->and($csv)->toContain('East,2,22.00,6.00,5.00,28.00');
+        expect(explode("\n", $csv)[0])->toContain('"Employee card",Refunded,Total')
+            ->and($csv)->toContain('East,2,0.00,22.00,6.00,5.00,28.00');
     });
 });
