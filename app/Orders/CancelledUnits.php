@@ -29,14 +29,4 @@ final class CancelledUnits
 
         return $cents;
     }
-
-    /**
-     * The employer-paid amount net of cancelled units.
-     *
-     * @param  iterable<OrderLine>  $lines
-     */
-    public static function netEmployerCents(int $employerTotalCents, iterable $lines): int
-    {
-        return max(0, $employerTotalCents - self::employerCents($lines));
-    }
 }

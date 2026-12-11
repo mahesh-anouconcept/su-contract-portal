@@ -5,7 +5,6 @@ namespace App\Orders;
 use App\Allowances\StaffActor;
 use App\Audit\AuditRow;
 use App\Auth\StaffRoles;
-use App\Enums\RefundStatus;
 use App\Models\OrderDetail;
 use App\Models\RefundRequest;
 use App\Support\ContractContext;
@@ -24,8 +23,8 @@ use Lunar\Admin\Models\Staff;
  * staff member, the reason, the item and the cents, and is written in the same transaction.
  *
  * - A reason is required (3 to 500 characters).
- * - Only a card-paid item, and only up to the value of the units that shipped, less what staff
- *   already refunded on it. Refunding unshipped goods would block a later cancel, which refunds them.
+ * - Only a card-paid item, and only up to the value of the units that shipped, less the refunds that
+ *   count against the shared cap (RefundCap: staff, return and cover refunds). Refunding unshipped goods would block a later cancel, which refunds them.
  * - The cause is `staff:<token>:<line id>`, the token being one the server made when the form opened. A retry with the same
  *   token is refused by the database's unique (order_line_id, cause), so a double click pays once.
  */
@@ -62,8 +61,8 @@ final class StaffRefunds
             $line = collect($this->lines->ofOrder($locked->order_id))->first(fn (PlacedLine $saved): bool => $saved->id === $lineId)
                 ?? throw new OrderRefused('That item isn’t part of this order.');
 
-            $shipped = $line->lineTotalCents - $line->unshippedCents();
-            $already = $this->counted($line->id, self::CAUSE_PREFIX.'%');
+            $shipped = RefundCap::shippedValue($line);
+            $already = RefundCap::counted($line->id);
 
             if ($shipped < 1) {
                 throw new OrderRefused('Nothing on this item has shipped, so there is nothing to refund yet. Cancel the order instead.');
@@ -95,14 +94,14 @@ final class StaffRefunds
             $failed = RefundRequest::query()->whereKey($refundRequestId)->where('order_id', $locked->order_id)->first()
                 ?? throw (new ModelNotFoundException)->setModel(RefundRequest::class, [$refundRequestId]);
 
-            // A staff refund repaid another way counts again, so it must still fit the shipped cap
+            // A refund repaid another way counts again, so it must still fit the shipped cap
             // (a failed refund may already have been re-issued).
-            if (str_starts_with((string) $failed->cause, self::CAUSE_PREFIX) && $failed->alternative_refund_recorded_at === null) {
+            if (RefundCap::counts((string) $failed->cause) && $failed->alternative_refund_recorded_at === null) {
                 $line = collect($this->lines->ofOrder($locked->order_id))->first(fn (PlacedLine $saved): bool => $saved->id === (int) $failed->order_line_id)
                     ?? throw new OrderRefused('That item isn’t part of this order.');
-                $shipped = $line->lineTotalCents - $line->unshippedCents();
+                $shipped = RefundCap::shippedValue($line);
 
-                if ($this->counted($line->id, self::CAUSE_PREFIX.'%') + (int) $failed->amount_cents > $shipped) {
+                if (RefundCap::counted($line->id) + (int) $failed->amount_cents > $shipped) {
                     throw new OrderRefused('This item has already been refunded up to its shipped value, so this repayment cannot be recorded.');
                 }
             }
@@ -140,14 +139,6 @@ final class StaffRefunds
 
             return $work($order, $staff);
         }));
-    }
-
-    /** What the card has been (or will be) refunded on this line by causes like $cause: pending, sent, done, or repaid another way. */
-    private function counted(int $lineId, string $cause): int
-    {
-        return (int) RefundRequest::query()->where('order_line_id', $lineId)->where('cause', 'like', $cause)->get()
-            ->filter(fn (RefundRequest $refund): bool => $refund->status !== RefundStatus::Failed || $refund->alternative_refund_recorded_at !== null)
-            ->sum('amount_cents');
     }
 
     private static function reason(string $reason): string

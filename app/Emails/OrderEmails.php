@@ -5,6 +5,7 @@ namespace App\Emails;
 use App\Lunar\Models\OrderAddress;
 use App\Models\Membership;
 use App\Models\OrderDetail;
+use App\Models\OrderReturn;
 use App\Models\RefundRequest;
 use App\Models\User;
 use App\Notifications\ApprovalRequest;
@@ -13,6 +14,10 @@ use App\Notifications\CardReceipt;
 use App\Notifications\OrderConfirmation;
 use App\Notifications\OrderShipped;
 use App\Notifications\Refund;
+use App\Notifications\ReturnCompleted;
+use App\Notifications\ReturnDecision;
+use App\Notifications\ReturnReceived;
+use App\Notifications\ReturnRequested;
 use App\Orders\PlacedLine;
 use App\Orders\PlacedLines;
 use Illuminate\Support\Collection;
@@ -120,6 +125,40 @@ final class OrderEmails
 
         if ($order !== null && $buyer !== null) {
             Notification::send($buyer, new Refund($order->contract_id, self::reference($order), $request->amount_cents, self::link('orders')));
+        }
+    }
+
+    /** To the buyer, when a return is requested for their order (by anyone). */
+    public function returnRequested(OrderDetail $order, OrderReturn $return): void
+    {
+        $this->toBuyer($order, fn (): ReturnRequested => new ReturnRequested($order->contract_id, self::reference($order), $return->rma, self::link('returns')));
+    }
+
+    /** To the buyer, when staff approve or reject their return. */
+    public function returnDecided(OrderDetail $order, OrderReturn $return, bool $approved): void
+    {
+        $this->toBuyer($order, fn (): ReturnDecision => new ReturnDecision($order->contract_id, self::reference($order), $return->rma, $approved, self::link('returns')));
+    }
+
+    /** To the buyer, when the returned items arrive. */
+    public function returnReceived(OrderDetail $order, OrderReturn $return): void
+    {
+        $this->toBuyer($order, fn (): ReturnReceived => new ReturnReceived($order->contract_id, self::reference($order), $return->rma, self::link('returns')));
+    }
+
+    /** To the buyer, when the return is completed: what went back to the card, and how many items were accepted. */
+    public function returnCompleted(OrderDetail $order, OrderReturn $return, int $refundCents, int $acceptedUnits): void
+    {
+        $this->toBuyer($order, fn (): ReturnCompleted => new ReturnCompleted($order->contract_id, self::reference($order), $return->rma, $refundCents, $acceptedUnits, self::link('returns')));
+    }
+
+    /** @param  \Closure(): \Illuminate\Notifications\Notification  $make */
+    private function toBuyer(OrderDetail $order, \Closure $make): void
+    {
+        $buyer = $this->userOf($order->buyer_membership_id);
+
+        if ($buyer !== null) {
+            Notification::send($buyer, $make());
         }
     }
 

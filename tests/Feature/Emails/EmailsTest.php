@@ -190,7 +190,7 @@ it('skips a switched-off email and still sends it for another contract', functio
 
 it('keeps required emails on and the optional list exactly as planned', function () {
     expect(array_map(fn (EmailType $t) => $t->value, EmailType::switchableTypes()))
-        ->toBe(['order_confirmation', 'approval_result', 'shipped', 'address_reminder']);
+        ->toBe(['order_confirmation', 'approval_result', 'shipped', 'return_requested', 'return_decision', 'return_received', 'address_reminder']);
 
     $staff = staffWith(['View:ContractEmailsPage']);
     foreach (EmailType::cases() as $type) {
