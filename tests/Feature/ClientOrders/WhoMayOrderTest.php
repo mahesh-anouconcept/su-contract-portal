@@ -89,7 +89,7 @@ describe('who_orders = others', function () {
 
     it('lets an admin order for someone they can see, and refuses sideways', function () {
         expect(tryCheckout($this->w, $this->w['eastAdmin'], $this->w['eastUser']))->toBeNull()
-            ->and(tryCheckout($this->w, $this->w['eastAdmin'], $this->w['westUser']))->toBeInstanceOf(Throwable::class)
+            ->and(tryCheckout($this->w, $this->w['eastAdmin'], $this->w['westUser']))->toBeInstanceOf(AuthorizationException::class)
             ->and(OrderDetail::query()->count())->toBe(1);
     });
 
@@ -128,13 +128,17 @@ function onlyOrdersForOthers(array $w): void
 }
 
 describe('an admin who only holds “order for others” cannot order for themselves', function () {
-    it('is refused under others and under both', function (string $who) {
+    it('is refused under others and under both, by the rule that applies', function (string $who, string $refusal) {
         $w = whoWorld($who);
         onlyOrdersForOthers($w);
 
-        expect(tryCheckout($w, $w['eastAdmin'], $w['eastAdmin']))->toBeInstanceOf(Throwable::class)
+        // Under "others" the contract's block refuses; under "both" the block allows it and the role refuses.
+        expect(tryCheckout($w, $w['eastAdmin'], $w['eastAdmin']))->toBeInstanceOf($refusal)
             ->and(OrderDetail::query()->count())->toBe(0);
-    })->with(['others', 'both']);
+    })->with([
+        'others' => ['others', OrderRefused::class],
+        'both' => ['both', AuthorizationException::class],
+    ]);
 });
 
 describe('the cart follows the block and the matching permission', function () {
@@ -308,6 +312,24 @@ describe('the screens offer only what the block allows', function () {
         stockCart($w['eastAdmin'], $w['tops'], 1);
 
         Livewire::test(CheckoutPage::class)->assertSet('wearerId', $w['eastAdmin']->id)->assertSee('Who is this order for?')->assertSee('Me (')->assertSee($w['eastUser']->user->name);
+    });
+
+    it('renders the checkout page safely for a person who has no ordering choice, and places nothing', function () {
+        // Under "others", a person who may only order for themselves has no choice to offer. The page shows a refusal, not a picker or an error page.
+        $w = whoWorld('others');
+        actAs($w['eastUser']);
+
+        $page = Livewire::test(CheckoutPage::class)
+            ->assertOk()
+            ->assertSet('wearerId', $w['eastUser']->id)
+            ->assertDontSee('Who is this order for?')
+            ->assertDontSee('Me (')
+            ->assertSee('This action is unauthorized.'); // the cart refuses them, so the page shows the refusal and no review
+
+        $before = checkoutData();
+        $page->call('placeOrder')->assertNotified('Your order was not placed');
+
+        expect(checkoutData())->toBe($before)->and(OrderDetail::query()->count())->toBe(0);
     });
 
     it('offers nobody in a bulk order under people, and the people below under others and both', function () {
