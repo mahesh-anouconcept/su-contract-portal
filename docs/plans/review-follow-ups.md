@@ -262,3 +262,6 @@ Each item is a later fix task. It is not a merge condition, unless it is marked 
 4. **Allowance, decoration, freight, invoice and staff-details keys** are still B4's: one source of truth each, or remove from the builder.
 5. **Demo seeder:** it publishes both key shapes (branch `claude/demo`). Remove the old shape when the demo branch is rebased onto B2.
 
+## B3 accounts and options (PR #53) follow-ups (11/12/2026)
+1. **Main admin who left:** `hasMainAdmin()` ignores `left_on`. Check that the leavers flow always replaces the main admin before the contract can run without one.
+2. **Race test:** the lock added to `addPerson`, `moveAccount` and `inviteMainAdmin` is tested only for the refusal. A real two-connection race test is not written.
