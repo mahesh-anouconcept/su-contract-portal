@@ -84,7 +84,8 @@ For each key, Fable decides one of:
 
 ## Checklist
 - [x] Plan review (Fable), with decisions
-- [ ] B4a build, review, merge
+- [x] B4a build (decisions 1 to 9; see `docs/features/task-b4a-engine-rules.md`)
+- [ ] B4a review, merge
 - [ ] B4b build, review, merge
 - [ ] B4c build, review, merge (after the demo, before launch)
 
