@@ -8,6 +8,7 @@ use App\Allowances\StaffActor;
 use App\Audit\AuditRow;
 use App\Auth\ClientAccess;
 use App\Auth\ClientPermissions;
+use App\Auth\MainAdminAlert;
 use App\Enums\OrderState;
 use App\Models\AllowanceAdjustmentRequest;
 use App\Models\AllowanceEntry;
@@ -175,6 +176,7 @@ final class Leavers
 
         // The person's user row comes right after the person, before any audited write, as in removeNow and the purge.
         $user = User::query()->whereKey($locked->user_id)->lockForWrite()->firstOrFail();
+        $wasActive = $locked->deactivated_at === null;
 
         $requests = AllowanceAdjustmentRequest::query()->where('membership_id', $locked->getKey())
             ->where('status', AllowanceAdjustmentRequest::PENDING)->orderBy('id')->lockForWrite()->get();
@@ -189,6 +191,10 @@ final class Leavers
             'left_by_type' => $by,
             'can_restore' => false,
         ])->save();
+
+        if ($wasActive) {
+            MainAdminAlert::afterDeactivating($locked);
+        }
 
         // The first audited write takes the audit chain's head row, as every order action does before
         // it locks accounts (OrderStates::apply, then OrderExits). Locking accounts only after it keeps

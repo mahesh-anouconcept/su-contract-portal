@@ -261,6 +261,10 @@ final class ClientAccess
                 return;
             }
 
+            if ($active) {
+                $this->assertMayReactivate($locked);
+            }
+
             // Lock order, as in Leavers::mark: the person's user row, then the orders waiting on a client
             // approver (ascending id), and only then the first audited write (it takes the audit head).
             $user = $active ? null : User::query()->whereKey($locked->user_id)->lockForWrite()->firstOrFail();
@@ -275,8 +279,27 @@ final class ClientAccess
                 $user->forceFill(['session_version' => $user->session_version + 1])->save();
                 // Task 11C: an order that waited only on this person now waits for Southern Uniforms.
                 app(OrderApprovals::class)->rerouteAllWithoutApprover();
+                MainAdminAlert::afterDeactivating($locked);
             }
         });
+    }
+
+    /**
+     * Reactivation needs an active account to come back to, and never makes a second main admin.
+     * Locks the contract row, then the account row (the order AccountTree uses), so a deactivation
+     * or an invitation in flight finishes first.
+     */
+    private function assertMayReactivate(Membership $locked): void
+    {
+        Contract::query()->whereKey($this->context->id())->lockForWrite()->firstOrFail();
+
+        if (! Account::query()->whereKey($locked->account_id)->lockForWrite()->exists()) {
+            throw new ClientAccessRefused('This person’s account is deactivated, so they can’t be reactivated. Restore the account first.');
+        }
+
+        if ($locked->is_main_admin && Membership::query()->where('is_main_admin', true)->whereNull('deactivated_at')->whereKeyNot($locked->getKey())->exists()) {
+            throw new ClientAccessRefused('This contract has a new main admin, so this person can’t be reactivated as the main admin. Ask Southern Uniforms.');
+        }
     }
 
     /**
