@@ -184,11 +184,15 @@ it('shows a contract\'s catalogue and changes products, variants and prices with
     signedIn(staffWith(['ViewAny:ContractCatalogue', 'Update:ContractProduct', 'Update:ContractPrice']));
 
     $page = Livewire::test(ContractCatalogue::class)->fillForm(['contractId' => $contracts[0]->id])
-        ->set('data.productIds', [$product->id])->callAction('saveProducts');
-    $page->assertCanSeeTableRecords([$variant])->callTableAction('toggleSold', $variant);
-    $page->callTableAction('setPrice', $variant, ['price' => '12.50', 'reason' => 'Contract signed']);
-    $page->callTableAction('setPrice', $variant, ['price' => '13', 'reason' => 'Review'])->assertNotified('Price changed from $12.50 to $13.00');
-    $page->callTableAction('setPrice', $variant, ['price' => '12.345', 'reason' => 'Bad'])->assertHasTableActionErrors(['price']);
+        ->callAction('addProducts', ['products' => [$product->id]])
+        ->assertCanSeeTableRecords([$variant])->assertSee('Pending addition')
+        ->call('stagePrice', $variant->id, '12.50');
+    expect(app(ContractCatalogueWrites::class)->currentPrice($contracts[0], $variant))->toBeNull();
+
+    $page->callAction('saveChanges', ['reason' => 'Contract signed'])
+        ->call('stagePrice', $variant->id, '13')
+        ->callAction('saveChanges', ['reason' => 'Review'])->assertNotified('Catalogue changes saved')
+        ->call('stagePrice', $variant->id, '12.345')->assertHasErrors('price.'.$variant->id);
 
     expect(app(ContractCatalogueWrites::class)->currentPrice($contracts[0], $variant))->toBe(1300)
         ->and(app(ContractCatalogueWrites::class)->currentPrice($contracts[1], $variant))->toBeNull()
@@ -206,15 +210,16 @@ it('refuses contract catalogue buttons without the matching permission and never
 
     signedIn(staffWith(['ViewAny:ContractCatalogue']));
     $page = Livewire::test(ContractCatalogue::class)->fillForm(['contractId' => $contracts[0]->id]);
-    $page->assertActionHidden('saveProducts')->assertCountTableRecords(0);
-    $page->set('data.productIds', [$product->id]);
-    forceAction($page, 'saveProducts');
+    $page->assertActionHidden('addProducts')->assertCountTableRecords(0);
+    forceAction($page, 'addProducts', data: ['products' => [$product->id]]);
     inContract($contracts[0], fn () => expect(ContractProduct::query()->count())->toBe(0));
 
     signedIn(staffWith(['ViewAny:ContractCatalogue', 'Update:ContractProduct']));
-    $page = Livewire::test(ContractCatalogue::class, ['contractId' => $contracts[0]->id])->set('data.productIds', [$product->id])->callAction('saveProducts');
-    $page->assertCanSeeTableRecords([$variant])->assertTableActionHidden('setPrice', $variant);
-    forceAction($page, 'setPrice', $variant, ['price' => '1', 'reason' => 'Hack']);
+    $page = Livewire::test(ContractCatalogue::class, ['contractId' => $contracts[0]->id])
+        ->callAction('addProducts', ['products' => [$product->id]])
+        ->callAction('saveChanges', ['reason' => 'New assortment']);
+    $page->assertCanSeeTableRecords([$variant])->assertActionHidden('importCsv')
+        ->call('stagePrice', $variant->id, '1.00')->assertForbidden();
 
     inContract($contracts[0], fn () => expect(Price::query()->count())->toBe(0));
     inContract($contracts[1], fn () => expect(Price::query()->sole()->getRawOriginal('price'))->toBe(900));

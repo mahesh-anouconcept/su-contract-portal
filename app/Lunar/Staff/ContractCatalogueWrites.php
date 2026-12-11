@@ -67,7 +67,7 @@ final class ContractCatalogueWrites
                 }
                 $row->delete();
             }
-        });
+        }, lock: true);
     }
 
     /**
@@ -104,7 +104,7 @@ final class ContractCatalogueWrites
             foreach ($current->reject(fn (ContractProductVariant $selection): bool => in_array($selection->product_variant_id, $wanted, true)) as $selection) {
                 $this->removeVariant($selection);
             }
-        });
+        }, lock: true);
     }
 
     /** Adds or removes one variant of a product the contract sells, leaving every other variant as it is. */
@@ -124,7 +124,7 @@ final class ContractCatalogueWrites
             } elseif (! $sell && $selection !== null) {
                 $this->removeVariant($selection);
             }
-        });
+        }, lock: true);
     }
 
     /**
@@ -163,7 +163,48 @@ final class ContractCatalogueWrites
             $price->save();
 
             return $price;
-        });
+        }, lock: true);
+    }
+
+    /**
+     * Apply the staff grid's server-staged changes as one transaction. Check each stored value
+     * against the preview so an edit cannot overwrite another person's changes.
+     *
+     * @param  array<int, array{wasSold: bool, before: ?int, sell: bool, price: ?int}>  $rows
+     */
+    public function saveGrid(Contract $contract, array $rows, string $reason): void
+    {
+        $this->actor('ViewAny:ContractCatalogue');
+        $reason = trim($reason);
+        $this->validated(['reason' => $reason], ['reason' => ['required', 'string', 'min:3', 'max:200']]);
+
+        $this->inContract($contract, function () use ($contract, $rows, $reason): void {
+            ksort($rows);
+            $variants = ProductVariant::query()->whereHas('product')->whereKey(array_keys($rows))->get()->keyBy('id');
+            foreach ($rows as $id => $row) {
+                $variant = $variants->get($id) ?? throw new ContractMismatch('A pending variant is no longer in the catalogue.');
+                $selection = ContractProductVariant::query()->where('product_variant_id', $id)->lockForWrite()->first();
+                $storedPrice = $selection === null ? null : $this->catalogue->priceRow($variant)?->getRawOriginal('price');
+
+                if (($selection !== null) !== $row['wasSold'] || ($storedPrice === null ? null : (int) $storedPrice) !== $row['before']) {
+                    throw ValidationException::withMessages(['price' => "SKU {$variant->sku} changed since your preview. Discard and review the latest prices."]);
+                }
+
+                if ($row['sell'] !== $row['wasSold']) {
+                    $this->actor('Update:ContractProduct');
+                    if ($selection === null) {
+                        $this->sellProduct($variant->product_id, $reason);
+                        $this->sellVariant($variant->product_id, $id, $reason);
+                    } else {
+                        $this->removeVariant($selection, $reason);
+                    }
+                }
+
+                if ($row['sell'] && $row['price'] !== $row['before'] && $row['price'] !== null) {
+                    $this->setPrice($contract, $variant, $row['price'], $reason);
+                }
+            }
+        }, lock: true);
     }
 
     /** The contract's current single-unit price for a variant it sells, in cents, or null if it has none. */
@@ -218,15 +259,17 @@ final class ContractCatalogueWrites
      * Adds a product to the contract. A removed row is soft-deleted but still holds the unique key,
      * so it is restored (an audited restore) rather than inserted again. Call inside the contract.
      */
-    private function sellProduct(int $productId): void
+    private function sellProduct(int $productId, ?string $reason = null): void
     {
         $row = ContractProduct::withTrashed()->where('product_id', $productId)->lockForWrite()->first();
 
         if ($row === null) {
             $row = new ContractProduct;
             $row->product_id = $productId;
+            $row->changeReason = $reason;
             $row->save();
         } elseif ($row->trashed()) {
+            $row->changeReason = $reason;
             $row->restore();
         }
     }
@@ -236,12 +279,13 @@ final class ContractCatalogueWrites
      * price was deleted on removal, so a restored variant starts with none, like a new one; any
      * stray price is cleared so it can never come back stale. Call inside the contract.
      */
-    private function sellVariant(int $productId, int $variantId): void
+    private function sellVariant(int $productId, int $variantId, ?string $reason = null): void
     {
         $selection = ContractProductVariant::withTrashed()->where('product_variant_id', $variantId)->lockForWrite()->first();
 
         if ($selection === null) {
             $selection = new ContractProductVariant;
+            $selection->changeReason = $reason;
             $selection->forceFill(['product_id' => $productId, 'product_variant_id' => $variantId])->save();
 
             return;
@@ -255,21 +299,23 @@ final class ContractCatalogueWrites
             throw new ContractMismatch('A chosen variant does not belong to that product.');
         }
 
-        $this->deletePrices($variantId);
+        $this->deletePrices($variantId, $reason);
+        $selection->changeReason = $reason;
         $selection->restore();
     }
 
-    private function deletePrices(int $variantId): void
+    private function deletePrices(int $variantId, ?string $reason = null): void
     {
         foreach (Price::query()->where('priceable_type', ProductVariant::morphName())->where('priceable_id', $variantId)->get() as $price) {
+            $price->changeReason = $reason;
             $price->delete();
         }
     }
 
-    private function removeVariant(ContractProductVariant $selection): void
+    private function removeVariant(ContractProductVariant $selection, ?string $reason = null): void
     {
-        $this->deletePrices((int) $selection->product_variant_id);
-
+        $this->deletePrices($selection->product_variant_id, $reason);
+        $selection->changeReason = $reason;
         $selection->delete();
     }
 
@@ -279,15 +325,17 @@ final class ContractCatalogueWrites
      * @param  \Closure(): T  $work
      * @return T
      */
-    private function inContract(Contract $contract, \Closure $work): mixed
+    private function inContract(Contract $contract, \Closure $work, bool $lock = false): mixed
     {
-        $fresh = StaffContracts::find($contract->getKey())
-            ?? throw ValidationException::withMessages(['contract' => 'That contract no longer exists.']);
+        return DB::transaction(function () use ($contract, $work, $lock): mixed {
+            $query = StaffContracts::query()->whereKey($contract->getKey());
+            $fresh = ($lock ? $query->lockForWrite() : $query)->firstOrFail();
 
-        return $this->context->run($fresh, function () use ($work): mixed {
-            Catalogue::requireContract();
+            return $this->context->run($fresh, function () use ($work): mixed {
+                Catalogue::requireContract();
 
-            return DB::transaction($work);
+                return $work();
+            });
         });
     }
 }
