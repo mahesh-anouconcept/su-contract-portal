@@ -87,7 +87,7 @@ final class ReturnRequests
 
         $reason = self::text($reason, 3, 200, 'Say why the item is returned.');
         $note = $note === null || trim($note) === '' ? null : self::text($note, 3, 500, 'The note can be up to 500 characters.');
-        $units = array_filter($units, fn (mixed $count): bool => is_int($count) && $count > 0);
+        $units = array_filter($units, fn (int $count): bool => $count > 0);
 
         if ($units === []) {
             throw new ReturnRefused('Choose at least one item to return.');
@@ -194,10 +194,10 @@ final class ReturnRequests
 
             foreach ($lines as $line) {
                 $item = $items[$line->order_line_id] ?? throw new ReturnRefused('Record every item of the return.');
-                $received = $item['received'] ?? null;
-                $condition = $item['condition'] ?? null;
+                $received = $item['received'];
+                $condition = $item['condition'];
 
-                if (! is_int($received) || $received < 0 || $received > $line->quantity) {
+                if ($received < 0 || $received > $line->quantity) {
                     throw new ReturnRefused("Units received must be between 0 and {$line->quantity}.");
                 }
 

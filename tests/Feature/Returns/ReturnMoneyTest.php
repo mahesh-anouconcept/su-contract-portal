@@ -1,14 +1,13 @@
 <?php
 
 use App\Allowances\Allowances;
-use App\Auth\ClientPermissions as P;
 use App\Models\Contract;
 use App\Models\Invoice;
 use App\Models\OrderReturn;
 use App\Models\RefundRequest;
 use App\Notifications\SystemAlert;
-use App\Orders\OrderRefused;
 use App\Orders\OrderExits;
+use App\Orders\OrderRefused;
 use App\Orders\RefundCap;
 use App\Orders\SpendReport;
 use App\Orders\StaffRefunds;

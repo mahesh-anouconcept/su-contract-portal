@@ -62,7 +62,7 @@ final class ReturnRules
         $reasons = [];
 
         foreach ((array) ($order->version->snapshot['parts']['returns'] ?? []) as $block) {
-            if (($block['type'] ?? null) === 'returns') {
+            if ($block['type'] === 'returns') {
                 $reasons = array_values(array_filter(array_map(fn (mixed $reason): string => trim((string) $reason), (array) ($block['data']['reasons'] ?? []))));
             }
         }
@@ -74,7 +74,7 @@ final class ReturnRules
     public function refusesDecoratedChangeOfMind(OrderDetail $order): bool
     {
         foreach ((array) ($order->version->snapshot['parts']['products_prices'] ?? []) as $block) {
-            if (($block['type'] ?? null) === 'decoration') {
+            if ($block['type'] === 'decoration') {
                 return (bool) ($block['data']['no_change_of_mind_returns'] ?? false);
             }
         }
