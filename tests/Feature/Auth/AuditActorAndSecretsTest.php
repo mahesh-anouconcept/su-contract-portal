@@ -62,9 +62,9 @@ it('records the actor of the guard the entry point uses, even when the session h
     $this->actingAs($user, 'web');
 
     Auth::shouldUse('web');
-    inContract($contract, fn () => Account::factory()->create(['name' => 'From the client side']));
+    $top = inContract($contract, fn () => Account::factory()->create(['name' => 'From the client side']));
     Auth::shouldUse('staff');
-    inContract($contract, fn () => Account::factory()->create(['name' => 'From the staff panel']));
+    inContract($contract, fn () => Account::factory()->create(['name' => 'From the staff panel', 'parent_id' => $top->id]));
 
     $actors = DB::table('audits')->where('auditable_type', Account::class)->orderBy('id')->get(['user_type', 'user_id']);
     expect($actors[0]->user_type)->toBe($user->getMorphClass())

@@ -254,3 +254,7 @@ Each item is a later fix task. It is not a merge condition, unless it is marked 
 ## B1 real order journey (PR #52) follow-ups (11/12/2026)
 1. **Demo branch:** `DemoSeeder.php` (about line 757) skips orders written in the old breakdown shape. Remove that workaround when the demo branch is rebased onto B1.
 2. **`ShipmentSync` re-alert:** the hourly-or-faster sync uses a 1-day alert key; fine. `DeliveredSweep` uses 23 hours so a daily sweep re-alerts every day.
+
+## B3 accounts and options (PR #53) follow-ups (11/12/2026)
+1. **Main admin who left:** `hasMainAdmin()` ignores `left_on`. Check that the leavers flow always replaces the main admin before the contract can run without one.
+2. **Race test:** the lock added to `addPerson`, `moveAccount` and `inviteMainAdmin` is tested only for the refusal. A real two-connection race test is not written.

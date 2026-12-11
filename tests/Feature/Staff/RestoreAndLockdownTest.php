@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Lunar\Admin\Filament\Resources\StaffResource;
+use Lunar\Models\ProductOption;
 
 beforeEach(fn () => app(StaffRoles::class)->seedRoles());
 
@@ -101,7 +102,7 @@ it('keeps the permission registry equal to the permissions Shield generates, so 
 it('grants nothing through Gate::before or Gate::after that a stored permission does not name', function () {
     $admin = superAdmin();
 
-    foreach (['anything-at-all', 'Restore:Staff', 'ForceDelete:Role', 'write-lunar-catalogue', 'catalog:manage-products', 'ViewAny:Order'] as $ability) {
+    foreach (['anything-at-all', 'Restore:Staff', 'ForceDelete:Role', 'catalog:manage-products', 'ViewAny:Order'] as $ability) {
         expect(Gate::forUser($admin)->allows($ability))->toBeFalse();
     }
 
@@ -113,6 +114,25 @@ it('grants nothing through Gate::before or Gate::after that a stored permission 
         ->and((new ReflectionFunction($before[0]))->getFileName())->toContain('spatie/laravel-permission')
         ->and(config('filament-shield.super_admin.define_via_gate'))->toBeFalse()
         ->and(config('filament-shield.panel_user.enabled'))->toBeFalse();
+});
+
+it('allows write-lunar-catalogue only to active staff with MFA who hold the option values permission', function () {
+    $option = new ProductOption;
+    $holder = staffWith(['Manage:ProductOptionValues']);
+
+    expect(Gate::forUser(superAdmin())->allows('write-lunar-catalogue', $option))->toBeTrue()
+        ->and(Gate::forUser($holder)->allows('write-lunar-catalogue', $option))->toBeTrue()
+        ->and(Gate::forUser($holder)->allows('write-lunar-catalogue'))->toBeTrue()
+        ->and(Gate::forUser(staffWith(['ViewAny:Product', 'Create:ProductOption']))->allows('write-lunar-catalogue', $option))->toBeFalse()
+        ->and(Gate::forUser(staffMember())->allows('write-lunar-catalogue', $option))->toBeFalse()
+        ->and(Gate::forUser(staffWith(['Manage:ProductOptionValues'], ['app_authentication_secret' => null]))->allows('write-lunar-catalogue', $option))->toBeFalse()
+        ->and(Gate::forUser(staffWith(['Manage:ProductOptionValues'], ['deactivated_at' => now()]))->allows('write-lunar-catalogue', $option))->toBeFalse()
+        ->and(Gate::forUser(User::factory()->create())->allows('write-lunar-catalogue', $option))->toBeFalse();
+});
+
+it('keeps write-lunar-catalogue reserved: no stored permission may carry the name', function () {
+    expect(LunarPanelServiceProvider::RESERVED_ABILITIES)->toContain('write-lunar-catalogue')
+        ->and(Permission::query()->where('name', 'write-lunar-catalogue')->exists())->toBeFalse();
 });
 
 it('has a policy for every resource model on the staff panel, and strict authorization on', function () {

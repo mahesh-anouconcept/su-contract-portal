@@ -16,6 +16,7 @@ use App\Lunar\Http\StaffPanelAccess;
 use App\Lunar\Models\Media;
 use App\Lunar\Models\Product;
 use App\Lunar\Models\ProductVariant;
+use App\Lunar\Staff\OptionWrites;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Policies\ClosedLunarResourcePolicy;
@@ -190,6 +191,11 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
     {
         // Replaces Lunar's Gate::after, which let the `admin` column or any stored Lunar name through.
         Gate::define('access-lunar-staff-panel', static fn (mixed $user): bool => PanelAccess::isActiveStaff($user));
+        // Global option writes (sizes, colours): active staff with MFA holding the action-only permission.
+        // The ability stays reserved, so no stored permission can carry the name. The record is the
+        // option or value being written; the permission does not depend on it.
+        Gate::define('write-lunar-catalogue', static fn (mixed $user, mixed $record = null): bool => PanelAccess::isActiveStaffWithMfa($user)
+            && $user->can(OptionWrites::VALUES_PERMISSION));
         Gate::define('restore.any', static fn (mixed $user): bool => RestoreGrants::allows($user));
 
         foreach (self::LUNAR_PERMISSION_MAP as $lunarName => $required) {
