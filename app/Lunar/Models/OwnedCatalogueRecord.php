@@ -14,6 +14,8 @@ trait OwnedCatalogueRecord
         save as private saveForContract;
     }
 
+    public ?string $changeReason = null;
+
     public static function bootOwnedCatalogueRecord(): void
     {
         static::saving(function (self $record): void {
@@ -97,6 +99,10 @@ trait OwnedCatalogueRecord
     {
         // The actor comes from the entry point's guard (App\Audit\EntryPointUserResolver).
         $data['contract_id'] = (int) ($this->getRawOriginal('contract_id') ?? $this->getAttribute('contract_id'));
+
+        if ($this->changeReason !== null) {
+            $data['tags'] = mb_substr('reason: '.$this->changeReason, 0, 250);
+        }
 
         return $data;
     }

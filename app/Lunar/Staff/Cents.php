@@ -16,6 +16,11 @@ final class Cents
         return (int) $match[1] * 100 + (int) str_pad($match[2] ?? '0', 2, '0');
     }
 
+    public static function decimal(int $cents): string
+    {
+        return intdiv($cents, 100).'.'.str_pad((string) ($cents % 100), 2, '0', STR_PAD_LEFT);
+    }
+
     public static function format(int $cents): string
     {
         return '$'.number_format(intdiv($cents, 100)).'.'.str_pad((string) ($cents % 100), 2, '0', STR_PAD_LEFT);
