@@ -21,8 +21,7 @@
                                 <a href="{{ $orderUrl($order->order_id) }}" class="font-medium text-primary-600 hover:underline">Order #{{ $order->order_id }}</a>
                             @else
                                 Order #{{ $order->order_id }}
-                            @endif
-                            : {{ $order->state->label() }}
+                            @endif: {{ $order->state->label() }}
                         </li>
                     @endforeach
                 </ul>
@@ -52,8 +51,7 @@
                                 <a href="{{ $orderUrl($order->order_id) }}" class="font-medium text-primary-600 hover:underline">Order #{{ $order->order_id }}</a>
                             @else
                                 Order #{{ $order->order_id }}
-                            @endif
-                            : {{ $order->state->label() }}, employer pays {{ $dollars($order->employer_total_cents) }}, card {{ $dollars($order->card_total_cents) }}
+                            @endif: {{ $order->state->label() }}, employer pays {{ $dollars($order->employer_total_cents) }}, card {{ $dollars($order->card_total_cents) }}
                         </li>
                     @endforeach
                 </ul>

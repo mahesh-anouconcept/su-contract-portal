@@ -107,3 +107,12 @@ it('lets the orders desk list show the new states as before', function () {
 
     Livewire::test(OrdersDesk::class)->assertCanSeeTableRecords([OrderDetail::query()->withoutGlobalScopes()->where('order_id', $this->a['id'])->firstOrFail()]);
 });
+
+it('writes the shipment line without a space before the comma', function () {
+    $html = view('filament.orders.shipping', ['shipping' => [
+        'shipments' => [['date' => '05/01/2027', 'units' => 2, 'carrier' => 'Post', 'tracking' => 'T123', 'url' => null, 'note' => null]],
+        'lines' => [],
+    ]])->render();
+
+    expect(preg_replace('/\s+/', ' ', $html))->toContain('by Post, tracking T123')->not->toContain('Post , tracking');
+});
