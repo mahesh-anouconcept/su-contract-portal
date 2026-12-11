@@ -5,6 +5,8 @@ use App\Auth\ClientPermissions as P;
 use App\Auth\Recipients;
 use App\ContractEngine\ContractRulesRefused;
 use App\ContractEngine\ContractVersions;
+use App\Enums\OrderState;
+use App\Enums\Payer;
 use App\Enums\WhoOrders;
 use App\Lunar\Cart\CartRefused;
 use App\Lunar\Cart\ContractCart;
@@ -16,8 +18,10 @@ use App\Orders\BulkOrders;
 use App\Orders\Checkout;
 use App\Orders\OrderRefused;
 use App\Orders\OrderRules;
+use App\Orders\OrderSubmission;
 use App\Support\ContractContext;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /*
@@ -145,4 +149,58 @@ it('never lets one contract’s block decide for another contract', function () 
     expect(OrderRules::whoOrders(app(ContractVersions::class)->live()))->toBe(WhoOrders::Others);
     app(ContractContext::class)->set($w['contract']);
     expect(OrderRules::whoOrders(app(ContractVersions::class)->live()))->toBe(WhoOrders::People);
+});
+
+/** Publishes a new live version of the contract that only changes who may order. */
+function publishWhoOrders(string $who): void
+{
+    publishContractVersion([...orderRuleParts(whoOrders: $who), 'delivery' => contractParts(['branch'])['delivery']]);
+}
+
+describe('each step refuses on its own, against the live rule at the time', function () {
+    beforeEach(fn () => $this->w = whoWorld('both'));
+
+    it('refuses the checkout preview after the rule changes under a full cart', function () {
+        // The admin may still use the cart under "people" (they may order for themselves), so only the checkout rule can refuse.
+        stockCart($this->w['eastAdmin'], $this->w['tops'], 1);
+        publishWhoOrders('people');
+
+        expect(fn () => app(Checkout::class)->preview($this->w['eastUser']))->toThrow(OrderRefused::class, 'for themselves');
+    });
+
+    it('refuses to place the order after the rule changes under a full cart, and writes nothing', function () {
+        stockCart($this->w['eastAdmin'], $this->w['tops'], 1);
+        publishWhoOrders('people');
+        $before = checkoutData();
+        $inserts = [];
+        DB::listen(function ($query) use (&$inserts): void {
+            if (str_starts_with($query->sql, 'insert into "lunar_orders"')) {
+                $inserts[] = $query->sql;
+            }
+        });
+
+        // Submission would refuse too, but only after the order was written: checkout must refuse before that.
+        expect(fn () => app(Checkout::class)->place($this->w['eastUser']->id, 'branch:'.$this->w['eastUser']->account_id, [], (string) Str::uuid()))
+            ->toThrow(OrderRefused::class, 'for themselves')
+            ->and($inserts)->toBe([])
+            ->and(checkoutData())->toBe($before);
+    });
+
+    it('lets submission judge by the order’s own pinned version, not the live one', function () {
+        $line = fn () => [plannedLine($this->w['tops']->product_id, 1, Payer::Employee)];
+
+        publishWhoOrders('others');
+        $pinnedOthers = placeOrder($this->w['eastAdmin'], $this->w['eastAdmin'], $line());
+        publishWhoOrders('both');
+        $pinnedBoth = placeOrder($this->w['eastUser'], $this->w['eastUser'], $line());
+
+        // Pinned to "others": an own order is refused although the live rule now says "both".
+        actAs($this->w['eastAdmin']);
+        expect(fn () => app(OrderSubmission::class)->submit($pinnedOthers, $this->w['eastAdmin']))->toThrow(OrderRefused::class, 'other people');
+
+        // Pinned to "both": an own order goes through although the live rule now says "others".
+        publishWhoOrders('others');
+        actAs($this->w['eastUser']);
+        expect(app(OrderSubmission::class)->submit($pinnedBoth, $this->w['eastUser'])->state)->not->toBe(OrderState::Draft);
+    });
 });
