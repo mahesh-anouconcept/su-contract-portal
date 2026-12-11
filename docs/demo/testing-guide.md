@@ -47,7 +47,7 @@ Every client person sets up an authenticator app on first sign-in. You need an a
 
 ## 4. The three contracts
 
-Each has a head office and one branch, and one client main admin. Prices include GST.
+Each has a head office and one branch, and one client main admin. Prices are stored without GST. The cart and checkout add GST on top.
 
 | Contract | Who pays | Approval | Who can order | Invoices |
 | --- | --- | --- | --- | --- |
@@ -118,7 +118,7 @@ Each has a head office and one branch, and one client main admin. Prices include
 ### D. Order for someone else
 
 1. Sign in as `admin.employer@demo.example.test`.
-2. Open the bulk order page.
+2. Open Order for several people.
 3. Expect it to list the contract's people. This contract allows ordering for others.
 
 ### E. Invoice
@@ -127,7 +127,7 @@ Each has a head office and one branch, and one client main admin. Prices include
 2. Expect one sent invoice for $92.40. Open it. Expect the lines of order 6 only.
 3. Download the PDF. Expect the demo business details.
 4. Record a part payment. Expect the balance to fall.
-5. Sign in as the client admin. Open the contract invoices page. Expect the same invoice.
+5. Sign in as the client admin. Open Invoices. Expect the same invoice.
 
 ### F. A return where the company pays
 
@@ -212,10 +212,13 @@ The demo payment intent was made by a stand-in. If Stripe refuses it, place a ne
 
 ### Leavers
 
-1. Open People. Pick Demo Employee Pays. Open Taylor Employee.
-2. Press Mark as leaver. Confirm. Expect Taylor to be inactive.
+Run journey 8A first. Marking Taylor as a leaver cancels Taylor's open orders, including the one that waits for payment, and 8A needs that order.
+
+1. Open People directory. Pick Demo Employee Pays. Open Taylor Employee.
+2. Press Mark as leaver. Confirm. Expect Taylor to be inactive and the open orders to be cancelled.
 3. Try to sign in as Taylor. Expect a refusal.
-4. Use Undo leaving to bring Taylor back.
+4. Press Undo leaving. Expect the leaving mark to go.
+5. Undo leaving keeps Taylor deactivated and does not bring back cancelled orders. A client admin must reactivate Taylor on the People page of the client portal.
 
 ## 10. Check client separation
 

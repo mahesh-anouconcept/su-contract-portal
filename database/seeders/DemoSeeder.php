@@ -13,6 +13,7 @@ use App\Auth\StaffRoles;
 use App\Auth\TermsAcceptance;
 use App\Branding\ContractBranding;
 use App\ContractEngine\AccountAddresses;
+use App\ContractEngine\AccountTree;
 use App\ContractEngine\ContractParts;
 use App\ContractEngine\ContractPublisher;
 use App\ContractEngine\DeliveryRules;
@@ -25,18 +26,19 @@ use App\Invoicing\BusinessDetailsStore;
 use App\Invoicing\InvoiceGenerator;
 use App\Invoicing\InvoiceSender;
 use App\Lunar\Cart\ContractCart;
-use App\Lunar\GlobalCatalogueWriter;
 use App\Lunar\Models\ContractProduct;
 use App\Lunar\Models\OrderLine;
 use App\Lunar\Models\Product;
 use App\Lunar\Models\ProductVariant;
 use App\Lunar\ReferenceData;
 use App\Lunar\Staff\ContractCatalogueWrites;
+use App\Lunar\Staff\OptionWrites;
 use App\Lunar\Staff\ProductWrites;
 use App\Lunar\Staff\StockWrites;
 use App\Lunar\Staff\VariantWrites;
 use App\Models\Account;
 use App\Models\AllowanceGroup;
+use App\Models\BusinessDetails;
 use App\Models\ClientRole;
 use App\Models\Contract;
 use App\Models\ContractVersion;
@@ -50,9 +52,12 @@ use App\Models\RefundRequest;
 use App\Models\Role;
 use App\Models\Shipment;
 use App\Models\ShipStationDispatch;
+use App\Models\ShipStationSyncState;
 use App\Models\User;
 use App\Orders\Checkout;
+use App\Orders\OrderActor;
 use App\Orders\OrderApprovals;
+use App\Orders\OrderStates;
 use App\Payments\RefundSender;
 use App\Payments\StripeEventProcessor;
 use App\Returns\ReturnCompletion;
@@ -66,11 +71,11 @@ use App\Shipping\ShipStationOrders;
 use App\Support\ContractContext;
 use Carbon\CarbonImmutable;
 use Closure;
+use Illuminate\Console\Command;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Lunar\Admin\Models\Staff;
@@ -198,6 +203,9 @@ final class DemoSeeder extends Seeder
     /** @var array<string, mixed> the Stripe settings the app had before the fake was put in */
     private array $stripeConfig = [];
 
+    /** @var array<string, mixed>|null the shipment poll's bookmark as it was before this run (null: there was none) */
+    private ?array $syncBefore = null;
+
     /** @var list<string> the ShipStation settings this run saved, removed again at the end */
     private array $madeSettings = [];
 
@@ -205,6 +213,10 @@ final class DemoSeeder extends Seeder
     {
         if (! app()->environment('local', 'testing')) {
             throw new RuntimeException('The demo seeder only runs in the local and testing environments. It was refused here.');
+        }
+
+        if (! class_exists(FakeStripe::class)) {
+            throw new RuntimeException('The demo seeder needs the development packages (the test Stripe fake). Run composer install without --no-dev.');
         }
 
         $this->password = Str::random(20);
@@ -219,14 +231,18 @@ final class DemoSeeder extends Seeder
         try {
             $this->build();
         } finally {
-            $this->removeFakes();
-            Carbon::setTestNow($now);
-            CarbonImmutable::setTestNow($now);
-            Notification::swap($realNotifications);
-            app(ContractContext::class)->clear();
-            Auth::guard('web')->forgetUser();
-            Auth::guard('staff')->forgetUser();
-            Auth::shouldUse($defaultGuard);
+            try {
+                $this->removeFakes();
+            } finally {
+                // Whatever happened above, the clock, notifications, contract context and sign-in go back as they were.
+                Carbon::setTestNow($now);
+                CarbonImmutable::setTestNow($now);
+                Notification::swap($realNotifications);
+                app(ContractContext::class)->clear();
+                Auth::guard('web')->forgetUser();
+                Auth::guard('staff')->forgetUser();
+                Auth::shouldUse($defaultGuard);
+            }
         }
 
         $this->report();
@@ -240,10 +256,13 @@ final class DemoSeeder extends Seeder
         $this->signInStaff();
         $this->installFakes();
 
-        app(BusinessDetailsStore::class)->save([
-            'legal_name' => 'Southern Uniforms Pty Ltd (demo)', 'abn' => '51824753556', 'address' => '1 Example Street, Sydney NSW 2000',
-            'email' => 'accounts@'.self::DOMAIN, 'phone' => '02 9000 0000', 'payment_details' => 'Demo only. BSB 000-000, account 12345678',
-        ], $this->staff);
+        // Details an owner already entered are never overwritten. The ABN is made up: it passes the checksum and belongs to nobody we know of.
+        if (! BusinessDetails::query()->exists()) {
+            app(BusinessDetailsStore::class)->save([
+                'legal_name' => 'Southern Uniforms Pty Ltd (demo)', 'abn' => '12345678044', 'address' => '1 Example Street, Sydney NSW 2000',
+                'email' => 'accounts@'.self::DOMAIN, 'phone' => '02 9000 0000', 'payment_details' => 'Demo only. BSB 000-000, account 12345678',
+            ], $this->staff);
+        }
 
         $catalogue = $this->globalCatalogue();
 
@@ -260,15 +279,11 @@ final class DemoSeeder extends Seeder
      */
     private function installFakes(): void
     {
-        if (! class_exists(FakeStripe::class)) {
-            throw new RuntimeException('The demo seeder needs the development packages (the test Stripe fake). Run composer install without --no-dev.');
-        }
-
+        $this->syncBefore = ShipStationSyncState::query()->where('name', ShipStationSyncState::SHIPMENTS)->first()?->getAttributes();
         $this->stripeConfig = ['secret' => config('services.stripe.secret'), 'webhook' => config('services.stripe.webhook_secret')];
         $this->stripe = FakeStripe::install();
         $this->shipStation = new DemoShipStationApi;
         app()->instance(ShipStationApi::class, $this->shipStation);
-
     }
 
     /** Saves the ShipStation settings the send and the poll need, when the first order reaches them (so a run with nothing to ship saves nothing). */
@@ -300,6 +315,7 @@ final class DemoSeeder extends Seeder
         }
 
         $this->madeSettings = [];
+        $this->restoreSyncBookmark();
         app(Integrations::class)->flush();
         config()->set('services.stripe.secret', $this->stripeConfig['secret'] ?? null);
         config()->set('services.stripe.webhook_secret', $this->stripeConfig['webhook'] ?? null);
@@ -313,6 +329,20 @@ final class DemoSeeder extends Seeder
 
         $this->stripe = null;
         $this->shipStation = null;
+    }
+
+    /** The shipment poll moves its bookmark under the backdated clock. Put it back as it was, or remove it if this run made it. */
+    private function restoreSyncBookmark(): void
+    {
+        $row = ShipStationSyncState::query()->where('name', ShipStationSyncState::SHIPMENTS)->first();
+
+        if ($this->syncBefore === null) {
+            $row?->delete();
+        } elseif ($row !== null) {
+            $row->forceFill(array_diff_key($this->syncBefore, ['id' => true]))->save();
+        }
+
+        $this->syncBefore = null;
     }
 
     /** A fresh local database has no sales channel yet; Lunar's installer makes one on a real site. */
@@ -384,20 +414,8 @@ final class DemoSeeder extends Seeder
     {
         $this->signInStaff();
 
-        // The app has no screen or rule yet for product options (sizes), so the writer's gate is open to this super admin for the run.
-        if (! Gate::has('write-lunar-catalogue')) {
-            Gate::define('write-lunar-catalogue', fn (Staff $actor): bool => $actor->is($this->staff()));
-        }
-
-        $option = ProductOption::query()->where('handle', 'demo-size')->first();
-
-        if ($option === null) {
-            $option = new ProductOption;
-            $option->forceFill(['handle' => 'demo-size', 'name' => ['en' => 'Demo size'], 'label' => ['en' => 'Size'], 'shared' => true]);
-            app(GlobalCatalogueWriter::class)->save($option);
-        }
-
-        $writer = app(GlobalCatalogueWriter::class);
+        $options = app(OptionWrites::class);
+        $option = ProductOption::query()->where('handle', 'demo-size')->first() ?? $options->addOption('Demo size', 'demo-size');
         $type = ProductType::query()->orderBy('id')->firstOrFail();
         $catalogue = [];
 
@@ -406,13 +424,11 @@ final class DemoSeeder extends Seeder
                 ?? app(ProductWrites::class)->create(['name' => $name, 'description' => 'Demo product for hand testing.', 'status' => 'published', 'product_type_id' => $type->getKey()]);
             $variants = [];
 
-            foreach ($sizes as $position => $size) {
+            foreach ($sizes as $size) {
                 $value = ProductOptionValue::query()->where('product_option_id', $option->getKey())->get()->first(fn (ProductOptionValue $row): bool => $row->translate('name') === $size);
 
                 if ($value === null) {
-                    $value = new ProductOptionValue;
-                    $value->forceFill(['product_option_id' => $option->getKey(), 'name' => ['en' => $size], 'position' => $position + 1]);
-                    $writer->save($value);
+                    $value = $options->addValue((int) $option->getKey(), $size);
                 }
 
                 $code = $sku.'-'.strtoupper(str_replace(' ', '', $size));
@@ -510,8 +526,9 @@ final class DemoSeeder extends Seeder
                 continue;
             }
 
-            $account = new Account(['name' => $name, 'parent_id' => $parent === null ? null : Account::query()->where('name', $parent)->value('id')]);
-            $account->save();
+            $account = $parent === null
+                ? app(AccountTree::class)->createHeadOffice(app(ContractContext::class)->contract())
+                : app(AccountTree::class)->addBranch((int) Account::query()->where('name', $parent)->value('id'), $name, $this->staff());
             app(AccountAddresses::class)->save($account, [
                 'address_recipient' => $name, 'address_line_one' => $line, 'address_suburb' => $suburb, 'address_state' => $state,
                 'address_postcode' => $postcode, 'address_phone' => '02 9000 0000', 'is_sub_agent' => false,
@@ -829,7 +846,16 @@ final class DemoSeeder extends Seeder
             default => [...$waiting, OrderState::Approved, OrderState::SentToShipstation, OrderState::Shipped],
         };
 
-        return in_array($state, $until, true) || (isset($spec['return']) && ! OrderReturn::query()->where('order_id', $id)->exists());
+        return in_array($state, $until, true) || (isset($spec['return']) && $this->returnUnfinished($id));
+    }
+
+    /** No return yet, or one that is not completed, or a refund of it that is not done. */
+    private function returnUnfinished(int $orderId): bool
+    {
+        $return = OrderReturn::query()->where('order_id', $orderId)->first();
+
+        return $return === null || $return->status !== OrderReturn::COMPLETED
+            || RefundRequest::query()->where('order_id', $orderId)->where('status', 'pending')->exists();
     }
 
     /**
@@ -881,10 +907,11 @@ final class DemoSeeder extends Seeder
         $deliveredAgo = $shipped - DeliveredSweep::DAYS;
 
         if ($this->state($orderId) === OrderState::Shipped) {
-            $this->backdated($deliveredAgo, fn () => app(DeliveredSweep::class)->run());
+            // The delivery sweep runs for every contract, so only this order is moved, the way the sweep moves it.
+            $this->backdated($deliveredAgo, fn () => app(OrderStates::class)->move($orderId, OrderState::Delivered, OrderActor::system('delivery sweep'), 'No tracking confirmation: '.DeliveredSweep::DAYS.' days after the last shipment'));
         }
 
-        if (isset($spec['return']) && $this->state($orderId) === OrderState::Delivered && ! OrderReturn::query()->where('order_id', $orderId)->exists()) {
+        if (isset($spec['return']) && $this->state($orderId) === OrderState::Delivered && $this->returnUnfinished($orderId)) {
             [$returnedAgo, $units] = $spec['return'];
             $this->backdated((int) $returnedAgo, fn () => $this->giveBack($orderId, $person, $units, $catalogue));
         }
@@ -988,13 +1015,24 @@ final class DemoSeeder extends Seeder
             $wanted[$line->getKey()] = $count;
         }
 
-        $return = $this->asClient($person, fn (): OrderReturn => app(ReturnRequests::class)->request($orderId, $person, 'change_of_mind', 'Wrong size', 'Demo return', $wanted, ReturnRequests::newToken()));
+        // A run that stopped half way left the return in some middle state: take it on from there.
+        $return = OrderReturn::query()->where('order_id', $orderId)->first()
+            ?? $this->asClient($person, fn (): OrderReturn => app(ReturnRequests::class)->request($orderId, $person, 'change_of_mind', 'Wrong size', 'Demo return', $wanted, ReturnRequests::newToken()));
         $this->signInStaff();
         $requests = app(ReturnRequests::class);
-        $requests->approve($return->id, $this->staff(), 'Demo approval');
-        $received = $return->fresh('lines')->lines->mapWithKeys(fn ($line): array => [$line->order_line_id => ['received' => $line->quantity, 'condition' => 'as_new']])->all();
-        $requests->receive($return->id, $received, $this->staff());
-        app(ReturnCompletion::class)->complete($return->id, $this->staff());
+
+        if ($return->status === OrderReturn::REQUESTED) {
+            $return = $requests->approve($return->id, $this->staff(), 'Demo approval');
+        }
+
+        if ($return->status === OrderReturn::APPROVED) {
+            $received = $return->fresh('lines')->lines->mapWithKeys(fn ($line): array => [$line->order_line_id => ['received' => $line->quantity, 'condition' => 'as_new']])->all();
+            $return = $requests->receive($return->id, $received, $this->staff());
+        }
+
+        if ($return->status === OrderReturn::RECEIVED) {
+            app(ReturnCompletion::class)->complete($return->id, $this->staff());
+        }
 
         foreach (RefundRequest::query()->where('order_id', $orderId)->where('status', 'pending')->pluck('id') as $refund) {
             app(RefundSender::class)->send((int) $refund);
@@ -1039,6 +1077,23 @@ final class DemoSeeder extends Seeder
 
     // ------------------------------------------------------------------ report
 
+    /** Says which Stripe keys the app really has (never their values). The seeded payments used a stand-in, not these keys. */
+    private function reportStripe(Command $out): void
+    {
+        $settings = app(Integrations::class);
+        $settings->flush();
+        $missing = array_values(array_map(
+            fn (string $key): string => Integrations::KEYS[$key]['label'],
+            array_filter(['stripe.publishable_key', 'stripe.secret_key', 'stripe.webhook_secret'], fn (string $key): bool => ! $settings->has($key)),
+        ));
+
+        if ($missing === []) {
+            $out->line('Stripe: all keys are set ('.$settings->stripeMode().' mode). The sample payments used a stand-in, not these keys.');
+        } else {
+            $out->warn('Stripe: not set: '.implode(', ', $missing).'. Sign in as the super admin and enter Stripe TEST keys on the Integrations page before the "Demo Employee Pays" card checkout works.');
+        }
+    }
+
     private function report(): void
     {
         $out = $this->command;
@@ -1063,10 +1118,10 @@ final class DemoSeeder extends Seeder
         }
 
         $out->line('Client people are asked to set up an authenticator app on their first sign-in.');
-        $out->warn('Stripe: no keys are set. Sign in as the super admin and enter Stripe TEST keys on the Integrations page before the "Demo Employee Pays" card checkout works.');
+        $this->reportStripe($out);
+
         foreach ($this->skipped as $note) {
             $out->warn('Skipped: '.$note);
         }
-
     }
 }

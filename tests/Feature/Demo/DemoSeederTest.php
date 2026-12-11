@@ -3,16 +3,30 @@
 use App\Auth\ClientAccess;
 use App\ContractEngine\ContractVersions;
 use App\Enums\OrderState;
+use App\Invoicing\BusinessDetailsStore;
 use App\Models\Account;
+use App\Models\AllowanceEntry;
+use App\Models\BusinessDetails;
 use App\Models\Contract;
+use App\Models\IntegrationSetting;
+use App\Models\Invoice;
 use App\Models\Membership;
 use App\Models\OrderDetail;
+use App\Models\Shipment;
+use App\Models\ShipStationSyncState;
 use App\Models\User;
+use App\Orders\OrderActor;
+use App\Orders\OrderApprovals;
+use App\Orders\OrderStates;
 use App\Support\ContractContext;
+use Carbon\CarbonImmutable;
 use Database\Seeders\DemoSeeder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
 use Lunar\Admin\Models\Staff;
 
 /** Runs the seeder the way the owner does and returns what it printed. */
@@ -165,4 +179,95 @@ it('gives every screen data through the real services, with nothing skipped or l
     expect(DB::table('order_returns')->where('status', 'completed')->count())->toBe(3)
         ->and(DB::table('refund_requests')->orderBy('id')->pluck('amount_cents')->map(fn ($cents): int => (int) $cents)->all())->toBe([1540, 2200, 1430])
         ->and(DB::table('refund_requests')->pluck('status')->unique()->all())->toBe(['done']);
+});
+
+it('keeps business details the owner already entered', function () {
+    $mine = new BusinessDetails;
+    $mine->forceFill(['legal_name' => 'My Real Company Pty Ltd', 'abn' => '12345678044', 'address' => '9 Real Road, Sydney NSW 2000', 'email' => 'me@example.test'])->save();
+
+    seedDemo();
+
+    expect(BusinessDetails::query()->count())->toBe(1)
+        ->and(BusinessDetails::query()->sole()->legal_name)->toBe('My Real Company Pty Ltd');
+});
+
+it('uses an ABN that passes the checksum', function () {
+    seedDemo();
+
+    expect(BusinessDetailsStore::validAbn((string) BusinessDetails::query()->sole()->abn))->toBeTrue();
+});
+
+it('leaves other contracts, the shipment bookmark and the invoice run alone', function () {
+    $world = orderWorld();
+    $orderId = orderUnderCycle($world, 14);
+    $other = $world['contract'];
+
+    inContract($other, function () use ($orderId): void {
+        $approver = staffWith(['Approve:Order']);
+        asStaff($approver, fn () => app(OrderApprovals::class)->approve($orderId, $approver));
+        $states = app(OrderStates::class);
+        $states->move($orderId, OrderState::SentToShipstation, OrderActor::system('test'));
+        $states->move($orderId, OrderState::Shipped, OrderActor::system('test'));
+        $shipment = new Shipment;
+        $shipment->forceFill(['shipstation_shipment_id' => 1, 'order_id' => $orderId, 'ship_date' => '2026-01-01', 'status' => Shipment::APPLIED])->save();
+    });
+
+    $bookmark = ShipStationSyncState::shipments();
+    $bookmark->forceFill(['cursor_at' => '2026-12-01 00:00:00', 'last_run_at' => '2026-12-02 00:00:00'])->save();
+    $before = ShipStationSyncState::query()->where('name', 'shipments')->firstOrFail()->only(['cursor_at', 'last_run_at', 'last_success_at', 'last_error', 'resume_list']);
+
+    seedDemo();
+
+    // The long-overdue shipped order of another contract is still shipped and not billed.
+    expect(inContract($other, fn (): string => OrderDetail::query()->where('order_id', $orderId)->firstOrFail()->state->value))->toBe(OrderState::Shipped->value)
+        ->and(DB::table('invoices')->where('contract_id', $other->id)->count())->toBe(0)
+        ->and(ShipStationSyncState::query()->where('name', 'shipments')->firstOrFail()->only(['cursor_at', 'last_run_at', 'last_success_at', 'last_error', 'resume_list']))->toEqual($before);
+});
+
+it('removes the shipment bookmark again when the seeder made it', function () {
+    expect(ShipStationSyncState::query()->count())->toBe(0);
+
+    seedDemo();
+
+    expect(ShipStationSyncState::query()->count())->toBe(0);
+});
+
+it('puts the clock, notifications and sign-in back even when the clean-up fails', function () {
+    $notifications = Notification::getFacadeRoot();
+    $guard = Auth::getDefaultDriver();
+    IntegrationSetting::deleting(function (): void {
+        throw new RuntimeException('clean-up failed');
+    });
+
+    expect(fn () => seedDemo())->toThrow(RuntimeException::class, 'clean-up failed')
+        ->and(Carbon::getTestNow())->toBeNull()
+        ->and(CarbonImmutable::getTestNow())->toBeNull()
+        ->and(Notification::getFacadeRoot())->toBe($notifications)
+        ->and(Auth::getDefaultDriver())->toBe($guard)
+        ->and(app(ContractContext::class)->has())->toBeFalse();
+});
+
+it('finishes a return that a stopped run left half done', function () {
+    seedDemo();
+    $orderId = DB::table('refund_requests')->orderBy('id')->value('order_id'); // the allowance contract's split return
+    DB::table('refund_requests')->where('order_id', $orderId)->update(['status' => 'pending']);
+
+    expect(seedDemo())->not->toContain('Skipped:')
+        ->and(DB::table('refund_requests')->where('order_id', $orderId)->pluck('status')->unique()->all())->toBe(['done']);
+});
+
+it('bills the right amounts and keeps card lines off the allowance invoice', function () {
+    seedDemo();
+    $totals = fn (string $name): array => inContract(Contract::query()->where('name', $name)->firstOrFail(), fn (): array => Invoice::query()->get()->map(fn (Invoice $invoice): array => [$invoice->status, $invoice->total_cents])->all());
+
+    // Employer: three polos at $28.00 plus GST. Allowance: two polos at $26.00 plus GST (the card-paid cap is not billed).
+    expect($totals('Demo Employer Pays'))->toBe([['sent', 9240]])
+        ->and($totals('Demo Allowance'))->toBe([['draft', 5720]])
+        ->and(DB::table('invoice_lines')->join('lunar_order_lines', 'lunar_order_lines.id', '=', 'invoice_lines.order_line_id')->where('lunar_order_lines.payer', 'employee')->count())->toBe(0);
+});
+
+it('gives the allowance unit back on the split return', function () {
+    seedDemo();
+
+    expect(DB::table('allowance_entries')->where('type', AllowanceEntry::RETURN)->count())->toBe(1);
 });
