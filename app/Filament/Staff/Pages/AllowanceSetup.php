@@ -59,7 +59,7 @@ class AllowanceSetup extends Page implements HasTable
     #[Override]
     public function content(Schema $schema): Schema
     {
-        return $schema->components($this->contractId === null ? [] : [EmbeddedTable::make()]);
+        return $schema->components($this->contractId === null ? $this->noContractContent() : [EmbeddedTable::make()]);
     }
 
     /** @return list<Action> */
