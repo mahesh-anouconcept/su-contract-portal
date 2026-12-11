@@ -160,6 +160,23 @@ final class AccountTree
         return $paths;
     }
 
+    /** May people sign in under this account? No when the account, or one above it, is a sub-agent (its customers are recipients). */
+    public function allowsSignIn(int $accountId): bool
+    {
+        $accounts = Account::query()->get(['id', 'parent_id', 'is_sub_agent'])->keyBy('id');
+        $seen = [];
+
+        for ($account = $accounts->get($accountId); $account !== null && ! in_array($account->id, $seen, true); $account = $accounts->get($account->parent_id)) {
+            if ($account->is_sub_agent) {
+                return false;
+            }
+
+            $seen[] = $account->id;
+        }
+
+        return true;
+    }
+
     /** The head office of the current contract: the account with no parent. */
     public function headOffice(): ?Account
     {

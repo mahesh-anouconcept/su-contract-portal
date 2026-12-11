@@ -47,6 +47,9 @@ class AllowanceSetup extends Page implements HasTable
 
     protected static string|UnitEnum|null $navigationGroup = 'Manage';
 
+    /** Reached from the contract hub. */
+    protected static bool $shouldRegisterNavigation = false;
+
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-adjustments-horizontal';
 
     protected static ?int $navigationSort = 12;

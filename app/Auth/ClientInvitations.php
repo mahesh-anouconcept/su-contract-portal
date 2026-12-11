@@ -5,7 +5,9 @@ namespace App\Auth;
 use App\Allowances\Allowances;
 use App\Auth\Notifications\ClientInvited;
 use App\ContractEngine\AccountLock;
+use App\ContractEngine\AccountTree;
 use App\Models\Account;
+use App\Models\ClientRole;
 use App\Models\Contract;
 use App\Models\Membership;
 use App\Models\User;
@@ -63,13 +65,7 @@ final class ClientInvitations
     public function inviteMainAdmin(Contract $contract, string $name, string $email, int $accountId, Staff $by): Membership
     {
         return $this->context->run($contract, fn (): Membership => DB::transaction(function () use ($contract, $name, $email, $accountId, $by): Membership {
-            SuperAdminFloor::lock(); // the actor's roles are re-read after any role change in flight commits
-            $staff = $by->is(Auth::guard(StaffRoles::GUARD)->user()) ? Staff::query()->find($by->getKey()) : null;
-
-            if ($staff === null || ! PanelAccess::isActiveStaffWithMfa($staff) || ! app(StaffRoles::class)->permissionsOf($staff)->contains(self::STAFF_PERMISSION)
-                || ! StaffContracts::allows($staff, $contract->getKey())) {
-                throw new AuthorizationException('You don’t have permission to do that.');
-            }
+            $staff = $this->staffWhoMayInvite($by, $contract);
 
             // Lock order: contract row, then account row, as AccountTree does.
             if (! AccountLock::exists($accountId)) {
@@ -94,6 +90,73 @@ final class ClientInvitations
 
             return $membership;
         }));
+    }
+
+    /**
+     * Southern Uniforms staff add a person to a contract (never the main admin) and, when asked,
+     * send their invitation. The account must be one of the contract's and must allow people to
+     * sign in (a sub-agent's customers are recipients, not logins). The role is one of the
+     * contract's own roles, below the main admin. Without $send the person waits, with no email,
+     * until sendByStaff() is called.
+     */
+    public function inviteNewByStaff(Contract $contract, string $name, string $email, int $accountId, int $roleId, Staff $by, bool $send): Membership
+    {
+        return $this->context->run($contract, fn (): Membership => DB::transaction(function () use ($contract, $name, $email, $accountId, $roleId, $by, $send): Membership {
+            $staff = $this->staffWhoMayInvite($by, $contract);
+
+            if (! AccountLock::exists($accountId)) {
+                throw new ClientAccessRefused('Choose one of this contract’s accounts.');
+            }
+
+            if (! app(AccountTree::class)->allowsSignIn($accountId)) {
+                throw new ClientAccessRefused('People can’t sign in under a sub-agent account. Choose another account.');
+            }
+
+            $role = ClientRole::query()->whereKey($roleId)->where('level', '<', ClientRole::MAIN_ADMIN_LEVEL)->first();
+
+            if ($role === null) {
+                throw new ClientAccessRefused('Choose one of this contract’s roles.');
+            }
+
+            if (User::query()->where('email', $email)->exists()) {
+                throw new ClientAccessRefused('We can’t invite this email. Contact Southern Uniforms if you need help.');
+            }
+
+            $user = new User;
+            $user->forceFill(['name' => $name, 'email' => $email, 'password' => bin2hex(random_bytes(32))])->save();
+
+            $membership = new Membership;
+            $membership->forceFill(['user_id' => $user->getKey(), 'account_id' => $accountId, 'client_role_id' => $role->getKey()])->save();
+
+            if ($send) {
+                $this->send($membership, createdBy: null, staff: $staff);
+            }
+
+            return $membership;
+        }));
+    }
+
+    /** Staff send (or resend) a waiting person's invitation. The person must belong to a contract the staff member may see. */
+    public function sendByStaff(Contract $contract, int $membershipId, Staff $by): void
+    {
+        $this->context->run($contract, fn () => DB::transaction(function () use ($contract, $membershipId, $by): void {
+            $staff = $this->staffWhoMayInvite($by, $contract);
+            $membership = Membership::query()->whereKey($membershipId)->first() ?? throw new ClientAccessRefused('That person isn’t in this contract.');
+            $this->send($membership, createdBy: null, staff: $staff);
+        }));
+    }
+
+    public function staffWhoMayInvite(Staff $by, Contract $contract): Staff
+    {
+        SuperAdminFloor::lock(); // the actor's roles are re-read after any role change in flight commits
+        $staff = $by->is(Auth::guard(StaffRoles::GUARD)->user()) ? Staff::query()->find($by->getKey()) : null;
+
+        if ($staff === null || ! PanelAccess::isActiveStaffWithMfa($staff) || ! app(StaffRoles::class)->permissionsOf($staff)->contains(self::STAFF_PERMISSION)
+            || ! StaffContracts::allows($staff, $contract->getKey())) {
+            throw new AuthorizationException('You don’t have permission to do that.');
+        }
+
+        return $staff;
     }
 
     /**

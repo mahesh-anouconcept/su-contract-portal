@@ -34,6 +34,18 @@ final class AccountAddresses
         });
     }
 
+    /** Switches "people can sign in under it" off (a sub-agent) or on, leaving the address as it is. */
+    public function setSubAgent(Account $account, bool $isSubAgent, Staff $by): Account
+    {
+        return DB::transaction(function () use ($account, $isSubAgent, $by): Account {
+            StaffActor::require($by, self::PERMISSION);
+            $locked = Account::query()->whereKey($account->getKey())->lockForWrite()->firstOrFail();
+            $locked->forceFill(['is_sub_agent' => $isSubAgent])->save();
+
+            return $locked;
+        });
+    }
+
     /** @return array<string, list<mixed>> */
     public static function rules(): array
     {

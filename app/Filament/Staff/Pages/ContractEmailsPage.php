@@ -26,6 +26,9 @@ class ContractEmailsPage extends Page
 
     protected static string|UnitEnum|null $navigationGroup = 'Manage';
 
+    /** Reached from the contract hub. */
+    protected static bool $shouldRegisterNavigation = false;
+
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-envelope';
 
     protected static ?int $navigationSort = 14;

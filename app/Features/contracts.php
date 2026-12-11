@@ -4,6 +4,7 @@ use App\Filament\Staff\Pages\AccountAddresses;
 use App\Filament\Staff\Pages\AccountsPage;
 use App\Filament\Staff\Pages\ContractBrandPage;
 use App\Filament\Staff\Pages\ContractBuilder;
+use App\Filament\Staff\Pages\ContractHub;
 use App\Filament\Staff\Pages\ContractList;
 use App\Filament\Staff\Pages\ContractVersionHistory;
 
@@ -13,6 +14,7 @@ return [
         'pages' => [
             ContractList::class => ['routes' => ['pages.contracts'], 'shield_exclude' => true],
             ContractBuilder::class => ['routes' => ['pages.contract-builder'], 'shield_exclude' => true],
+            ContractHub::class => ['routes' => ['pages.contract-hub'], 'shield_exclude' => true],
             ContractVersionHistory::class => ['routes' => ['pages.contract-versions'], 'shield_exclude' => true],
             AccountsPage::class => ['routes' => ['pages.accounts'], 'shield_exclude' => true],
             AccountAddresses::class => ['routes' => ['pages.delivery-addresses'], 'shield_exclude' => true],
