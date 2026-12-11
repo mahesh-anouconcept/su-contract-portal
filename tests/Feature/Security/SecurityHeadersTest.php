@@ -74,6 +74,15 @@ it('redirects plain HTTP to HTTPS in .htaccess, and does not use the raw HTTP_HO
         ->and($rules)->not->toContain('%{HTTP_HOST}');
 });
 
+it('never skips the HTTPS redirect because of a header the client sends', function () {
+    $conditions = collect(explode("\n", (string) file_get_contents(public_path('.htaccess'))))
+        ->map(fn (string $line): string => trim($line))
+        ->filter(fn (string $line): bool => str_starts_with($line, 'RewriteCond'));
+
+    expect($conditions->filter(fn (string $line): bool => stripos($line, 'X-Forwarded') !== false || stripos($line, '%{HTTP:') !== false && stripos($line, 'Authorization') === false && stripos($line, 'x-xsrf-token') === false)->all())->toBe([])
+        ->and($conditions->first())->toBe('RewriteCond %{HTTPS} !=on');
+});
+
 it('keeps a policy and cache rule a route already set, and adds frame-ancestors to the policy', function () {
     Route::middleware(['web', SecurityHeaders::class])->get('/__sandboxed', fn () => response('x', 200, [
         'Content-Security-Policy' => "default-src 'none'; sandbox",
