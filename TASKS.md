@@ -28,6 +28,14 @@ Only edit files inside your task's paths. Shared files (`composer.json`, `routes
 | 11C | Leavers: people who left a contract (deferred from 11A) | Claude | Codex | Merged (PR #47) 11/12/2026 | Codex reviews merged work after the fact when back |
 | 17–20 | Emails; staff catalogue screens; recycle bin and restore; deploy and operations | Claude | Codex | Merged (PR #29, #31, #32, #28) 10/12/2026 and 11/12/2026 | Follow-ups: email triggers, recycle bin gap |
 | R1 | Rulebook: Claude subagent reviews first, then one final Codex review | Claude | Codex | Merged (PR #13) 10/12/2026 | Done |
+| Redesign R1 | Theme and shell (plan: `docs/plans/task-r-redesign.md`, PR #61) | Claude | Codex | Plan amended 12/12/2026 | Redesign R1 building on branch claude/redesign-r1-theme |
+| Redesign R2 | Staff dashboard and inboxes | Claude | Codex | Not started | After Redesign R1 |
+| Redesign R3a, R3b | Contract hub, accounts tree, CSV import of people; guided setup and builder | Claude | Codex | Not started | R3a after R2; R3b after R4b |
+| Redesign R4b, R4a | Contract price grid; product editor | Claude | Codex | Not started | R4b after R3a (parallel with R5); R4a late |
+| Redesign R5 | Orders, comments, packing slip | Claude | Codex | Not started | After R3a (parallel with R4b) |
+| Redesign R7, R9 | Act on behalf (own build, no package); auth screens | Claude | Codex | Not started | After R5 (in parallel) |
+| Redesign R8a, R6a, R8b | Client shop and checkout; Trash, Stripe key sets, super admin profile; client admin screens | Claude | Codex | Not started | R8a with R6a; R8b last |
+| Redesign R6b, R10 | Settings hub and timeline (if time allows); reports | Claude | Codex | After launch | Feature freeze 03/01/2027 |
 | B3 | Journey gap: accounts tree (head office, branches), sizes and options, invite the first client admin, onboarding journey test | Claude | Codex | Merged (PR #53) 11/12/2026 | Codex reviews merged work after the fact when back |
 | S2a | OWASP hardening: headers, Host pinning, sessions, security events, alerts | Claude | Codex | Merged (PR #51) 11/12/2026 | Enforce CSP before 01/01/2027 (see S2a progress note) |
 | S2b, S2c | Stripe test and live key sets; AES-256-GCM, `security:reencrypt`, Argon2id | Claude | Codex | Not started | Plan, Fable plan review, build |
@@ -278,3 +286,9 @@ Paths per task are listed in each task's pull request plan.
   4. B4c (freight, decoration, pick lists), after the owner answers the freight and decoration question.
   5. CSP enforcement before 01/01/2027 (see the S2a note).
   6. A1 needs read-only Aeralife access from the owner.
+
+## Progress, 12/12/2026 (redesign)
+
+- Merged: #60 (picker modals, refund button), #63 (spend report net of refunds, Codex), #62 Redesign R1 (theme and shell), #65 Redesign R2 (dashboard and inboxes), #64 Redesign R4b (contract price grid, Codex).
+- Codex workspace is out of credits (12/12/2026). Claude builds alone, one lane, until the owner refills it.
+- Next: Redesign R3a (contract hub, people CSV import) on `claude/redesign-r3a-hub`; then R3b, R5, R7, R9, R8a, R6a, R4a, R8b (plan section 10).
