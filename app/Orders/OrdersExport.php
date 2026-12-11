@@ -5,6 +5,7 @@ namespace App\Orders;
 use App\Allowances\StaffActor;
 use App\Audit\AuditRow;
 use App\Models\OrderDetail;
+use App\Reports\StaffInboxReader;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
@@ -34,7 +35,7 @@ final class OrdersExport
 
     public function __construct(private readonly StaffOrderReader $reader, private readonly int $cap = self::CAP) {}
 
-    public function download(Staff $by, mixed $contractId, mixed $state, string $search): StreamedResponse
+    public function download(Staff $by, mixed $contractId, mixed $state, string $search, string $tab = 'all'): StreamedResponse
     {
         $staff = StaffActor::assert($by, self::PERMISSION);
         $key = 'orders-export:'.$staff->getKey();
@@ -45,8 +46,8 @@ final class OrdersExport
             throw new OrderRefused('You have exported several times in the last minute. Wait a moment and try again.');
         }
 
-        $response = (function () use ($staff, $contractId, $state, $search): StreamedResponse {
-            $orders = $this->reader->matching($this->reader->filtered($this->reader->orders($staff), $contractId, $state), $search);
+        $response = (function () use ($staff, $contractId, $state, $search, $tab): StreamedResponse {
+            $orders = $this->reader->matching($this->reader->filtered(app(StaffInboxReader::class)->orders($tab, null, $staff), $contractId, $state), $search);
             $rows = $orders->count();
 
             if ($rows > $this->cap) {
@@ -57,6 +58,7 @@ final class OrdersExport
                 'rows' => $rows,
                 'contract_id' => is_numeric($contractId) ? (int) $contractId : null,
                 'state' => is_string($state) && $state !== '' ? $state : null,
+                'tab' => $tab,
                 'search' => mb_substr(trim($search), 0, 100),
             ]));
 

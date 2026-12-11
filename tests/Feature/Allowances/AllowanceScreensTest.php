@@ -147,7 +147,7 @@ describe('staff screens', function () {
         auth('web')->logout();
         signedIn(staffWith(['Adjust:Allowance']));
 
-        Livewire::withQueryParams(['contract' => $this->contract->id])->test(AllowanceRequestsPage::class)
+        Livewire::test(AllowanceRequestsPage::class)
             ->callTableAction('approve', $request, data: ['note' => 'OK'])
             ->assertNotified('Approved');
 
