@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\SecurityHeaders;
+use Illuminate\Support\Facades\Route;
 use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
 
 afterEach(fn () => SymfonyRequest::setTrustedHosts([]));
@@ -65,10 +66,34 @@ it('sets the headers on a refused request too', function () {
     expect($response->headers->get('X-Frame-Options'))->toBe('DENY');
 });
 
-it('redirects plain HTTP to HTTPS in .htaccess, using the server name and not the Host header', function () {
+it('redirects plain HTTP to HTTPS in .htaccess, and does not use the raw HTTP_HOST variable', function () {
     $rules = (string) file_get_contents(public_path('.htaccess'));
 
     expect($rules)->toContain('RewriteCond %{HTTPS} !=on')
         ->and($rules)->toContain('RewriteRule ^ https://%{SERVER_NAME}%{REQUEST_URI} [L,R=301]')
         ->and($rules)->not->toContain('%{HTTP_HOST}');
+});
+
+it('keeps a policy and cache rule a route already set, and adds frame-ancestors to the policy', function () {
+    Route::middleware(['web', SecurityHeaders::class])->get('/__sandboxed', fn () => response('x', 200, [
+        'Content-Security-Policy' => "default-src 'none'; sandbox",
+        'Cache-Control' => 'private, max-age=300',
+    ]));
+
+    $response = $this->get('/__sandboxed');
+
+    expect($response->headers->get('Content-Security-Policy'))->toBe("default-src 'none'; sandbox; frame-ancestors 'none'")
+        ->and((string) $response->headers->get('Cache-Control'))->toContain('max-age=300');
+});
+
+it('does not add a second frame-ancestors to a policy that has one', function () {
+    Route::middleware(['web', SecurityHeaders::class])->get('/__own-frames', fn () => response('x', 200, [
+        'Content-Security-Policy' => "frame-ancestors 'self'",
+    ]));
+
+    expect($this->get('/__own-frames')->headers->get('Content-Security-Policy'))->toBe("frame-ancestors 'self'");
+});
+
+it('allows the Stripe subdomains for scripts', function () {
+    expect(SecurityHeaders::policy('abc'))->toContain('https://*.js.stripe.com');
 });

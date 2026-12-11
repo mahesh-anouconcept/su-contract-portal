@@ -37,6 +37,8 @@ final class ClientPermissions
 
     public const VIEW_INVOICES = 'invoices.view';
 
+    public const REQUEST_RETURNS = 'orders.request-returns';
+
     /** Plain-language labels, in registry order. */
     public const LABELS = [
         self::ORDER_OWN => 'Order uniforms for themselves',
@@ -53,6 +55,7 @@ final class ClientPermissions
         self::VIEW_REPORTS => 'See reports',
         self::VIEW_ACTIVITY => 'See their team’s activity',
         self::VIEW_INVOICES => 'See and download the contract’s invoices',
+        self::REQUEST_RETURNS => 'Ask to return items on their team’s orders',
     ];
 
     /** @return list<string> */

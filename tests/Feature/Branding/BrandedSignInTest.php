@@ -111,6 +111,10 @@ describe('the sign-in logo', function () {
     it('is served only with a valid signature and the current key, as an image', function () {
         $this->get(logoLink($this->a))->assertOk()->assertHeader('Content-Type', 'image/png')->assertHeader('X-Content-Type-Options', 'nosniff');
 
+        $logo = $this->get(logoLink($this->a));
+        expect($logo->headers->get('Content-Security-Policy'))->toBe("default-src 'none'; sandbox; frame-ancestors 'none'")
+            ->and((string) $logo->headers->get('Cache-Control'))->toContain('max-age=300')->toContain('private');
+
         $this->get('/c/'.$this->a->entry_key.'/logo')->assertNotFound();
         $this->get(logoLink($this->a).'0')->assertNotFound();
         $this->get(str_replace($this->a->entry_key, $this->b->entry_key, logoLink($this->a)))->assertNotFound();

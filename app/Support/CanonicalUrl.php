@@ -14,5 +14,10 @@ final class CanonicalUrl
     public static function apply(): void
     {
         URL::forceRootUrl((string) config('app.url'));
+
+        // Behind cPanel's proxy a request can look like plain http: links are still https (ASVS 9.1.1).
+        if (! app()->environment(['local', 'testing'])) {
+            URL::forceScheme('https');
+        }
     }
 }

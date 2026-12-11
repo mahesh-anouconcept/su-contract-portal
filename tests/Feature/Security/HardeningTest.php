@@ -98,6 +98,15 @@ describe('tells the person when their sign-in details change', function () {
         Notification::assertSentOnDemand(AccountChanged::class, fn (AccountChanged $n, $c, $notifiable) => $notifiable->routes['mail'] === $old && secChangesOf($n) === ['email address']);
     });
 
+    it('still emails the old address when the new address merely ends in .invalid', function () {
+        $staff = staffMember();
+        $old = $staff->email;
+
+        $staff->forceFill(['email' => 'someone@evil.invalid'])->save();
+
+        Notification::assertSentOnDemand(AccountChanged::class, fn (AccountChanged $n, $c, $notifiable) => $notifiable->routes['mail'] === $old);
+    });
+
     it('emails a staff member when their app code is removed or replaced', function () {
         $staff = staffMember();
 

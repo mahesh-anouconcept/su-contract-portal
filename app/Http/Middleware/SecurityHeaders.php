@@ -27,7 +27,7 @@ final class SecurityHeaders
         $response = $next($request);
 
         $response->headers->set('X-Frame-Options', 'DENY');
-        $response->headers->set('Content-Security-Policy', "frame-ancestors 'none'");
+        $response->headers->set('Content-Security-Policy', self::withFrameAncestors((string) $response->headers->get('Content-Security-Policy')));
         $response->headers->set('Content-Security-Policy-Report-Only', self::policy($nonce));
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -37,7 +37,7 @@ final class SecurityHeaders
             $response->headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
         }
 
-        if ($this->isSignedIn($request)) {
+        if ($this->isSignedIn($request) && ! $response->headers->hasCacheControlDirective('max-age') && ! $response->headers->hasCacheControlDirective('no-store')) {
             $response->headers->set('Cache-Control', 'no-store, private');
             $response->headers->set('Pragma', 'no-cache');
         }
@@ -50,7 +50,7 @@ final class SecurityHeaders
     {
         return implode('; ', [
             "default-src 'self'",
-            "script-src 'self' 'nonce-{$nonce}' 'unsafe-eval' https://js.stripe.com",
+            "script-src 'self' 'nonce-{$nonce}' 'unsafe-eval' https://js.stripe.com https://*.js.stripe.com",
             "style-src 'self' 'unsafe-inline' https://fonts.bunny.net",
             "img-src 'self' data: blob: https:",
             "font-src 'self' data: https://fonts.bunny.net",
@@ -61,6 +61,20 @@ final class SecurityHeaders
             "form-action 'self'",
             'report-uri '.self::REPORT_PATH,
         ]);
+    }
+
+    /** Keeps a policy the route already set (for example the logo's sandbox) and adds frame-ancestors only when it has none. */
+    private static function withFrameAncestors(string $existing): string
+    {
+        if (trim($existing) === '') {
+            return "frame-ancestors 'none'";
+        }
+
+        if (preg_match('/(^|;)\s*frame-ancestors\b/i', $existing) === 1) {
+            return $existing;
+        }
+
+        return rtrim(trim($existing), ';')."; frame-ancestors 'none'";
     }
 
     private function isSignedIn(Request $request): bool

@@ -57,11 +57,18 @@ final class SecurityListeners
         // An email change goes to the address that held the account before the change.
         $address = (string) ($person->wasChanged('email') ? $person->getOriginal('email') : $person->getAttribute('email'));
 
-        // Removed people and recipients carry a placeholder `.invalid` address: nobody to tell.
-        if ($address === '' || Str::endsWith(Str::lower($address), '.invalid') || Str::endsWith(Str::lower((string) $person->getAttribute('email')), '.invalid')) {
+        // Removed people and recipients carry a system placeholder address: nobody to tell.
+        if ($address === '' || self::isPlaceholder($address) || self::isPlaceholder((string) $person->getAttribute('email'))) {
             return;
         }
 
         Notification::route('mail', $address)->notify(new AccountChanged($changes));
+    }
+
+    private static function isPlaceholder(string $address): bool
+    {
+        $address = Str::lower($address);
+
+        return Str::endsWith($address, '@removed.invalid') || Str::endsWith($address, '@recipients.invalid');
     }
 }

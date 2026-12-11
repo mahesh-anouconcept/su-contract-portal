@@ -51,3 +51,17 @@ it('never mails a reset link on a forged host', function () {
         return str_starts_with($url, 'https://portal.example/') && ! str_contains($url, 'evil.test');
     });
 });
+
+it('builds https links on the canonical host in production, even for a request over http', function () {
+    $this->app['env'] = 'production';
+    config(['app.url' => 'https://portal.example']);
+    CanonicalUrl::apply();
+
+    $this->call('GET', '/login', [], [], [], ['HTTP_HOST' => 'portal.example']);
+
+    $signed = URL::temporarySignedRoute('filament.portal.auth.password-reset.reset', now()->addHour(), ['email' => 'a@b.test', 'token' => 'x']);
+
+    expect($signed)->toStartWith('https://portal.example/')
+        ->and(url('/invite'))->toBe('https://portal.example/invite')
+        ->and(route('filament.portal.auth.login'))->toStartWith('https://portal.example/');
+});

@@ -5,7 +5,7 @@
 
     RewriteEngine On
 
-    # Send plain HTTP to HTTPS (ASVS 9.1.1). The server name is the configured one, never the Host header.
+    # Send plain HTTP to HTTPS (ASVS 9.1.1). On cPanel with UseCanonicalName Off, %{SERVER_NAME} comes from the client's Host header, so this is not a pinned host. The risk is small: only the virtual host that serves that Host matches, and the app itself refuses other hosts (TRUSTED_HOSTS).
     RewriteCond %{HTTPS} !=on
     RewriteCond %{HTTP:X-Forwarded-Proto} !=https
     RewriteRule ^ https://%{SERVER_NAME}%{REQUEST_URI} [L,R=301]

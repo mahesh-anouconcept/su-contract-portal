@@ -63,7 +63,11 @@ it('sends payment alerts by email through the PaymentAlerts port', function () {
     app(PaymentAlerts::class)->raise('refund_failed', ['order_id' => 7, 'amount_cents' => 1250]);
     app(PaymentAlerts::class)->raise('refund_failed', ['order_id' => 8, 'amount_cents' => 900]);
 
-    Notification::assertSentOnDemandTimes(SecurityAlert::class, 1);
+    Notification::assertSentOnDemandTimes(SecurityAlert::class, 2);
+
+    app(PaymentAlerts::class)->raise('refund_failed', ['order_id' => 8, 'amount_cents' => 900]);
+
+    Notification::assertSentOnDemandTimes(SecurityAlert::class, 2);
 });
 
 it('alerts the super admins when the Stripe webhook secret is missing, once per 15 minutes', function () {

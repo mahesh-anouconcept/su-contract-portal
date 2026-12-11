@@ -11,6 +11,7 @@ use App\Models\InvoiceWriteOff;
 use App\Models\OrderDetail;
 use App\Models\OrderStateChange;
 use App\Orders\BillableFrom;
+use App\Orders\CoveredUnits;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
@@ -22,7 +23,9 @@ use Illuminate\Support\Collection;
  * Units to bill per order line:
  * - employer product lines: shipped minus returned;
  * - card-paid product lines: the part covered from the allowance (employer_units), but never more than shipped minus returned;
- * - employer freight, decoration and adjustment lines: in full (the whole quantity);
+ * - employer decoration lines: the quantity less the units credited by a faulty return (the decoration of
+ *   a change-of-mind return is never credited);
+ * - employer freight and adjustment lines: in full (the whole quantity);
  * - everything else (card-paid freight and so on): nothing. Card-paid amounts never go to the employer.
  *
  * Units already handled per order line: those on draft or sent invoices (less credited units), plus
@@ -75,11 +78,15 @@ final class Billables
         if ($line->line_type === 'product') {
             return match ($line->payer) {
                 Payer::Employer->value => max(0, $line->shipped - $line->returned),
-                default => max(0, min($line->employer_units, $line->shipped - $line->returned)),
+                default => $line->employer_units > 0 ? CoveredUnits::billable($line, CoveredUnits::givenBack($line->id)) : 0,
             };
         }
 
-        return $line->payer === Payer::Employer->value ? $line->quantity : 0;
+        if ($line->payer !== Payer::Employer->value) {
+            return 0;
+        }
+
+        return $line->line_type === 'decoration' ? max(0, $line->quantity - $line->returned) : $line->quantity;
     }
 
     /**
