@@ -114,5 +114,5 @@ it('writes the shipment line without a space before the comma', function () {
         'lines' => [],
     ]])->render();
 
-    expect(preg_replace('/\s+/', ' ', $html))->toContain('by Post, tracking T123')->not->toContain('Post , tracking');
+    expect(preg_replace('/\s+/', ' ', $html))->toContain('by Post, tracking T123')->not->toContain('Post , tracking')->not->toContain('@if')->not->toContain('@endif');
 });
