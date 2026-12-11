@@ -34,7 +34,7 @@ it('sends the full content policy as Report-Only, with a nonce and the report ad
         ->toContain("default-src 'self'")
         ->toMatch("/script-src 'self' 'nonce-[A-Za-z0-9+\\/=_-]+' 'unsafe-eval' https:\\/\\/js\\.stripe\\.com/")
         ->toContain("style-src 'self' 'unsafe-inline'")
-        ->toContain('frame-src https://js.stripe.com')
+        ->toContain('frame-src https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com')
         ->toContain('connect-src')->toContain('https://api.stripe.com')
         ->toContain("object-src 'none'")->toContain("base-uri 'self'")->toContain("form-action 'self'")
         ->toContain('report-uri '.SecurityHeaders::REPORT_PATH);
@@ -84,6 +84,15 @@ it('keeps a policy and cache rule a route already set, and adds frame-ancestors 
 
     expect($response->headers->get('Content-Security-Policy'))->toBe("default-src 'none'; sandbox; frame-ancestors 'none'")
         ->and((string) $response->headers->get('Cache-Control'))->toContain('max-age=300');
+});
+
+it('keeps the max-age a route set on a signed-in response instead of forcing no-store', function () {
+    Route::middleware(['web', SecurityHeaders::class])->get('/__cached-private', fn () => response('x', 200, ['Cache-Control' => 'private, max-age=300']));
+    signedIn(staffMember());
+
+    $cache = (string) $this->get('/__cached-private')->headers->get('Cache-Control');
+
+    expect($cache)->toContain('max-age=300')->not->toContain('no-store');
 });
 
 it('does not add a second frame-ancestors to a policy that has one', function () {

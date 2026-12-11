@@ -107,6 +107,14 @@ describe('tells the person when their sign-in details change', function () {
         Notification::assertSentOnDemand(AccountChanged::class, fn (AccountChanged $n, $c, $notifiable) => $notifiable->routes['mail'] === $old);
     });
 
+    it('sends no notice to a removed placeholder address when the email changes to it', function () {
+        $staff = staffMember();
+
+        $staff->forceFill(['email' => 'gone@removed.invalid'])->save();
+
+        Notification::assertNothingSent();
+    });
+
     it('emails a staff member when their app code is removed or replaced', function () {
         $staff = staffMember();
 

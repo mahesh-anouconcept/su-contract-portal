@@ -55,7 +55,7 @@ final class SecurityHeaders
             "img-src 'self' data: blob: https:",
             "font-src 'self' data: https://fonts.bunny.net",
             "connect-src 'self' https://api.stripe.com",
-            'frame-src https://js.stripe.com https://hooks.stripe.com',
+            'frame-src https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com',
             "object-src 'none'",
             "base-uri 'self'",
             "form-action 'self'",

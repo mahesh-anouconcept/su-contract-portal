@@ -245,3 +245,8 @@ Each item is a later fix task. It is not a merge condition, unless it is marked 
 8. **Plan checklist:** `docs/plans/task-11c-leavers.md` still has unticked review boxes. The work is done; tick them in the next 11C-area change.
 9. **Draft adjustment notes:** they do not block removal. Decision: accepted.
 10. **Session limit outside the panels:** routes outside the panels (exports, email links) do not check the 12-hour absolute session limit.
+
+## S2a OWASP hardening (PR #51), final review follow-ups (11/12/2026)
+1. **HTTPS redirect:** the `.htaccess` rule is skipped when a client sends `X-Forwarded-Proto: https` over plain HTTP. Secure cookies limit the effect.
+2. **Payment alerts:** the per-record alert key means a Stripe outage emails once per stale order (`sweep_stripe_error`). Consider grouping these.
+3. **Test depth:** `strictAuthorization` and the webhook throttle are tested by configuration only.

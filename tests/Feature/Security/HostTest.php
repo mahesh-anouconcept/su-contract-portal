@@ -57,7 +57,7 @@ it('builds https links on the canonical host in production, even for a request o
     config(['app.url' => 'https://portal.example']);
     CanonicalUrl::apply();
 
-    $this->call('GET', '/login', [], [], [], ['HTTP_HOST' => 'portal.example']);
+    $this->call('GET', 'http://portal.example/login');
 
     $signed = URL::temporarySignedRoute('filament.portal.auth.password-reset.reset', now()->addHour(), ['email' => 'a@b.test', 'token' => 'x']);
 

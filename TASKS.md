@@ -232,7 +232,7 @@ Paths per task are listed in each task's pull request plan.
 ### Progress, 11/12/2026: Task S2a (OWASP hardening, PR #51, `claude/security-hardening`)
 
 - **S2a** is built: security headers, Host pinning, session limits, security-event audit rows, throttled alerts, account-change emails and the smaller audit fixes. See `docs/features/task-s2a-owasp.md`. S2b (Stripe test and live keys) and S2c (AES-256-GCM, Argon2id) are not started.
-- **Next step (CSP enforcement):** enforcement is blocked until Filament's inline `<script>` tags carry a nonce (`layout/base.blade.php`, `page/index.blade.php`, `sidebar.blade.php`). Only Livewire uses `Vite::cspNonce()` today. First add the nonce to those tags. Then read the `Content policy violation` log lines from real pages (staff panel, client portal, checkout with Stripe), and change `SecurityHeaders` to send `Content-Security-Policy` instead of `Content-Security-Policy-Report-Only`. Until then only `frame-ancestors` is enforced. The policy already allows `https://*.js.stripe.com`.
+- **Next step (CSP enforcement, before 01/01/2027):** the Filament nonce must come first. Enforcement is blocked until Filament's inline `<script>` tags carry a nonce (`layout/base.blade.php`, `page/index.blade.php`, `sidebar.blade.php`). Only Livewire uses `Vite::cspNonce()` today. First add the nonce to those tags. Then read the `Content policy violation` log lines from real pages (staff panel, client portal, checkout with Stripe), and change `SecurityHeaders` to send `Content-Security-Policy` instead of `Content-Security-Policy-Report-Only`. Until then only `frame-ancestors` is enforced. The policy already allows `https://*.js.stripe.com`.
 
 ### Progress, 11/12/2026 (later): 11A, 11B, 11C, 15 and 16A merged
 
