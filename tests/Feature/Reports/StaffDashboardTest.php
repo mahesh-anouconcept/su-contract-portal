@@ -5,8 +5,8 @@ use App\Filament\Staff\Pages\OrderApprovalsPage;
 use App\Filament\Staff\Pages\OrdersDesk;
 use App\Filament\Staff\Widgets\ContractHealth;
 use App\Filament\Staff\Widgets\KpiCards;
-use App\Filament\Staff\Widgets\OrdersByContract;
 use App\Filament\Staff\Widgets\NeedsAttention;
+use App\Filament\Staff\Widgets\OrdersByContract;
 use App\Filament\Staff\Widgets\RecentActivity;
 use App\Filament\Staff\Widgets\SalesByContractChart;
 use App\Filament\Staff\Widgets\StaffDashboardHeader;
@@ -150,9 +150,9 @@ describe('tiles and the lists they open', function () {
         $html = Livewire::withQueryParams(['contract' => $this->a->slug])->test(NeedsAttention::class)->html();
 
         expect($html)->toContain(urlencode('tab').'=us')
-            ->and($html)->toContain(str_replace('&', '&amp;', OrderApprovalsPage::getUrl().'?tab=client'))
+            ->and($html)->toContain(str_replace('&', '&amp;', OrderApprovalsPage::getUrl().'?tab=us'))
             ->and($html)->toContain('tableFilters%5Bcontract%5D%5Bvalue%5D='.$this->a->id)
-            ->and($html)->toContain('tab=to_ship')->toContain('tab=overdue');
+            ->and($html)->toContain('tab=to_ship')->toContain('tab=payment_failed')->toContain('tab=to_inspect');
     });
 
     it('counts the same query the list shows, for every tile', function () {
@@ -335,17 +335,17 @@ describe('top products, recent activity and contract health', function () {
     it('shows waiting and overdue counts only to someone with that area’s permission', function () {
         signedIn(limitedStaff(['ViewAny:Contract'], [$this->a]));
         $html = Livewire::test(ContractHealth::class)->assertSee($this->a->name)->assertDontSee($this->b->name)->html();
-        expect($html)->not->toContain('>Waiting<')->not->toContain('>Overdue<');
+        expect($html)->not->toContain('>Waiting<')->not->toContain('>Orders<')->not->toContain('>Spend 30d<');
 
         $this->flushSession();
         signedIn(limitedStaff(['ViewAny:Contract', 'Approve:Order'], [$this->a]));
         $html = Livewire::test(ContractHealth::class)->html();
-        expect($html)->toContain('>Waiting<')->not->toContain('>Overdue<');
+        expect($html)->toContain('>Waiting<')->not->toContain('>Orders<');
 
         $this->flushSession();
-        signedIn(limitedStaff(['ViewAny:Contract', 'ViewAny:Invoice'], [$this->a]));
+        signedIn(limitedStaff(['ViewAny:Contract', 'ViewAny:OrderDetail'], [$this->a]));
         $html = Livewire::test(ContractHealth::class)->html();
-        expect($html)->not->toContain('>Waiting<')->toContain('>Overdue<');
+        expect($html)->not->toContain('>Waiting<')->toContain('>Orders<')->toContain('>Spend 30d<');
     });
 
     it('shows set-up progress from what the contract has', function () {

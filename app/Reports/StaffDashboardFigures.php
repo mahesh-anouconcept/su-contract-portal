@@ -6,12 +6,10 @@ use App\Audit\ActivityLog;
 use App\Auth\StaffContracts;
 use App\Enums\ContractStatus;
 use App\Filament\Staff\Resources\Products\ProductScreen;
+use App\Lunar\Models\Product;
 use App\Lunar\Models\ProductVariant;
 use App\Models\Audit;
-use App\Models\ContractVersion;
-use App\Models\Membership;
 use App\Models\OrderDetail;
-use App\Models\Scopes\ContractScope;
 use App\Models\ShipStationSyncState;
 use App\Orders\SpendReport;
 use App\Orders\StaffOrderReader;
@@ -20,6 +18,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Lunar\Admin\Models\Staff;
+use Lunar\Models\ProductOptionValue;
 
 /**
  * The numbers on the staff dashboard. Every figure reads through the staff readers (StaffInboxReader,
@@ -104,7 +103,7 @@ final class StaffDashboardFigures
      */
     private function lowStock(): array
     {
-        $low = ProductVariant::query()->with(['product', 'values'])->where('stock', '<', ProductScreen::LOW_STOCK_BELOW)->orderBy('product_id')->orderBy('id');
+        $low = ProductVariant::query()->with('values')->where('stock', '<', ProductScreen::LOW_STOCK_BELOW)->orderBy('product_id')->orderBy('id');
         $count = (clone $low)->count();
 
         if ($count === 0) {
@@ -112,10 +111,26 @@ final class StaffDashboardFigures
         }
 
         $first = (clone $low)->limit(50)->get();
-        $product = $first->first()?->product;
-        $sizes = $first->where('product_id', $product?->getKey())->map(fn (ProductVariant $variant): string => $variant->values->map(fn ($value): string => (string) $value->translate('name'))->implode(' '))->filter()->values();
+        $product = Product::query()->find($first->first()?->product_id);
+        $sizes = [];
 
-        return ['count' => $count, 'note' => trim((string) $product?->translateAttribute('name').' '.$sizes->take(2)->implode(', ').($sizes->count() > 2 || $first->pluck('product_id')->unique()->count() > 1 ? '…' : ''))];
+        foreach ($first->where('product_id', $product?->getKey()) as $variant) {
+            $names = [];
+
+            foreach ($variant->values as $value) {
+                if ($value instanceof ProductOptionValue) {
+                    $names[] = (string) $value->translate('name');
+                }
+            }
+
+            if ($names !== []) {
+                $sizes[] = implode(' ', $names);
+            }
+        }
+
+        $more = count($sizes) > 2 || $first->pluck('product_id')->unique()->count() > 1;
+
+        return ['count' => $count, 'note' => trim((string) $product?->translateAttribute('name').' '.implode(', ', array_slice($sizes, 0, 2)).($more ? '…' : ''))];
     }
 
     /**
@@ -127,8 +142,7 @@ final class StaffDashboardFigures
     {
         $contracts = StaffContracts::query($staff)->whereIn('status', [ContractStatus::Live, ContractStatus::Ending, ContractStatus::Draft])
             ->when($period->contractId !== null, fn ($q) => $q->whereKey($period->contractId))->orderBy('name')->get(['id', 'name']);
-        $covered = Membership::query()->withoutGlobalScope(ContractScope::class)->whereIn('contract_id', $contracts->modelKeys())
-            ->where('is_main_admin', true)->whereNull('deactivated_at')->pluck('contract_id')->unique()->flip();
+        $covered = $this->inbox->contractsWithMainAdmin($contracts->modelKeys());
         $missing = $contracts->reject(fn ($contract): bool => $covered->has($contract->id));
 
         return ['count' => $missing->count(), 'note' => $missing->isEmpty() ? 'Every contract has one' : $missing->take(2)->pluck('name')->implode(', ').($missing->count() > 2 ? '…' : '')];
@@ -141,7 +155,7 @@ final class StaffDashboardFigures
      *
      * The `previous` values are the same figures for the range before, for the "vs …" line.
      *
-     * @return array{sales: array{cents: int, gross_cents: int, change: float|null, previous_cents: int}, orders: array{count: int, change: float|null, previous: int}, average: array{cents: int, change: float|null, previous_cents: int}, receivables: array{cents: int, count: int}}
+     * @return array{sales: array{cents: int, gross_cents: int, change: float|null, previous_cents: int}, orders: array{count: int, change: float|null, previous: int}, average: array{cents: int, change: float|null, previous_cents: int}, receivables: array{cents: int, count: int}, returns: array{rate: float, previous: float, change: float|null}}
      */
     public function kpis(DashboardPeriod $period, ?Staff $staff = null): array
     {
@@ -334,10 +348,8 @@ final class StaffDashboardFigures
         $progress = $this->inbox->setupProgress($contracts->modelKeys(), $staff);
         $today = CarbonImmutable::now(DashboardPeriod::TZ)->startOfDay();
         $totals = $this->contractTotals($period, $staff);
-        $versions = ContractVersion::query()->withoutGlobalScope(ContractScope::class)->whereIn('contract_id', $contracts->modelKeys())
-            ->where('effective_from', '<=', now())->orderBy('number')->get(['contract_id', 'number', 'effective_from'])->keyBy('contract_id');
-        $admins = Membership::query()->withoutGlobalScope(ContractScope::class)->whereIn('contract_id', $contracts->modelKeys())
-            ->where('is_main_admin', true)->whereNull('deactivated_at')->pluck('contract_id')->unique()->flip();
+        $versions = $this->inbox->startedVersions($contracts->modelKeys());
+        $admins = $this->inbox->contractsWithMainAdmin($contracts->modelKeys());
         $failed = $this->inbox->orders('payment_failed', $period->contractId, $staff)->reorder()->setEagerLoads([])->pluck('order_details.contract_id')->countBy();
 
         return $contracts->map(fn ($contract): array => [

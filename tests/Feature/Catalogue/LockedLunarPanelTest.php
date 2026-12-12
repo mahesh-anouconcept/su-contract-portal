@@ -1,5 +1,6 @@
 <?php
 
+use App\Filament\Staff\Search\StaffSearchProvider;
 use App\Lunar\Http\StaffPanelAccess;
 use App\Lunar\LockedDashboard;
 use App\Lunar\LunarPanelServiceProvider;
@@ -138,13 +139,13 @@ it('refuses to store a permission that would open the locked panel through the g
         ->toThrow(LogicException::class, 'reserved');
 })->with(LunarPanelServiceProvider::RESERVED_ABILITIES);
 
-it('offers no global search, and only the signed-in person\'s own notification bell, that could read records from an allowed page', function () {
+it('offers only the staff-scoped search, and only the signed-in person\'s own notification bell, that could read records from an allowed page', function () {
     $staff = staffMember(roles: ['super_admin']);
     Customer::factory()->create(['first_name' => 'Zebedee', 'last_name' => 'Zebedee']);
     $this->actingAs($staff, 'staff');
 
     $panel = Filament::getPanel('lunar');
-    expect($panel->getGlobalSearchProvider())->toBeNull()
+    expect($panel->getGlobalSearchProvider())->toBeInstanceOf(StaffSearchProvider::class) // reads through the staff readers, never a resource query
         ->and($panel->hasDatabaseNotifications())->toBeTrue(); // the bell reads only the signed-in person's own notices
 
     foreach (['/admin/dashboard' => $staff, '/admin/multi-factor-authentication/set-up' => staffMember(mfa: false)] as $path => $viewer) {
@@ -156,6 +157,6 @@ it('offers no global search, and only the signed-in person\'s own notification b
         $components = array_map(fn (string $snapshot): string => json_decode(html_entity_decode($snapshot), true)['memo']['name'], $matches[1]);
 
         // Flash notifications, the sidebar (menu labels only), the user menu (sign-out) and the page itself; nothing that searches records.
-        expect(array_diff($components, ['filament.livewire.notifications', 'filament.livewire.database-notifications', 'filament.livewire.topbar', 'filament.livewire.sidebar', 'filament.livewire.simple-user-menu', 'lunar.admin.filament.pages.dashboard', 'app.lunar.staff-dashboard', 'app.filament.staff.widgets.staff-dashboard-header', 'app.filament.staff.widgets.kpi-cards', 'app.filament.staff.widgets.needs-attention', 'app.filament.staff.widgets.sales-by-contract-chart', 'app.filament.staff.widgets.contract-health', 'app.filament.staff.widgets.latest-orders', 'app.filament.staff.widgets.who-paid', 'app.filament.staff.widgets.top-products', 'app.filament.staff.widgets.recent-activity', 'app.filament.auth.set-up-required-multi-factor-authentication', 'app.filament.auth.set-up-authenticator', 'filament.auth.multi-factor.pages.set-up-required-multi-factor-authentication']))->toBe([]);
+        expect(array_diff($components, ['filament.livewire.notifications', 'filament.livewire.database-notifications', 'filament.livewire.topbar', 'filament.livewire.sidebar', 'filament.livewire.simple-user-menu', 'lunar.admin.filament.pages.dashboard', 'app.lunar.staff-dashboard', 'app.filament.staff.widgets.staff-dashboard-header', 'app.filament.staff.widgets.kpi-cards', 'app.filament.staff.widgets.needs-attention', 'app.filament.staff.widgets.sales-by-contract-chart', 'app.filament.staff.widgets.contract-health', 'app.filament.staff.widgets.orders-by-contract', 'filament.livewire.global-search', 'app.filament.staff.widgets.who-paid', 'app.filament.staff.widgets.top-products', 'app.filament.staff.widgets.recent-activity', 'app.filament.auth.set-up-required-multi-factor-authentication', 'app.filament.auth.set-up-authenticator', 'filament.auth.multi-factor.pages.set-up-required-multi-factor-authentication']))->toBe([]);
     }
 });

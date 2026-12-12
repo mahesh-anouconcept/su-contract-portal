@@ -6,11 +6,14 @@ use App\Filament\Staff\Navigation\SidebarExtras;
 use App\Filament\Staff\Pages\ContractHub;
 use App\Filament\Staff\Pages\SettingsHub;
 use App\Filament\Staff\Search\StaffSearchProvider;
-use App\Models\Audit;
+use App\Models\Contract;
+use App\Models\StaffContractAccess;
 use App\Models\StaffContractPin;
 use Filament\Facades\Filament;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /*
  * Redesign R2b: the staff shell. Pinned contracts, the Settings hub, the top bar search and the sidebar counts all
@@ -42,12 +45,12 @@ describe('pinned contracts', function () {
 
         expect(StaffContractPin::query()->count())->toBe(1)
             ->and(app(StaffPins::class)->contracts($staff)->pluck('id')->all())->toBe([$this->a->id])
-            ->and(Audit::query()->where('auditable_type', (new StaffContractPin)->getMorphClass())->where('event', 'created')->count())->toBe(1);
+            ->and(DB::table('audits')->where('auditable_type', (new StaffContractPin)->getMorphClass())->where('event', 'created')->count())->toBe(1);
 
         app(StaffPins::class)->unpin($staff, $this->a);
 
         expect(StaffContractPin::query()->count())->toBe(0)
-            ->and(Audit::query()->where('auditable_type', (new StaffContractPin)->getMorphClass())->where('event', 'deleted')->count())->toBe(1);
+            ->and(DB::table('audits')->where('auditable_type', (new StaffContractPin)->getMorphClass())->where('event', 'deleted')->count())->toBe(1);
     });
 
     it('refuses a pin on a contract the person may not see (two clients)', function () {
@@ -67,7 +70,7 @@ describe('pinned contracts', function () {
         expect(app(StaffPins::class)->contracts($limited)->pluck('id')->sort()->values()->all())->toBe(collect([$this->a->id, $this->b->id])->sort()->values()->all());
 
         // Contract B is taken away from the first person: its pin stays in the table but leaves the sidebar.
-        \App\Models\StaffContractAccess::query()->where('staff_id', $limited->id)->where('contract_id', $this->b->id)->get()->each->delete();
+        StaffContractAccess::query()->where('staff_id', $limited->id)->where('contract_id', $this->b->id)->get()->each->delete();
 
         expect(app(StaffPins::class)->contracts($limited)->pluck('id')->all())->toBe([$this->a->id])
             ->and(app(StaffPins::class)->contracts($other)->pluck('id')->all())->toBe([$this->b->id]);
@@ -79,9 +82,9 @@ describe('pinned contracts', function () {
     it('stops at the pin limit', function () {
         $staff = superAdmin();
 
-        collect(range(1, StaffPins::LIMIT))->each(fn () => app(StaffPins::class)->pin($staff, \App\Models\Contract::factory()->create()));
+        collect(range(1, StaffPins::LIMIT))->each(fn () => app(StaffPins::class)->pin($staff, Contract::factory()->create()));
 
-        expect(fn () => app(StaffPins::class)->pin($staff, \App\Models\Contract::factory()->create()))->toThrow(AuthorizationException::class);
+        expect(fn () => app(StaffPins::class)->pin($staff, Contract::factory()->create()))->toThrow(AuthorizationException::class);
     });
 
     it('shows a star on the hub header that pins the open contract', function () {
@@ -132,8 +135,8 @@ describe('the sidebar', function () {
     });
 
     it('offers the portal preview only for contracts the person may see, as signed sign-in addresses', function () {
-        $this->a->forceFill(['entry_key' => \Illuminate\Support\Str::random(24)])->save();
-        $this->b->forceFill(['entry_key' => \Illuminate\Support\Str::random(24)])->save();
+        $this->a->forceFill(['entry_key' => Str::random(24)])->save();
+        $this->b->forceFill(['entry_key' => Str::random(24)])->save();
         signedIn(limitedStaff(['ViewAny:Contract'], [$this->a]));
 
         $previews = SidebarExtras::previews();

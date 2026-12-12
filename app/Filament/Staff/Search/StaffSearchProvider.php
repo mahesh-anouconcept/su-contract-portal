@@ -63,7 +63,7 @@ final class StaffSearchProvider implements GlobalSearchProvider
         return $reader->matching($reader->orders(), $term)->orderByDesc('order_details.order_id')->limit(self::PER_KIND)->get()
             ->map(fn (OrderDetail $order): GlobalSearchResult => new GlobalSearchResult('Order #'.$order->order_id, OrderDeskRecord::getUrl(['order' => $order->order_id]), [
                 'Contract' => (string) $order->contract?->name,
-                'Placed by' => (string) ($order->buyer?->user?->name ?? ''),
+                'Placed by' => (string) $order->buyer?->user?->name,
             ]))->all();
     }
 
