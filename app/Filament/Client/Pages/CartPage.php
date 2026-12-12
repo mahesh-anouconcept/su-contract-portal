@@ -16,6 +16,7 @@ use BackedEnum;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Lunar\Models\Product;
 use Lunar\Models\ProductVariant;
@@ -62,6 +63,13 @@ class CartPage extends Page
         } catch (ModelNotFoundException) {
             // Already gone (another tab, or a double click): the page shows the current cart.
         }
+    }
+
+    /** The page draws its own heading (the cart card of Figma 33:379). */
+    #[Override]
+    public function getHeading(): string|Htmlable
+    {
+        return '';
     }
 
     #[Override]
@@ -126,6 +134,7 @@ class CartPage extends Page
             'covered' => $covered,
             'paid' => $paid,
             'problem' => $problem,
+            'rawTotals' => $totals,
             'totals' => $totals === null ? null : [
                 'employer' => OrderSummary::dollars($totals['employer_cents']),
                 'card' => OrderSummary::dollars($totals['card_cents']),

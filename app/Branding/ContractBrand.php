@@ -83,6 +83,53 @@ final readonly class ContractBrand
         return 0.2126 * $linear(substr($hex, 0, 2)) + 0.7152 * $linear(substr($hex, 2, 2)) + 0.0722 * $linear(substr($hex, 4, 2)) > 0.4;
     }
 
+    /**
+     * The colour tokens the portal's Figma frames use, as CSS custom properties. Every value comes from
+     * the validated #RRGGBB main colour, so nothing a contract admin typed reaches the page unchecked.
+     *
+     * @return array{'--brand-primary': string, '--brand-on-primary': string, '--brand-subtle': string, '--brand-subtle-fg': string}
+     */
+    public function tokens(): array
+    {
+        $subtle = self::mix($this->primary, '#FFFFFF', 0.92);
+        $subtleFg = self::contrast($this->primary, $subtle) >= 4.5 ? strtolower($this->primary) : self::mix($this->primary, '#000000', 0.45);
+
+        return [
+            '--brand-primary' => strtolower($this->primary),
+            '--brand-on-primary' => $this->isLight() ? '#0e1726' : '#ffffff',
+            '--brand-subtle' => $subtle,
+            '--brand-subtle-fg' => $subtleFg,
+        ];
+    }
+
+    /** $share of $with blended into $hex, as lower-case #rrggbb. */
+    private static function mix(string $hex, string $with, float $share): string
+    {
+        $a = array_map('hexdec', str_split(ltrim($hex, '#'), 2));
+        $b = array_map('hexdec', str_split(ltrim($with, '#'), 2));
+
+        return '#'.implode('', array_map(fn (int $x, int $y): string => sprintf('%02x', (int) round($x * (1 - $share) + $y * $share)), $a, $b));
+    }
+
+    /** WCAG contrast ratio of two #rrggbb colours. */
+    private static function contrast(string $one, string $two): float
+    {
+        $luminance = static function (string $hex): float {
+            $sum = 0.0;
+
+            foreach ([0.2126, 0.7152, 0.0722] as $i => $weight) {
+                $channel = hexdec(substr(ltrim($hex, '#'), $i * 2, 2)) / 255;
+                $sum += $weight * ($channel <= 0.03928 ? $channel / 12.92 : (($channel + 0.055) / 1.055) ** 2.4);
+            }
+
+            return $sum;
+        };
+        $high = max($luminance($one), $luminance($two));
+        $low = min($luminance($one), $luminance($two));
+
+        return ($high + 0.05) / ($low + 0.05);
+    }
+
     public function hasHelp(): bool
     {
         return $this->helpName !== null || $this->helpEmail !== null || $this->helpPhone !== null;

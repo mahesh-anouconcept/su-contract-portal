@@ -14,7 +14,7 @@ use Lunar\Admin\Models\Staff;
  * contract (another contract's order is not found). The order page of 11A and 13B reuses it.
  * Every value is plain text for escaped output.
  *
- * @phpstan-type Line array{label: string, quantity: int, payer: string, total: string, allowance: string|null}
+ * @phpstan-type Line array{id: int, label: string, quantity: int, payer: string, cents: int, total: string, allowance: string|null}
  * @phpstan-type Event array{when: string, text: string, at: int}
  */
 final class OrderSummary
@@ -22,7 +22,7 @@ final class OrderSummary
     public function __construct(private readonly PlacedLines $lines) {}
 
     /**
-     * @return array{order_id: int, state: string, buyer: string, wearer: string, lines: list<Line>, employer_total: string, card_total: string, gst_total: string, trail: list<Event>}
+     * @return array{order_id: int, state: string, buyer: string, wearer: string, lines: list<Line>, employer_total: string, card_total: string, card_cents: int, gst_total: string, trail: list<Event>}
      */
     public function for(int $orderId): array
     {
@@ -35,14 +35,17 @@ final class OrderSummary
             'buyer' => (string) $order->buyer?->user->name,
             'wearer' => (string) $order->wearer?->user->name,
             'lines' => array_map(fn (PlacedLine $line): array => [
+                'id' => $line->id,
                 'label' => $line->label,
                 'quantity' => $line->quantity,
                 'payer' => $line->payer === Payer::Employer ? 'Employer' : 'Paid by card',
+                'cents' => $line->lineTotalCents,
                 'total' => self::dollars($line->lineTotalCents),
                 'allowance' => $line->allowanceGroupId === null ? null : "Uses {$line->quantity} from the {$groups[$line->allowanceGroupId]} allowance",
             ], $this->lines->ofOrder($orderId)),
             'employer_total' => self::dollars($order->employer_total_cents),
             'card_total' => self::dollars($order->card_total_cents),
+            'card_cents' => $order->card_total_cents,
             'gst_total' => self::dollars($order->gst_total_cents),
             'trail' => $this->trail($orderId),
         ];

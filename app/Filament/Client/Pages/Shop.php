@@ -4,12 +4,14 @@ namespace App\Filament\Client\Pages;
 
 use App\ContractEngine\ContractRulesRefused;
 use App\Filament\Client\Pages\Concerns\ChecksShopAccess;
+use App\Filament\Client\Shell\AllowanceMeter;
 use App\Lunar\Storefront;
 use BackedEnum;
 use Filament\Pages\Page;
 use Filament\Panel;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
+use Illuminate\Contracts\Support\Htmlable;
 use Livewire\Attributes\Url;
 use Override;
 
@@ -52,9 +54,25 @@ class Shop extends Page
     #[Url(except: 1)]
     public int $page = 1;
 
+    #[Url(as: 'sort', except: 'popular')]
+    public string $sort = 'popular';
+
+    /** The page draws its own heading (Figma 33:2), so Filament's is left empty. */
+    #[Override]
+    public function getHeading(): string|Htmlable
+    {
+        return '';
+    }
+
     public function getSubheading(): ?string
     {
-        return 'Your contract’s uniforms, at your contract’s prices.';
+        return null;
+    }
+
+    public function updatedSort(): void
+    {
+        $this->sort = in_array($this->sort, ['newest', 'oldest'], true) ? $this->sort : 'popular';
+        $this->page = 1;
     }
 
     public function updatedSearch(): void
@@ -89,12 +107,20 @@ class Shop extends Page
             $allowanceProblem = $damaged->getMessage();
         }
 
+        $products = $open ? $shop->page($this->search, $this->category, $this->page, $this->sort) : null;
+        $me = self::me();
+
         return $schema->components([View::make('filament.shop.home')->viewData([
+            'meter' => $allowance === [] ? null : app(AllowanceMeter::class)->for($me),
+            'place' => $me?->account?->name,
+            'covers' => $products === null || $allowanceProblem !== null ? [] : collect($products->items())->mapWithKeys(fn (array $card): array => [$card['id'] => $card['variant'] === null ? null : $shop->cover($card['variant'], 1)])->all(),
+            'sort' => $this->sort,
+            'total' => $products === null ? 0 : ($this->search === '' && $this->category === null ? $products->total() : $shop->productCount()),
             'open' => $open,
             'allowance' => $allowance,
             'allowanceProblem' => $allowanceProblem,
             'categories' => $open ? $shop->categories() : [],
-            'products' => $open ? $shop->page($this->search, $this->category, $this->page) : null,
+            'products' => $products,
         ])]);
     }
 }

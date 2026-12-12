@@ -4,6 +4,7 @@ namespace App\Lunar\Models;
 
 use App\Models\Concerns\AuditedWrites;
 use Database\Factories\CatalogueProductFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Lunar\Models\Product as LunarProduct;
 use OwenIt\Auditing\Auditable;
 use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
@@ -22,5 +23,16 @@ final class Product extends LunarProduct implements AuditableContract
     protected static function newFactory(): CatalogueProductFactory
     {
         return CatalogueProductFactory::new();
+    }
+
+    /**
+     * The order lines for this product. Order lines are contract-scoped, so a sum over them only
+     * counts the signed-in contract's own orders.
+     *
+     * @return HasMany<OrderLine, $this>
+     */
+    public function orderLines(): HasMany
+    {
+        return $this->hasMany(OrderLine::class, 'product_id');
     }
 }

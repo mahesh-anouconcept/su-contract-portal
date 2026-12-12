@@ -19,6 +19,7 @@ use App\Filament\Auth\SignedOutResponse;
 use App\Filament\Client\Pages\AcceptTerms;
 use App\Filament\Client\Pages\MyDetails;
 use App\Filament\Client\Pages\PrivacyNotice;
+use App\Filament\Client\Shell\PortalTopbar;
 use App\Http\Controllers\ActingStopController;
 use App\Http\Controllers\ShopMediaController;
 use App\Http\Controllers\SignedOutController;
@@ -34,8 +35,10 @@ use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
+use Filament\Navigation\MenuItem;
 use Filament\Panel;
 use Filament\PanelProvider;
+use Filament\Support\Enums\Width;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Auth\Events\Login as SignedIn;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
@@ -90,6 +93,49 @@ class ClientPanelProvider extends PanelProvider
         return ($contract === null ? null : app(SignInBrand::class)->logoUrl($contract)) ?? asset('images/brand/logo.png');
     }
 
+    /** The contract's brand colours as CSS custom properties (every value is a checked #rrggbb), after sign-in only. */
+    private function brandTokens(): string
+    {
+        if (! app(ContractContext::class)->has()) {
+            return '';
+        }
+
+        $css = collect($this->brand()->tokens())->map(fn (string $value, string $name): string => "{$name}:{$value}")->implode(';');
+
+        return '<style>:root{'.$css.'}</style>';
+    }
+
+    /** The help email people see in the account menu: the contract's brand help, else its version's help block. */
+    private function helpEmail(): ?string
+    {
+        if (! app(ContractContext::class)->has()) {
+            return null;
+        }
+
+        $version = app(ContractVersions::class)->live();
+        $email = $this->brand()->helpEmail ?? ($version === null ? null : (ContractSnapshot::helpContact($version->snapshot)['email'] ?? null));
+
+        return is_string($email) && filter_var($email, FILTER_VALIDATE_EMAIL) !== false ? $email : null;
+    }
+
+    /**
+     * The rest of the help contact for the account menu: who to ask, the phone and the hours. The brand's
+     * own help comes first, the live version's help block fills the gaps. Plain text; the menu escapes it.
+     *
+     * @return array{name: string|null, phone: string|null, hours: string|null}
+     */
+    private function helpDetails(): array
+    {
+        if (! app(ContractContext::class)->has()) {
+            return ['name' => null, 'phone' => null, 'hours' => null];
+        }
+
+        $version = app(ContractVersions::class)->live();
+        $block = $version === null ? null : ContractSnapshot::helpContact($version->snapshot);
+
+        return ['name' => $this->brand()->helpName, 'phone' => $this->brand()->helpPhone ?? ($block['phone'] ?? null), 'hours' => $block['hours'] ?? null];
+    }
+
     /** The acting-as banner, or nothing when the person is signed in on their own. */
     private function actingBanner(): string
     {
@@ -122,6 +168,10 @@ class ClientPanelProvider extends PanelProvider
             ->colors(ShellTheme::colors())
             ->font(ShellTheme::FONT, provider: LocalFontProvider::class)
             ->viteTheme(ShellTheme::PORTAL_THEME)
+            // The portal has a top bar and no sidebar (Figma 26:7); PortalTopbar draws it.
+            ->topNavigation()
+            ->topbarLivewireComponent(PortalTopbar::class)
+            ->maxContentWidth(Width::Full)
             ->login(Login::class)
             ->routes(fn () => Route::get('/signed-out', SignedOutController::class)->name('auth.signed-out'))
             // Each feature declares its own pages and resources in app/Features.
@@ -133,22 +183,7 @@ class ClientPanelProvider extends PanelProvider
             })
             // Every client page, the terms and privacy pages included: it cannot be dismissed (R7).
             ->renderHook(PanelsRenderHook::BODY_START, fn (): string => $this->actingBanner())
-            ->renderHook(PanelsRenderHook::HEAD_END, fn (): string => '<link rel="stylesheet" href="'.e(asset('css/storefront.css')).'?v=1">')
-            ->renderHook(PanelsRenderHook::FOOTER, function (): string {
-                if (! app(ContractContext::class)->has()) {
-                    return ''; // sign-in and password pages have no contract
-                }
-
-                $version = app(ContractVersions::class)->live();
-
-                // The contract's own brand help (task 7) is shown by the brand footer; the version's help block is the fallback.
-                return view('filament.client.help-footer', [
-                    'help' => $version === null ? null : ContractSnapshot::helpContact($version->snapshot),
-                    'brandHasHelp' => $this->brand()->hasHelp(),
-                    'termsUrl' => AcceptTerms::getUrl(),
-                    'privacyUrl' => PrivacyNotice::getUrl(),
-                ])->render();
-            })
+            ->renderHook(PanelsRenderHook::HEAD_END, fn (): string => '<link rel="stylesheet" href="'.e(asset('css/storefront.css')).'?v=1">'.$this->brandTokens())
             ->renderHook(PanelsRenderHook::CONTENT_START, function (): string {
                 $me = app(ClientAccess::class)->current();
 
@@ -163,8 +198,17 @@ class ClientPanelProvider extends PanelProvider
             ])->render())
             ->renderHook(PanelsRenderHook::AUTH_LOGIN_FORM_AFTER, fn (): string => view('filament.auth.client-signin-note')->render())
             ->renderHook(PanelsRenderHook::AUTH_PASSWORD_RESET_REQUEST_FORM_AFTER, fn (): string => view('filament.auth.reset-note')->render())
-            // The brand panel already names the contract and its help on the pages before sign-in.
-            ->renderHook(PanelsRenderHook::FOOTER, fn (): string => filament()->auth()->check() ? view('filament.client.brand-footer', ['brand' => $this->brand()])->render() : '')
+            // Figma has no page footer: the terms, privacy notice and the contract's help contact live in the account menu.
+            ->userMenuItems([
+                'terms' => MenuItem::make()->label('Terms of use')->icon('heroicon-o-document-text')->url(fn (): string => AcceptTerms::getUrl()),
+                'privacy' => MenuItem::make()->label('Privacy notice')->icon('heroicon-o-lock-closed')->url(fn (): string => PrivacyNotice::getUrl()),
+                'help' => MenuItem::make()->label(fn (): string => 'Help: '.($this->helpEmail() ?? ''))->icon('heroicon-o-lifebuoy')
+                    ->url(fn (): string => 'mailto:'.str_replace('%40', '@', rawurlencode((string) $this->helpEmail())))->visible(fn (): bool => $this->helpEmail() !== null),
+                'helpName' => MenuItem::make()->label(fn (): string => 'Ask '.($this->helpDetails()['name'] ?? ''))->icon('heroicon-o-user')->visible(fn (): bool => $this->helpDetails()['name'] !== null),
+                'helpPhone' => MenuItem::make()->label(fn (): string => 'Phone '.($this->helpDetails()['phone'] ?? ''))->icon('heroicon-o-phone')
+                    ->url(fn (): string => 'tel:'.preg_replace('/[^0-9+]/', '', (string) $this->helpDetails()['phone']))->visible(fn (): bool => $this->helpDetails()['phone'] !== null),
+                'helpHours' => MenuItem::make()->label(fn (): string => 'Hours: '.($this->helpDetails()['hours'] ?? ''))->icon('heroicon-o-clock')->visible(fn (): bool => $this->helpDetails()['hours'] !== null),
+            ])
             ->resources(array_keys($features->clientResources()))
             ->databaseNotifications()
             ->passwordReset(RequestPasswordReset::class, ResetPassword::class)

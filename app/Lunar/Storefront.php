@@ -7,7 +7,9 @@ use App\Auth\ClientAccess;
 use App\ContractEngine\ContractVersions;
 use App\Enums\Payer;
 use App\Lunar\Models\CustomerGroup;
+use App\Lunar\Models\OrderLine;
 use App\Lunar\Models\Price;
+use App\Lunar\Models\Product as ProductModel;
 use App\Models\AllowanceAccount;
 use App\Models\Membership;
 use App\Orders\OrderRefused;
@@ -16,11 +18,14 @@ use App\Orders\OrderSummary;
 use App\Orders\PayerSplit;
 use App\Orders\PricedItem;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Pagination\LengthAwarePaginator as Page;
 use Lunar\Models\Collection;
 use Lunar\Models\Currency;
 use Lunar\Models\Product;
+use Lunar\Models\ProductOption;
+use Lunar\Models\ProductOptionValue;
 use Lunar\Models\ProductVariant;
 
 /**
@@ -31,8 +36,8 @@ use Lunar\Models\ProductVariant;
  * message is worked out by PayerSplit, the same code that decides the order. Every value is plain
  * text, shown escaped.
  *
- * @phpstan-type Card array{id: int, name: string, from_cents: int|null, image: int|null}
- * @phpstan-type Variant array{id: int, sku: string, option: string, cents: int, stock: string, can_add: bool}
+ * @phpstan-type Card array{id: int, name: string, from_cents: int|null, image: int|null, variant: int|null, colours: list<string>, low_stock: bool}
+ * @phpstan-type Variant array{id: int, sku: string, option: string, cents: int, stock: string, can_add: bool, left: int, colour: string|null, size: string|null}
  * @phpstan-type Cover array{ok: bool, message: string, covered: int, paid: int, pay_cents: int}
  */
 final class Storefront
@@ -55,7 +60,7 @@ final class Storefront
     /**
      * The collections that hold at least one of this contract's products.
      *
-     * @return list<array{id: int, name: string}>
+     * @return list<array{id: int, name: string, count: int}>
      */
     public function categories(): array
     {
@@ -63,38 +68,51 @@ final class Storefront
 
         $categories = [];
 
-        foreach (Collection::query()->whereHas('products', fn ($products) => $products->whereIn('lunar_products.id', $ids))->orderBy('id')->get() as $collection) {
+        foreach (Collection::query()->withCount(['products as shown_count' => fn ($products) => $products->whereIn('lunar_products.id', $ids)])->whereHas('products', fn ($products) => $products->whereIn('lunar_products.id', $ids))->orderBy('id')->get() as $collection) {
             if (! $collection instanceof Collection) {
                 continue;
             }
 
-            $categories[] = ['id' => (int) $collection->getKey(), 'name' => (string) ($collection->translateAttribute('name') ?? 'Category')];
+            $categories[] = ['id' => (int) $collection->getKey(), 'name' => (string) ($collection->translateAttribute('name') ?? 'Category'), 'count' => (int) $collection->getAttribute('shown_count')];
         }
 
         return $categories;
     }
 
+    /** How many products this contract's shop has in all, before any search or category. */
+    public function productCount(): int
+    {
+        return $this->catalogue->browse('')->count();
+    }
+
     /**
-     * One page of products, newest first.
+     * One page of products: most ordered first by default (units on this contract's orders), or by age.
      *
      * @return LengthAwarePaginator<int, Card>
      */
-    public function page(string $search, ?int $category, int $page): LengthAwarePaginator
+    public function page(string $search, ?int $category, int $page, string $sort = 'popular'): LengthAwarePaginator
     {
         $query = $this->catalogue->browse($search)->when($category !== null, fn ($products) => $products->whereHas('collections', fn ($collections) => $collections->whereKey($category)));
         $total = (clone $query)->count();
-        $products = $query->orderBy('id')->forPage(max(1, $page), self::PER_PAGE)->get();
-        $variants = $this->catalogue->selectedVariantsQuery()->with('taxClass')->whereIn('product_id', $products->modelKeys())->get()->groupBy('product_id');
+        $pageIds = $this->orderedIds($query, $sort, max(1, $page));
+        $products = $this->catalogue->browse($search)->whereIn('id', $pageIds)->get()->sortBy(fn ($product): int => (int) array_search($product->getKey(), $pageIds, true))->values();
+        $variants = $this->catalogue->selectedVariantsQuery()->with(['taxClass', 'values.option'])->whereIn('product_id', $products->modelKeys())->get()->groupBy('product_id');
         $prices = $this->pricesFor($variants->flatten()->all());
         $cards = [];
 
         foreach ($products as $product) {
-            $cents = array_filter(array_map(fn (ProductVariant $variant): ?int => $prices[$variant->getKey()] ?? null, $variants->get($product->getKey(), collect())->all()));
+            $own = $variants->get($product->getKey(), collect());
+            $cents = array_filter(array_map(fn (ProductVariant $variant): ?int => $prices[$variant->getKey()] ?? null, $own->all()));
+            $cheapest = $cents === [] ? null : array_search(min($cents), array_map(fn (ProductVariant $variant): ?int => $prices[$variant->getKey()] ?? null, $own->all()), true);
+            $stock = $own->filter(fn (ProductVariant $variant): bool => isset($prices[$variant->getKey()]))->sum(fn (ProductVariant $variant): int => max(0, (int) $variant->stock));
             $cards[] = [
                 'id' => (int) $product->getKey(),
                 'name' => (string) ($product->translateAttribute('name') ?? 'Item'),
                 'from_cents' => $cents === [] ? null : min($cents),
                 'image' => $this->catalogue->mediaOf($product->getKey())[0]['id'] ?? null,
+                'variant' => $cheapest === null || $cheapest === false ? null : (int) $own->all()[$cheapest]->getKey(),
+                'colours' => array_values($own->map(fn (ProductVariant $variant): ?string => $this->optionValue($variant, 'colou?r'))->filter()->unique()->all()),
+                'low_stock' => $stock > 0 && $stock <= 5,
             ];
         }
 
@@ -102,9 +120,102 @@ final class Storefront
     }
 
     /**
+     * The ids on one page, in the order asked for. "Most ordered" counts product units on this
+     * contract's own order lines (the lines are contract-scoped); ties and "oldest" go by id.
+     *
+     * @param  Builder<Product>  $query
+     * @return list<int>
+     */
+    private function orderedIds($query, string $sort, int $page): array
+    {
+        $ids = $query->orderBy('id', $sort === 'newest' ? 'desc' : 'asc')->pluck('id')->map(fn ($id): int => (int) $id)->all();
+
+        if ($sort === 'popular') {
+            $units = ProductModel::query()->whereIn('id', $ids)
+                ->withSum(['orderLines as units' => fn ($lines) => $lines->where('line_type', 'product')], 'quantity')
+                ->pluck('units', 'id')->map(fn ($sum): int => (int) $sum)->all();
+
+            usort($ids, fn (int $a, int $b): int => [$units[$b] ?? 0, $a] <=> [$units[$a] ?? 0, $b]);
+        }
+
+        return array_slice($ids, ($page - 1) * self::PER_PAGE, self::PER_PAGE);
+    }
+
+    /**
+     * What this contract says about a product that the buying screen shows: the return window and
+     * reasons, and any embroidery or print on it with its extra lead time. Read from the live version.
+     *
+     * @return array{return_days: int|null, reasons: list<string>, decoration: array{method: string, lead_days: int, no_change: bool}|null}
+     */
+    public function policy(int $productId): array
+    {
+        $version = $this->versions->live();
+        $blocks = [];
+
+        foreach ($version?->snapshot['parts'] ?? [] as $part) {
+            foreach ($part as $block) {
+                $blocks[$block['type']] = $block['data'];
+            }
+        }
+
+        $returns = $blocks['returns'] ?? null;
+        $decoration = $blocks['decoration'] ?? [];
+        $methods = [];
+        $applied = null;
+
+        foreach ($decoration['decorations'] ?? [] as $row) {
+            $methods[mb_strtolower((string) ($row['name'] ?? ''))] = (string) ($row['method'] ?? '');
+        }
+
+        foreach ($decoration['applies'] ?? [] as $row) {
+            if ((int) ($row['product_id'] ?? 0) === $productId) {
+                $applied = $row;
+                break;
+            }
+        }
+
+        $method = $applied === null ? null : ($methods[mb_strtolower((string) ($applied['decoration'] ?? ''))] ?? null);
+
+        return [
+            'return_days' => is_array($returns) && isset($returns['return_days']) ? (int) $returns['return_days'] : null,
+            'reasons' => is_array($returns) ? array_values(array_map('strval', $returns['reasons'] ?? [])) : [],
+            'decoration' => $method === null ? null : [
+                'method' => $method === 'print' ? 'Printed' : 'Embroidered',
+                'lead_days' => (int) ($blocks['decoration']['lead_time_days'] ?? 0),
+                'no_change' => (bool) ($blocks['decoration']['no_change_of_mind_returns'] ?? false),
+            ],
+        ];
+    }
+
+    /**
+     * The size and date of the signed-in person's most recent order of this product, to help them pick.
+     *
+     * @return array{variant: int, label: string, date: string}|null
+     */
+    public function lastOrdered(int $productId): ?array
+    {
+        $me = $this->access->current();
+
+        if ($me === null) {
+            return null;
+        }
+
+        $line = OrderLine::query()->where('membership_id', $me->getKey())->where('product_id', $productId)->where('line_type', 'product')->orderByDesc('id')->first();
+        $variant = $line === null ? null : $this->catalogue->selectedVariantsQuery()->with('values.option')->find($line->purchasable_id);
+
+        if ($line === null || $variant === null) {
+            return null;
+        }
+
+        $label = $this->optionValue($variant, 'size') ?? $variant->getOption();
+
+        return $label === '' ? null : ['variant' => (int) $variant->getKey(), 'label' => $label, 'date' => $line->created_at?->timezone('Australia/Sydney')->format('d/m/Y') ?? ''];
+    }
+
+    /**
      * One product of this contract, with its sizes and pictures.
      *
-     * @return array{id: int, name: string, description: string, images: list<int>, variants: list<Variant>}
+     * @return array{id: int, name: string, description: string, images: list<int>, variants: list<Variant>, category: array{id: int, name: string}|null}
      *
      * @throws ModelNotFoundException
      */
@@ -122,7 +233,7 @@ final class Storefront
             }
 
             [$stock, $canAdd] = $this->stock($variant);
-            $rows[] = ['id' => $variant->getKey(), 'sku' => (string) $variant->sku, 'option' => $variant->getOption(), 'cents' => $prices[$variant->getKey()], 'stock' => $stock, 'can_add' => $canAdd];
+            $rows[] = ['id' => $variant->getKey(), 'sku' => (string) $variant->sku, 'option' => $variant->getOption(), 'cents' => $prices[$variant->getKey()], 'stock' => $stock, 'can_add' => $canAdd, 'left' => max(0, (int) $variant->stock), 'colour' => $this->optionValue($variant, 'colou?r'), 'size' => $this->optionValue($variant, 'size')];
         }
 
         return [
@@ -131,6 +242,7 @@ final class Storefront
             'description' => $this->plain($product),
             'images' => array_column($this->catalogue->mediaOf($id), 'id'),
             'variants' => $rows,
+            'category' => ($collection = Collection::query()->whereHas('products', fn ($query) => $query->whereKey($product->getKey()))->orderBy('id')->first()) instanceof Collection ? ['id' => (int) $collection->getKey(), 'name' => (string) ($collection->translateAttribute('name') ?? 'Category')] : null,
         ];
     }
 
@@ -266,6 +378,22 @@ final class Storefront
         }
 
         return $variant->purchasable === 'backorder' ? ['On back order', true] : ['Out of stock', false];
+    }
+
+    /** The name of this variant's value for the option whose name matches $pattern (colour, size), or null. */
+    private function optionValue(ProductVariant $variant, string $pattern): ?string
+    {
+        foreach ($variant->values as $value) {
+            if (! $value instanceof ProductOptionValue || ! $value->option instanceof ProductOption) {
+                continue;
+            }
+
+            if (preg_match('/^('.$pattern.')$/i', (string) $value->option->translate('name')) === 1) {
+                return (string) $value->translate('name');
+            }
+        }
+
+        return null;
     }
 
     private function plain(Product $product): string
