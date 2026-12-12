@@ -1,5 +1,5 @@
 {{-- Hub tabs, Figma 16:260: 22 px apart, 40 px high, 13/18 medium, 2 px navy underline, counts in 18 px pills. --}}
-<nav class="mt-1 flex flex-wrap gap-x-[22px] border-b border-[#e4e7ec] dark:border-white/10" aria-label="Contract hub" data-test="hub-tabs">
+<nav class="-mb-1 mt-1 flex flex-wrap gap-x-[22px] border-b border-[#e4e7ec] dark:border-white/10" aria-label="Contract hub" data-test="hub-tabs">
     @foreach ($tabs as $key => $tab)
         <button
             type="button"

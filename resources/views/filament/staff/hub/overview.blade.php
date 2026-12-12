@@ -27,7 +27,7 @@
             <div class="grid grid-cols-2 gap-3 md:grid-cols-4" data-test="hub-figures">
                 @foreach ($cards as $kpi)
                     <div class="{{ $card }} flex flex-col gap-1.5 p-4" data-kpi="{{ $kpi['key'] }}">
-                        <p class="text-xs font-medium leading-4 text-[#475467]">{{ $kpi['label'] }}</p>
+                        <p class="whitespace-nowrap text-xs font-medium leading-4 tracking-[-0.1px] text-[#475467]">{{ $kpi['label'] }}</p>
                         <p @class(['text-[22px] font-semibold leading-[30px] tracking-[-0.3px] tabular-nums', 'text-[#0e1726] dark:text-white' => ! ($kpi['muted'] ?? false), 'text-[#667085] !text-base !font-medium' => $kpi['muted'] ?? false])>{{ $kpi['value'] }}</p>
                         @if ($kpi['chip'] || $kpi['vs'])
                             <p class="flex items-center gap-1.5 text-xs font-medium leading-4 text-[#667085]">
@@ -37,7 +37,7 @@
                                 {{ $kpi['vs'] }}
                             </p>
                         @elseif ($kpi['note'])
-                            <p class="text-xs font-medium leading-4 text-[#667085]">{{ $kpi['note'] }}</p>
+                            <p class="whitespace-nowrap text-xs font-medium leading-4 tracking-[-0.1px] text-[#667085]">{{ $kpi['note'] }}</p>
                         @endif
                     </div>
                 @endforeach
@@ -78,13 +78,13 @@
                         $badge = ['success' => 'bg-[#ecf8ef] text-[#1f7a42]', 'warning' => 'bg-[#fff7e6] text-[#a15c07]', 'danger' => 'bg-[#fdecec] text-[#b42323]', 'info' => 'bg-[#eef4ff] text-[#2451c2]', 'primary' => 'bg-[#eeeef8] text-[#302d73]'][$order['color']] ?? 'bg-[#eef0f3] text-[#344054]';
                     @endphp
                     <div class="flex items-center gap-3 border-t border-[#eef0f3] px-5 py-2.5 dark:border-white/5" data-order="{{ $order['ref'] }}">
-                        <span class="w-[108px] shrink-0 font-mono text-[13px] leading-[18px] text-[#0e1726] dark:text-white">{{ $order['ref'] }}</span>
+                        <span style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" class="w-[108px] shrink-0 text-[13px] leading-[18px] text-[#0e1726] dark:text-white">{{ $order['ref'] }}</span>
                         <span class="flex min-w-0 flex-1 flex-col gap-px">
                             <span class="truncate text-[13px] font-medium leading-[18px] text-[#0e1726] dark:text-white">{{ $order['person'] }}</span>
                             <span class="truncate text-xs font-medium leading-4 text-[#667085]">{{ $order['account'] }}</span>
                         </span>
                         <span class="shrink-0 text-[13px] font-medium tabular-nums leading-[18px] text-[#0e1726] dark:text-white">{{ $order['total'] }}</span>
-                        <span class="flex w-[150px] shrink-0 justify-start"><span class="rounded-full px-2 text-xs font-medium leading-5 {{ $badge }}">{{ $order['label'] }}</span></span>
+                        <span class="flex w-[150px] shrink-0 justify-start"><span class="inline-flex items-center gap-1.5 rounded-full px-2 text-xs font-medium leading-5 {{ $badge }}"><span class="size-1.5 rounded-full bg-current"></span>{{ $order['label'] }}</span></span>
                     </div>
                 @empty
                     <p class="border-t border-[#eef0f3] px-5 py-4 text-[13px] leading-[18px] text-[#667085] dark:border-white/5">No orders in this contract yet.</p>
@@ -166,7 +166,7 @@
                 <h2 class="text-[15px] font-semibold leading-[22px] tracking-[-0.1px] text-[#0e1726] dark:text-white">Billing</h2>
                 <dl class="flex flex-col gap-2.5">
                     @foreach ($billing as [$term, $detail])
-                        <div class="flex gap-4 text-[13px] leading-[18px]"><dt class="w-[88px] shrink-0 text-[#667085]">{{ $term }}</dt><dd class="min-w-0 break-words text-[#0e1726] dark:text-white">{{ $detail }}</dd></div>
+                        <div class="flex gap-4 text-[13px] leading-[18px]"><dt class="w-[100px] shrink-0 text-[#667085]">{{ $term }}</dt><dd class="min-w-0 break-words text-[#0e1726] dark:text-white">{{ $detail }}</dd></div>
                     @endforeach
                 </dl>
             </div>

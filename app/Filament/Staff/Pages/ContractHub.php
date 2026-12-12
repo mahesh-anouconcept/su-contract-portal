@@ -480,7 +480,7 @@ class ContractHub extends Page implements HasTable
         $approvals = OrderApprovalsPage::canAccess() ? $cards->awaitingApproval($this->contractId, $staff) : 0;
 
         if ($approvals > 0) {
-            $rows[] = ['tone' => 'warning', 'icon' => 'heroicon-m-check-circle', 'title' => $approvals.($approvals === 1 ? ' order is' : ' orders are').' waiting for approval', 'note' => 'They stay on hold until someone decides', 'label' => 'Review', 'tab' => 'orders', 'url' => $this->filtered(OrderApprovalsPage::getUrl())];
+            $rows[] = ['tone' => 'warning', 'icon' => 'heroicon-o-check-circle', 'title' => $approvals.($approvals === 1 ? ' order is' : ' orders are').' waiting for approval', 'note' => 'They stay on hold until someone decides', 'label' => 'Review', 'tab' => 'orders', 'url' => $this->filtered(OrderApprovalsPage::getUrl())];
         }
 
         $noAddress = Account::query()->whereNull('address_line_one')->count();
