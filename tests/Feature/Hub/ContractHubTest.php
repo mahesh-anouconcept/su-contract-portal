@@ -176,7 +176,7 @@ describe('the set-up checklist', function () {
     it('is shown on the overview', function () {
         signedIn(staffWith(HUB_VIEW));
 
-        hub($this->a)->assertSee('0 of 7 done')->assertSee('Invite the main admin');
+        hub($this->a)->assertSee('0 of 7 tasks')->assertSee('Invite the main admin');
     });
 });
 

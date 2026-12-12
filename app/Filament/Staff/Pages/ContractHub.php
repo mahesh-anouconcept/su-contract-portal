@@ -15,6 +15,7 @@ use App\ContractEngine\ContractVersions;
 use App\ContractEngine\TimeWindows;
 use App\Enums\ContractStatus;
 use App\Filament\Outcome;
+use App\Filament\Staff\Hub\OverviewCards;
 use App\Lunar\Models\ContractProduct;
 use App\Models\Account;
 use App\Models\ClientRole;
@@ -22,7 +23,6 @@ use App\Models\Contract;
 use App\Models\ContractVersion;
 use App\Models\Membership;
 use App\Models\OrderDetail;
-use App\Reports\ContractFigures;
 use App\Support\ContractContext;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
@@ -144,7 +144,7 @@ class ContractHub extends Page implements HasTable
             $live === null ? 'No version live yet' : "Version {$live->number} · effective ".$live->effective_from->timezone(TimeWindows::ZONE)->format('d/m/Y'),
             number_format($people).' '.($people === 1 ? 'person' : 'people').' in '.number_format($accounts).' '.($accounts === 1 ? 'account' : 'accounts'),
             $contract->ends_on === null ? 'ongoing, no end date' : 'ends '.$contract->ends_on->format('d/m/Y'),
-        ])->when($contract->client_name !== null, fn ($facts) => $facts->prepend($contract->client_name))->implode(' · ');
+        ])->implode(' · ');
 
         return view('filament.staff.hub.header', [
             'contract' => $contract,
@@ -153,6 +153,19 @@ class ContractHub extends Page implements HasTable
             'tile' => $contract->brand_primary ?? '#242256',
             'actions' => $this->getCachedHeaderActions(),
         ]);
+    }
+
+    /**
+     * The top bar's trail for this page, "Contracts › name" (read from the address; only a contract the
+     * person may see gives a name). Null when the address names no such contract.
+     *
+     * @return array{label: string, url: string, current: string}|null
+     */
+    public static function trail(?string $contract): ?array
+    {
+        $found = $contract !== null && ctype_digit($contract) ? StaffContracts::find((int) $contract) : null;
+
+        return $found === null ? null : ['label' => 'Contracts', 'url' => ContractList::getUrl(), 'current' => $found->name];
     }
 
     public function getBreadcrumbs(): array
@@ -423,12 +436,30 @@ class ContractHub extends Page implements HasTable
     private function overviewView(): array
     {
         $contract = $this->contract();
-        $figures = AllowanceStaffActor::allows(Filament::auth()->user(), StaffReports::PERMISSION) ? app(ContractFigures::class)->forCurrentContract() : null;
+        $staff = Filament::auth()->user();
+        $staff = $staff instanceof Staff ? $staff : null;
+        $cards = app(OverviewCards::class);
         $admins = Membership::query()->with('user')->where('is_main_admin', true)->whereNull('deactivated_at')->get();
+        $canReports = AllowanceStaffActor::allows($staff, StaffReports::PERMISSION);
+        $canInvoices = InvoicesPage::canAccess();
+        $canOrders = OrdersDesk::canAccess();
+        $thirty = $canReports ? $cards->thirtyDays($contract->id, $staff) : null;
+        $recent = $canOrders ? $cards->recentOrders($contract->id, $staff) : null;
 
         return [
             'progress' => app(ContractSetupProgress::class)->forCurrentContract(),
-            'figures' => $figures,
+            'publishedOn' => $cards->publishedOn(),
+            'kpis' => [
+                'thirty' => $thirty,
+                'allowance' => $canReports ? $cards->allowance($contract->id, $staff) : null,
+                'showAllowance' => $canReports,
+                'owed' => $canInvoices ? $cards->owed($contract->id, $staff) : null,
+            ],
+            'recent' => $recent,
+            'ordersUrl' => $canOrders ? $this->filtered(OrdersDesk::getUrl()) : null,
+            'rules' => $cards->rules(),
+            'rulesUrl' => ContractBuilder::canAccess() ? ContractBuilder::getUrl(['contract' => $this->contractId]) : null,
+            'billing' => $canInvoices ? $cards->billing() : [],
             'admins' => $admins->map(fn (Membership $admin): array => [
                 'name' => (string) $admin->user?->name,
                 'pending' => $admin->user?->getAttribute('activated_at') === null,
@@ -436,16 +467,22 @@ class ContractHub extends Page implements HasTable
             'people' => Membership::query()->where('is_recipient', false)->whereNull('left_on')->whereNull('deactivated_at')->count(),
             'accounts' => Account::query()->count(),
             'contract' => $contract,
-            'attention' => $this->attention(),
+            'attention' => $this->attention($staff, $cards),
             'canInvite' => self::permits(ClientInvitations::STAFF_PERMISSION),
             'accessUrl' => StaffContractAccessPage::canAccess() ? StaffContractAccessPage::getUrl() : null,
         ];
     }
 
-    /** @return list<array{tone: string, icon: string, title: string, note: string, label: string, tab: string}> what needs doing in this contract, from what really exists in it */
-    private function attention(): array
+    /** @return list<array{tone: string, icon: string, title: string, note: string, label: string, tab: string, url?: string}> what needs doing in this contract, from what really exists in it */
+    private function attention(?Staff $staff, OverviewCards $cards): array
     {
         $rows = [];
+        $approvals = OrderApprovalsPage::canAccess() ? $cards->awaitingApproval($this->contractId, $staff) : 0;
+
+        if ($approvals > 0) {
+            $rows[] = ['tone' => 'warning', 'icon' => 'heroicon-m-check-circle', 'title' => $approvals.($approvals === 1 ? ' order is' : ' orders are').' waiting for approval', 'note' => 'They stay on hold until someone decides', 'label' => 'Review', 'tab' => 'orders', 'url' => $this->filtered(OrderApprovalsPage::getUrl())];
+        }
+
         $noAddress = Account::query()->whereNull('address_line_one')->count();
         $waiting = Membership::query()->with('user')->where('is_recipient', false)->whereNull('left_on')->whereNull('deactivated_at')->get()
             ->filter(fn (Membership $person): bool => $person->user?->getAttribute('activated_at') === null)->count();
