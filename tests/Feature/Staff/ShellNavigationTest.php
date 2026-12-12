@@ -1,6 +1,8 @@
 <?php
 
 use App\Auth\StaffRoles;
+use App\Filament\Staff\Navigation\SettingsCards;
+use App\Filament\Staff\Search\StaffSearchProvider;
 use App\Support\ShellTheme;
 use Filament\Enums\DatabaseNotificationsPosition;
 use Filament\Facades\Filament;
@@ -35,7 +37,7 @@ it('lists the ten Figma items and keeps every other staff page one click away un
     $now = collect(sidebar())->flatten()->sort()->values()->all();
     $before = json_decode(file_get_contents(__DIR__.'/fixtures/staff-nav-routes.json'), true);
     $moved = ['/admin/allowances/requests', '/admin/business-details', '/admin/contract-catalogue', '/admin/dispatch', '/admin/integrations', '/admin/people-directory', '/admin/recycle-bin', '/admin/roles', '/admin/sizes-and-options', '/admin/staff'];
-    $cards = collect(\App\Filament\Staff\Navigation\SettingsCards::visible())->map(fn (array $card): string => parse_url($card['url'], PHP_URL_PATH))->sort()->values()->all();
+    $cards = collect(SettingsCards::visible())->map(fn (array $card): string => parse_url($card['url'], PHP_URL_PATH))->sort()->values()->all();
 
     expect($now)->toBe($before)
         ->and($cards)->toBe($moved);
@@ -80,7 +82,7 @@ it('puts a notification bell in the staff top bar and loads the theme on both pa
     expect(Filament::getPanel('lunar')->hasDatabaseNotifications())->toBeTrue()
         ->and(Filament::getPanel('lunar')->getViteTheme())->toBe(ShellTheme::STAFF_THEME)
         ->and(Filament::getPanel('portal')->getViteTheme())->toBe(ShellTheme::PORTAL_THEME)
-        ->and(Filament::getPanel('lunar')->getGlobalSearchProvider())->toBeInstanceOf(\App\Filament\Staff\Search\StaffSearchProvider::class);
+        ->and(Filament::getPanel('lunar')->getGlobalSearchProvider())->toBeInstanceOf(StaffSearchProvider::class);
 });
 
 it('puts the breadcrumb, bell and profile in the staff top bar, with Southern Uniforms navy as the primary colour', function () {

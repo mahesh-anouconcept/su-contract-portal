@@ -394,7 +394,6 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    margin-top: 22px;
 }
 
 .su-nav-heading {
@@ -405,6 +404,12 @@
     letter-spacing: 0.6px;
     text-transform: uppercase;
     color: var(--text-tertiary);
+}
+
+.su-nav-group ul {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
 }
 
 .su-pin {
@@ -493,6 +498,7 @@
 .fi-topbar .fi-global-search-field .fi-input-wrp {
     width: 320px;
     height: 34px;
+    align-items: center;
     gap: 0;
     padding-inline: 10px;
     border-radius: 8px;
@@ -598,4 +604,9 @@
 
 .fi-sidebar-item.fi-active > .fi-sidebar-item-btn > svg {
     color: var(--brand-primary);
+}
+
+.fi-topbar-database-notifications-btn,
+.fi-topbar .fi-user-menu {
+    margin-inline-start: 6px;
 }
