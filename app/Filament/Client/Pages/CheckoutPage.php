@@ -115,6 +115,16 @@ class CheckoutPage extends Page
         return [];
     }
 
+    /** This person's cart, or none when the cart refuses them (the page then shows the refusal, not an error). */
+    private function ownCart(): mixed
+    {
+        try {
+            return app(ContractCart::class)->view();
+        } catch (AuthorizationException) {
+            return null;
+        }
+    }
+
     /** The bin on a line of the review. The line must be in this person's own cart (ContractCart checks it). */
     public function removeLine(int $lineId): void
     {
@@ -186,7 +196,7 @@ class CheckoutPage extends Page
             $this->delivery = $choices[0]->needsAddress ? '' : $choices[0]->key;
         }
 
-        $cartLines = collect(app(ContractCart::class)->view()->lines)->filter(fn ($line): bool => $line instanceof CartLine)->keyBy(fn (CartLine $line): int => (int) $line->purchasable_id);
+        $cartLines = collect(data_get($this->ownCart(), 'lines'))->filter(fn ($line): bool => $line instanceof CartLine)->keyBy(fn (CartLine $line): int => (int) $line->purchasable_id);
         $lines = $preview->lines ?? [];
         $cents = fn (callable $keep): int => (int) array_sum(array_map(fn ($line): int => $keep($line) ? $line->lineTotalCents() : 0, $lines));
         $destinations = array_map(fn ($choice): DeliveryDestination => $choice->destination, $choices);

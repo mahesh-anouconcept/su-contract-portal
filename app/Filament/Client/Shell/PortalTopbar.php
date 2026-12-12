@@ -9,6 +9,7 @@ use App\Filament\Client\Pages\Shop;
 use App\Lunar\Cart\ContractCart;
 use App\Support\ContractContext;
 use Filament\Livewire\Topbar;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Str;
 use Override;
@@ -39,9 +40,23 @@ class PortalTopbar extends Topbar
             'initials' => $initials,
             'name' => $name,
             'role' => trim(($me?->role->name ?? '').(($me?->account->name ?? '') === '' ? '' : ' · '.$me->account->name), ' ·'),
-            'cartCount' => Shop::canAccess() ? (int) app(ContractCart::class)->view()?->lines->sum('quantity') : 0,
+            'cartCount' => $this->cartCount(),
             'cartUrl' => CartPage::getUrl(),
             'shopUrl' => Shop::getUrl(),
         ]);
+    }
+
+    /** Items in this person's cart; 0 when they may not shop or the cart refuses them. */
+    private function cartCount(): int
+    {
+        if (! Shop::canAccess()) {
+            return 0;
+        }
+
+        try {
+            return (int) app(ContractCart::class)->view()?->lines->sum('quantity');
+        } catch (AuthorizationException) {
+            return 0;
+        }
     }
 }
