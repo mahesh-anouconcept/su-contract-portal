@@ -14,6 +14,7 @@ use App\Filament\Client\Pages\Concerns\ChecksShopAccess;
 use App\Filament\Outcome;
 use App\Lunar\Cart\CartRefused;
 use App\Lunar\Cart\ContractCart;
+use App\Lunar\Models\Cart;
 use App\Lunar\Models\CartLine;
 use App\Models\Membership;
 use App\Orders\Checkout;
@@ -116,7 +117,7 @@ class CheckoutPage extends Page
     }
 
     /** This person's cart, or none when the cart refuses them (the page then shows the refusal, not an error). */
-    private function ownCart(): mixed
+    private function ownCart(): ?Cart
     {
         try {
             return app(ContractCart::class)->view();
@@ -196,7 +197,7 @@ class CheckoutPage extends Page
             $this->delivery = $choices[0]->needsAddress ? '' : $choices[0]->key;
         }
 
-        $cartLines = collect(data_get($this->ownCart(), 'lines'))->filter(fn ($line): bool => $line instanceof CartLine)->keyBy(fn (CartLine $line): int => (int) $line->purchasable_id);
+        $cartLines = collect($this->ownCart()?->lines->all() ?? [])->filter(fn ($line): bool => $line instanceof CartLine)->keyBy(fn (CartLine $line): int => (int) $line->purchasable_id);
         $lines = $preview->lines ?? [];
         $cents = fn (callable $keep): int => (int) array_sum(array_map(fn ($line): int => $keep($line) ? $line->lineTotalCents() : 0, $lines));
         $destinations = array_map(fn ($choice): DeliveryDestination => $choice->destination, $choices);
