@@ -25,9 +25,24 @@ Plan: `docs/plans/task-r-redesign.md`, section "R9: Auth screens". Figma: page `
 - **Escaped output.** Brand name, email and help line go through Blade escaping. Colours are strict `#RRGGBB` (`ContractBrand`) and the panel picks dark or light text from the colour (`ContractBrand::isLight`).
 - Buttons: "Sign in", "Confirm sign in", "Send reset link", "Send me a new link", "Set password" each do what they did before. Reverse: none needed (no data changes from the screen itself).
 
-## Not in this change (differences from Figma)
+## Figma fidelity round
 
-- Strength meter and rule checklist on "Choose a new password", and "link valid until <time>".
-- The inline QR and recovery-code page of `26:86`: Filament's own set-up page and modal are kept (that flow holds the secret handling).
-- "Keep me signed in" (remember-me is off by design), the tries-left line, the "Help / Privacy / Status" footer (no status source yet), the "signed out" page `27:175` (needs a flash from the session middleware), the inviter card, name field and terms tick on the invitation, and per-contract headline copy.
-- The invitation headings keep "Set your password" and "This link has expired" because existing tests assert them.
+| Screen or part | What changed | Who | How it is tested |
+| --- | --- | --- | --- |
+| Signed out (`27:175`), `/admin/signed-out` and `/signed-out` | Both panels end sign-out here: "You were signed out", the idle limit (from `SESSION_LIFETIME`) and "Sign in again". No person, contract or time on it. | Anyone | `AuthScreensTest` |
+| Inviter card (client invitation) | "<name> invited you as <role> for <account>." from the invitation's own record, escaped. A staff invite reads "Southern Uniforms invited you". Only on a valid, released, unexpired link. The person's own email shows read-only. | Holder of a good link | `AuthScreensTest` |
+| Terms tick (client invitation) | "I agree to the portal terms and privacy notice" is required by `AcceptClientInvitationRequest` (server). Accepting records the existing `TermsAcceptance` (version and time, audited), so the first sign-in goes straight to the authenticator. Reverse: none needed (the terms page asks again when `TermsAcceptance::VERSION` changes). | Invited client person | `AuthScreensTest`, `ClientInvitationTest`, `OnboardingJourneyTest` |
+| Strength meter (client set-up, staff and client "Choose a new password") | Four bars and a word, from the browser only. The server rules are unchanged. | Anyone with the page | `AuthScreensTest` (markup) |
+| Authenticator set-up | Filament's modal is kept and styled to frame `26:86` (framed QR, key box, six boxes, recovery chips). | Signed-in staff or client person | Visual check |
+| Code step | "Use a recovery code instead" sits under the button. Buttons: "Verify and continue" (staff), "Verify" (client). | Someone whose password was right | `AuthScreensTest` |
+| Copy | Client invitation: "You're invited", "Set up your account", "Create account". Expired: "This invite link has expired", "Send me a new invite". A custom brand's panel says "Uniforms for the <name> team". Reset: "Save and sign in", "New password", "Confirm new password". | Anyone | `AuthScreensTest` |
+
+## Differences from Figma (on purpose or not possible)
+
+- **"Keep me signed in" is not built.** Sessions end after 30 minutes idle and 12 hours in all. That is a security control.
+- **Help / Privacy / Status footer is left out.** The privacy notice needs a signed-in person, there is no help page for staff, and there is no status source. The brand panel still shows the contract's help line.
+- **Inline QR on set-up** is not possible without changing Filament's set-up logic (a modal action holds the secret), so the modal is styled instead.
+- "Draft was kept" and "Signed out at <time>" on the signed-out page: nothing stores drafts or the time, and the page shows no data.
+- Tries-left line, "link valid until <time>", rule checklist (the "last 5 passwords" rule does not exist), "Back to sign in" beside the recovery link, and the full-name field on the invitation.
+- Expired invite: "Invites last 7 days" in Figma, 72 hours in the app. The "we have told <admin>" line is left out because no message is sent.
+- The headline "Uniforms for the <name> team" is built from the contract's display name. There is no field for a custom tagline or body line.

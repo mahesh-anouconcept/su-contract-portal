@@ -15,17 +15,20 @@ use App\Filament\Auth\Login;
 use App\Filament\Auth\RequestPasswordReset;
 use App\Filament\Auth\ResetPassword;
 use App\Filament\Auth\SetUpAuthenticator;
+use App\Filament\Auth\SignedOutResponse;
 use App\Filament\Client\Pages\AcceptTerms;
 use App\Filament\Client\Pages\MyDetails;
 use App\Filament\Client\Pages\PrivacyNotice;
 use App\Http\Controllers\ActingStopController;
 use App\Http\Controllers\ShopMediaController;
+use App\Http\Controllers\SignedOutController;
 use App\Http\Middleware\ClientPanelAccess;
 use App\Http\Middleware\RequireTermsAccepted;
 use App\Http\Middleware\UsePanelGuard;
 use App\Support\ContractContext;
 use App\Support\FeatureManifests;
 use App\Support\ShellTheme;
+use Filament\Auth\Http\Responses\Contracts\LogoutResponse;
 use Filament\FontProviders\LocalFontProvider;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -52,6 +55,9 @@ class ClientPanelProvider extends PanelProvider
 {
     public function boot(): void
     {
+        // Both panels end sign-out on the "You were signed out" page (Figma 27:175).
+        $this->app->bind(LogoutResponse::class, SignedOutResponse::class);
+
         // The session version at sign-in, so deactivation ends every session signed in before it.
         Event::listen(SignedIn::class, static function (SignedIn $login): void {
             if ($login->guard === 'web') {
@@ -117,6 +123,7 @@ class ClientPanelProvider extends PanelProvider
             ->font(ShellTheme::FONT, provider: LocalFontProvider::class)
             ->viteTheme(ShellTheme::PORTAL_THEME)
             ->login(Login::class)
+            ->routes(fn () => Route::get('/signed-out', SignedOutController::class)->name('auth.signed-out'))
             // Each feature declares its own pages and resources in app/Features.
             ->pages(array_keys($features->clientPages()))
             ->authenticatedRoutes(function (): void {

@@ -2,6 +2,7 @@
 
 use App\Auth\ClientInvitations;
 use App\Auth\Notifications\ClientInvited;
+use App\Auth\TermsAcceptance;
 use App\Branding\SignInBrand;
 use App\Enums\ContractStatus;
 use App\Filament\Auth\ResetPassword;
@@ -80,6 +81,23 @@ describe('staff screens', function () {
 
         submitToLivewire($this, $step->json('components.0.snapshot'), $token, ['data.multiFactor.app.code' => totp($staff)])->assertOk();
         $this->assertAuthenticated('staff');
+    });
+});
+
+describe('signed-out page', function () {
+    it('shows no data and links back to sign-in, on both panels', function () {
+        $this->get('/admin/signed-out')->assertOk()->assertSee('You were signed out')->assertSee('Sign in again')->assertSee('Contract portal · Staff')
+            ->assertSee('href="'.url('/admin').'"', false)->assertDontSee('Alpha Uniforms');
+        $this->get('/signed-out')->assertOk()->assertSee('You were signed out')->assertSee('Run by Southern Uniforms')->assertSee('href="'.url('/login').'"', false)
+            ->assertDontSee('Alpha Uniforms');
+    });
+
+    it('sends a signed-out person there after the logout request', function () {
+        $this->actingAs(staffMember(mfa: false), 'staff');
+        $this->post('/admin/logout')->assertRedirect(url('/admin/signed-out'));
+
+        $this->actingAs(clientWorld()['eastUser']->user, 'web');
+        $this->post('/logout')->assertRedirect(url('/signed-out'));
     });
 });
 
@@ -190,16 +208,35 @@ describe('invitation pages', function () {
     it('shows the accept page beside the contract brand with the expiry date, and never another contract’s brand', function () {
         $url = inviteLinkForAlpha();
 
-        $this->get($url)->assertOk()->assertSee('data-test="auth-brand-panel"', false)->assertSee('Alpha Uniforms')->assertSee('You are invited')->assertSee('Set your password')
+        $this->get($url)->assertOk()->assertSee('data-test="auth-brand-panel"', false)->assertSee('Alpha Uniforms')->assertSee('You’re invited')->assertSee('Set up your account')->assertSee('Create account')
             ->assertSee('This invite expires on '.now()->addHours(72)->timezone('Australia/Sydney')->format('d/m/Y'))
             ->assertDontSee('Bravo Uniforms');
+    });
+
+    it('names who invited the person, shows their own email read-only and asks for the terms', function () {
+        $url = inviteLinkForAlpha();
+
+        $this->get($url)->assertOk()->assertSee('data-test="invite-inviter"', false)->assertSee('Southern Uniforms invited you')
+            ->assertSee('ada@example.test')->assertSee('I agree to the portal terms and privacy notice')->assertSee('data-test="password-strength"', false);
+    });
+
+    it('refuses the account without the terms tick, and records the acceptance when ticked', function () {
+        $url = inviteLinkForAlpha();
+        $body = ['password' => 'a long passphrase for ada', 'password_confirmation' => 'a long passphrase for ada'];
+
+        $this->post($url, $body)->assertSessionHasErrors('terms');
+        expect(User::query()->where('email', 'ada@example.test')->value('activated_at'))->toBeNull();
+
+        $this->post($url, [...$body, 'terms' => '1'])->assertRedirect('/login');
+        $user = User::query()->where('email', 'ada@example.test')->firstOrFail();
+        expect($user->activated_at)->not->toBeNull()->and($user->terms_accepted_at)->not->toBeNull()->and($user->terms_version)->toBe(TermsAcceptance::VERSION);
     });
 
     it('shows the expired page branded, with the ask-for-a-new-link button', function () {
         $url = inviteLinkForAlpha();
         $this->travel(80)->hours();
 
-        $this->get($url)->assertOk()->assertSee('This link has expired')->assertSee('Send me a new link')->assertSee('Alpha Uniforms');
+        $this->get($url)->assertOk()->assertSee('This invite link has expired')->assertSee('Send me a new invite')->assertSee('Alpha Uniforms');
     });
 
     it('shows a bad or tampered link on the plain Southern Uniforms page with no contract named', function () {

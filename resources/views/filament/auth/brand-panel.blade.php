@@ -22,7 +22,7 @@
         </span>
     </div>
     <div class="su-split-welcome">
-        <h2>Welcome to your uniform portal</h2>
+        <h2>{{ $brand->isCustom ? 'Uniforms for the '.$brand->name.' team' : 'Welcome to your uniform portal' }}</h2>
         <p>Order your staff uniform, see your allowance and track deliveries.</p>
         <ul>
             @foreach (['Order within your allowance', 'Track every order to your door', 'Approvals in one place'] as $point)

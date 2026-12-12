@@ -2,6 +2,7 @@
 
 use App\Auth\ClientPermissions as P;
 use App\Auth\Notifications\ClientInvited;
+use App\Auth\TermsAcceptance;
 use App\ContractEngine\AccountAddresses;
 use App\ContractEngine\ContractParts;
 use App\ContractEngine\ContractPublisher;
@@ -123,7 +124,7 @@ it('takes a new client from a staff-created contract to a signed-up employee', f
     auth('staff')->logout();
     app(ContractContext::class)->clear();
     $this->get($adminLink)->assertOk();
-    $this->post($adminLink, ['password' => $password, 'password_confirmation' => $password])->assertRedirect('/login');
+    $this->post($adminLink, ['password' => $password, 'password_confirmation' => $password, 'terms' => '1'])->assertRedirect('/login');
     expect($adminUser->fresh()->activated_at)->not->toBeNull()->and(Hash::check($password, $adminUser->fresh()->password))->toBeTrue();
 
     // 5. The admin, signed in to the client portal, builds a role and invites an employee.
@@ -132,11 +133,8 @@ it('takes a new client from a staff-created contract to a signed-up employee', f
     expect($admin->is_main_admin)->toBeTrue()->and($admin->account_id)->toBe($head->id);
     actAs($admin);
     app(ContractContext::class)->clear();
-    $this->get('/')->assertRedirect('/terms'); // a first sign-in starts with the terms; the portal's middleware puts the request in the admin's contract
-    // Livewire::test() skips the route middleware that real Livewire requests run, so the context is set here.
-    app(ContractContext::class)->set($contract);
-    Livewire::test(AcceptTerms::class)->call('accept');
-    app(ContractContext::class)->clear();
+    // The terms were ticked on the invitation page, so the portal goes straight on to the authenticator.
+    expect(app(TermsAcceptance::class)->hasAccepted($adminUser->fresh()))->toBeTrue();
     // The portal then asks for authenticator-app MFA. The enrolment is saved through the panel's own provider, as its set-up page does.
     $this->get('/')->assertRedirect('/multi-factor-authentication/set-up');
     Filament::getPanel('portal')->getMultiFactorAuthenticationProviders()['app']->saveSecret($adminUser->fresh(), 'JBSWY3DPEHPK3PXP');
@@ -166,7 +164,7 @@ it('takes a new client from a staff-created contract to a signed-up employee', f
     // 6. The employee accepts.
     auth('web')->logout();
     app(ContractContext::class)->clear();
-    $this->post($employeeLink, ['password' => $password, 'password_confirmation' => $password])->assertRedirect('/login');
+    $this->post($employeeLink, ['password' => $password, 'password_confirmation' => $password, 'terms' => '1'])->assertRedirect('/login');
 
     $employee = inContract($contract, fn () => Membership::query()->where('user_id', $employeeUser->id)->sole());
     expect($employeeUser->fresh()->activated_at)->not->toBeNull()

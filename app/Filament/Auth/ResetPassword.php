@@ -5,11 +5,15 @@ namespace App\Filament\Auth;
 use App\Audit\StaffAudit;
 use App\Auth\PanelAccess;
 use DanHarrin\LivewireRateLimiting\Exceptions\TooManyRequestsException;
+use Filament\Actions\Action;
 use Filament\Auth\Http\Responses\Contracts\PasswordResetResponse;
 use Filament\Auth\Pages\PasswordReset\ResetPassword as FilamentResetPassword;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
+use Filament\Schemas\Components\View;
+use Filament\Schemas\Schema;
 use Filament\Support\Components\Attributes\Exposed;
+use Filament\Support\Components\Attributes\Unexposed;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\CanResetPassword;
@@ -32,6 +36,24 @@ class ResetPassword extends FilamentResetPassword
     public function getHeading(): string|Htmlable
     {
         return 'Choose a new password';
+    }
+
+    /** Figma 26:560: the new password, a strength hint (browser only), then the confirmation. The email is the signed link's, shown above. */
+    #[Unexposed]
+    public function form(Schema $schema): Schema
+    {
+        return $schema->components([
+            $this->getEmailFormComponent(),
+            $this->getPasswordFormComponent()->label('New password'),
+            View::make('filament.auth.password-strength'),
+            $this->getPasswordConfirmationFormComponent()->label('Confirm new password'),
+        ]);
+    }
+
+    #[Unexposed]
+    public function getResetPasswordFormAction(): Action
+    {
+        return parent::getResetPasswordFormAction()->label('Save and sign in');
     }
 
     public function getSubheading(): string|Htmlable|null

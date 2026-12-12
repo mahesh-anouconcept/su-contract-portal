@@ -13,6 +13,7 @@ use App\Filament\Auth\ResetPassword;
 use App\Filament\Auth\SetUpAuthenticator;
 use App\Filament\Staff\Pages\ContractHub;
 use App\Http\Controllers\OldSignInAddressController;
+use App\Http\Controllers\SignedOutController;
 use App\Http\Middleware\RedirectOldContractIds;
 use App\Http\Middleware\UsePanelGuard;
 use App\Lunar\Console\MakePanelUser;
@@ -142,7 +143,10 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
             // /admin/login (the old address) permanently redirects to /admin.
             ->login(Login::class)
             ->loginRouteSlug('/')
-            ->routes(fn () => Route::get('/login', OldSignInAddressController::class)->name('auth.login-old'))
+            ->routes(function (): void {
+                Route::get('/login', OldSignInAddressController::class)->name('auth.login-old');
+                Route::get('/signed-out', SignedOutController::class)->name('auth.signed-out');
+            })
             ->homeUrl(fn (): string => route('filament.'.PanelAccess::STAFF_PANEL.'.pages.dashboard'))
             ->authenticatedRoutes(fn () => ContractHub::registerOldAddress())
             ->passwordReset(RequestPasswordReset::class, ResetPassword::class)

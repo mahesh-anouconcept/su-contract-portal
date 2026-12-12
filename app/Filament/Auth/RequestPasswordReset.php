@@ -52,7 +52,7 @@ class RequestPasswordReset extends FilamentRequestPasswordReset
     {
         $minutes = (int) config('auth.passwords.'.Filament::getAuthPasswordBroker().'.expire', 60);
 
-        return 'Enter your work email. If it matches an account, we will send a reset link. The link works for '.$minutes.' minutes and only once.';
+        return 'Enter your work email. If it matches an account, we’ll send a reset link. The link works for '.$minutes.' minutes and only once.';
     }
 
     #[Exposed]

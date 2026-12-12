@@ -49,14 +49,14 @@ it('invites a person, who sets a password once and is then activated', function 
     guest();
 
     $this->get($url)->assertOk()->assertSee('password', false);
-    $this->post($url, ['password' => CLIENT_PASSWORD, 'password_confirmation' => CLIENT_PASSWORD])->assertRedirect('/login');
+    $this->post($url, ['password' => CLIENT_PASSWORD, 'password_confirmation' => CLIENT_PASSWORD, 'terms' => '1'])->assertRedirect('/login');
 
     $user = User::find($m->user_id);
     expect($user->activated_at)->not->toBeNull()
         ->and(Hash::check(CLIENT_PASSWORD, $user->password))->toBeTrue();
 
     $this->get($url)->assertNotFound();
-    $this->post($url, ['password' => 'another long passphrase', 'password_confirmation' => 'another long passphrase'])->assertNotFound();
+    $this->post($url, ['password' => 'another long passphrase', 'password_confirmation' => 'another long passphrase', 'terms' => '1'])->assertNotFound();
 });
 
 it('refuses a tampered link or one pointed at another contract', function () {

@@ -9,6 +9,7 @@ use App\Branding\SignInBrand;
 use App\Security\SecurityAlerts;
 use App\Security\SecurityEvents;
 use DanHarrin\LivewireRateLimiting\Exceptions\TooManyRequestsException;
+use Filament\Actions\Action;
 use Filament\Auth\Http\Responses\Contracts\LoginResponse;
 use Filament\Auth\Pages\Login as FilamentLogin;
 use Filament\Facades\Filament;
@@ -129,6 +130,12 @@ class Login extends FilamentLogin
         $field = parent::getEmailFormComponent();
 
         return $field instanceof TextInput ? $field->label('Work email') : $field;
+    }
+
+    /** The code step's button (Figma 26:49, 27:258): "Verify and continue" for staff, "Verify" for clients. */
+    protected function getMultiFactorAuthenticateFormAction(): Action
+    {
+        return parent::getMultiFactorAuthenticateFormAction()->label($this->isStaffPanel() ? 'Verify and continue' : 'Verify');
     }
 
     private function isStaffPanel(): bool

@@ -195,6 +195,7 @@ final class ClientInvitations
             }
 
             $user->forceFill(['password' => $password, 'activated_at' => now()])->save();
+            app(TermsAcceptance::class)->accept($user); // the tick on the set-up page, checked by the form request; audited like any acceptance
             $invitation->forceFill(['used_at' => now()])->save();
             app(Allowances::class)->start($membership); // Task 12A: their allowance starts now
 
