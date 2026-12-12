@@ -11,6 +11,7 @@ use App\Enums\OrderState;
 use App\Lunar\Cart\CartRefused;
 use App\Lunar\Cart\ContractCart;
 use App\Models\Membership;
+use App\Models\OrderBatch;
 use App\Models\OrderDetail;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -168,7 +169,10 @@ final class BulkOrders
                     $this->cart->add($item['variant_id'], $item['quantity']);
                 }
 
-                return [$this->checkout->place($wearer->getKey(), $choice->key, $fields, $key), false];
+                $placed = $this->checkout->place($wearer->getKey(), $choice->key, $fields, $key);
+                $this->stamp($placed, $me, $batchKey);
+
+                return [$placed, false];
             });
 
             if ($again) {
@@ -192,6 +196,23 @@ final class BulkOrders
 
             return $this->failed($name, 'This order could not be placed because of a problem on our side. Check My orders before trying again.');
         }
+    }
+
+    /** Puts the order in this submit's batch (made on the first order placed), so the whole batch shares one comment thread. */
+    private function stamp(OrderDetail $order, Membership $me, string $batchKey): void
+    {
+        $batch = OrderBatch::query()->where('batch_key', $batchKey)->first();
+
+        if ($batch === null) {
+            $batch = new OrderBatch;
+            $batch->forceFill(['placed_by_membership_id' => $me->getKey(), 'batch_key' => $batchKey])->save();
+        }
+
+        if ($batch->placed_by_membership_id !== $me->getKey()) {
+            throw new OrderRefused('This page is no longer valid. Reload it and try again.');
+        }
+
+        $order->forceFill(['order_batch_id' => $batch->getKey()])->save();
     }
 
     /**
