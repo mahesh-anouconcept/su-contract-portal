@@ -336,6 +336,19 @@
     color: var(--text-primary);
 }
 
+/* Terms and privacy text on the invitation page: two quiet, expandable sections above the tick. */
+.su-terms { display: grid; gap: 8px; }
+.su-legal {
+    border: 1px solid var(--border-default);
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 13px;
+    line-height: 18px;
+}
+.su-legal summary { cursor: pointer; font-weight: 500; color: var(--text-primary); }
+.su-legal .sf-prose { max-height: 240px; overflow-y: auto; margin-top: 8px; color: var(--text-secondary, inherit); }
+.su-legal h3 { font-weight: 600; margin-top: 8px; }
+
 /* The authenticator set-up modal (Figma 26:86): a framed QR code, the key in a quiet box, six code boxes, recovery codes as chips. */
 .fi-modal-window img[alt] {
     padding: 8px;

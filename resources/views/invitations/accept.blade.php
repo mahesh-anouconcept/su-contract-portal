@@ -57,6 +57,18 @@
 
         @if ($client)
             <div class="su-terms">
+                <details class="su-legal" data-test="invite-terms-text">
+                    <summary>Read the portal terms</summary>
+                    <div class="sf-prose">
+                        @include('filament.client.terms-text', ['privacyUrl' => null])
+                        <p class="sf-muted" data-test="invite-terms-version">Version {{ $termsVersion }}</p>
+                    </div>
+                </details>
+                <details class="su-legal" data-test="invite-privacy-text">
+                    <summary>Read the privacy notice</summary>
+                    <div class="sf-prose">@include('filament.client.privacy-text')</div>
+                </details>
+                <input type="hidden" name="terms_version" value="{{ $termsVersion }}">
                 <label class="su-terms-row">
                     <input type="checkbox" name="terms" value="1" required class="fi-checkbox-input" data-test="invite-terms" @checked(old('terms'))>
                     <span>I agree to the portal terms and privacy notice</span>

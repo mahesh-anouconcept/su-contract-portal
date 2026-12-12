@@ -124,7 +124,7 @@ it('takes a new client from a staff-created contract to a signed-up employee', f
     auth('staff')->logout();
     app(ContractContext::class)->clear();
     $this->get($adminLink)->assertOk();
-    $this->post($adminLink, ['password' => $password, 'password_confirmation' => $password, 'terms' => '1'])->assertRedirect('/login');
+    $this->post($adminLink, ['password' => $password, 'password_confirmation' => $password, 'terms' => '1', 'terms_version' => TermsAcceptance::VERSION])->assertRedirect('/login');
     expect($adminUser->fresh()->activated_at)->not->toBeNull()->and(Hash::check($password, $adminUser->fresh()->password))->toBeTrue();
 
     // 5. The admin, signed in to the client portal, builds a role and invites an employee.
@@ -164,7 +164,7 @@ it('takes a new client from a staff-created contract to a signed-up employee', f
     // 6. The employee accepts.
     auth('web')->logout();
     app(ContractContext::class)->clear();
-    $this->post($employeeLink, ['password' => $password, 'password_confirmation' => $password, 'terms' => '1'])->assertRedirect('/login');
+    $this->post($employeeLink, ['password' => $password, 'password_confirmation' => $password, 'terms' => '1', 'terms_version' => TermsAcceptance::VERSION])->assertRedirect('/login');
 
     $employee = inContract($contract, fn () => Membership::query()->where('user_id', $employeeUser->id)->sole());
     expect($employeeUser->fresh()->activated_at)->not->toBeNull()

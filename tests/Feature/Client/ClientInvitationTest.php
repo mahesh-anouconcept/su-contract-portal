@@ -3,6 +3,7 @@
 use App\Auth\ClientAccessRefused;
 use App\Auth\ClientInvitations;
 use App\Auth\Notifications\ClientInvited;
+use App\Auth\TermsAcceptance;
 use App\Enums\ContractStatus;
 use App\Models\Membership;
 use App\Models\User;
@@ -49,7 +50,7 @@ it('invites a person, who sets a password once and is then activated', function 
     guest();
 
     $this->get($url)->assertOk()->assertSee('password', false);
-    $this->post($url, ['password' => CLIENT_PASSWORD, 'password_confirmation' => CLIENT_PASSWORD, 'terms' => '1'])->assertRedirect('/login');
+    $this->post($url, ['password' => CLIENT_PASSWORD, 'password_confirmation' => CLIENT_PASSWORD, 'terms' => '1', 'terms_version' => TermsAcceptance::VERSION])->assertRedirect('/login');
 
     $user = User::find($m->user_id);
     expect($user->activated_at)->not->toBeNull()

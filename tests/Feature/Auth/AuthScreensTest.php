@@ -10,6 +10,7 @@ use App\Models\Account;
 use App\Models\ClientRole;
 use App\Models\Contract;
 use App\Models\User;
+use App\Models\UserInvitation;
 use App\Support\ContractContext;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\RateLimiter;
@@ -227,10 +228,45 @@ describe('invitation pages', function () {
         $this->post($url, $body)->assertSessionHasErrors('terms');
         expect(User::query()->where('email', 'ada@example.test')->value('activated_at'))->toBeNull();
 
-        $this->post($url, [...$body, 'terms' => '1'])->assertRedirect('/login');
+        $this->post($url, [...$body, 'terms' => '1', 'terms_version' => TermsAcceptance::VERSION])->assertRedirect('/login');
         $user = User::query()->where('email', 'ada@example.test')->firstOrFail();
         expect($user->activated_at)->not->toBeNull()->and($user->terms_accepted_at)->not->toBeNull()->and($user->terms_version)->toBe(TermsAcceptance::VERSION);
     });
+
+    it('shows the terms and privacy text and their version on the page, and records that version', function () {
+        $url = inviteLinkForAlpha();
+
+        $this->get($url)->assertOk()->assertSee('data-test="invite-terms-text"', false)->assertSee('Using this portal')->assertSee('Orders and payment')
+            ->assertSee('data-test="invite-privacy-text"', false)->assertSee('What we keep')->assertSee('Who can see it')
+            ->assertSee('Version '.TermsAcceptance::VERSION)->assertSee('name="terms_version" value="'.TermsAcceptance::VERSION.'"', false);
+
+        $this->post($url, ['password' => 'a long passphrase for ada', 'password_confirmation' => 'a long passphrase for ada', 'terms' => '1', 'terms_version' => TermsAcceptance::VERSION])->assertRedirect('/login');
+        expect(User::query()->where('email', 'ada@example.test')->value('terms_version'))->toBe(TermsAcceptance::VERSION);
+    });
+
+    it('refuses the account when the terms version sent is missing or is not the current one', function () {
+        $url = inviteLinkForAlpha();
+        $body = ['password' => 'a long passphrase for ada', 'password_confirmation' => 'a long passphrase for ada', 'terms' => '1'];
+
+        $this->post($url, $body)->assertSessionHasErrors('terms_version');
+        $this->post($url, [...$body, 'terms_version' => '2020-01'])->assertSessionHasErrors('terms_version');
+        expect(User::query()->where('email', 'ada@example.test')->value('activated_at'))->toBeNull();
+    });
+
+    it('shows used, revoked and held links on the plain page with no contract name, logo or colour', function (string $state) {
+        $url = inviteLinkForAlpha();
+        preg_match('#/invitation/(\d+)/#', $url, $found);
+        $contract = Contract::query()->findOrFail((int) $found[1]);
+        $invitation = inContract($contract, fn () => UserInvitation::query()->latest('id')->firstOrFail());
+        inContract($contract, fn () => $invitation->forceFill(match ($state) {
+            'used' => ['used_at' => now()],
+            'revoked' => ['revoked_at' => now()],
+            'held' => ['held_until_publish' => true],
+        })->save());
+
+        $this->get($url)->assertNotFound()->assertSee('This link is not valid')->assertSee('Run by Southern Uniforms')
+            ->assertDontSee('Alpha Uniforms')->assertDontSee('#1F3A8A', false)->assertDontSee('Contract logo', false)->assertDontSee('Alpha', false);
+    })->with(['used', 'revoked', 'held']);
 
     it('shows the expired page branded, with the ask-for-a-new-link button', function () {
         $url = inviteLinkForAlpha();

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Auth\ClientInvitations;
 use App\Auth\PanelAccess;
+use App\Auth\TermsAcceptance;
 use App\Enums\ContractStatus;
 use App\Http\Requests\Auth\AcceptClientInvitationRequest;
 use App\Models\Contract;
@@ -30,11 +31,11 @@ class ClientInvitationController extends Controller
 
     public function show(Request $request, int $contract, string $token): Response
     {
-        return $this->inContract($request, $contract, function () use ($token): Response {
+        return $this->inContract($request, $contract, function () use ($token): ?Response {
             $invitation = $this->invitations->current($token);
 
             return match (true) {
-                $invitation === null => $this->invalid(),
+                $invitation === null => null,
                 $invitation->hasExpired() => $this->expired($invitation, $token),
                 default => response()->view('invitations.accept', $this->acceptPage($invitation)),
             };
@@ -43,11 +44,11 @@ class ClientInvitationController extends Controller
 
     public function accept(Request $request, int $contract, string $token): Response|RedirectResponse
     {
-        return $this->inContract($request, $contract, function () use ($token): Response|RedirectResponse {
+        return $this->inContract($request, $contract, function () use ($token): Response|RedirectResponse|null {
             $invitation = $this->invitations->current($token);
 
             if ($invitation === null) {
-                return $this->invalid();
+                return null;
             }
 
             if ($invitation->hasExpired()) {
@@ -57,7 +58,7 @@ class ClientInvitationController extends Controller
             $password = app(AcceptClientInvitationRequest::class)->validated('password');
 
             if (! $this->invitations->accept($token, $password)) {
-                return $this->invalid();
+                return null;
             }
 
             return redirect()->to((string) filament()->getPanel(PanelAccess::CLIENT_PANEL)->getLoginUrl())
@@ -67,18 +68,23 @@ class ClientInvitationController extends Controller
 
     public function resend(Request $request, int $contract, string $token): Response
     {
-        return $this->inContract($request, $contract, fn (): Response => $this->invitations->resendExpired($token)
+        return $this->inContract($request, $contract, fn (): ?Response => $this->invitations->resendExpired($token)
             ? response()->view('invitations.resent')
-            : $this->invalid());
+            : null);
     }
 
-    /** @param Closure(): (Response|RedirectResponse) $callback */
+    /**
+     * Runs the callback inside the link's contract. A null result, a bad signature or an unusable contract
+     * all render "not valid" after the context is cleared, so that page never carries a contract's brand.
+     *
+     * @param  Closure(): (Response|RedirectResponse|null)  $callback
+     */
     private function inContract(Request $request, int $contractId, Closure $callback): Response|RedirectResponse
     {
         $contract = $request->hasValidSignature() ? Contract::query()->find($contractId) : null;
         $usable = $contract !== null && ! in_array($contract->status, [ContractStatus::Ended, ContractStatus::Archived], true);
 
-        return $usable ? $this->context->run($contract, $callback) : $this->invalid();
+        return ($usable ? $this->context->run($contract, $callback) : null) ?? $this->invalid();
     }
 
     /**
@@ -99,6 +105,7 @@ class ClientInvitationController extends Controller
         return [
             'client' => true,
             'expiresAt' => $invitation->expires_at,
+            'termsVersion' => TermsAcceptance::VERSION,
             'email' => $person?->user?->email,
             'inviter' => $inviter === null ? null : [
                 'initials' => collect(preg_split('/\s+/', trim($inviter)) ?: [])->filter()->take(2)->map(fn (string $word): string => mb_strtoupper(mb_substr($word, 0, 1)))->implode(''),
