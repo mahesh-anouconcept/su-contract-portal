@@ -126,10 +126,10 @@ class ContractList extends Page implements HasTable
                     ContractStatus::Ended->value => 'Ended',
                 ]),
             ])
-            ->recordUrl(fn (Contract $record): string => ContractBuilder::getUrl(['contract' => $record->id]))
+            ->recordUrl(fn (Contract $record): string => ContractHub::getUrl(['contract' => $record->id]))
             ->recordActions([
                 Action::make('open')->label('Open')->icon('heroicon-m-arrow-right')->color('gray')
-                    ->url(fn (Contract $record): string => ContractBuilder::getUrl(['contract' => $record->id])),
+                    ->url(fn (Contract $record): string => ContractHub::getUrl(['contract' => $record->id])),
             ])
             ->emptyStateHeading('No contracts yet')
             ->emptyStateDescription('Create the first one.')

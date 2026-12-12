@@ -1,0 +1,636 @@
+<?php
+
+namespace App\Filament\Staff\Pages;
+
+use App\Allowances\StaffActor as AllowanceStaffActor;
+use App\Auth\ClientInvitations;
+use App\Auth\PanelAccess;
+use App\Auth\PeopleCsvImport;
+use App\Auth\StaffContracts;
+use App\Branding\SignInBrand;
+use App\ContractEngine\AccountAddresses as AccountAddressesEngine;
+use App\ContractEngine\AccountTree;
+use App\ContractEngine\ContractSetupProgress;
+use App\ContractEngine\ContractVersions;
+use App\ContractEngine\TimeWindows;
+use App\Enums\ContractStatus;
+use App\Filament\Outcome;
+use App\Filament\Staff\Hub\OverviewCards;
+use App\Lunar\Models\ContractProduct;
+use App\Models\Account;
+use App\Models\ClientRole;
+use App\Models\Contract;
+use App\Models\ContractVersion;
+use App\Models\Membership;
+use App\Models\OrderDetail;
+use App\Support\ContractContext;
+use Filament\Actions\Action;
+use Filament\Facades\Filament;
+use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
+use Filament\Pages\Page;
+use Filament\Panel;
+use Filament\Schemas\Components\EmbeddedTable;
+use Filament\Schemas\Components\View;
+use Filament\Schemas\Schema;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Concerns\InteractsWithTable;
+use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Table;
+use Illuminate\Contracts\View\View as ViewContract;
+use Livewire\Attributes\Locked;
+use Livewire\Attributes\Url;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use Lunar\Admin\Models\Staff;
+use Override;
+
+/**
+ * One hub per contract (`/admin/contracts/{contract}/hub`): the header (name, status, version, "Invite
+ * people", the portal preview), and tabs for everything staff do to a contract. Overview and People
+ * are built here, on the engine classes the older pages use (AccountTree, AccountAddresses,
+ * ClientInvitations, ContractSetupProgress). Every other tab is a card that opens the existing page
+ * for this contract, shown only to a person who may open that page, so each tab asks for the same
+ * permission as the page it leads to.
+ *
+ * Safety: the contract id is locked; the contract context is set on the first request and on every
+ * Livewire request before any record loads, and only a contract the person may see is found (404
+ * otherwise). Account and person ids that come from the browser are read inside that contract, and
+ * the engine checks the permission again on every write.
+ */
+class ContractHub extends Page implements HasTable
+{
+    use InteractsWithTable;
+
+    #[Locked]
+    public int $contractId = 0;
+
+    #[Url(as: 'tab')]
+    public string $tab = 'overview';
+
+    /** The account whose switches the side panel shows (read inside this contract on every use). */
+    public int $selected = 0;
+
+    protected static ?string $slug = 'contracts/hub';
+
+    protected static ?string $title = 'Contract hub';
+
+    protected static bool $shouldRegisterNavigation = false;
+
+    public static function getRoutePath(Panel $panel): string
+    {
+        return '/contracts/{contract}/hub';
+    }
+
+    public static function getRelativeRouteName(Panel $panel): string
+    {
+        return 'contract-hub';
+    }
+
+    public static function canAccess(): bool
+    {
+        return PanelAccess::staffCan(ContractList::VIEW_PERMISSION);
+    }
+
+    /** Names and emails of people need the same permission as the People directory */
+    public static function canSeePeople(): bool
+    {
+        return PeopleDirectory::canAccess();
+    }
+
+    public static function permits(string $permission): bool
+    {
+        return PanelAccess::staffCan($permission);
+    }
+
+    public function mount(string $contract): void
+    {
+        $found = ctype_digit($contract) ? StaffContracts::find((int) $contract) : null;
+        abort_if($found === null, 404);
+
+        $this->contractId = $found->id;
+        $this->enterContract();
+        $this->tab = array_key_exists($this->tab, $this->tabs()) ? $this->tab : 'overview';
+    }
+
+    public function hydrate(): void
+    {
+        abort_unless(static::canAccess(), 403);
+        $this->enterContract();
+    }
+
+    public function getTitle(): string
+    {
+        return $this->contract()->name;
+    }
+
+    public function getSubheading(): ?string
+    {
+        $contract = $this->contract();
+        $live = app(ContractVersions::class)->live();
+
+        return collect([
+            $contract->client_name,
+            $contract->status->label(),
+            $live === null ? 'No version live yet' : "Version {$live->number}, from ".$live->effective_from->timezone(TimeWindows::ZONE)->format('d/m/Y'),
+            $contract->ends_on === null ? null : 'ends '.$contract->ends_on->format('d/m/Y'),
+        ])->filter()->implode(' · ');
+    }
+
+    /** The hub draws its own header (Figma 16:3): contract tile, name, status, facts, and the actions. */
+    public function getHeader(): ?ViewContract
+    {
+        $contract = $this->contract();
+        $live = app(ContractVersions::class)->live();
+        $people = Membership::query()->where('is_recipient', false)->whereNull('left_on')->whereNull('deactivated_at')->count();
+        $accounts = Account::query()->count();
+        $facts = collect([
+            $live === null ? 'No version live yet' : "Version {$live->number} · effective ".$live->effective_from->timezone(TimeWindows::ZONE)->format('d/m/Y'),
+            number_format($people).' '.($people === 1 ? 'person' : 'people').' in '.number_format($accounts).' '.($accounts === 1 ? 'account' : 'accounts'),
+            $contract->ends_on === null ? 'ongoing, no end date' : 'ends '.$contract->ends_on->format('d/m/Y'),
+        ])->implode(' · ');
+
+        return view('filament.staff.hub.header', [
+            'contract' => $contract,
+            'facts' => $facts,
+            'initials' => collect(preg_split('/\s+/', trim($contract->name)) ?: [])->filter()->take(2)->map(fn (string $word): string => mb_strtoupper(mb_substr($word, 0, 1)))->implode(''),
+            'tile' => $contract->brand_primary ?? '#242256',
+            'actions' => $this->getCachedHeaderActions(),
+        ]);
+    }
+
+    /**
+     * The top bar's trail for this page, "Contracts › name" (read from the address; only a contract the
+     * person may see gives a name). Null when the address names no such contract.
+     *
+     * @return array{label: string, url: string, current: string}|null
+     */
+    public static function trail(?string $contract): ?array
+    {
+        $found = $contract !== null && ctype_digit($contract) ? StaffContracts::find((int) $contract) : null;
+
+        return $found === null ? null : ['label' => 'Contracts', 'url' => ContractList::getUrl(), 'current' => $found->name];
+    }
+
+    public function getBreadcrumbs(): array
+    {
+        return [ContractList::getUrl() => 'Contracts', $this->contract()->name];
+    }
+
+    /** @return array<string, array{label: string, url: string|null}> every tab this person may open: key => label, and the page it opens (null: built here) */
+    public function tabs(): array
+    {
+        $tabs = ['overview' => ['label' => 'Overview', 'url' => null]];
+
+        if (AccountsPage::canAccess()) {
+            $tabs['people'] = ['label' => 'Accounts & people', 'url' => null];
+        }
+
+        foreach ([
+            'catalogue' => ['Catalogue & prices', ContractCatalogue::canAccess()],
+            'allowances' => ['Allowances', AllowanceSetup::canAccess() || PeopleAllowances::canAccess()],
+            'orders' => ['Orders', OrdersDesk::canAccess()],
+            'invoices' => ['Invoices', InvoicesPage::canAccess()],
+            'addresses' => ['Addresses', AccountAddresses::canAccess() || PeopleAddresses::canAccess()],
+            'branding' => ['Branding', ContractBrandPage::canAccess()],
+            'emails' => ['Emails', ContractEmailsPage::canAccess()],
+            'history' => ['History', ContractVersionHistory::canAccess()],
+        ] as $key => [$label, $allowed]) {
+            if ($allowed) {
+                $tabs[$key] = ['label' => $label, 'url' => null];
+            }
+        }
+
+        return $tabs;
+    }
+
+    /** @return array<string, int> the number shown beside a tab: people, products and orders in this contract */
+    private function tabCounts(): array
+    {
+        return array_filter([
+            'people' => Membership::query()->where('is_recipient', false)->whereNull('left_on')->whereNull('deactivated_at')->count(),
+            'catalogue' => ContractProduct::query()->count(),
+            'orders' => OrderDetail::query()->count(),
+        ]);
+    }
+
+    public function setTab(string $tab): void
+    {
+        if (array_key_exists($tab, $this->tabs())) {
+            $this->tab = $tab;
+        }
+    }
+
+    #[Override]
+    public function content(Schema $schema): Schema
+    {
+        $tab = array_key_exists($this->tab, $this->tabs()) ? $this->tab : 'overview';
+
+        return $schema->components([
+            View::make('filament.staff.hub.tabs')->viewData(fn (): array => ['tabs' => $this->tabs(), 'active' => $tab, 'counts' => $this->tabCounts()]),
+            match ($tab) {
+                'people' => View::make('filament.staff.hub.accounts')->viewData(fn (): array => $this->accountsView()),
+                'overview' => View::make('filament.staff.hub.overview')->viewData(fn (): array => $this->overviewView()),
+                default => View::make('filament.staff.hub.links')->viewData(fn (): array => $this->linksView($tab)),
+            },
+            $tab === 'people' && self::canSeePeople() ? EmbeddedTable::make() : View::make('filament.staff.choose-contract-modals'),
+        ]);
+    }
+
+    /** @return list<Action> */
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('previewPortal')
+                ->label('Preview portal')->icon('heroicon-m-eye')->color('gray')
+                ->visible(fn (): bool => $this->portalUrl() !== null)
+                ->url(fn (): ?string => $this->portalUrl())->openUrlInNewTab(),
+            Action::make('editRules')
+                ->label('Edit rules')->icon('heroicon-m-pencil-square')->color('gray')
+                ->visible(fn (): bool => ContractBuilder::canAccess())
+                ->url(fn (): string => ContractBuilder::getUrl(['contract' => $this->contractId])),
+            $this->importAction(),
+            Action::make('invitePeople')
+                ->label('Invite people')->icon('heroicon-m-user-plus')
+                ->visible(fn (): bool => self::permits(ClientInvitations::STAFF_PERMISSION))
+                ->modalHeading('Invite a person')
+                ->modalDescription('They get an email to set a password. To invite many people at once, use “Import people”.')
+                ->schema([
+                    TextInput::make('name')->label('Their name')->required()->maxLength(255),
+                    TextInput::make('email')->label('Their email')->email()->required()->maxLength(255),
+                    Select::make('account_id')->label('Their account')->options(fn (): array => $this->signInAccounts())
+                        ->default(fn (): ?int => app(AccountTree::class)->headOffice()?->getKey())->required()->searchable(),
+                    Select::make('role')->label('Their role')->options(fn (): array => $this->roleOptions())->required()
+                        ->helperText('A contract has one main admin. The main admin then invites their own people.'),
+                ])
+                ->action(function (array $data): void {
+                    $contract = $this->openContract();
+                    $name = trim((string) preg_replace('/\p{Cc}/u', '', (string) $data['name']));
+                    $email = mb_strtolower(trim((string) $data['email']));
+
+                    Outcome::run(fn () => $data['role'] === 'main'
+                        ? app(ClientInvitations::class)->inviteMainAdmin($contract, $name, $email, (int) $data['account_id'], $this->staff())
+                        : app(ClientInvitations::class)->inviteNewByStaff($contract, $name, $email, (int) $data['account_id'], (int) $data['role'], $this->staff(), true),
+                        'Invitation sent');
+                }),
+        ];
+    }
+
+    private function importAction(): Action
+    {
+        return Action::make('importPeople')
+            ->label('Import people')->icon('heroicon-m-arrow-up-tray')->color('gray')
+            ->visible(fn (): bool => self::permits(ClientInvitations::STAFF_PERMISSION))
+            ->modalHeading('Import people from a CSV file')
+            ->modalDescription('Columns: name, email, account and (optional) role. “account” is a name from this contract, such as East or Head office › East. Up to '.PeopleCsvImport::MAX_ROWS.' people, 256 KB. Each row is checked on its own.')
+            ->schema([
+                FileUpload::make('file')->label('CSV file')->required()->storeFiles(false)
+                    ->acceptedFileTypes(['text/csv', 'text/plain', 'application/csv', 'application/vnd.ms-excel'])
+                    ->maxSize((int) (PeopleCsvImport::MAX_BYTES / 1024)),
+                Toggle::make('send')->label('Send invitations now')->default(fn (): bool => $this->contract()->status === ContractStatus::Live)
+                    ->helperText('Off: people are added and wait. Send each invitation later from the People list.'),
+            ])
+            ->action(function (array $data): void {
+                $file = $data['file'] ?? null;
+                $file = is_array($file) ? (array_values($file)[0] ?? null) : $file;
+                abort_unless($file instanceof TemporaryUploadedFile, 422);
+
+                $report = null;
+                $ran = Outcome::run(function () use ($file, $data, &$report): void {
+                    $report = app(PeopleCsvImport::class)->import($this->openContract(), (string) file_get_contents($file->getRealPath()), (bool) ($data['send'] ?? false), $this->staff());
+                }, 'Import finished');
+
+                if ($ran && $report !== null) {
+                    $this->reportImport($report);
+                }
+            });
+    }
+
+    /** @param array{created: int, invited: int, errors: list<array{row: int, message: string}>} $report */
+    private function reportImport(array $report): void
+    {
+        $lines = array_map(fn (array $error): string => 'Row '.$error['row'].': '.$error['message'], array_slice($report['errors'], 0, 20));
+
+        if (count($report['errors']) > 20) {
+            $lines[] = '… and '.(count($report['errors']) - 20).' more.';
+        }
+
+        $note = Notification::make()
+            ->title($report['created'].' '.($report['created'] === 1 ? 'person' : 'people').' added'.($report['invited'] > 0 ? ', '.$report['invited'].' invited' : ''))
+            ->body($lines === [] ? null : implode("\n", $lines))
+            ->persistent();
+
+        ($report['errors'] === [] ? $note->success() : $note->warning())->send();
+    }
+
+    public function table(Table $table): Table
+    {
+        return $table
+            ->query(fn () => Membership::query()->with(['user', 'account', 'role'])->where('is_recipient', false)
+                ->when(! self::canSeePeople(), fn ($query) => $query->whereIn('id', [])))
+            ->heading('People')
+            ->defaultSort('id', 'desc')
+            ->paginated([25, 50])
+            ->defaultPaginationPageOption(25)
+            ->columns([
+                TextColumn::make('user.name')->label('Name')->weight('medium')->searchable(),
+                TextColumn::make('user.email')->label('Email')->searchable(),
+                TextColumn::make('account.name')->label('Account'),
+                TextColumn::make('role.name')->label('Role')->state(fn (Membership $record): string => $record->is_main_admin ? 'Main admin' : (string) $record->role?->name),
+                TextColumn::make('status')->label('Status')->badge()
+                    ->state(fn (Membership $record): string => match (true) {
+                        $record->left_on !== null => 'Left '.$record->left_on->format('d/m/Y'),
+                        ! $record->isActive() => 'Deactivated',
+                        $record->user?->getAttribute('activated_at') === null => 'Invitation pending',
+                        default => 'Active',
+                    })
+                    ->color(fn (string $state): string => match (true) {
+                        $state === 'Active' => 'success',
+                        $state === 'Invitation pending' => 'warning',
+                        default => 'gray',
+                    }),
+            ])
+            ->recordActions([
+                Action::make('sendInvitation')
+                    ->label('Send invitation')->icon('heroicon-m-envelope')->color('gray')
+                    ->authorize(fn (): bool => self::permits(ClientInvitations::STAFF_PERMISSION))
+                    ->visible(fn (Membership $record): bool => $record->isActive() && $record->left_on === null && $record->user?->getAttribute('activated_at') === null)
+                    ->requiresConfirmation()
+                    ->modalDescription('This sends a new link. Any earlier link stops working.')
+                    ->action(fn (Membership $record) => Outcome::run(fn () => app(ClientInvitations::class)->sendByStaff($this->openContract(), (int) $record->getKey(), $this->staff()), 'Invitation sent')),
+                Action::make('openPerson')->label('Open')->icon('heroicon-m-arrow-right')->color('gray')
+                    ->visible(fn (): bool => PersonRecord::canAccess())
+                    ->url(fn (Membership $record): string => PersonRecord::getUrl(['membership' => $record->id])),
+            ])
+            ->emptyStateHeading('Nobody here yet')
+            ->emptyStateDescription('Invite the main admin, or import a list of people.')
+            ->emptyStateIcon('heroicon-o-users');
+    }
+
+    // ---- accounts tree: row actions, mounted from the tree with the account id as an argument ----
+
+    public function addBranchAction(): Action
+    {
+        return Action::make('addBranch')
+            ->label('Add branch')->icon('heroicon-m-plus')
+            ->authorize(fn (): bool => self::permits(AccountTree::CREATE_PERMISSION))
+            ->modalHeading('Add a branch')
+            ->fillForm(fn (array $arguments): array => ['parent_id' => $arguments['account'] ?? app(AccountTree::class)->headOffice()?->getKey()])
+            ->schema([
+                TextInput::make('name')->label('Branch name')->required()->maxLength(100),
+                Select::make('parent_id')->label('Under')->options(fn (): array => app(AccountTree::class)->paths())->required()->searchable(),
+            ])
+            ->action(fn (array $data) => Outcome::run(fn () => app(AccountTree::class)->addBranch((int) $data['parent_id'], (string) $data['name'], $this->staff()), 'Branch added'));
+    }
+
+    public function renameAccountAction(): Action
+    {
+        return Action::make('renameAccount')
+            ->label('Rename')->icon('heroicon-m-pencil-square')
+            ->authorize(fn (): bool => self::permits(AccountTree::UPDATE_PERMISSION))
+            ->fillForm(fn (array $arguments): array => ['name' => $this->account($arguments)->name])
+            ->schema([TextInput::make('name')->label('Name')->required()->maxLength(100)])
+            ->action(fn (array $arguments, array $data) => Outcome::run(fn () => app(AccountTree::class)->rename($this->account($arguments)->id, (string) $data['name'], $this->staff()), 'Account renamed'));
+    }
+
+    public function moveAccountAction(): Action
+    {
+        return Action::make('moveAccount')
+            ->label('Move to')->icon('heroicon-m-arrows-pointing-out')
+            ->authorize(fn (): bool => self::permits(AccountTree::UPDATE_PERMISSION))
+            ->fillForm(fn (array $arguments): array => ['parent_id' => $this->account($arguments)->parent_id])
+            ->schema(fn (array $arguments): array => [
+                Select::make('parent_id')->label('Move under')->options(fn (): array => app(AccountTree::class)->moveTargets($this->account($arguments)->id))->required()->searchable(),
+            ])
+            ->action(fn (array $arguments, array $data) => Outcome::run(fn () => app(AccountTree::class)->move($this->account($arguments)->id, (int) $data['parent_id'], $this->staff()), 'Account moved'));
+    }
+
+    public function deactivateAccountAction(): Action
+    {
+        return Action::make('deactivateAccount')
+            ->label('Deactivate')->icon('heroicon-m-archive-box')->color('danger')
+            ->authorize(fn (): bool => self::permits(AccountTree::UPDATE_PERMISSION))
+            ->requiresConfirmation()
+            ->modalDescription('The branch stops appearing for ordering. It must have no branches or people under it. It can be restored from the recycle bin.')
+            ->action(fn (array $arguments) => Outcome::run(fn () => app(AccountTree::class)->deactivate($this->account($arguments)->id, $this->staff()), 'Account deactivated'));
+    }
+
+    public function selectAccount(int $accountId): void
+    {
+        abort_unless(self::permits(AccountsPage::VIEW_PERMISSION), 403);
+        $this->enterContract();
+        abort_if(Account::query()->whereKey($accountId)->doesntExist(), 404);
+        $this->selected = $accountId;
+    }
+
+    /** The "People can sign in under it" switch on one account of the tree. */
+    public function setSignIn(int $accountId, bool $allowed): void
+    {
+        abort_unless(self::permits(AccountAddressesEngine::PERMISSION), 403);
+        $this->enterContract();
+
+        $account = Account::query()->find($accountId); // this contract only: another contract's id finds nothing
+        abort_if($account === null, 404);
+
+        Outcome::run(fn () => app(AccountAddressesEngine::class)->setSubAgent($account, ! $allowed, $this->staff()), $allowed ? 'People can now sign in under this account' : 'This account is now a sub-agent');
+    }
+
+    // ---- views ----
+
+    /** @return array<string, mixed> */
+    private function overviewView(): array
+    {
+        $contract = $this->contract();
+        $staff = Filament::auth()->user();
+        $staff = $staff instanceof Staff ? $staff : null;
+        $cards = app(OverviewCards::class);
+        $admins = self::canSeePeople() ? Membership::query()->with('user')->where('is_main_admin', true)->whereNull('deactivated_at')->get() : collect();
+        $canReports = AllowanceStaffActor::allows($staff, StaffReports::PERMISSION);
+        $canInvoices = InvoicesPage::canAccess();
+        $canOrders = OrdersDesk::canAccess();
+        $thirty = $canReports ? $cards->thirtyDays($contract->id, $staff) : null;
+        $recent = $canOrders ? $cards->recentOrders($contract->id, $staff) : null;
+
+        return [
+            'progress' => app(ContractSetupProgress::class)->forCurrentContract(),
+            'publishedOn' => $cards->publishedOn(),
+            'kpis' => [
+                'thirty' => $thirty,
+                'allowance' => $canReports ? $cards->allowance($contract->id, $staff) : null,
+                'showAllowance' => $canReports,
+                'owed' => $canInvoices ? $cards->owed($contract->id, $staff) : null,
+            ],
+            'recent' => $recent,
+            'ordersUrl' => $canOrders ? $this->filtered(OrdersDesk::getUrl()) : null,
+            'rules' => $cards->rules(),
+            'rulesUrl' => ContractBuilder::canAccess() ? ContractBuilder::getUrl(['contract' => $this->contractId]) : null,
+            'billing' => $canInvoices ? $cards->billing() : [],
+            'showAdmins' => self::canSeePeople(),
+            'admins' => $admins->map(fn (Membership $admin): array => [
+                'name' => (string) $admin->user?->name,
+                'pending' => $admin->user?->getAttribute('activated_at') === null,
+            ])->all(),
+            'people' => Membership::query()->where('is_recipient', false)->whereNull('left_on')->whereNull('deactivated_at')->count(),
+            'accounts' => Account::query()->count(),
+            'contract' => $contract,
+            'attention' => $this->attention($staff, $cards),
+            'canInvite' => self::permits(ClientInvitations::STAFF_PERMISSION),
+            'accessUrl' => StaffContractAccessPage::canAccess() ? StaffContractAccessPage::getUrl() : null,
+        ];
+    }
+
+    /** @return list<array{tone: string, icon: string, title: string, note: string, label: string, tab: string, url?: string}> what needs doing in this contract, from what really exists in it */
+    private function attention(?Staff $staff, OverviewCards $cards): array
+    {
+        $rows = [];
+        $approvals = OrderApprovalsPage::canAccess() ? $cards->awaitingApproval($this->contractId, $staff) : 0;
+
+        if ($approvals > 0) {
+            $rows[] = ['tone' => 'warning', 'icon' => 'heroicon-o-check-circle', 'title' => $approvals.($approvals === 1 ? ' order is' : ' orders are').' waiting for approval', 'note' => 'They stay on hold until someone decides', 'label' => 'Review', 'tab' => 'orders', 'url' => $this->filtered(OrderApprovalsPage::getUrl())];
+        }
+
+        $noAddress = Account::query()->whereNull('address_line_one')->count();
+        $waiting = Membership::query()->with('user')->where('is_recipient', false)->whereNull('left_on')->whereNull('deactivated_at')->get()
+            ->filter(fn (Membership $person): bool => $person->user?->getAttribute('activated_at') === null)->count();
+
+        if (! Membership::query()->where('is_main_admin', true)->whereNull('deactivated_at')->exists()) {
+            $rows[] = ['tone' => 'warning', 'icon' => 'heroicon-m-user-plus', 'title' => 'No main admin yet', 'note' => 'Nobody at the client can sign in until one is invited', 'label' => 'Invite', 'tab' => 'people'];
+        }
+
+        if ($noAddress > 0) {
+            $rows[] = ['tone' => 'info', 'icon' => 'heroicon-m-map-pin', 'title' => $noAddress.($noAddress === 1 ? ' account has' : ' accounts have').' no delivery address', 'note' => 'Orders can’t be sent there until one is added', 'label' => 'Add addresses', 'tab' => 'addresses'];
+        }
+
+        if ($waiting > 0) {
+            $rows[] = ['tone' => 'violet', 'icon' => 'heroicon-m-envelope', 'title' => $waiting.($waiting === 1 ? ' person has' : ' people have').' not accepted an invitation', 'note' => 'Send the invitation again from the People list', 'label' => 'Open', 'tab' => 'people'];
+        }
+
+        return $rows;
+    }
+
+    /** @return array<string, mixed> */
+    private function accountsView(): array
+    {
+        $accounts = Account::query()->orderBy('name')->get();
+        $byParent = $accounts->groupBy(fn (Account $account): int => (int) $account->parent_id);
+        $people = Membership::query()->where('is_recipient', false)->whereNull('left_on')->whereNull('deactivated_at')->pluck('account_id')->countBy();
+        $rows = [];
+        $walk = function (int $parent, int $depth) use (&$walk, $byParent, $people, &$rows): void {
+            foreach ($byParent->get($parent, collect()) as $account) {
+                $rows[] = ['account' => $account, 'depth' => $depth, 'people' => (int) ($people[$account->id] ?? 0)];
+                $walk($account->id, $depth + 1);
+            }
+        };
+        $walk(0, 0);
+
+        $admins = self::canSeePeople() ? Membership::query()->with('user')->where('is_main_admin', true)->whereNull('deactivated_at')->get() : collect();
+        $selected = $accounts->firstWhere('id', $this->selected) ?? $accounts->firstWhere('parent_id', null);
+
+        return [
+            'rows' => $rows,
+            'mainAdmins' => $admins->mapWithKeys(fn (Membership $admin): array => [$admin->account_id => (string) $admin->user?->name])->all(),
+            'showAdmin' => self::canSeePeople(),
+            'admin' => $admins->first(),
+            'selected' => $selected,
+            'selectedPeople' => $selected === null ? 0 : (int) ($people[$selected->id] ?? 0),
+            'canInvite' => self::permits(ClientInvitations::STAFF_PERMISSION),
+            'canEdit' => self::permits(AccountTree::UPDATE_PERMISSION),
+            'canAdd' => self::permits(AccountTree::CREATE_PERMISSION),
+            'addressUrl' => AccountAddresses::canAccess() ? AccountAddresses::getUrl(['contract' => $this->contractId]) : null,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function linksView(string $tab): array
+    {
+        $id = $this->contractId;
+        $links = match ($tab) {
+            'catalogue' => ['text' => 'Choose which products this contract sells and set contract prices in the price grid.', 'items' => [['Open the price grid', ContractCatalogue::canAccess() ? ContractCatalogue::getUrl(['contractId' => $id]) : null]]],
+            'allowances' => ['text' => 'Set the allowance rules and see what each person has left.', 'items' => [
+                ['Allowance set-up', AllowanceSetup::canAccess() ? AllowanceSetup::getUrl(['contract' => $id]) : null],
+                ['Allowance per person', PeopleAllowances::canAccess() ? PeopleAllowances::getUrl(['contract' => $id]) : null],
+                ['Allowance requests', AllowanceRequestsPage::canAccess() ? $this->filtered(AllowanceRequestsPage::getUrl()) : null],
+            ]],
+            'orders' => ['text' => 'The orders desk, already limited to this contract.', 'items' => [['Open this contract’s orders', OrdersDesk::canAccess() ? $this->filtered(OrdersDesk::getUrl()) : null], ['Approvals', OrderApprovalsPage::canAccess() ? $this->filtered(OrderApprovalsPage::getUrl()) : null]]],
+            'invoices' => ['text' => 'Invoices for this contract, already filtered.', 'items' => [['Open this contract’s invoices', InvoicesPage::canAccess() ? $this->filtered(InvoicesPage::getUrl()) : null]]],
+            'addresses' => ['text' => 'Where orders for each branch can be sent, and each person’s own addresses.', 'items' => [
+                ['Delivery addresses', AccountAddresses::canAccess() ? AccountAddresses::getUrl(['contract' => $id]) : null],
+                ['People’s addresses', PeopleAddresses::canAccess() ? PeopleAddresses::getUrl(['contract' => $id]) : null],
+            ]],
+            'branding' => ['text' => 'The logo, colours and help contact this contract’s people see.', 'items' => [['Open branding', ContractBrandPage::canAccess() ? ContractBrandPage::getUrl(['contract' => $id]) : null]]],
+            'emails' => ['text' => 'Which optional emails this contract sends.', 'items' => [['Open contract emails', ContractEmailsPage::canAccess() ? ContractEmailsPage::getUrl(['contractId' => $id]) : null]]],
+            default => ['text' => 'Every version of this contract. Each order keeps the version it was placed under.', 'items' => [['Open versions', ContractVersionHistory::canAccess() ? ContractVersionHistory::getUrl(['contract' => $id]) : null]]],
+        };
+
+        return [
+            'text' => $links['text'],
+            'items' => array_values(array_filter($links['items'], fn (array $item): bool => $item[1] !== null)),
+            'versions' => $tab === 'history' ? ContractVersion::query()->with('publisher')->orderByDesc('number')->limit(10)->get() : null,
+            'liveId' => $tab === 'history' ? app(ContractVersions::class)->live()?->id : null,
+        ];
+    }
+
+    private function filtered(string $url): string
+    {
+        return $url.'?'.http_build_query(['tableFilters' => ['contract' => ['value' => $this->contractId]], 'tableSearch' => '']);
+    }
+
+    // ---- helpers ----
+
+    /** @return array<int, string> */
+    private function signInAccounts(): array
+    {
+        $tree = app(AccountTree::class);
+
+        return array_filter($tree->paths(), fn (int $id): bool => $tree->allowsSignIn($id), ARRAY_FILTER_USE_KEY);
+    }
+
+    /** @return array<int|string, string> */
+    private function roleOptions(): array
+    {
+        $roles = ClientRole::query()->where('level', '<', ClientRole::MAIN_ADMIN_LEVEL)->orderBy('level')->pluck('name', 'id')->all();
+        $hasMain = Membership::query()->where('is_main_admin', true)->whereNull('deactivated_at')->exists();
+
+        return $hasMain ? $roles : ['main' => 'Main admin (the contract has none yet)'] + $roles;
+    }
+
+    private function portalUrl(): ?string
+    {
+        return SignInBrand::signInUrl($this->openContract());
+    }
+
+    /** @param array<string, mixed> $arguments */
+    private function account(array $arguments): Account
+    {
+        $id = $arguments['account'] ?? null;
+        abort_unless(is_numeric($id), 404);
+
+        return Account::query()->find((int) $id) ?? abort(404);
+    }
+
+    private function openContract(): Contract
+    {
+        return StaffContracts::query()->find($this->contractId) ?? abort(404);
+    }
+
+    private function contract(): Contract
+    {
+        return app(ContractContext::class)->contract();
+    }
+
+    private function enterContract(): void
+    {
+        // Checked on every request: a contract the person may no longer see is a 404.
+        app(ContractContext::class)->set($this->openContract());
+    }
+
+    private function staff(): Staff
+    {
+        $by = Filament::auth()->user();
+        abort_unless($by instanceof Staff, 403);
+
+        return $by;
+    }
+}

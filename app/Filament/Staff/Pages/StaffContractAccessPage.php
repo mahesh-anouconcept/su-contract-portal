@@ -44,6 +44,9 @@ class StaffContractAccessPage extends Page implements HasTable
 
     protected static string|UnitEnum|null $navigationGroup = 'Admin';
 
+    /** Reached from the contract hub. */
+    protected static bool $shouldRegisterNavigation = false;
+
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-building-office-2';
 
     protected static ?int $navigationSort = 7;

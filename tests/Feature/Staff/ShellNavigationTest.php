@@ -24,7 +24,12 @@ function sidebar(): array
     return $groups;
 }
 
-it('keeps every staff page the sidebar showed before the redesign', function () {
+/*
+ * R3a: ten contract pages (overview, versions, delivery and people's addresses, branding, accounts,
+ * allowance set-up and people, emails, contract access) left the sidebar and are reached through the
+ * contract hub. The fixture no longer lists them; ContractHubTest proves each is still reachable.
+ */
+it('keeps every staff page that is not reached through the contract hub', function () {
     signedIn(superAdmin());
 
     $now = collect(sidebar())->flatten()->sort()->values()->all();

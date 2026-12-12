@@ -8,3 +8,12 @@ parameters:
         - config
         - database
         - routes
+    ignoreErrors:
+        # The lock macros are bound to the query builder they are called on, so they return that
+        # same builder: `static` at run time. Declaring `: static` lets Larastan keep the Eloquent
+        # model type through `->lockForWrite()->firstOrFail()`; it cannot prove the bound closure's
+        # `$this` is static, which is the only error ignored here.
+        -
+            identifier: return.type
+            path: app/Audit/RowLock.php
+            count: 2
