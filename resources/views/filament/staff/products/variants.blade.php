@@ -64,7 +64,7 @@
     @endif
     <div class="flex items-center gap-3">
         <p class="flex-1 text-xs font-medium leading-4 text-[#667085]" data-test="low-stock-note">Low-stock alert below {{ $low }} · {{ $grid['low'] }} {{ $grid['low'] === 1 ? 'variant' : 'variants' }} low · {{ $grid['out'] }} out of stock</p>
-        <a href="#relation-managers" class="flex h-[30px] items-center gap-1.5 rounded-md border border-[#d0d5dd] bg-white px-2.5 text-[13px] font-medium leading-[18px] text-[#0e1726] shadow-[0_1px_1px_#1018280d]" data-test="edit-all-variants">
+        <a href="#content.relationManagerTabs" class="flex h-[30px] items-center gap-1.5 rounded-md border border-[#d0d5dd] bg-white px-2.5 text-[13px] font-medium leading-[18px] text-[#0e1726] shadow-[0_1px_1px_#1018280d]" data-test="edit-all-variants">
             <x-filament::icon icon="heroicon-m-bars-3-bottom-left" class="size-4" />Edit all variants
         </a>
     </div>

@@ -73,6 +73,8 @@ final class ProductScreen
             ];
         }
 
+        usort($rows, fn (array $a, array $b): int => [$b['selling'], $a['name']] <=> [$a['selling'], $b['name']]);
+
         return $rows;
     }
 
