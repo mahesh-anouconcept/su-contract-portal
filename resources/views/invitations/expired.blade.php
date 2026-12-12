@@ -1,4 +1,4 @@
-@extends('invitations.layout', ['heading' => 'This link has expired', 'subheading' => 'Invitation links last 72 hours. We can send a new link to the email address your invitation was sent to.'])
+@extends('invitations.layout', ['heading' => 'This link has expired', 'iconTone' => 'warn', 'subheading' => 'Invitation links last 72 hours. We can send a new link to the email address your invitation was sent to.'])
 
 @section('title', 'Link expired')
 @section('icon')<x-filament::icon icon="heroicon-o-clock" />@endsection

@@ -51,7 +51,7 @@
                             <p class="su-invite-eyebrow">@yield('eyebrow')</p>
                         @endif
                         @hasSection('icon')
-                            <span class="su-auth-icon" aria-hidden="true">@yield('icon')</span>
+                            <span class="su-auth-icon {{ ($iconTone ?? null) === 'warn' ? 'su-auth-icon-warn' : '' }}" aria-hidden="true">@yield('icon')</span>
                         @endif
 
                         <x-filament-panels::header.simple :heading="$heading" :subheading="$subheading ?? null" />

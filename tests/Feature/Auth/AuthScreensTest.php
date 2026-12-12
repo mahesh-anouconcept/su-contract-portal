@@ -4,7 +4,6 @@ use App\Auth\ClientInvitations;
 use App\Auth\Notifications\ClientInvited;
 use App\Branding\SignInBrand;
 use App\Enums\ContractStatus;
-use App\Filament\Auth\RequestPasswordReset;
 use App\Filament\Auth\ResetPassword;
 use App\Models\Account;
 use App\Models\ClientRole;

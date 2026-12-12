@@ -5,9 +5,12 @@ namespace App\Filament\Auth;
 use App\Auth\PanelAccess;
 use App\Notifications\PasswordReset;
 use DanHarrin\LivewireRateLimiting\Exceptions\TooManyRequestsException;
+use Filament\Actions\Action;
 use Filament\Auth\Pages\PasswordReset\RequestPasswordReset as FilamentRequestPasswordReset;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\TextInput;
 use Filament\Panel;
+use Filament\Schemas\Components\Component;
 use Filament\Support\Components\Attributes\Exposed;
 use Illuminate\Auth\Passwords\PasswordBroker;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -30,6 +33,19 @@ class RequestPasswordReset extends FilamentRequestPasswordReset
     public function getHeading(): string|Htmlable
     {
         return 'Reset your password';
+    }
+
+    /** Figma 26:526 calls the field "Work email", as the sign-in does. */
+    protected function getEmailFormComponent(): Component
+    {
+        $field = parent::getEmailFormComponent();
+
+        return $field instanceof TextInput ? $field->label('Work email') : $field;
+    }
+
+    protected function getRequestFormAction(): Action
+    {
+        return parent::getRequestFormAction()->label('Send reset link');
     }
 
     public function getSubheading(): string|Htmlable|null
