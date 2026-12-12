@@ -1,10 +1,11 @@
 <?php
 
-use App\ContractEngine\ContractVersions;
 use App\Filament\Staff\Hub\OverviewCards;
 use App\Filament\Staff\Pages\ContractHub;
 use App\Models\Contract;
 use App\Models\Invoice;
+use App\Models\StaffContractPin;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
@@ -26,18 +27,22 @@ function hubOf(Contract $contract)
 }
 
 describe('next invoice', function () {
-    it('counts the cycle from the last sent invoice, and from the live version before any is sent', function () {
+    it('is the day a delivered order’s cycle ends, today once that day has passed, and nothing once all is billed', function () {
         $w = invoiceWorld(14);
+        setLine(lineIdOf($w['orderId']), ['shipped' => 1]);
         $contract = $w['contract'];
-        $cards = fn (): ?string => inContract($contract, fn () => app(OverviewCards::class)->nextInvoiceOn(14)?->format('Y-m-d'));
-        $effective = inContract($contract, fn () => app(ContractVersions::class)->live()?->effective_from->timezone('Australia/Sydney')->addDays(14)->format('Y-m-d'));
+        $next = fn (): ?string => inContract($contract, fn () => app(OverviewCards::class)->nextInvoiceOn()?->format('Y-m-d'));
 
-        expect($cards())->toBe($effective);
+        $this->travelTo(CarbonImmutable::parse('2027-03-05 09:00', 'Australia/Sydney'));
+        expect($next())->toBe('2027-03-15');
 
-        $sent = asStaffSend(draftFor($w));
-        $issued = inContract($contract, fn () => Invoice::query()->findOrFail($sent->id)->issued_on->addDays(14)->format('Y-m-d'));
+        $this->travelTo(CarbonImmutable::parse('2027-03-20 09:00', 'Australia/Sydney'));
+        expect($next())->toBe('2027-03-20');
 
-        expect($cards())->toBe($issued);
+        asStaffSend(draftFor($w));
+        expect($next())->toBeNull();
+        signedIn(staffWith(['ViewAny:Contract', 'ViewAny:Invoice']));
+        hubOf($contract)->assertSee('Nothing delivered to bill yet');
     });
 
     it('shows it on the billing card for an invoice holder, and reads this contract only (two-client)', function () {
@@ -72,5 +77,20 @@ describe('the Preview portal button', function () {
         signedIn(staffWith(['ViewAny:Invoice']));
 
         $this->get(ContractHub::getUrl(['contract' => $w['contract']->slug]))->assertForbidden();
+    });
+});
+
+describe('the Pin action in the More menu', function () {
+    it('pins and unpins the contract for the signed-in staff member only', function () {
+        $w = invoiceWorld(14);
+        $staff = signedIn(staffWith(['ViewAny:Contract']));
+        $pinned = fn (): bool => StaffContractPin::query()->where('contract_id', $w['contract']->id)->exists();
+
+        hubOf($w['contract'])->callAction('togglePin');
+        expect($pinned())->toBeTrue()
+            ->and(StaffContractPin::query()->where('contract_id', $w['contract']->id)->value('staff_id'))->toBe($staff->id);
+
+        hubOf($w['contract'])->callAction('togglePin');
+        expect($pinned())->toBeFalse();
     });
 });

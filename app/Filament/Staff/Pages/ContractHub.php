@@ -432,8 +432,6 @@ class ContractHub extends Page implements HasTable
                 'name' => (string) $admin->user?->name,
                 'pending' => $admin->user?->getAttribute('activated_at') === null,
             ])->all(),
-            'people' => Membership::query()->where('is_recipient', false)->whereNull('left_on')->whereNull('deactivated_at')->count(),
-            'accounts' => Account::query()->count(),
             'contract' => $contract,
             'attention' => $this->attention($staff, $cards),
             'canInvite' => self::permits(ClientInvitations::STAFF_PERMISSION),
