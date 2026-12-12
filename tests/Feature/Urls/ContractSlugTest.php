@@ -1,6 +1,7 @@
 <?php
 
 use App\Auth\StaffContracts;
+use App\Models\Audit;
 use App\Models\Contract;
 use App\Support\ContractSlug;
 use Illuminate\Database\QueryException;
@@ -51,6 +52,13 @@ describe('contract slugs', function () {
 
         $migration = require database_path('migrations/2026_12_17_090000_add_slug_to_contracts.php');
         $migration->up();
+
+        foreach ([$a, $b] as $contract) {
+            $row = Audit::query()->withoutGlobalScopes()->where('auditable_type', $contract->getMorphClass())->where('auditable_id', $contract->id)->where('event', 'slug_backfilled')->sole();
+            expect($row->old_values)->toBe(['slug' => null])
+                ->and($row->new_values)->toBe(['slug' => DB::table('contracts')->where('id', $contract->id)->value('slug')])
+                ->and((int) $row->contract_id)->toBe($contract->id);
+        }
 
         expect(DB::table('contracts')->where('id', $a->id)->value('slug'))->toBe('alpha-co')
             ->and(DB::table('contracts')->where('id', $b->id)->value('slug'))->toBe('alpha-co-2');

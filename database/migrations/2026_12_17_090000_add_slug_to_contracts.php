@@ -1,5 +1,7 @@
 <?php
 
+use App\Audit\AuditRow;
+use App\Models\Contract;
 use App\Support\ContractSlug;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
@@ -9,7 +11,7 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Clean URLs: each contract gets a unique, readable slug for staff web addresses. Existing rows are
  * back-filled from their names in id order (so the oldest contract keeps the plain name). The slug
- * is a derived label, written once here as schema upkeep (no audit row); the model audits it on create.
+ * is a derived label; the back-fill writes an audit row for every contract it fills (event `slug_backfilled`).
  */
 return new class extends Migration
 {
@@ -19,12 +21,18 @@ return new class extends Migration
             $table->string('slug', 80)->nullable();
         });
 
-        $used = [];
+        // Only contracts without a slug are filled, so running this again changes nothing.
+        $used = DB::table('contracts')->whereNotNull('slug')->pluck('slug')->flip()->all();
 
-        foreach (DB::table('contracts')->orderBy('id')->get(['id', 'name']) as $row) {
+        foreach (DB::table('contracts')->whereNull('slug')->orderBy('id')->get(['id', 'name']) as $row) {
             $slug = ContractSlug::make((string) $row->name, fn (string $candidate): bool => isset($used[$candidate]));
             $used[$slug] = true;
-            DB::table('contracts')->where('id', $row->id)->update(['slug' => $slug]);
+
+            // Each back-fill is written with its own audit row (old slug null, new slug), in one transaction.
+            DB::transaction(function () use ($row, $slug): void {
+                DB::table('contracts')->where('id', $row->id)->update(['slug' => $slug]);
+                AuditRow::write(Contract::query()->findOrFail($row->id), 'slug_backfilled', null, ['slug' => null], ['slug' => $slug], (int) $row->id);
+            });
         }
 
         Schema::table('contracts', function (Blueprint $table) {
