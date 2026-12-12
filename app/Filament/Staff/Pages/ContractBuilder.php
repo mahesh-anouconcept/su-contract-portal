@@ -32,6 +32,7 @@ use Filament\Panel;
 use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\EmbeddedSchema;
+use Filament\Schemas\Components\Flex;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
@@ -143,11 +144,11 @@ class ContractBuilder extends Page
     public function content(Schema $schema): Schema
     {
         return $schema->components([
-            Group::make([
-                View::make('filament.staff.builder.palette')->viewData(fn (): array => $this->paletteView()),
-                Group::make([EmbeddedSchema::make('form')])->extraAttributes(['class' => 'min-w-0 flex-1 bg-[#f6f7f9] px-4 pb-8 pt-5 dark:bg-transparent lg:px-7']),
-                View::make('filament.staff.builder.preview')->viewData(fn (): array => $this->previewView()),
-            ])->extraAttributes(['class' => 'flex flex-col items-stretch lg:flex-row']),
+            Flex::make([
+                View::make('filament.staff.builder.palette')->viewData(fn (): array => $this->paletteView())->grow(false),
+                Group::make([EmbeddedSchema::make('form')])->extraAttributes(['class' => 'min-w-0 bg-[#f6f7f9] px-4 pb-8 pt-5 dark:bg-transparent lg:px-7']),
+                View::make('filament.staff.builder.preview')->viewData(fn (): array => $this->previewView())->grow(false),
+            ])->from('lg'),
         ]);
     }
 
