@@ -98,7 +98,7 @@ class ContractList extends Page implements HasTable
                         return $contract;
                     });
 
-                    return $this->redirect(ContractBuilder::getUrl(['contract' => $contract->slug]));
+                    return $this->redirect(ContractSetup::getUrl(['contract' => $contract->slug]));
                 }),
         ];
     }

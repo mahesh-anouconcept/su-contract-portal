@@ -11,6 +11,7 @@ use App\ContractEngine\AccountTree;
 use App\ContractEngine\ContractSetupProgress;
 use App\ContractEngine\ContractVersions;
 use App\ContractEngine\TimeWindows;
+use App\Enums\ContractStatus;
 use App\Filament\Outcome;
 use App\Filament\Staff\Hub\OverviewCards;
 use App\Filament\Staff\Pages\Concerns\ManagesContractAccounts;
@@ -276,6 +277,10 @@ class ContractHub extends Page implements HasTable
                 ->label('Preview portal')->icon('heroicon-m-eye')->color('gray')
                 ->visible(fn (): bool => $this->portalUrl() !== null)
                 ->url(fn (): ?string => $this->portalUrl())->openUrlInNewTab(),
+            Action::make('guidedSetup')
+                ->label('Guided set-up')->icon('heroicon-m-list-bullet')->color('gray')
+                ->visible(fn (): bool => ContractSetup::canAccess() && $this->contract()->status === ContractStatus::Draft)
+                ->url(fn (): string => ContractSetup::getUrl(['contract' => $this->contract()->slug])),
             Action::make('editRules')
                 ->label('Edit rules')->icon('heroicon-m-pencil-square')->color('gray')
                 ->visible(fn (): bool => ContractBuilder::canAccess())

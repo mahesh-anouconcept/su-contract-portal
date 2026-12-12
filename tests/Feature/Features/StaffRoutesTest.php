@@ -39,6 +39,7 @@ function staffRouteUrl(string $name): string
         'resources.roles.edit' => fn () => Role::query()->value('id'),
         'resources.catalogue-products.edit' => fn () => builderProduct(),
         'pages.contract-builder' => fn () => contractWithVersion()->slug,
+        'pages.contract-setup' => fn () => contractWithVersion()->slug,
         'pages.contract-hub' => fn () => contractWithVersion()->slug,
         'pages.contract-hub-old' => fn () => contractWithVersion()->slug,
     ];

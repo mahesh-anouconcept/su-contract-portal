@@ -6,6 +6,7 @@ use App\Filament\Staff\Pages\ContractBrandPage;
 use App\Filament\Staff\Pages\ContractBuilder;
 use App\Filament\Staff\Pages\ContractHub;
 use App\Filament\Staff\Pages\ContractList;
+use App\Filament\Staff\Pages\ContractSetup;
 use App\Filament\Staff\Pages\ContractVersionHistory;
 
 /** Contract setup: the list, the builder, published versions, delivery addresses and branding. */
@@ -14,6 +15,7 @@ return [
         'pages' => [
             ContractList::class => ['routes' => ['pages.contracts'], 'shield_exclude' => true],
             ContractBuilder::class => ['routes' => ['pages.contract-builder'], 'shield_exclude' => true],
+            ContractSetup::class => ['routes' => ['pages.contract-setup'], 'shield_exclude' => true],
             ContractHub::class => ['routes' => ['pages.contract-hub', 'pages.contract-hub-old'], 'shield_exclude' => true],
             ContractVersionHistory::class => ['routes' => ['pages.contract-versions'], 'shield_exclude' => true],
             AccountsPage::class => ['routes' => ['pages.accounts'], 'shield_exclude' => true],

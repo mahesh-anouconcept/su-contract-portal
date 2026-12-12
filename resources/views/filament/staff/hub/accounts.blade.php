@@ -90,6 +90,19 @@
             @else
                 <p class="text-[13px] leading-[18px] text-[#667085]">No main admin yet.</p>
             @endif
+            @if (! empty($held))
+                <div class="flex flex-col gap-2" data-test="setup-held-people">
+                    <span class="text-[11px] font-semibold uppercase leading-4 tracking-[0.6px] text-[#667085]">Invites held until you publish</span>
+                    @foreach ($held as $one)
+                        <div class="flex items-center gap-2">
+                            <span class="min-w-0 flex-1 truncate text-[13px] leading-[18px] text-[#0e1726] dark:text-white">{{ $one['name'] }} <span class="text-[#667085]">· {{ $one['role'] }}</span></span>
+                            <span class="rounded-md bg-[#fff7e6] px-[7px] py-0.5 text-xs font-medium text-[#a15c07]">Invite held until you publish</span>
+                            @if ($canInvite)<button type="button" wire:click="cancelHeldInvitation({{ $one['membership'] }})" class="text-xs font-medium text-[#2451c2] hover:underline">Cancel</button>@endif
+                        </div>
+                    @endforeach
+                    <p class="text-xs font-medium leading-4 text-[#667085]">No email is sent until the contract is published. Then each person gets one invitation.</p>
+                </div>
+            @endif
         </div>
         @endif
 
