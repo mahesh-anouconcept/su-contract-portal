@@ -5,7 +5,7 @@
         <div class="flex items-center gap-4 px-6 pb-4 pt-5">
             <div class="flex min-w-0 flex-1 flex-col gap-1">
                 <h2 class="text-lg font-semibold leading-[26px] tracking-[-0.2px] text-[#0e1726] dark:text-white">What’s left before you can publish</h2>
-                <p class="text-[13px] leading-[18px] text-[#475467]">{{ $overview['done'] }} of {{ $overview['total'] }} tasks done. Each one opens the exact place to fix it.</p>
+                <p class="text-[13px] leading-[18px] text-[#475467]">{{ $overview['done'] }} of {{ $overview['total'] }} tasks done. Required tasks are marked. Each opens the exact place to fix it.</p>
             </div>
             <div class="relative flex size-14 shrink-0 items-center justify-center" role="img" aria-label="{{ $overview['percent'] }} percent done">
                 <svg viewBox="0 0 36 36" class="absolute inset-0 -rotate-90"><circle cx="18" cy="18" r="15.5" fill="none" stroke="#e4e7ec" stroke-width="3"/><circle cx="18" cy="18" r="15.5" fill="none" stroke="#242256" stroke-width="3" stroke-linecap="round" stroke-dasharray="{{ round($overview['percent'] * 0.974, 1) }} 97.4"/></svg>
