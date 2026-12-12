@@ -7,9 +7,11 @@ use App\Auth\PeopleCsvImport;
 use App\Auth\StaffContracts;
 use App\ContractEngine\AccountAddresses as AccountAddressesEngine;
 use App\ContractEngine\AccountTree;
+use App\ContractEngine\StructureLimits;
 use App\Filament\Outcome;
 use App\Filament\Staff\Pages\AccountAddresses;
 use App\Filament\Staff\Pages\AccountsPage;
+use App\Filament\Staff\Pages\ContractBuilder;
 use App\Models\Account;
 use App\Models\ClientRole;
 use App\Models\Contract;
@@ -210,6 +212,8 @@ trait ManagesContractAccounts
             'addressUrl' => AccountAddresses::canAccess() ? AccountAddresses::getUrl(['contract' => $this->contract()->slug]) : null,
             // Invites are held until the first publish (ClientInvitations::holdsInvitations), then sent at once.
             'invitesHeld' => app(ClientInvitations::class)->holdsInvitations(),
+            'limits' => app(StructureLimits::class)->usage(),
+            'limitsUrl' => ContractBuilder::canAccess() ? ContractBuilder::getUrl(['contract' => $this->contract()->slug]) : null,
         ];
     }
 

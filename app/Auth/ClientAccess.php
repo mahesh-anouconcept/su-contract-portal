@@ -5,6 +5,7 @@ namespace App\Auth;
 use App\ContractEngine\AccountLock;
 use App\ContractEngine\ContractSnapshot;
 use App\ContractEngine\ContractVersions;
+use App\ContractEngine\StructureLimits;
 use App\Models\Account;
 use App\Models\ClientRole;
 use App\Models\Contract;
@@ -208,6 +209,7 @@ final class ClientAccess
             $this->assertAccountInSubtree($actor, $accountId);
             $this->lockAccount($accountId);
             $role = $this->assertAssignable($actor, $roleId);
+            app(StructureLimits::class)->assertCanAddUser($accountId);
 
             if (User::query()->where('email', $email)->exists()) {
                 throw new ClientAccessRefused('We can’t invite this email. Contact Southern Uniforms if you need help.');
@@ -244,6 +246,11 @@ final class ClientAccess
             [$actor, $locked] = $this->lockActorAndTarget($by, $target, mainAdminOnly: true);
             $this->assertAccountInSubtree($actor, $accountId);
             $this->lockAccount($accountId);
+
+            if ($locked->account_id !== $accountId && ! $locked->is_recipient && $locked->isActive() && $locked->left_on === null) {
+                app(StructureLimits::class)->assertCanAddUser($accountId, (int) $locked->getKey());
+            }
+
             $locked->forceFill(['account_id' => $accountId])->save();
         });
     }
@@ -264,6 +271,10 @@ final class ClientAccess
 
             if ($active) {
                 $this->assertMayReactivate($locked);
+
+                if (! $locked->is_recipient && ! $locked->isActive()) {
+                    app(StructureLimits::class)->assertCanAddUser((int) $locked->account_id);
+                }
             }
 
             // Lock order, as in Leavers::mark: the person's user row, then the orders waiting on a client
