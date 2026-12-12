@@ -1,0 +1,32 @@
+# R3b: guided contract set-up, builder and held invites
+
+Every entry: what, why, who, how to reverse, how it is tested.
+
+## Held invitations (top priority)
+
+- **What:** While a contract has no published version, every invitation (main admin, managers, people, CSV import) is saved as held. No email is sent. Rows show "Invite held until you publish" with Resend and Cancel.
+- **Why:** The client must not get a sign-in link for a contract that is not final.
+- **Who:** Staff who may invite (`Create:Membership`).
+- **Reverse:** Cancel the held invitation. Cancel is audited.
+- **Release:** Publishing sends each held invitation once, after the publish commits. A failed publish sends none. Held links cannot be used. Left, deactivated or already active people are revoked, not sent. Invitations to a live contract send at once.
+- **Tests:** `tests/Feature/Setup/HeldInvitesTest.php`, `tests/Feature/Hub/ContractHubTest.php`.
+
+## Guided set-up page (`/admin/contracts/{slug}/setup`)
+
+- **What:** Six steps (Client, People, Catalogue, Rules, Branding, Publish) with an overview checklist, a "what staff will get" panel and a list of invites ready to send. Each problem links to the step that fixes it.
+- **Who:** Staff with `ViewAny:Contract`. Each action keeps the permission of the page it reuses. Limited staff get 404 for other contracts, by slug and by id.
+- **Reverse:** Nothing is live until Publish. Every save is a draft save.
+- **Tests:** `tests/Feature/Setup/ContractSetupTest.php`.
+- **Buttons:** Review and publish (needs `Publish:Contract`, runs `ContractPublisher`), Preview portal, Save client, Invite people, Import, Cancel held invitation, Guided set-up (hub).
+
+## Builder focus mode
+
+- **What:** Top bar, block palette (click to add), part chips, block cards, live preview and "How this contract works". Required blocks show a lock and cannot be removed. The server refuses a save that drops one.
+- **Who:** `ViewAny:Contract` to view, `Update:Contract` to add or save.
+- **Reverse:** Unsaved additions are lost on reload. Saved parts keep versions.
+- **Tests:** `tests/Feature/Setup/BuilderFocusTest.php`, `tests/Feature/Builder/*`.
+
+## Roll back a version (engine)
+
+- **What:** `ContractVersions::rollBackTo` publishes a copy of an old snapshot as the next version, audited as `rolled_back`. Permission `RollBack:Contract`. No screen yet.
+- **Tests:** `HeldInvitesTest`.
