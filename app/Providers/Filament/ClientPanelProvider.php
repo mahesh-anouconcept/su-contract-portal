@@ -19,6 +19,7 @@ use App\Filament\Auth\SignedOutResponse;
 use App\Filament\Client\Pages\AcceptTerms;
 use App\Filament\Client\Pages\MyDetails;
 use App\Filament\Client\Pages\PrivacyNotice;
+use App\Filament\Client\Shell\PortalTopbar;
 use App\Http\Controllers\ActingStopController;
 use App\Http\Controllers\ShopMediaController;
 use App\Http\Controllers\SignedOutController;
@@ -36,6 +37,7 @@ use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Panel;
 use Filament\PanelProvider;
+use Filament\Support\Enums\Width;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Auth\Events\Login as SignedIn;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
@@ -90,6 +92,18 @@ class ClientPanelProvider extends PanelProvider
         return ($contract === null ? null : app(SignInBrand::class)->logoUrl($contract)) ?? asset('images/brand/logo.png');
     }
 
+    /** The contract's brand colours as CSS custom properties (every value is a checked #rrggbb), after sign-in only. */
+    private function brandTokens(): string
+    {
+        if (! app(ContractContext::class)->has()) {
+            return '';
+        }
+
+        $css = collect($this->brand()->tokens())->map(fn (string $value, string $name): string => "{$name}:{$value}")->implode(';');
+
+        return '<style>:root{'.$css.'}</style>';
+    }
+
     /** The acting-as banner, or nothing when the person is signed in on their own. */
     private function actingBanner(): string
     {
@@ -122,6 +136,10 @@ class ClientPanelProvider extends PanelProvider
             ->colors(ShellTheme::colors())
             ->font(ShellTheme::FONT, provider: LocalFontProvider::class)
             ->viteTheme(ShellTheme::PORTAL_THEME)
+            // The portal has a top bar and no sidebar (Figma 26:7); PortalTopbar draws it.
+            ->topNavigation()
+            ->topbarLivewireComponent(PortalTopbar::class)
+            ->maxContentWidth(Width::Full)
             ->login(Login::class)
             ->routes(fn () => Route::get('/signed-out', SignedOutController::class)->name('auth.signed-out'))
             // Each feature declares its own pages and resources in app/Features.
@@ -133,7 +151,7 @@ class ClientPanelProvider extends PanelProvider
             })
             // Every client page, the terms and privacy pages included: it cannot be dismissed (R7).
             ->renderHook(PanelsRenderHook::BODY_START, fn (): string => $this->actingBanner())
-            ->renderHook(PanelsRenderHook::HEAD_END, fn (): string => '<link rel="stylesheet" href="'.e(asset('css/storefront.css')).'?v=1">')
+            ->renderHook(PanelsRenderHook::HEAD_END, fn (): string => '<link rel="stylesheet" href="'.e(asset('css/storefront.css')).'?v=1">'.$this->brandTokens())
             ->renderHook(PanelsRenderHook::FOOTER, function (): string {
                 if (! app(ContractContext::class)->has()) {
                     return ''; // sign-in and password pages have no contract

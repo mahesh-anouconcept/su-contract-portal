@@ -3,6 +3,7 @@
 @import '../shell.css';
 @import '../staff/auth.css';
 @import './auth.css';
+@import './portal.css';
 
 @source '../../../../app/Filament/**/*';
 @source '../../../../app/Lunar/**/*';

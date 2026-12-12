@@ -31,8 +31,8 @@ use Lunar\Models\ProductVariant;
  * message is worked out by PayerSplit, the same code that decides the order. Every value is plain
  * text, shown escaped.
  *
- * @phpstan-type Card array{id: int, name: string, from_cents: int|null, image: int|null}
- * @phpstan-type Variant array{id: int, sku: string, option: string, cents: int, stock: string, can_add: bool}
+ * @phpstan-type Card array{id: int, name: string, from_cents: int|null, image: int|null, variant: int|null, colours: list<string>, low_stock: bool}
+ * @phpstan-type Variant array{id: int, sku: string, option: string, cents: int, stock: string, can_add: bool, left: int, colour: string|null, size: string|null}
  * @phpstan-type Cover array{ok: bool, message: string, covered: int, paid: int, pay_cents: int}
  */
 final class Storefront
@@ -55,7 +55,7 @@ final class Storefront
     /**
      * The collections that hold at least one of this contract's products.
      *
-     * @return list<array{id: int, name: string}>
+     * @return list<array{id: int, name: string, count: int}>
      */
     public function categories(): array
     {
@@ -63,38 +63,44 @@ final class Storefront
 
         $categories = [];
 
-        foreach (Collection::query()->whereHas('products', fn ($products) => $products->whereIn('lunar_products.id', $ids))->orderBy('id')->get() as $collection) {
+        foreach (Collection::query()->withCount(['products as shown_count' => fn ($products) => $products->whereIn('lunar_products.id', $ids)])->whereHas('products', fn ($products) => $products->whereIn('lunar_products.id', $ids))->orderBy('id')->get() as $collection) {
             if (! $collection instanceof Collection) {
                 continue;
             }
 
-            $categories[] = ['id' => (int) $collection->getKey(), 'name' => (string) ($collection->translateAttribute('name') ?? 'Category')];
+            $categories[] = ['id' => (int) $collection->getKey(), 'name' => (string) ($collection->translateAttribute('name') ?? 'Category'), 'count' => (int) $collection->getAttribute('shown_count')];
         }
 
         return $categories;
     }
 
     /**
-     * One page of products, newest first.
+     * One page of products, oldest first unless $newestFirst.
      *
      * @return LengthAwarePaginator<int, Card>
      */
-    public function page(string $search, ?int $category, int $page): LengthAwarePaginator
+    public function page(string $search, ?int $category, int $page, bool $newestFirst = false): LengthAwarePaginator
     {
         $query = $this->catalogue->browse($search)->when($category !== null, fn ($products) => $products->whereHas('collections', fn ($collections) => $collections->whereKey($category)));
         $total = (clone $query)->count();
-        $products = $query->orderBy('id')->forPage(max(1, $page), self::PER_PAGE)->get();
-        $variants = $this->catalogue->selectedVariantsQuery()->with('taxClass')->whereIn('product_id', $products->modelKeys())->get()->groupBy('product_id');
+        $products = $query->orderBy('id', $newestFirst ? 'desc' : 'asc')->forPage(max(1, $page), self::PER_PAGE)->get();
+        $variants = $this->catalogue->selectedVariantsQuery()->with(['taxClass', 'values.option'])->whereIn('product_id', $products->modelKeys())->get()->groupBy('product_id');
         $prices = $this->pricesFor($variants->flatten()->all());
         $cards = [];
 
         foreach ($products as $product) {
-            $cents = array_filter(array_map(fn (ProductVariant $variant): ?int => $prices[$variant->getKey()] ?? null, $variants->get($product->getKey(), collect())->all()));
+            $own = $variants->get($product->getKey(), collect());
+            $cents = array_filter(array_map(fn (ProductVariant $variant): ?int => $prices[$variant->getKey()] ?? null, $own->all()));
+            $cheapest = $cents === [] ? null : array_search(min($cents), array_map(fn (ProductVariant $variant): ?int => $prices[$variant->getKey()] ?? null, $own->all()), true);
+            $stock = $own->filter(fn (ProductVariant $variant): bool => isset($prices[$variant->getKey()]))->sum(fn (ProductVariant $variant): int => max(0, (int) $variant->stock));
             $cards[] = [
                 'id' => (int) $product->getKey(),
                 'name' => (string) ($product->translateAttribute('name') ?? 'Item'),
                 'from_cents' => $cents === [] ? null : min($cents),
                 'image' => $this->catalogue->mediaOf($product->getKey())[0]['id'] ?? null,
+                'variant' => $cheapest === null || $cheapest === false ? null : (int) $own->all()[$cheapest]->getKey(),
+                'colours' => $own->map(fn (ProductVariant $variant): ?string => $this->optionValue($variant, 'colou?r'))->filter()->unique()->values()->all(),
+                'low_stock' => $stock > 0 && $stock <= 5,
             ];
         }
 
@@ -122,7 +128,7 @@ final class Storefront
             }
 
             [$stock, $canAdd] = $this->stock($variant);
-            $rows[] = ['id' => $variant->getKey(), 'sku' => (string) $variant->sku, 'option' => $variant->getOption(), 'cents' => $prices[$variant->getKey()], 'stock' => $stock, 'can_add' => $canAdd];
+            $rows[] = ['id' => $variant->getKey(), 'sku' => (string) $variant->sku, 'option' => $variant->getOption(), 'cents' => $prices[$variant->getKey()], 'stock' => $stock, 'can_add' => $canAdd, 'left' => max(0, (int) $variant->stock), 'colour' => $this->optionValue($variant, 'colou?r'), 'size' => $this->optionValue($variant, 'size')];
         }
 
         return [
@@ -266,6 +272,18 @@ final class Storefront
         }
 
         return $variant->purchasable === 'backorder' ? ['On back order', true] : ['Out of stock', false];
+    }
+
+    /** The name of this variant's value for the option whose name matches $pattern (colour, size), or null. */
+    private function optionValue(ProductVariant $variant, string $pattern): ?string
+    {
+        foreach ($variant->values as $value) {
+            if (preg_match('/^('.$pattern.')$/i', (string) $value->option->translate('name')) === 1) {
+                return (string) $value->translate('name');
+            }
+        }
+
+        return null;
     }
 
     private function plain(Product $product): string
