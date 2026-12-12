@@ -59,6 +59,12 @@ abstract class Block
         return false;
     }
 
+    /** Locked in the builder: once saved, the block can't be removed (the server refuses it too). The builder reads this. */
+    final public function isRequired(): bool
+    {
+        return $this->required();
+    }
+
     /**
      * Is the (already valid) data enough for the contract to go live?
      *

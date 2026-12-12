@@ -15,8 +15,10 @@ use DateTimeInterface;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Lunar\Admin\Models\Staff;
 use Lunar\Models\Order;
+use OwenIt\Auditing\Events\AuditCustom;
 
 /**
  * Contract versions in the current contract: publishing (freezing the contract's parts), the live
@@ -34,6 +36,8 @@ final class ContractVersions
     public const PUBLISH_PERMISSION = 'Publish:Contract';
 
     public const VIEW_PERMISSION = 'ViewAny:ContractVersion';
+
+    public const ROLL_BACK_PERMISSION = 'RollBack:Contract';
 
     public function __construct(private readonly ContractContext $context, private readonly ClientAccess $access) {}
 
@@ -55,23 +59,68 @@ final class ContractVersions
                 throw new ContractRulesRefused('This contract has ended, so it can’t get a new version.');
             }
 
-            $effectiveFrom = $this->startOfSydneyDay($effectiveOn);
-            $snapshot = ContractSnapshot::make($parts, $windows);
+            return $this->write(ContractSnapshot::make($parts, $windows), $this->startOfSydneyDay($effectiveOn), $allowanceMode, $actor);
+        });
+    }
 
-            $version = new ContractVersion;
-            $version->forceFill([
-                'number' => (int) ContractVersion::query()->max('number') + 1,
-                'effective_from' => $effectiveFrom,
-                'allowance_mode' => $allowanceMode,
-                'published_by' => $actor->getKey(),
-                'published_at' => now(),
-                'snapshot' => $snapshot,
-            ])->save();
+    /**
+     * Rolls the contract back by publishing a copy of an older version's snapshot as the next
+     * version. Nothing is rewritten: the old versions stay as they were, orders keep the version
+     * they were placed under, and the new version's audit trail names the version it copies.
+     * Only a version of the current contract can be copied.
+     *
+     * @internal Call ContractPublisher::rollBack(): it runs the publish checks and releases held invitations.
+     *
+     * @param  string  $effectiveOn  a date (Y-m-d) in Australia/Sydney, today or later
+     * @param  string|null  $reason  why staff rolled back; kept in the audit entry
+     */
+    public function rollBackTo(ContractVersion $target, string $effectiveOn, Staff $by, ?string $reason = null): ContractVersion
+    {
+        return DB::transaction(function () use ($target, $effectiveOn, $by, $reason): ContractVersion {
+            // A roll back publishes a new version, so it needs both permissions. Call it through ContractPublisher::rollBack(), which re-checks the old snapshot first.
+            StaffActor::require($by, self::PUBLISH_PERMISSION);
+            $actor = StaffActor::require($by, self::ROLL_BACK_PERMISSION);
+            $contract = Contract::query()->whereKey($this->context->id())->lockForWrite()->firstOrFail();
 
-            DB::afterCommit(fn () => $this->access->forgetCeilings());
+            if (in_array($contract->status, [ContractStatus::Ended, ContractStatus::Archived], true)) {
+                throw new ContractRulesRefused('This contract has ended, so it can’t get a new version.');
+            }
+
+            $source = ContractVersion::query()->whereKey($target->getKey())->first()
+                ?? throw new ContractRulesRefused('That version isn’t one of this contract’s.');
+
+            $version = $this->write($source->snapshot, $this->startOfSydneyDay($effectiveOn), $source->allowance_mode, $actor);
+
+            $version->auditEvent = 'rolled_back';
+            $version->isCustomEvent = true;
+            $version->auditCustomOld = [];
+            $version->auditCustomNew = ['copied_from_version' => $source->number, 'new_version' => $version->number, ...($reason === null ? [] : ['reason' => $reason])];
+            Event::dispatch(new AuditCustom($version));
 
             return $version;
         });
+    }
+
+    /**
+     * Writes the next version row, under the contract lock the caller holds.
+     *
+     * @param  array<mixed>  $snapshot
+     */
+    private function write(array $snapshot, CarbonImmutable $effectiveFrom, AllowanceMode $allowanceMode, Staff $actor): ContractVersion
+    {
+        $version = new ContractVersion;
+        $version->forceFill([
+            'number' => (int) ContractVersion::query()->max('number') + 1,
+            'effective_from' => $effectiveFrom,
+            'allowance_mode' => $allowanceMode,
+            'published_by' => $actor->getKey(),
+            'published_at' => now(),
+            'snapshot' => $snapshot,
+        ])->save();
+
+        DB::afterCommit(fn () => $this->access->forgetCeilings());
+
+        return $version;
     }
 
     /** The version in force at the given time (now by default), or null before the first starts. */

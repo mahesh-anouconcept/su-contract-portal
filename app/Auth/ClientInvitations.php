@@ -9,6 +9,7 @@ use App\ContractEngine\AccountTree;
 use App\Models\Account;
 use App\Models\ClientRole;
 use App\Models\Contract;
+use App\Models\ContractVersion;
 use App\Models\Membership;
 use App\Models\User;
 use App\Models\UserInvitation;
@@ -20,6 +21,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Lunar\Admin\Models\Staff;
 use SensitiveParameter;
+use Throwable;
 
 /**
  * Client invitations: the link a new client person uses to set their password. Issued only for an
@@ -42,6 +44,7 @@ final class ClientInvitations
     public function inviteNew(string $name, string $email, int $accountId, int $roleId, Membership $by): Membership
     {
         return DB::transaction(function () use ($name, $email, $accountId, $roleId, $by): Membership {
+            $this->lockContract();
             $membership = $this->access->addPerson($name, $email, $accountId, $roleId, $by);
             $this->send($membership, createdBy: $by);
 
@@ -53,6 +56,7 @@ final class ClientInvitations
     public function resend(Membership $target, Membership $by): void
     {
         DB::transaction(function () use ($target, $by): void {
+            $this->lockContract();
             [$actor, $locked] = $this->access->lockActorAndTarget($by, $target, ClientPermissions::INVITE_PEOPLE);
             $this->send($locked, createdBy: $actor);
         });
@@ -165,7 +169,7 @@ final class ClientInvitations
      */
     public function current(#[SensitiveParameter] string $token): ?UserInvitation
     {
-        $invitation = UserInvitation::query()->active()->where('token_hash', $this->hash($token))->first();
+        $invitation = UserInvitation::query()->usable()->where('token_hash', $this->hash($token))->first();
         $user = $invitation === null ? null : User::query()->find($invitation->membership?->user_id);
 
         return $user !== null && $user->getAttribute('activated_at') === null ? $invitation : null;
@@ -185,7 +189,7 @@ final class ClientInvitations
             $user = User::query()->whereKey($membership->user_id)->lockForWrite()->firstOrFail();
             $invitation = UserInvitation::query()->whereKey($found->getKey())->lockForWrite()->first();
 
-            if ($invitation === null || $invitation->used_at !== null || $invitation->revoked_at !== null
+            if ($invitation === null || $invitation->used_at !== null || $invitation->revoked_at !== null || $invitation->held_until_publish
                 || $invitation->hasExpired() || $user->getAttribute('activated_at') !== null || ! $membership->isActive()) {
                 return false;
             }
@@ -226,6 +230,9 @@ final class ClientInvitations
      */
     private function send(Membership $membership, ?Membership $createdBy, ?Staff $staff = null, ?UserInvitation $replacing = null): void
     {
+        // Lock order everywhere: contract, then membership, then invitation (the same as a publish releasing held invitations).
+        // The contract lock also makes "is this contract still unpublished?" below safe against a publish running now.
+        $this->lockContract();
         $locked = Membership::query()->whereKey($membership->getKey())->lockForWrite()->firstOrFail();
         $user = User::query()->findOrFail($locked->user_id);
 
@@ -252,18 +259,108 @@ final class ClientInvitations
         }
 
         $token = bin2hex(random_bytes(40));
+        $held = $this->holdsInvitations();
         $invitation = new UserInvitation;
         $invitation->forceFill([
             'membership_id' => $locked->getKey(),
+            // A held invitation's token is never shown to anyone: its row has a hash nobody holds, and release replaces it.
             'token_hash' => $this->hash($token),
             'expires_at' => now()->addHours(UserInvitation::LIFETIME_HOURS),
+            'held_until_publish' => $held,
             'created_by_membership_id' => $createdBy?->getKey(),
             'created_by_staff_id' => $staff?->getKey(),
         ])->save();
 
+        if ($held) {
+            return; // saved, audited, and waiting: no email until the contract's first publish
+        }
+
         // The link outlives the 72-hour token on purpose: an expired token's page offers a new link.
         $url = URL::temporarySignedRoute('client-invitation.show', now()->addDays(30), ['contract' => $this->context->id(), 'token' => $token]);
         $user->notify(new ClientInvited($this->context->id(), $url, $this->context->contract()->name));
+    }
+
+    /** Takes the contract row lock, the same one ContractPublisher takes. Safe to call again in one transaction. */
+    private function lockContract(): void
+    {
+        Contract::query()->whereKey($this->context->id())->lockForWrite()->firstOrFail();
+    }
+
+    /**
+     * True while the contract in context has no published version. Every invitation made now is
+     * saved as held, with no email, and ContractPublisher releases it with the first publish.
+     * An invitation to an already published contract is sent straight away.
+     */
+    public function holdsInvitations(): bool
+    {
+        return ! ContractVersion::query()->exists();
+    }
+
+    /**
+     * Releases every held invitation of the contract in context: each gets a new link and one
+     * email, sent after the surrounding transaction commits (so a publish that fails sends none).
+     * A person who has left, been deactivated or already activated has their held invitation
+     * revoked instead. Called only by ContractPublisher, inside the publish transaction.
+     *
+     * @return int how many emails will be sent
+     */
+    public function releaseHeld(): int
+    {
+        $contractId = $this->context->id();
+        $contractName = $this->context->contract()->name;
+        $sends = [];
+
+        // Contract lock is held by the caller. Then membership, then invitation, as send() does.
+        foreach (UserInvitation::query()->held()->pluck('id') as $invitationId) {
+            $held = UserInvitation::query()->whereKey($invitationId)->first();
+            $membership = $held === null ? null : Membership::query()->whereKey($held->membership_id)->lockForWrite()->first();
+            $invitation = $held === null ? null : UserInvitation::query()->held()->whereKey($invitationId)->lockForWrite()->first();
+
+            if ($invitation === null) {
+                continue; // released or revoked since we looked
+            }
+
+            $user = $membership === null ? null : User::query()->find($membership->user_id);
+
+            if ($membership === null || $user === null || $membership->is_recipient || $membership->left_on !== null
+                || ! $membership->isActive() || $user->getAttribute('activated_at') !== null) {
+                $invitation->forceFill(['revoked_at' => now()])->save();
+
+                continue;
+            }
+
+            $token = bin2hex(random_bytes(40));
+            $invitation->forceFill([
+                'held_until_publish' => false,
+                'token_hash' => $this->hash($token),
+                'expires_at' => now()->addHours(UserInvitation::LIFETIME_HOURS),
+            ])->save();
+
+            $sends[] = [$user, URL::temporarySignedRoute('client-invitation.show', now()->addDays(30), ['contract' => $contractId, 'token' => $token])];
+        }
+
+        DB::afterCommit(function () use ($sends, $contractId, $contractName): void {
+            foreach ($sends as [$user, $url]) {
+                try {
+                    $user->notify(new ClientInvited($contractId, $url, $contractName));
+                } catch (Throwable $failed) {
+                    report($failed); // the invitation is released; staff can send it again from the People list
+                }
+            }
+        });
+
+        return count($sends);
+    }
+
+    /** Staff cancel a person's held invitation: it is revoked and never sent. The person stays in the contract. */
+    public function cancelHeld(Contract $contract, int $membershipId, Staff $by): void
+    {
+        $this->context->run($contract, fn () => DB::transaction(function () use ($contract, $membershipId, $by): void {
+            $this->staffWhoMayInvite($by, $contract);
+            $held = UserInvitation::query()->held()->where('membership_id', $membershipId)->lockForWrite()->first()
+                ?? throw new ClientAccessRefused('That person has no held invitation.');
+            $held->forceFill(['revoked_at' => now()])->save();
+        }));
     }
 
     private function hash(#[SensitiveParameter] string $token): string

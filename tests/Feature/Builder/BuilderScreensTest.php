@@ -33,7 +33,7 @@ function builderPage(Contract $contract): Testable
     return Livewire::test(ContractBuilder::class, ['contract' => $contract->slug]);
 }
 
-it('renders every part tab with its Required badge for staff who can see contracts', function () {
+it('renders every part tab for staff who can see contracts', function () {
     signedIn(staffWith(['ViewAny:Contract']));
 
     $page = $this->get("/admin/contracts/{$this->a->slug}/rules")->assertOk();
@@ -42,7 +42,7 @@ it('renders every part tab with its Required badge for staff who can see contrac
         $page->assertSee($part->label());
     }
 
-    $page->assertSee('Required')->assertSee('Alpha')->assertSee('A contract can’t go live without a returns rule.');
+    $page->assertSee('Alpha')->assertSee('A contract can’t go live without a returns rule.');
 });
 
 /** The builder form's state for one part: blocks in order, a saved one carrying its key. */
@@ -455,7 +455,7 @@ describe('every block', function () {
 
         $page = builderPage($this->a);
 
-        foreach (['Client details', 'Contract dates', 'Staff details to collect', 'Branches', 'Access ceiling', 'Product selection and prices', 'Embroidery and decoration', 'Who can order', 'Yearly allowance per person', 'Approval', 'Add your own fields: PO number', 'Who pays', 'Delivery', 'Freight', 'Returns window and reasons', 'Invoice schedule and recipient'] as $label) {
+        foreach (['Client details', 'Contract dates', 'Staff details to collect', 'Branches', 'Access ceiling', 'Product selection and prices', 'Embroidery and decoration', 'Who can order', 'Yearly allowance per person', 'Approval', 'Add your own fields', 'PO number (List of choices)', 'Who pays', 'Delivery', 'Freight', 'Returns window and reasons', 'Invoice schedule and recipient'] as $label) {
             $page->assertSee($label);
         }
 

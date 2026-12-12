@@ -293,6 +293,7 @@ describe('the accounts page', function () {
 
 describe('inviting the main admin', function () {
     it('lets staff invite the first admin into a new account, and shows the button only until there is one', function () {
+        inContract($this->a, fn () => publishContractVersion());
         signedIn(staffWith([TREE_VIEW, TREE_ADD, 'Create:Membership']));
         $branch = treeAs(staffWith([TREE_ADD]), $this->a, fn ($tree, $by) => $tree->addBranch($this->headA->id, 'Brand new', $by));
         signedIn(staffWith([TREE_VIEW, 'Create:Membership']));

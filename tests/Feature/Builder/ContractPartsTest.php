@@ -108,7 +108,7 @@ describe('live contracts stay complete', function () {
     });
 
     it('refuses a save that removes a required block, with a plain reason', function () {
-        expect(fn () => saveBuilderPart('returns', [], $this->by))->toThrow(ContractRulesRefused::class, 'returns rule')
+        expect(fn () => saveBuilderPart('returns', [], $this->by))->toThrow(ContractRulesRefused::class, 'can’t be removed')
             ->and(fn () => saveBuilderPart('delivery', [['type' => 'freight', 'data' => ['mode' => 'free']]], $this->by))->toThrow(ContractRulesRefused::class, 'Delivery')
             ->and(ContractPart::query()->where('part', 'returns')->first()->blocks)->not->toBe([]);
     });

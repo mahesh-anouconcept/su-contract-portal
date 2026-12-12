@@ -271,7 +271,18 @@ describe('inviting people', function () {
         hub($this->a)->assertActionHidden('invitePeople');
     });
 
+    it('holds invitations while the contract has no published version, with no email', function () {
+        signedIn(staffWith(HUB_PEOPLE));
+
+        hub($this->a)->callAction('invitePeople', ['name' => 'Ada Admin', 'email' => 'ada@example.test', 'account_id' => $this->headA->id, 'role' => 'main'])->assertNotified('Invitation saved. It is held until you publish.');
+
+        Notification::assertNothingSent();
+        $held = inContract($this->a, fn () => Membership::query()->where('is_main_admin', true)->firstOrFail());
+        hub($this->a, ['tab' => 'people'])->assertTableActionVisible('cancelHeldInvitation', $held)->assertSee('Invite held until you publish');
+    });
+
     it('invites the main admin once, then other people into a role', function () {
+        inContract($this->a, fn () => publishContractVersion());
         signedIn(staffWith(HUB_PEOPLE));
 
         hub($this->a)->callAction('invitePeople', ['name' => 'Ada Admin', 'email' => 'Ada@Example.test', 'account_id' => $this->headA->id, 'role' => 'main'])->assertNotified('Invitation sent');
@@ -312,6 +323,7 @@ describe('inviting people', function () {
     });
 
     it('lets staff send a waiting person’s invitation, and no one else’s', function () {
+        inContract($this->a, fn () => publishContractVersion());
         $staff = staffWith(HUB_PEOPLE);
         signedIn($staff);
         $waiting = app(ClientInvitations::class)->inviteNewByStaff($this->a, 'Wait Person', 'wait@example.test', $this->headA->id, $this->roleA->id, $staff, false);
@@ -327,11 +339,12 @@ describe('inviting people', function () {
 
 describe('importing people from a CSV', function () {
     it('adds each good row through the invitation engine, audited, and invites them', function () {
+        inContract($this->a, fn () => publishContractVersion());
         $csv = csvOf([['Ann Lee', 'ann@example.test', 'East', 'User'], ['Bob Ray', 'bob@example.test', 'Head office › East › Store 1', '']]);
 
         $result = importAs($this->a, $csv, staffWith(HUB_PEOPLE));
 
-        expect($result)->toBe(['created' => 2, 'invited' => 2, 'errors' => []]);
+        expect($result)->toBe(['created' => 2, 'invited' => 2, 'held' => 0, 'errors' => []]);
         $ann = User::query()->where('email', 'ann@example.test')->firstOrFail();
         Notification::assertSentTo($ann, ClientInvited::class);
         $membership = inContract($this->a, fn () => Membership::query()->where('user_id', $ann->id)->firstOrFail());

@@ -6,6 +6,7 @@ use App\Filament\Staff\Pages\ContractBrandPage;
 use App\Filament\Staff\Pages\ContractBuilder;
 use App\Filament\Staff\Pages\ContractHub;
 use App\Filament\Staff\Pages\ContractList;
+use App\Filament\Staff\Pages\ContractSetup;
 use App\Filament\Staff\Pages\ContractVersionHistory;
 
 /** Contract setup: the list, the builder, published versions, delivery addresses and branding. */
@@ -14,6 +15,7 @@ return [
         'pages' => [
             ContractList::class => ['routes' => ['pages.contracts'], 'shield_exclude' => true],
             ContractBuilder::class => ['routes' => ['pages.contract-builder'], 'shield_exclude' => true],
+            ContractSetup::class => ['routes' => ['pages.contract-setup'], 'shield_exclude' => true],
             ContractHub::class => ['routes' => ['pages.contract-hub', 'pages.contract-hub-old'], 'shield_exclude' => true],
             ContractVersionHistory::class => ['routes' => ['pages.contract-versions'], 'shield_exclude' => true],
             AccountsPage::class => ['routes' => ['pages.accounts'], 'shield_exclude' => true],
@@ -31,6 +33,7 @@ return [
                 'Update:Contract' => 'Change how a contract is set up',
                 'ViewAny:ContractVersion' => 'See contract versions',
                 'Publish:Contract' => 'Publish a new contract version',
+                'RollBack:Contract' => 'Roll a contract back to an older version (publishes a copy as a new version)',
                 'ViewAny:Account' => 'See branch, site and sub-agent delivery addresses',
                 'Create:Account' => 'Add branches under a contract’s head office',
                 'Update:Account' => 'Rename, move and deactivate branches, change delivery addresses and mark sub-agents',
@@ -39,5 +42,5 @@ return [
             ],
         ],
     ],
-    'action_only' => ['ViewAny:Contract', 'Create:Contract', 'Update:Contract', 'ViewAny:ContractVersion', 'Publish:Contract', 'ViewAny:Account', 'Create:Account', 'Update:Account', 'ViewAny:ContractBranding', 'Update:ContractBranding'],
+    'action_only' => ['ViewAny:Contract', 'Create:Contract', 'Update:Contract', 'ViewAny:ContractVersion', 'Publish:Contract', 'RollBack:Contract', 'ViewAny:Account', 'Create:Account', 'Update:Account', 'ViewAny:ContractBranding', 'Update:ContractBranding'],
 ];

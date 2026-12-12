@@ -98,7 +98,7 @@ class AccountsPage extends Page implements HasTable
 
                     Outcome::run(fn () => app(ClientInvitations::class)->inviteMainAdmin(
                         $contract, (string) $data['name'], mb_strtolower(trim((string) $data['email'])), (int) $data['account_id'], $this->staff(),
-                    ), 'Invitation sent');
+                    ), app(ClientInvitations::class)->holdsInvitations() ? 'Invitation saved. It is held until you publish.' : 'Invitation sent');
                 }),
             $this->chooseContractAction(),
         ];
