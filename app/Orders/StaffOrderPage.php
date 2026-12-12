@@ -135,7 +135,9 @@ final class StaffOrderPage
         $events = [];
 
         foreach ($this->summary->for($order->order_id)['trail'] as $event) {
-            $events[] = ['at' => $event['at'], 'text' => $event['text'], 'detail' => null, 'kind' => 'state'];
+            // "Draft to Approved: Submitted" reads as "Moved to Approved", with the reason underneath.
+            $moved = preg_match('/^.+? to (.+?)(?:: (.*))?$/', $event['text'], $parts) === 1;
+            $events[] = ['at' => $event['at'], 'text' => $moved ? 'Moved to '.$parts[1] : $event['text'], 'detail' => $moved ? ($parts[2] ?? null) : null, 'kind' => 'state'];
         }
 
         foreach (Shipment::query()->where('order_id', $order->order_id)->where('status', Shipment::APPLIED)->orderBy('id')->get() as $shipment) {

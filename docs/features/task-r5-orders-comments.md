@@ -11,7 +11,7 @@ Plan: `docs/plans/task-r-redesign.md`, section 4 "R5", with the amendments of se
 | More (menu) | Holds Refund, Record another way of repaying, Return items, Cancel. Refund is hidden when nothing is refundable | Fewer buttons | As before | n/a | `StaffRefundsTest`, `CancelRestTest` |
 | Comments (staff) | Post a comment to one of three audiences, edit or delete your own within 15 minutes, filter by audience | Notes for the client, or for us | `Comment:Order`, `CommentClientAdmins:Order`, `CommentInternal:Order`, one per audience | Delete within 15 minutes; later, post a new comment | `OrderCommentVisibilityTest`, `OrderCommentRulesTest`, `OrderPageTest` |
 | Messages (client) | A person, approver or admin who may open the order reads the comments meant for them and posts. A client comment is always "Person and their admins" | Talk to Southern Uniforms about an order | The order's person, and admins who may see them | Edit or delete within 15 minutes | `ClientOrderPageTest` |
-| Cover a paid item | Now picks the item from a list of the person's card-paid items instead of a typed number | Staff no longer need an internal number | Staff with `Adjust:Allowance` | As before | `AllowanceCoverTest` (existing) |
+| Cover a paid item | Now picks the item from a list of the person's card-paid items instead of a typed number | Staff no longer need an internal number | Staff with `Adjust:Allowance` | As before | `AllowanceCoverTest`, `AllowanceLedgerTest` (existing) |
 
 ## Comment audiences (one rule, in `App\Comments\OrderComments`)
 

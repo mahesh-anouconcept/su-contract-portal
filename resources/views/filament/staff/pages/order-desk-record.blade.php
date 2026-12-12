@@ -12,7 +12,6 @@
             <section class="su-card flex flex-col" style="height:auto" aria-label="Items" data-test="order-items">
                 <div class="flex items-center justify-between px-5 pb-3 pt-4">
                     <h2 class="su-h3">Items · {{ count($page['items']) }}</h2>
-                    <span class="su-pill su-tone-{{ $order->state->color() === 'gray' ? 'neutral' : ($order->state->color() === 'primary' ? 'info' : $order->state->color()) }}">{{ $order->state->label() }}</span>
                 </div>
                 <table class="w-full text-left">
                     <thead>

@@ -80,8 +80,9 @@
                 <textarea wire:model="commentBody" rows="3" maxlength="2000" placeholder="{{ $isStaff ? 'Write a comment…' : 'Write a message to Southern Uniforms…' }}"
                     class="block w-full resize-none border-0 p-3.5 text-sm text-[#1d2939] placeholder:text-[#98a2b3] focus:ring-0" aria-label="Write a comment"></textarea>
                 @error('commentBody') <p class="px-3.5 pb-2 text-xs text-[#b42323]">{{ $message }}</p> @enderror
-                <div class="flex flex-wrap items-center gap-3 border-t border-[#eaecf0] bg-[#f9fafb] px-3 py-2.5">
+                <div class="flex flex-col gap-2.5 border-t border-[#eaecf0] bg-[#f9fafb] px-3 py-2.5">
                     @if ($isStaff)
+                      <div class="flex flex-wrap items-center gap-3">
                         <div class="inline-flex rounded-lg bg-[#eef0f3] p-0.5 text-xs font-medium" role="radiogroup" aria-label="Who can read this comment">
                             @foreach ($audiences as $audience)
                                 <label @class(['inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1.5', 'bg-white text-[#0e1726] shadow-sm' => $commentAudience === $audience->value, 'text-[#475467]' => $commentAudience !== $audience->value])>
@@ -95,17 +96,21 @@
                                 <input type="checkbox" wire:model="commentOnBatch" class="rounded border-[#d0d5dd]" data-test="comment-on-batch"> On the whole bulk order
                             </label>
                         @endif
+                      </div>
+                      <div class="flex flex-wrap items-center justify-between gap-3">
                         <p class="min-w-0 flex-1 text-xs text-[#475467]" data-test="audience-help">
                             @if ($commentAudience === 'internal') Only Southern Uniforms staff can see this. The client is never told.
                             @elseif ($commentAudience === 'client_admins') Only the client’s admins can see this, and they get an email.
                             @else The person and their admins can see this, and they get an email. @endif
                         </p>
                     @else
+                      <div class="flex flex-wrap items-center justify-between gap-3">
                         <p class="min-w-0 flex-1 text-xs text-[#475467]">Your uniform admin can also see this.</p>
                     @endif
                     <button type="submit" class="inline-flex items-center gap-2 rounded-lg bg-[#1f1b4b] px-4 py-2 text-[13px] font-semibold text-white" @if (! $isStaff) style="background:#0f766e" @endif wire:loading.attr="disabled" wire:target="postComment" data-test="comment-post">
                         <x-filament::icon icon="heroicon-m-paper-airplane" class="size-4" />{{ $isStaff ? 'Post comment' : 'Send' }}
                     </button>
+                      </div>
                 </div>
             </form>
         @endif
