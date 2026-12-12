@@ -57,6 +57,21 @@ class ActingSessionRecord extends Page
         return $session === null ? 'Acting session' : 'Acting session: '.$this->staffName($session).' as '.$this->personName($session);
     }
 
+    public function getSubheading(): ?string
+    {
+        $session = $this->session();
+
+        return $session === null ? null : $session->contract->name.' · '.$this->span($session).($session->ended_at === null ? ' · open' : ' · ended');
+    }
+
+    private function span(ActingSession $session): string
+    {
+        $sydney = fn ($at): string => $at->copy()->timezone('Australia/Sydney')->format('g:i a');
+
+        return $session->started_at->copy()->timezone('Australia/Sydney')->format('d/m/Y').' '.$sydney($session->started_at)
+            .($session->ended_at === null ? ' (open until '.$sydney($session->expires_at).')' : ' – '.$sydney($session->ended_at).' ('.($minutes = max(1, (int) round($session->started_at->diffInMinutes($session->ended_at)))).($minutes === 1 ? ' minute)' : ' minutes)'));
+    }
+
     /** @return array<string, mixed> */
     #[Override]
     protected function getViewData(): array
@@ -68,10 +83,8 @@ class ActingSessionRecord extends Page
             'session' => $session,
             'staffName' => $this->staffName($session),
             'personName' => $this->personName($session),
-            'roleName' => $session->membership?->role?->name ?? 'Main admin',
+            'roleName' => data_get($session, 'membership.role.name') ?? 'Main admin',
             'ended' => $session->ended_at !== null,
-            'span' => $session->started_at->copy()->timezone('Australia/Sydney')->format('d/m/Y').' '.$sydney($session->started_at)
-                .($session->ended_at === null ? ' (open until '.$sydney($session->expires_at).')' : ' – '.$sydney($session->ended_at).' ('.max(1, (int) round($session->started_at->diffInMinutes($session->ended_at))).' minutes)'),
             'endReason' => $this->endReason($session),
             'lines' => app(ActingSessions::class)->timeline($session)->map(fn (Audit $row): array => $this->line($row, $session, $sydney))->all(),
             'personUrl' => PersonRecord::getUrl(['membership' => $session->membership_id]),
@@ -90,7 +103,7 @@ class ActingSessionRecord extends Page
 
     private function personName(ActingSession $session): string
     {
-        return (string) ($session->membership?->user?->name ?? 'a person');
+        return (string) (data_get($session, 'membership.user.name') ?? 'a person');
     }
 
     private function endReason(ActingSession $session): string

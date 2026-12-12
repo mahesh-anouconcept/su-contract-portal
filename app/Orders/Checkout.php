@@ -2,8 +2,8 @@
 
 namespace App\Orders;
 
-use App\Auth\ClientAccess;
 use App\Auth\ActingOnBehalf;
+use App\Auth\ClientAccess;
 use App\Auth\TermsAcceptance;
 use App\ContractEngine\CheckoutFields;
 use App\ContractEngine\ContractRulesRefused;

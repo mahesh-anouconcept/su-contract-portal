@@ -4,12 +4,15 @@ namespace App\Auth;
 
 use App\Audit\AuditRow;
 use App\Exceptions\ActingRefused;
+use App\Filament\Staff\Pages\PersonRecord;
+use App\Http\Middleware\ClientPanelAccess;
 use App\Models\ActingSession;
 use App\Models\Membership;
 use App\Models\Scopes\ContractScope;
 use App\Models\User;
 use App\Security\SecurityAlerts;
 use App\Support\ContractContext;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Request;
@@ -271,7 +274,7 @@ final class ActingOnBehalf
     /**
      * What the banner shows, or null when this request is not acting.
      *
-     * @return array{person: string, contract: string, staff: string, started: string, ends: string, expiresAt: \Illuminate\Support\Carbon}|null
+     * @return array{person: string, contract: string, staff: string, started: string, ends: string, expiresAt: Carbon}|null
      */
     public function banner(): ?array
     {
@@ -285,7 +288,7 @@ final class ActingOnBehalf
             return null;
         }
 
-        $time = fn (\Illuminate\Support\Carbon $at): string => $at->copy()->timezone('Australia/Sydney')->format('g:i a');
+        $time = fn (Carbon $at): string => $at->copy()->timezone('Australia/Sydney')->format('g:i a');
 
         return [
             'person' => (string) $session->membership->user->name,
@@ -309,7 +312,7 @@ final class ActingOnBehalf
     /** The staff member's own return address after the session ends: the person's record. */
     public static function returnUrl(ActingSession $session): string
     {
-        return \App\Filament\Staff\Pages\PersonRecord::getUrl(['membership' => $session->membership_id], panel: PanelAccess::STAFF_PANEL);
+        return PersonRecord::getUrl(['membership' => $session->membership_id], panel: PanelAccess::STAFF_PANEL);
     }
 
     /** @return ActingSession|null the open session, without end checks */
@@ -332,7 +335,7 @@ final class ActingOnBehalf
             ! self::mayAct($staff) => 'permission_lost',
             ! StaffContracts::allows($staff, $session->contract_id) => 'access_lost',
             Auth::guard(self::GUARD)->id() !== $session->user_id
-                || (int) Session::get(\App\Http\Middleware\ClientPanelAccess::SESSION_VERSION, 0) !== (int) User::query()->whereKey($session->user_id)->value('session_version') => 'person_changed',
+                || (int) Session::get(ClientPanelAccess::SESSION_VERSION, 0) !== (int) User::query()->whereKey($session->user_id)->value('session_version') => 'person_changed',
             ! $this->personStillOpen($session) => 'person_unavailable',
             default => null,
         };
@@ -366,7 +369,7 @@ final class ActingOnBehalf
 
         $guard->setUser($user);
         Session::put($guard->getName(), $user->getAuthIdentifier());
-        Session::put(\App\Http\Middleware\ClientPanelAccess::SESSION_VERSION, (int) $user->getAttribute('session_version'));
+        Session::put(ClientPanelAccess::SESSION_VERSION, (int) $user->getAttribute('session_version'));
         Session::put(self::SESSION_KEY, $session->getKey());
         Session::put(self::SESSION_KEY.'_actor', ['user' => $user->getKey(), 'staff' => $session->staff_id]);
         Session::regenerate();
@@ -379,7 +382,7 @@ final class ActingOnBehalf
 
         if (Session::has(self::SESSION_KEY) || Session::has(self::SESSION_KEY.'_actor')) {
             $guard->forgetUser();
-            Session::forget([$guard->getName(), 'password_hash_'.self::GUARD, self::SESSION_KEY, self::SESSION_KEY.'_actor', \App\Http\Middleware\ClientPanelAccess::SESSION_VERSION]);
+            Session::forget([$guard->getName(), 'password_hash_'.self::GUARD, self::SESSION_KEY, self::SESSION_KEY.'_actor', ClientPanelAccess::SESSION_VERSION]);
             Session::regenerate();
         }
     }

@@ -2,13 +2,17 @@
 
 use App\Audit\AuditChain;
 use App\Auth\ActingOnBehalf;
+use App\Auth\StepUp;
+use App\Auth\TermsAcceptance;
 use App\Exceptions\ActingRefused;
 use App\Models\ActingSession;
 use App\Models\Audit;
 use App\Models\Membership;
 use App\Models\Scopes\ContractScope;
+use App\Models\StaffContractAccess;
 use App\Models\User;
 use App\Notifications\SecurityAlert;
+use App\Orders\StaffOrderReader;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
@@ -16,6 +20,7 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Session;
 use Illuminate\Validation\ValidationException;
 use Lunar\Admin\Models\Staff;
+use Spatie\Permission\PermissionRegistrar;
 
 /*
  * Redesign R7: a staff member acts on behalf of a client person. The controls are enforced by the
@@ -73,7 +78,7 @@ describe('who may start', function () {
     it('refuses a wrong code at the step-up check', function () {
         $w = $this->w;
 
-        expect(app(\App\Auth\StepUp::class)->confirm('staff', ActingOnBehalf::STEP_UP, $w['eastUser']->id, '000000'))->toBeFalse();
+        expect(app(StepUp::class)->confirm('staff', ActingOnBehalf::STEP_UP, $w['eastUser']->id, '000000'))->toBeFalse();
     });
 
     it('checks the reason length: 10 to 500 characters', function (string $reason, bool $ok) {
@@ -106,7 +111,7 @@ describe('who may start', function () {
         test()->withSession([]);
 
         expect(fn () => startActing($limited, $other['eastUser']))->toThrow(ActingRefused::class, 'cannot act for people in this contract')
-            ->and(app(\App\Orders\StaffOrderReader::class)->membership($other['eastUser']->id, $limited))->toBeNull()
+            ->and(app(StaffOrderReader::class)->membership($other['eastUser']->id, $limited))->toBeNull()
             ->and(startActing($limited, $w['eastUser'], steps: 1))->toBeInstanceOf(ActingSession::class);
     });
 
@@ -144,7 +149,7 @@ describe('what starting does and does not do', function () {
         startActing($w['staff'], $w['eastUser']);
 
         Event::assertNotDispatched(Login::class);
-        Notification::assertNotSentTo($user, \Illuminate\Notifications\Notification::class);
+        Notification::assertNotSentTo($user, Illuminate\Notifications\Notification::class);
         Notification::assertNothingSentTo($user);
         expect($user->fresh()->session_version)->toBe($version)->and($user->fresh()->remember_token)->toBe($remember);
     });
@@ -226,8 +231,8 @@ describe('ending', function () {
 
         $case === 'permission'
             ? $staff->forceFill(['deactivated_at' => now()])->save()
-            : \App\Models\StaffContractAccess::query()->where('staff_id', $staff->id)->delete();
-        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+            : StaffContractAccess::query()->where('staff_id', $staff->id)->delete();
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
         $staff->unsetRelation('roles');
         $staff->unsetRelation('permissions');
 
@@ -277,16 +282,16 @@ describe('what is refused while acting', function () {
         $w = $this->w;
         startActing($w['staff'], $w['eastUser']);
 
-        expect(fn () => app(\App\Auth\TermsAcceptance::class)->accept(User::query()->findOrFail($w['eastUser']->user_id)))->toThrow(ActingRefused::class);
+        expect(fn () => app(TermsAcceptance::class)->accept(User::query()->findOrFail($w['eastUser']->user_id)))->toThrow(ActingRefused::class);
     });
 
     it('refuses every client step-up while acting, and still allows the staff member their own', function () {
         $w = $this->w;
         startActing($w['staff'], $w['eastUser']);
 
-        expect(app(\App\Auth\StepUp::class)->confirm('web', 'restore', 1, totp(User::query()->findOrFail($w['eastUser']->user_id))))->toBeFalse();
+        expect(app(StepUp::class)->confirm('web', 'restore', 1, totp(User::query()->findOrFail($w['eastUser']->user_id))))->toBeFalse();
         $this->travel(30)->seconds();
-        expect(app(\App\Auth\StepUp::class)->confirm('staff', 'restore', 1, totp($w['staff'])))->toBeTrue();
+        expect(app(StepUp::class)->confirm('staff', 'restore', 1, totp($w['staff'])))->toBeTrue();
     });
 
     it('refuses changes to roles and permissions, and deleting a person', function () {

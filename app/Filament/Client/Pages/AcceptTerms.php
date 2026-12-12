@@ -3,8 +3,8 @@
 namespace App\Filament\Client\Pages;
 
 use App\Auth\ClientAccess;
-use App\Exceptions\ActingRefused;
 use App\Auth\TermsAcceptance;
+use App\Exceptions\ActingRefused;
 use App\Models\User;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;

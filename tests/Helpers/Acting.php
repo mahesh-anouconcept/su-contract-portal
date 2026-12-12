@@ -3,6 +3,8 @@
 use App\Auth\ActingOnBehalf;
 use App\Models\ActingSession;
 use App\Models\Membership;
+use App\Models\Scopes\ContractScope;
+use App\Support\ContractContext;
 use Lunar\Admin\Models\Staff;
 
 /**
@@ -34,7 +36,7 @@ function startActing(Staff $staff, Membership $person, string $reason = 'Helping
 function staffPersonPageHtml(Staff $staff, Membership $person): string
 {
     signedIn($staff);
-    app(\App\Support\ContractContext::class)->clear(); // as on a staff request
+    app(ContractContext::class)->clear(); // as on a staff request
 
     return test()->get('/admin/people-directory/person?membership='.$person->id)->assertOk()->getContent();
 }
@@ -42,5 +44,5 @@ function staffPersonPageHtml(Staff $staff, Membership $person): string
 /** The session row as stored, read the way staff screens do (no contract context on a staff request). */
 function storedSession(ActingSession $session): ActingSession
 {
-    return ActingSession::withoutGlobalScope(\App\Models\Scopes\ContractScope::class)->findOrFail($session->id);
+    return ActingSession::withoutGlobalScope(ContractScope::class)->findOrFail($session->id);
 }

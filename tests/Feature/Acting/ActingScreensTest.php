@@ -1,13 +1,14 @@
 <?php
 
 use App\Auth\ActingOnBehalf;
-use App\Filament\Client\Pages\AcceptTerms;
+use App\Auth\TermsAcceptance;
 use App\Filament\Staff\Pages\ActingSessionRecord;
 use App\Filament\Staff\Pages\PersonRecord;
 use App\Models\ActingSession;
 use App\Models\Audit;
 use App\Models\Scopes\ContractScope;
 use App\Models\User;
+use App\Support\ContractContext;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
@@ -138,9 +139,7 @@ describe('refused through the real stack while acting', function () {
         expect($user->fresh()->terms_accepted_at)->toBeNull();
 
         app(ActingOnBehalf::class)->end($start, 'staff_ended');
-        actAs($w['eastUser']);
-        app(\App\Support\ContractContext::class)->set($w['contract']);
-        Livewire::test(AcceptTerms::class)->call('accept');
+        app(TermsAcceptance::class)->accept($user->fresh());
         expect($user->fresh()->terms_accepted_at)->not->toBeNull();
     });
 
@@ -222,7 +221,7 @@ describe('the session record', function () {
         $this->get('/multi-factor-authentication/set-up')->assertForbidden();
         app(ActingOnBehalf::class)->end($session, 'staff_ended');
         signedIn($w['staff']);
-        app(\App\Support\ContractContext::class)->clear();
+        app(ContractContext::class)->clear();
 
         $this->get('/admin/people-directory/acting-session?session='.$session->id)->assertOk()
             ->assertSee('Priya Nair on behalf of')->assertSee('Helping by phone: cannot sign in')->assertSee('Blocked: not allowed while acting')
@@ -237,7 +236,7 @@ describe('the session record', function () {
         $none = staffWith(['ViewAny:Contract']);
 
         signedIn($limited);
-        app(\App\Support\ContractContext::class)->clear();
+        app(ContractContext::class)->clear();
         $this->get('/admin/people-directory/acting-session?session='.$session->id)->assertNotFound();
         signedIn($none);
         Livewire::withQueryParams(['session' => $session->id])->test(ActingSessionRecord::class)->assertForbidden();

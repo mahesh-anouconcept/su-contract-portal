@@ -36,7 +36,6 @@
                     <dt class="text-[#667085]">Staff member</dt><dd class="font-medium">{{ $staffName }}</dd>
                     <dt class="text-[#667085]">Acted as</dt><dd class="font-medium"><a href="{{ $personUrl }}" class="hover:underline">{{ $personName }}</a> · {{ $roleName }}</dd>
                     <dt class="text-[#667085]">Contract</dt><dd class="font-medium">{{ $session->contract->name }}</dd>
-                    <dt class="text-[#667085]">When</dt><dd class="font-medium">{{ $span }}</dd>
                     <dt class="text-[#667085]">Reason</dt><dd class="font-medium">{{ $session->reason }}</dd>
                     <dt class="text-[#667085]">Code checked</dt><dd class="font-medium">{{ $session->started_at->copy()->timezone('Australia/Sydney')->format('g:i a') }}</dd>
                     <dt class="text-[#667085]">Ended</dt><dd class="font-medium">{{ $endReason }}</dd>

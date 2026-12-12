@@ -5,6 +5,7 @@ namespace App\Auth;
 use App\Models\ActingSession;
 use App\Models\Audit;
 use App\Models\Membership;
+use App\Models\OrderDetail;
 use App\Models\Scopes\ContractScope;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
@@ -42,7 +43,7 @@ final class ActingSessions
     }
 
     /** The staff member who placed this order while acting for the person, or null when the person placed it. */
-    public function placedByStaff(\App\Models\OrderDetail $order): ?string
+    public function placedByStaff(OrderDetail $order): ?string
     {
         $id = Audit::withoutGlobalScope(ContractScope::class)
             ->where('contract_id', $order->contract_id)->where('auditable_type', $order->getMorphClass())->where('auditable_id', $order->getKey())
@@ -64,6 +65,7 @@ final class ActingSessions
             ->where('contract_id', $session->contract_id)
             ->where('acting_staff_id', $session->staff_id)
             ->where('user_type', (new User)->getMorphClass())->where('user_id', $session->user_id)
+            ->where('auditable_type', '!=', $session->getMorphClass())
             ->where('created_at', '>=', $session->started_at->copy()->subSeconds(5))
             ->where('created_at', '<=', ($session->ended_at ?? $session->expires_at)->copy()->addSeconds(5))
             ->orderBy('id')->limit(500)->get();
