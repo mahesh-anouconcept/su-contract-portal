@@ -27,14 +27,14 @@ class RowLock
 {
     public static function register(): void
     {
-        Builder::macro('lockForWrite', function (): Builder {
+        Builder::macro('lockForWrite', function (): static {
             /** @var Builder $this */
             return $this->getGrammar() instanceof PostgresGrammar
                 ? $this->lock('for no key update')
                 : $this->lock(true);
         });
 
-        Builder::macro('lockForDelete', function (): Builder {
+        Builder::macro('lockForDelete', function (): static {
             /** @var Builder $this */
             return $this->lock(true);
         });
