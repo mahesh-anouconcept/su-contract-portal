@@ -19,6 +19,9 @@
                         Starts {{ $version->effective_from->timezone('Australia/Sydney')->format('d/m/Y') }}
                         · published {{ $version->published_at?->timezone('Australia/Sydney')->format('d/m/Y') }} by {{ $version->publisher->full_name ?? 'unknown' }}
                     </span>
+                    @if ($canRollBack && $version->id !== $liveId)
+                        <x-filament::button size="sm" color="gray" icon="heroicon-m-arrow-uturn-left" wire:click="mountAction('rollBackVersion', { version: {{ $version->id }} })" data-test="roll-back-{{ $version->number }}">Roll back to this version</x-filament::button>
+                    @endif
                 </li>
             @empty
                 <li class="py-2 text-sm text-gray-500">No version published yet. Publish one from the rules.</li>

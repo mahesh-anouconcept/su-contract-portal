@@ -202,7 +202,7 @@ class ContractSetup extends Page
         $set('client_details', ['client_name' => trim((string) preg_replace('/\p{Cc}/u', '', (string) $state['client_name']))]);
         $set('contract_dates', ['starts_on' => $state['starts_on'] ?: null, 'ends_on' => $state['ends_on'] ?: null]);
 
-        Outcome::run(fn () => $parts->save(ContractPartName::BasicInfo, $blocks, $this->staff(), $parts->token(ContractPartName::BasicInfo)), 'Client saved');
+        Outcome::run(fn () => app(ContractParts::class)->save(ContractPartName::BasicInfo, $blocks, $this->staff(), $parts->token(ContractPartName::BasicInfo)), 'Client saved');
         $this->getSchema('form')?->fill($this->clientState());
     }
 

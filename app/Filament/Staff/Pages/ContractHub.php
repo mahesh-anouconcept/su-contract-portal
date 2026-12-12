@@ -24,6 +24,7 @@ use App\Models\OrderDetail;
 use App\Models\UserInvitation;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Textarea;
 use Filament\Pages\Page;
 use Filament\Panel;
 use Filament\Schemas\Components\EmbeddedTable;
@@ -290,6 +291,30 @@ class ContractHub extends Page implements HasTable
         ];
     }
 
+    /** "Roll back to this version": publishes a copy of a past version as the next one. History is never rewritten. */
+    public function rollBackVersionAction(): Action
+    {
+        return Action::make('rollBackVersion')
+            ->label('Roll back to this version')->icon('heroicon-m-arrow-uturn-left')->color('gray')
+            ->authorize(fn (): bool => self::permits(ContractVersions::ROLL_BACK_PERMISSION))
+            ->requiresConfirmation()
+            ->modalHeading(fn (array $arguments): string => 'Roll back to version '.$this->versionFor($arguments)->number.'?')
+            ->modalDescription('This publishes a copy of that version as a new version, starting today. Older versions and existing orders are not changed. Held invitations stay held or are sent as a normal publish would.')
+            ->schema([Textarea::make('reason')->label('Reason')->required()->maxLength(500)->rows(3)])
+            ->action(fn (array $arguments, array $data) => Outcome::run(
+                fn () => app(ContractVersions::class)->rollBackTo($this->versionFor($arguments), now(TimeWindows::ZONE)->format('Y-m-d'), $this->staff(), trim((string) preg_replace('/\p{Cc}/u', ' ', (string) $data['reason']))),
+                'Rolled back: a new version is live from today',
+            ));
+    }
+
+    /** The version, found inside this contract only: another contract's id finds nothing. */
+    private function versionFor(array $arguments): ContractVersion
+    {
+        $this->enterContract();
+
+        return ContractVersion::query()->find((int) ($arguments['version'] ?? 0)) ?? abort(404);
+    }
+
     private function hasHeldInvitation(Membership $record): bool
     {
         return UserInvitation::query()->held()->where('membership_id', $record->getKey())->exists();
@@ -446,6 +471,7 @@ class ContractHub extends Page implements HasTable
             'text' => $links['text'],
             'items' => array_values(array_filter($links['items'], fn (array $item): bool => $item[1] !== null)),
             'versions' => $tab === 'history' ? ContractVersion::query()->with('publisher')->orderByDesc('number')->limit(10)->get() : null,
+            'canRollBack' => self::permits(ContractVersions::ROLL_BACK_PERMISSION),
             'liveId' => $tab === 'history' ? app(ContractVersions::class)->live()?->id : null,
         ];
     }

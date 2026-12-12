@@ -70,10 +70,11 @@ final class ContractVersions
      * Only a version of the current contract can be copied.
      *
      * @param  string  $effectiveOn  a date (Y-m-d) in Australia/Sydney, today or later
+     * @param  string|null  $reason  why staff rolled back; kept in the audit entry
      */
-    public function rollBackTo(ContractVersion $target, string $effectiveOn, Staff $by): ContractVersion
+    public function rollBackTo(ContractVersion $target, string $effectiveOn, Staff $by, ?string $reason = null): ContractVersion
     {
-        return DB::transaction(function () use ($target, $effectiveOn, $by): ContractVersion {
+        return DB::transaction(function () use ($target, $effectiveOn, $by, $reason): ContractVersion {
             $actor = StaffActor::require($by, self::ROLL_BACK_PERMISSION);
             $contract = Contract::query()->whereKey($this->context->id())->lockForWrite()->firstOrFail();
 
@@ -89,7 +90,7 @@ final class ContractVersions
             $version->auditEvent = 'rolled_back';
             $version->isCustomEvent = true;
             $version->auditCustomOld = [];
-            $version->auditCustomNew = ['copied_from_version' => $source->number, 'new_version' => $version->number];
+            $version->auditCustomNew = ['copied_from_version' => $source->number, 'new_version' => $version->number, ...($reason === null ? [] : ['reason' => $reason])];
             Event::dispatch(new AuditCustom($version));
 
             return $version;
