@@ -12,6 +12,8 @@ use DanHarrin\LivewireRateLimiting\Exceptions\TooManyRequestsException;
 use Filament\Auth\Http\Responses\Contracts\LoginResponse;
 use Filament\Auth\Pages\Login as FilamentLogin;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
 use Filament\Support\Components\Attributes\Exposed;
 use Filament\Support\Components\Attributes\Unexposed;
@@ -97,6 +99,14 @@ class Login extends FilamentLogin
             $this->getEmailFormComponent(),
             $this->getPasswordFormComponent(),
         ]);
+    }
+
+    /** The staff sign-in (Figma 26:8) calls the email field "Work email". */
+    protected function getEmailFormComponent(): Component
+    {
+        $field = parent::getEmailFormComponent();
+
+        return $field instanceof TextInput && Filament::getCurrentOrDefaultPanel()->getId() === PanelAccess::STAFF_PANEL ? $field->label('Work email') : $field;
     }
 
     /** The staff sign-in (Figma 26:8) says whose account to use. */
