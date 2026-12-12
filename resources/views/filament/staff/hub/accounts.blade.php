@@ -19,7 +19,7 @@
         </div>
         <div class="flex flex-wrap gap-4 px-6 pb-3.5">
             <span class="flex items-center gap-1.5 text-xs font-medium leading-4 text-[#667085]"><span class="size-1.5 rounded-full bg-[#2e9e57]"></span>People on = branch or manager account</span>
-            <span class="flex items-center gap-1.5 text-xs font-medium leading-4 text-[#667085]"><span class="size-1.5 rounded-full bg-[#98a2b3]"></span>People off = sub-agent (people don’t sign in)</span>
+            <span class="flex items-center gap-1.5 text-xs font-medium leading-4 text-[#667085]"><span class="size-1.5 rounded-full bg-[#98a2b3]"></span>People off = sub-agent (orders for itself)</span>
         </div>
 
         <ul class="flex flex-col gap-2 px-6">
@@ -36,7 +36,7 @@
                             <span class="flex min-w-0 flex-1 flex-col gap-0.5">
                                 <span class="truncate text-[13px] font-medium leading-[18px] text-[#0e1726] dark:text-white">{{ $account->name }}</span>
                                 <span class="truncate text-xs font-medium leading-4 text-[#667085]">
-                                    {{ $account->parent_id === null ? 'Head office' : ($account->is_sub_agent ? 'Sub-agent' : 'Branch') }}@if ($showAdmin && isset($mainAdmins[$account->id])) · Main admin: {{ $mainAdmins[$account->id] }}@endif · {{ $row['people'] }} {{ $row['people'] === 1 ? 'person' : 'people' }}
+                                    {{ $account->parent_id === null ? ($showAdmin && isset($mainAdmins[$account->id]) ? 'Main admin: '.$mainAdmins[$account->id] : 'Head office') : ($account->is_sub_agent ? 'Sub-agent · orders for itself' : 'Branch') }} · {{ $row['people'] }} {{ $row['people'] === 1 ? 'person' : 'people' }}
                                 </span>
                             </span>
                         </button>
@@ -45,24 +45,8 @@
                         @else
                             <span class="flex h-[22px] items-center gap-1 rounded-md bg-[#ecf8ef] px-[7px] text-xs font-medium leading-4 text-[#1f7a42]"><x-filament::icon icon="heroicon-m-users" class="size-3" />People on</span>
                         @endif
-                        <span class="flex h-[22px] items-center gap-1 rounded-md bg-[#eef4ff] px-[7px] text-xs font-medium leading-4 text-[#2451c2]"><x-filament::icon icon="heroicon-m-map-pin" class="size-3" />{{ $account->hasAddress() ? 'Delivers to own address' : 'No delivery address' }}</span>
-                        @if ($canAdd || $canEdit)
-                            <x-filament::dropdown placement="bottom-end">
-                                <x-slot name="trigger">
-                                    <button type="button" class="flex size-6 items-center justify-center rounded-md text-[#667085] hover:bg-[#eef0f3]" aria-label="More for {{ $account->name }}"><x-filament::icon icon="heroicon-m-ellipsis-horizontal" class="size-4" /></button>
-                                </x-slot>
-                                <x-filament::dropdown.list>
-                                    @if ($canAdd)<x-filament::dropdown.list.item icon="heroicon-m-plus" wire:click="mountAction('addBranch', { account: {{ $account->id }} })">Add branch</x-filament::dropdown.list.item>@endif
-                                    @if ($canEdit)
-                                        <x-filament::dropdown.list.item icon="heroicon-m-pencil-square" wire:click="mountAction('renameAccount', { account: {{ $account->id }} })">Rename</x-filament::dropdown.list.item>
-                                        @if ($account->parent_id !== null)
-                                            <x-filament::dropdown.list.item icon="heroicon-m-arrows-pointing-out" wire:click="mountAction('moveAccount', { account: {{ $account->id }} })">Move to</x-filament::dropdown.list.item>
-                                            <x-filament::dropdown.list.item icon="heroicon-m-archive-box" color="danger" wire:click="mountAction('deactivateAccount', { account: {{ $account->id }} })">Deactivate</x-filament::dropdown.list.item>
-                                        @endif
-                                    @endif
-                                </x-filament::dropdown.list>
-                            </x-filament::dropdown>
-                        @endif
+                        <span class="flex h-[22px] items-center gap-1 rounded-md bg-[#eef4ff] px-[7px] text-xs font-medium leading-4 text-[#2451c2]"><x-filament::icon icon="heroicon-m-map-pin" class="size-3" />{{ ! $account->hasAddress() ? 'No delivery address' : ($account->parent_id === null ? 'Delivers to head office' : ($account->is_sub_agent ? 'Delivers to own address' : 'Delivers to branch')) }}</span>
+                        @include('filament.staff.setup.account-menu', ['account' => $account])
                     </div>
                 </li>
             @endforeach
@@ -75,7 +59,11 @@
     <div class="flex flex-col gap-4">
         @if ($showAdmin)
         <div class="{{ $card }} flex flex-col gap-3 p-5" data-test="hub-main-admin">
-            <h2 class="text-[15px] font-semibold leading-[22px] tracking-[-0.1px] text-[#0e1726] dark:text-white">Main admin</h2>
+            @php($adminHeld = collect($held ?? [])->firstWhere('membership', $admin?->id))
+            <div class="flex items-center gap-2">
+                <h2 class="flex-1 text-[15px] font-semibold leading-[22px] tracking-[-0.1px] text-[#0e1726] dark:text-white">Main admin</h2>
+                @if ($adminHeld)<span class="inline-flex items-center gap-1.5 rounded-full bg-[#eef4ff] py-0 pl-2 pr-[9px] text-xs font-medium leading-4 text-[#2451c2]"><span class="size-1.5 rounded-full bg-[#2451c2]"></span>Scheduled</span>@endif
+            </div>
             <p class="text-xs font-medium leading-4 text-[#667085]">Runs the contract for the client. They invite their own people, within what the contract allows.</p>
             @if ($admin)
                 <div class="flex items-center gap-2.5 rounded-[10px] border border-[#eef0f3] bg-[#fbfbfc] p-3">
@@ -84,16 +72,19 @@
                         <span class="text-[13px] font-medium leading-[18px] text-[#0e1726]">{{ $admin->user?->name }}</span>
                         <span class="truncate text-xs font-medium leading-4 text-[#667085]">{{ $admin->user?->email }}</span>
                     </span>
+                    @if ($adminHeld && $canInvite)<button type="button" wire:click="cancelHeldInvitation({{ $admin->id }})" wire:confirm="Cancel the held invitation for {{ $admin->user?->name }}? You can then invite someone else as main admin." class="text-[13px] font-medium leading-[18px] text-[#2451c2] hover:underline">Change</button>@endif
                 </div>
+                @if ($adminHeld)<p class="text-xs font-medium leading-4 text-[#667085]">Invite email sends when you publish. The link lasts 30 days.</p>@endif
             @elseif ($canInvite)
                 <button type="button" wire:click="mountAction('invitePeople')" class="{{ $button }} w-full border border-[#d0d5dd] bg-white text-[#0e1726] hover:bg-[#f6f7f9]"><x-filament::icon icon="heroicon-m-plus" class="size-4" /> Invite the main admin</button>
             @else
                 <p class="text-[13px] leading-[18px] text-[#667085]">No main admin yet.</p>
             @endif
-            @if (! empty($held))
+            @php($otherHeld = collect($held ?? [])->reject(fn ($one) => $one['membership'] === $admin?->id)->all())
+            @if ($otherHeld !== [])
                 <div class="flex flex-col gap-2" data-test="setup-held-people">
                     <span class="text-[11px] font-semibold uppercase leading-4 tracking-[0.6px] text-[#667085]">Invites held until you publish</span>
-                    @foreach ($held as $one)
+                    @foreach ($otherHeld as $one)
                         <div class="flex items-center gap-2">
                             <span class="min-w-0 flex-1 truncate text-[13px] leading-[18px] text-[#0e1726] dark:text-white">{{ $one['name'] }} <span class="text-[#667085]">· {{ $one['role'] }}</span></span>
                             <span class="rounded-md bg-[#fff7e6] px-[7px] py-0.5 text-xs font-medium text-[#a15c07]">Invite held until you publish</span>
@@ -108,10 +99,12 @@
 
         @if ($selected)
             <div class="{{ $card }} flex flex-col" data-test="hub-selected">
-                <div class="flex flex-col gap-0.5 px-5 pb-1 pt-[18px]">
-                    <span class="text-[11px] font-semibold leading-4 tracking-[0.6px] text-[#667085]">SELECTED ACCOUNT</span>
-                    <span class="text-lg font-semibold leading-[26px] tracking-[-0.2px] text-[#0e1726] dark:text-white">{{ $selected->name }}</span>
-                    <span class="text-xs font-medium leading-4 text-[#667085]">{{ $selectedPeople }} {{ $selectedPeople === 1 ? 'person' : 'people' }}</span>
+                <div class="flex items-center gap-2 px-5 pb-1 pt-[18px]">
+                    <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span class="text-[11px] font-semibold leading-4 tracking-[0.6px] text-[#667085]">SELECTED ACCOUNT</span>
+                        <span class="truncate text-lg font-semibold leading-[26px] tracking-[-0.2px] text-[#0e1726] dark:text-white">{{ $selected->name }}</span>
+                    </div>
+                    @include('filament.staff.setup.account-menu', ['account' => $selected])
                 </div>
                 <div class="flex items-center gap-3 border-b border-[#eef0f3] px-5 py-3">
                     <span class="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -130,11 +123,19 @@
                 </div>
                 <div class="flex flex-col gap-1.5 px-5 py-3">
                     <span class="text-[13px] font-medium leading-[18px] text-[#0e1726] dark:text-white">Delivery address</span>
-                    <span class="flex min-h-9 items-center rounded-lg border border-[#d0d5dd] bg-white px-3 text-sm leading-5 text-[#0e1726]">
-                        {{ $selected->hasAddress() ? collect([$selected->address_line_one, $selected->address_suburb, $selected->address_state?->value, $selected->address_postcode])->filter()->implode(', ') : 'No address yet' }}
+                    <span class="flex min-h-9 items-center gap-2 rounded-lg border border-[#d0d5dd] bg-white px-3 text-sm leading-5 text-[#0e1726]">
+                        <span class="min-w-0 flex-1 truncate">{{ $selected->hasAddress() ? collect([$selected->address_line_one, $selected->address_suburb, $selected->address_state?->value, $selected->address_postcode])->filter()->implode(', ') : 'No address yet' }}</span>
+                        <x-filament::icon icon="heroicon-m-chevron-up-down" class="size-4 shrink-0 text-[#667085]" />
                     </span>
                     @if ($addressUrl)<a href="{{ $addressUrl }}" class="text-xs font-medium leading-4 text-[#2451c2] hover:underline">Edit addresses</a>@endif
                 </div>
+                @if ($canInvite && ! $selected->is_sub_agent)
+                    <div class="flex flex-col gap-2 px-5 pb-5 pt-2" data-test="selected-invite">
+                        <span class="text-[13px] font-medium leading-[18px] text-[#0e1726] dark:text-white">People</span>
+                        <button type="button" wire:click="mountAction('invitePeople', { account: {{ $selected->id }} })" class="{{ $button }} w-full border border-[#d0d5dd] bg-white text-[#0e1726] hover:bg-[#f6f7f9]"><x-filament::icon icon="heroicon-m-envelope" class="size-4" /> Invite people</button>
+                        <span class="text-xs font-medium leading-4 text-[#667085]">{{ ($invitesHeld ?? false) ? 'They get a sign-in link when you publish. You can do this later.' : 'They get a sign-in link by email straight away.' }}</span>
+                    </div>
+                @endif
             </div>
         @endif
     </div>

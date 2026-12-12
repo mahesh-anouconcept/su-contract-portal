@@ -13,6 +13,7 @@ use App\Models\ContractPart;
 use App\Models\Membership;
 use App\Models\User;
 use App\Models\UserInvitation;
+use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Notification;
 use Livewire\Livewire;
@@ -92,7 +93,7 @@ describe('the People step holds invitations until publish', function () {
 
         Notification::assertNothingSent();
         $membership = inContract($this->a, fn () => Membership::query()->where('is_main_admin', true)->firstOrFail());
-        setupPage($this->a, 'people')->assertSee('Invite held until you publish')->assertSee('Karen Lowe')
+        setupPage($this->a, 'people')->assertSee('Scheduled')->assertSee('Invite email sends when you publish')->assertSee('Karen Lowe')->assertSee('Change')
             ->call('cancelHeldInvitation', $membership->id)->assertNotified('Held invitation cancelled');
         expect(inContract($this->a, fn () => UserInvitation::query()->held()->count()))->toBe(0);
     });
@@ -117,6 +118,35 @@ describe('the People step holds invitations until publish', function () {
         signedIn(staffWith(['ViewAny:Contract', 'ViewAny:Account']));
 
         setupPage($this->a, 'people')->assertActionHidden('invitePeople');
+    });
+});
+
+describe('the account menus', function () {
+    it('lets allowed staff rename and add under an account from its menu, and pre-fills the invite for that account', function () {
+        signedIn(staffWith(SETUP_STAFF));
+
+        setupPage($this->a, 'people')->assertSee('More for East')
+            ->callAction(TestAction::make('renameAccount')->arguments(['account' => $this->eastA->id]), ['name' => 'East campus'])->assertNotified('Account renamed')
+            ->callAction(TestAction::make('addBranch')->arguments(['account' => $this->eastA->id]), ['name' => 'North wing', 'parent_id' => $this->eastA->id])->assertNotified('Branch added')
+            ->mountAction(TestAction::make('invitePeople')->arguments(['account' => $this->eastA->id]))->assertSchemaStateSet(['account_id' => $this->eastA->id]);
+
+        expect(inContract($this->a, fn () => Account::query()->whereKey($this->eastA->id)->value('name')))->toBe('East campus');
+    });
+
+    it('shows no menus and refuses the menu actions to staff who may only view', function () {
+        signedIn(staffWith(['ViewAny:Contract', 'ViewAny:Account']));
+
+        setupPage($this->a, 'people')->assertDontSee('More for East')
+            ->assertActionHidden('invitePeople')
+            ->assertActionDisabled(TestAction::make('renameAccount')->arguments(['account' => $this->eastA->id]))
+            ->assertActionDisabled(TestAction::make('addBranch')->arguments(['account' => $this->eastA->id]));
+    });
+
+    it('does not reach an account of another contract from the menu', function () {
+        signedIn(staffWith(SETUP_STAFF));
+
+        setupPage($this->a, 'people')->mountAction(TestAction::make('renameAccount')->arguments(['account' => $this->headB->id]))->assertNotFound();
+        expect(inContract($this->b, fn () => Account::query()->whereKey($this->headB->id)->value('name')))->toBe('Head office');
     });
 });
 

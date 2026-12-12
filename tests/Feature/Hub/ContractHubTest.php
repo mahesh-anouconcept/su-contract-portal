@@ -464,3 +464,13 @@ describe('names and emails need the People directory permission', function () {
         hub($this->a, ['tab' => 'people'])->assertCanNotSeeTableRecords([Membership::withoutGlobalScopes()->find($id)]);
     });
 });
+
+describe('the invite hint on the people tab', function () {
+    it('says invites wait for publishing before the first version, and go at once after it', function () {
+        signedIn(superAdmin());
+        hub($this->a, ['tab' => 'people'])->assertSee('They get a sign-in link when you publish.')->assertDontSee('straight away');
+
+        inContract($this->a, fn () => publishSnapshotDirect());
+        hub($this->a, ['tab' => 'people'])->assertSee('They get a sign-in link by email straight away.')->assertDontSee('when you publish. You can do this later');
+    });
+});

@@ -46,11 +46,11 @@ trait ManagesContractAccounts
             ->visible(fn (): bool => self::permits(ClientInvitations::STAFF_PERMISSION))
             ->modalHeading('Invite a person')
             ->modalDescription(fn (): string => (app(ClientInvitations::class)->holdsInvitations() ? 'The contract is not published yet, so the invitation is held and no email is sent until you publish. ' : 'They get an email to set a password. ').'To invite many people at once, use “Import people”.')
+            ->fillForm(fn (array $arguments): array => ['account_id' => $arguments['account'] ?? app(AccountTree::class)->headOffice()?->getKey()])
             ->schema([
                 TextInput::make('name')->label('Their name')->required()->maxLength(255),
                 TextInput::make('email')->label('Their email')->email()->required()->maxLength(255),
-                Select::make('account_id')->label('Their account')->options(fn (): array => $this->signInAccounts())
-                    ->default(fn (): ?int => app(AccountTree::class)->headOffice()?->getKey())->required()->searchable(),
+                Select::make('account_id')->label('Their account')->options(fn (): array => $this->signInAccounts())->required()->searchable(),
                 Select::make('role')->label('Their role')->options(fn (): array => $this->roleOptions())->required()
                     ->helperText('A contract has one main admin. The main admin then invites their own people.'),
             ])
@@ -208,6 +208,8 @@ trait ManagesContractAccounts
             'canEdit' => self::permits(AccountTree::UPDATE_PERMISSION),
             'canAdd' => self::permits(AccountTree::CREATE_PERMISSION),
             'addressUrl' => AccountAddresses::canAccess() ? AccountAddresses::getUrl(['contract' => $this->contract()->slug]) : null,
+            // Invites are held until the first publish (ClientInvitations::holdsInvitations), then sent at once.
+            'invitesHeld' => app(ClientInvitations::class)->holdsInvitations(),
         ];
     }
 

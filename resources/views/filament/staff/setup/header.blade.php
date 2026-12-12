@@ -6,7 +6,7 @@
             <h1 class="text-2xl font-semibold leading-8 tracking-[-0.4px] text-[#0e1726] dark:text-white">Set up {{ $contract->name }}</h1>
             <span class="inline-flex items-center gap-1.5 rounded-full bg-[#eef0f3] py-0 pl-2 pr-[9px] text-xs font-medium leading-4 text-[#344054]"><span class="size-1.5 rounded-full bg-[#98a2b3]"></span>{{ $contract->status->label() }}</span>
         </div>
-        <p class="text-[13px] leading-[18px] text-[#475467] dark:text-gray-400">Not live yet. Nothing is sent to anyone until you publish.</p>
+        <p class="text-[13px] leading-[18px] text-[#475467] dark:text-gray-400">Not live yet. Nothing is sent to anyone until you publish. Saved automatically · {{ $saved }}</p>
     </div>
     <div class="flex flex-wrap items-center gap-2" data-test="setup-actions">
         <x-filament::actions :actions="$actions" />

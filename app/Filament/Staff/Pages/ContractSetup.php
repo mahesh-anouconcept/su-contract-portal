@@ -25,7 +25,9 @@ use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\IconSize;
 use Illuminate\Contracts\View\View as ViewContract;
+use Illuminate\Support\Carbon;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Override;
@@ -142,7 +144,17 @@ class ContractSetup extends Page
             'initials' => collect(preg_split('/\s+/', trim($contract->name)) ?: [])->filter()->take(2)->map(fn (string $word): string => mb_strtoupper(mb_substr($word, 0, 1)))->implode(''),
             'tile' => $contract->brand_primary ?? '#5b3cc4',
             'actions' => $this->getCachedHeaderActions(),
+            'saved' => $this->savedAgo(),
         ]);
+    }
+
+    /** When anything in this contract was last saved, as "2 min ago" (Figma 14:2 and 14:1024). */
+    private function savedAgo(): string
+    {
+        $last = ContractPart::query()->max('updated_at');
+        $at = $last === null ? $this->contract()->updated_at : max($this->contract()->updated_at, Carbon::parse($last));
+
+        return $at->diffForHumans();
     }
 
     /** @return list<Action> */
@@ -150,10 +162,10 @@ class ContractSetup extends Page
     {
         return [
             Action::make('previewPortal')
-                ->label('Preview portal')->icon('heroicon-m-eye')->color('gray')
+                ->label('Preview portal')->icon('heroicon-m-eye')->iconSize(IconSize::Small)->color('gray')
                 ->visible(fn (): bool => SignInBrand::signInUrl($this->openContract()) !== null)
                 ->url(fn (): ?string => SignInBrand::signInUrl($this->openContract()))->openUrlInNewTab(),
-            $this->publishAction()->label('Review and publish')->icon('heroicon-m-paper-airplane'),
+            $this->publishAction()->label('Review and publish')->icon('heroicon-m-paper-airplane')->iconSize(IconSize::Small),
         ];
     }
 
@@ -302,6 +314,7 @@ class ContractSetup extends Page
             'back' => $step === 'overview' ? ContractList::getUrl() : ($at === 0 || $at === false ? $url(null) ?? static::getUrl(['contract' => $slug]) : $url($keys[$at - 1])),
             'next' => $step === 'publish' ? null : ($at === false ? $url($keys[0]) : $url($keys[$at + 1])),
             'nextLabel' => $step === 'overview' ? 'Start with the client' : ($at !== false && isset($keys[$at + 1]) ? 'Save and continue to '.SetupOverview::STEPS[$keys[$at + 1]] : null),
+            'saved' => $this->savedAgo(),
             'saveClient' => $step === 'client' && self::permits(ContractParts::UPDATE_PERMISSION),
         ];
     }
