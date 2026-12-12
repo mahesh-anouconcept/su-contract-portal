@@ -126,5 +126,7 @@
         @endif
     </section>
 
+    @include('filament.comments.thread', $comments)
+
     <div><a class="sf-btn sf-btn--ghost" href="{{ $shopUrl }}">Back to the shop</a></div>
 </div>

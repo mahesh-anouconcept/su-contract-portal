@@ -12,10 +12,10 @@ use App\Models\Membership;
 use App\Models\OrderBatch;
 use App\Models\OrderComment;
 use App\Models\OrderDetail;
+use App\Notifications\OrderCommentPosted;
 use App\Orders\OrderApprovals;
 use App\Orders\OrderRefused;
 use App\Orders\OrderViews;
-use App\Notifications\OrderCommentPosted;
 use App\Support\ContractContext;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
@@ -211,7 +211,7 @@ final class OrderComments
             $mine = $comment->author_type === ($viewer instanceof Staff ? OrderComment::STAFF : OrderComment::CLIENT) && $comment->author_id === $viewer->getKey();
             $rows[] = [
                 'id' => $comment->id,
-                'author' => $isStaff ? (string) ($staff->get($comment->author_id)?->full_name ?? 'Southern Uniforms') : (string) ($people->get($comment->author_id)?->user?->name ?? 'Former person'),
+                'author' => $isStaff ? (string) ($staff->get($comment->author_id)->full_name ?? 'Southern Uniforms') : (string) ($people->get($comment->author_id)?->user->name ?? 'Former person'),
                 'organisation' => $isStaff ? 'Southern Uniforms' : $contract,
                 'mine' => $mine,
                 'when' => $comment->created_at->timezone('Australia/Sydney')->format('j M Y g:ia'),
@@ -259,9 +259,8 @@ final class OrderComments
         $isAdmin = $this->isAdmin($me, $subjects, $visible);
 
         return match ($comment->visibility) {
-            CommentAudience::PersonAndAdmins => $isPerson || $isAdmin,
             CommentAudience::ClientAdmins => $isAdmin,
-            CommentAudience::Internal => false,
+            default => $isPerson || $isAdmin,
         };
     }
 

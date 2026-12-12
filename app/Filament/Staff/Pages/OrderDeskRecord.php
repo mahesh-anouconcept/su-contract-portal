@@ -6,32 +6,36 @@ use App\Allowances\StaffActor;
 use App\Enums\OrderState;
 use App\Enums\Payer;
 use App\Enums\RefundStatus;
+use App\Filament\Concerns\HasOrderComments;
 use App\Filament\Concerns\RequestsReturns;
 use App\Filament\OrderScreens;
 use App\Filament\Outcome;
 use App\Lunar\Staff\Cents;
+use App\Models\Membership;
 use App\Models\OrderApproval;
 use App\Models\OrderDetail;
 use App\Models\RefundRequest;
 use App\Orders\BillableFrom;
 use App\Orders\OrderApprovals;
 use App\Orders\OrderExits;
-use App\Orders\OrderSummary;
 use App\Orders\PlacedLine;
 use App\Orders\PlacedLines;
 use App\Orders\RefundCap;
+use App\Orders\StaffOrderPage;
 use App\Orders\StaffOrderReader;
 use App\Orders\StaffRefunds;
 use App\Returns\ReturnRequests;
-use App\Shipping\OrderShipping;
 use App\Support\ContractContext;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Pages\Page;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Support\HtmlString;
 use InvalidArgumentException;
 use Livewire\Attributes\Locked;
 use Lunar\Admin\Models\Staff;
@@ -48,6 +52,7 @@ use UnitEnum;
 class OrderDeskRecord extends Page
 {
     use ChecksDeskAccess;
+    use HasOrderComments;
     use RequestsReturns;
     use StaffAllowanceActor;
 
@@ -79,6 +84,7 @@ class OrderDeskRecord extends Page
 
         $this->orderId = request()->integer('order') ?: null;
         $this->enterOrder();
+        $this->commentAudience = $this->commentViewData()['audiences'][0]->value ?? 'internal';
     }
 
     /** Every Livewire request, before any action or render: find the record again and set its contract. */
@@ -92,25 +98,55 @@ class OrderDeskRecord extends Page
         return $this->orderId === null ? 'Order' : "Order #{$this->orderId}";
     }
 
+    public function getHeading(): string|Htmlable
+    {
+        return new HtmlString(view('filament.staff.order-heading', ['order' => $this->detail(), 'title' => $this->getTitle(), 'backUrl' => OrdersDesk::getUrl()])->render());
+    }
+
+    /** "Placed 02/12/2026 at 9:14 am by Jess Taylor · Coastal Care Health · Penrith branch" */
+    public function getSubheading(): ?string
+    {
+        $order = $this->detail()->loadMissing(['buyer.user', 'wearer.account']);
+
+        return 'Placed '.$order->created_at?->timezone('Australia/Sydney')->format('d/m/Y \a\t g:i a').' by '.$order->buyer?->user?->name
+            .' · '.app(ContractContext::class)->contract()->name.($order->wearer?->account?->name === null ? '' : ' · '.$order->wearer->account->name);
+    }
+
+    protected function commentOrder(): OrderDetail
+    {
+        return $this->detail();
+    }
+
+    protected function commentViewer(): Staff|Membership
+    {
+        return self::actor();
+    }
+
     /** @return array<string, mixed> */
     protected function getViewData(): array
     {
         $order = $this->detail();
 
         return [
-            'summary' => app(OrderSummary::class)->for($this->orderId ?? 0),
+            'page' => app(StaffOrderPage::class)->for($order, self::actor()),
+            'comments' => $this->commentViewData(),
             'contractName' => app(ContractContext::class)->contract()->name,
             'billable' => BillableFrom::of($this->located()),
-            'shipping' => app(OrderShipping::class)->for($order->order_id),
             'refunds' => RefundRequest::query()->where('order_id', $order->order_id)->orderBy('id')->get(),
             'order' => $order,
         ];
     }
 
-    /** @return list<Action> */
+    /** @return list<Action|ActionGroup> */
     protected function getHeaderActions(): array
     {
-        return [$this->approveAction(), $this->rejectAction(), $this->cancelAction(), $this->refundAction(), $this->alternativeAction(), $this->returnItemsAction()];
+        return [
+            Action::make('packingSlip')->label('Packing slip')->icon('heroicon-m-printer')->color('gray')
+                ->url(fn (): string => OrderPackingSlip::getUrl(['order' => $this->orderId])),
+            $this->approveAction(),
+            $this->rejectAction(),
+            ActionGroup::make([$this->refundAction(), $this->alternativeAction(), $this->returnItemsAction(), $this->cancelAction()])->label('More')->icon('heroicon-m-ellipsis-horizontal')->color('gray')->button(),
+        ];
     }
 
     private function approveAction(): Action

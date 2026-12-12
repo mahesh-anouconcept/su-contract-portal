@@ -3,7 +3,6 @@
 namespace App\Orders;
 
 use App\Comments\OrderComments;
-use App\Enums\CommentAudience;
 use App\Enums\FieldShowsOn;
 use App\Enums\Payer;
 use App\Enums\RefundStatus;
@@ -16,6 +15,7 @@ use App\Models\RefundRequest;
 use App\Models\Shipment;
 use App\Shipping\OrderShipping;
 use App\Shipping\TrackingLink;
+use Illuminate\Support\Carbon;
 use Lunar\Admin\Models\Staff;
 
 /**
@@ -36,7 +36,7 @@ final class StaffOrderPage
     ) {}
 
     /**
-     * @return array{items: list<Row>, paid: list<array{key: string, label: string, cents: int, value: string, percent: int}>, totals: array<string, string>, timeline: list<array{when: string, text: string, detail: string|null, kind: string}>, person: array<string, mixed>, contract: array<string, mixed>, delivery: array<string, mixed>, payment: array<string, string>}
+     * @return array{items: list<Row>, paid: list<array{key: string, label: string, cents: int, value: string, percent: int}>, totals: array<string, string>, timeline: list<array{when: string, text: string, detail: string|null, kind: string, url: string|null}>, person: array<string, mixed>, contract: array<string, mixed>, delivery: array<string, mixed>, payment: array<string, string>}
      */
     public function for(OrderDetail $order, Staff $staff): array
     {
@@ -95,7 +95,7 @@ final class StaffOrderPage
             'timeline' => $this->timeline($order, $refunds, $staff),
             'person' => [
                 'name' => (string) $wearer?->user?->name,
-                'role' => trim(($wearer?->role?->name ?? '').' · '.($wearer?->account?->name ?? ''), ' ·'),
+                'role' => trim(($wearer?->role->name ?? '').' · '.($wearer?->account->name ?? ''), ' ·'),
                 'email' => $wearer === null || $wearer->is_recipient ? null : (string) $wearer->user?->email,
                 'placed_by' => (string) $order->buyer?->user?->name,
                 'placed_at' => $placedAt?->format('j M Y \a\t g:ia'),
@@ -128,7 +128,7 @@ final class StaffOrderPage
      * Newest first.
      *
      * @param  iterable<RefundRequest>  $refunds
-     * @return list<array{when: string, text: string, detail: string|null, kind: string}>
+     * @return list<array{when: string, text: string, detail: string|null, kind: string, url: string|null}>
      */
     private function timeline(OrderDetail $order, iterable $refunds, Staff $staff): array
     {
@@ -161,7 +161,7 @@ final class StaffOrderPage
         usort($events, fn (array $a, array $b): int => $b['at'] <=> $a['at']);
 
         return array_map(fn (array $event): array => [
-            'when' => \Illuminate\Support\Carbon::createFromTimestamp($event['at'], 'Australia/Sydney')->format('j M Y g:ia'),
+            'when' => Carbon::createFromTimestamp($event['at'], 'Australia/Sydney')->format('j M Y g:ia'),
             'text' => $event['text'],
             'detail' => $event['detail'],
             'kind' => $event['kind'],

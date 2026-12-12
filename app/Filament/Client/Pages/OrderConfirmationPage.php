@@ -2,12 +2,15 @@
 
 namespace App\Filament\Client\Pages;
 
+use App\Comments\OrderComments;
 use App\ContractEngine\DeliveryChoice;
 use App\ContractEngine\PersonAddresses;
 use App\Enums\FieldShowsOn;
 use App\Enums\OrderState;
 use App\Filament\Client\Pages\Concerns\ChecksShopAccess;
+use App\Filament\Concerns\HasOrderComments;
 use App\Lunar\Models\OrderAddress;
+use App\Models\Membership;
 use App\Models\OrderDetail;
 use App\Models\PersonAddress;
 use App\Orders\OrderSummary;
@@ -22,6 +25,7 @@ use Filament\Schemas\Schema;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\Locked;
+use Lunar\Admin\Models\Staff;
 use Override;
 use Throwable;
 
@@ -34,6 +38,7 @@ use Throwable;
 class OrderConfirmationPage extends Page
 {
     use ChecksShopAccess;
+    use HasOrderComments;
 
     protected static ?string $title = 'Order';
 
@@ -112,6 +117,7 @@ class OrderConfirmationPage extends Page
             'publishableKey' => (string) app(Integrations::class)->get('stripe.publishable_key'),
             'returnUrl' => self::getUrl(['orderId' => $detail->order_id]),
             'shopUrl' => Shop::getUrl(),
+            'comments' => $this->commentViewData(),
         ])]);
     }
 
@@ -130,7 +136,17 @@ class OrderConfirmationPage extends Page
         return $home && ! app(PersonAddresses::class)->maySee($detail->wearer, $me);
     }
 
-    /** The order, if the signed-in person placed it or it is for them. */
+    protected function commentOrder(): OrderDetail
+    {
+        return $this->detail() ?? abort(404);
+    }
+
+    protected function commentViewer(): Staff|Membership
+    {
+        return self::me() ?? abort(403);
+    }
+
+    /** The order, if the signed-in person placed it, it is for them, or they are an admin who may see their team's orders. */
     private function detail(): ?OrderDetail
     {
         $me = self::me();
@@ -139,8 +155,8 @@ class OrderConfirmationPage extends Page
             return null;
         }
 
-        return OrderDetail::query()->with(['buyer.user', 'wearer.user'])->where('order_id', $this->order)
-            ->where(fn ($query) => $query->where('buyer_membership_id', $me->getKey())->orWhere('wearer_membership_id', $me->getKey()))
-            ->first();
+        $order = OrderDetail::query()->with(['buyer.user', 'wearer.user'])->where('order_id', $this->order)->first();
+
+        return $order !== null && app(OrderComments::class)->mayOpen($me, $order) ? $order : null;
     }
 }
