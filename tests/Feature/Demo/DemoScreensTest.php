@@ -31,6 +31,7 @@ const SCREENS_CLIENT_PREFIX = 'filament.portal.';
 /** Record parameters that pages read from the query string, by route name after the panel prefix. */
 const SCREENS_QUERY_RECORDS = [
     'pages.order-desk.order' => 'order',
+    'pages.order-desk.packing-slip' => 'order',
     'pages.invoices.record' => 'invoice',
     'pages.returns-desk.return' => 'return',
     'pages.people-directory.person' => 'membership',

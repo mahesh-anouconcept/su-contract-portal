@@ -8,9 +8,9 @@
             <ul class="space-y-1">
                 @foreach ($shipping['shipments'] as $shipment)
                     <li>
-                        {{ $shipment['date'] }}: {{ $shipment['units'] }} {{ $shipment['units'] === 1 ? 'item' : 'items' }}@if ($shipment['carrier'] !== '') by {{ $shipment['carrier'] }}@endif.
+                        {{ $shipment['date'] }}: {{ $shipment['units'] }} {{ $shipment['units'] === 1 ? 'item' : 'items' }}
+                        @if ($shipment['carrier'] !== '') by {{ $shipment['carrier'] }}@endif{{ $shipment['tracking'] !== '' ? ', tracking' : '' }}
                         @if ($shipment['tracking'] !== '')
-                            Tracking:
                             @if ($shipment['url'] !== null)
                                 <a href="{{ $shipment['url'] }}" target="_blank" rel="noopener noreferrer" class="text-primary-600 underline">{{ $shipment['tracking'] }}</a>
                             @else

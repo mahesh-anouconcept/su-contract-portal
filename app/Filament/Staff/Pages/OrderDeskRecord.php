@@ -25,6 +25,7 @@ use App\Orders\StaffOrderPage;
 use App\Orders\StaffOrderReader;
 use App\Orders\StaffRefunds;
 use App\Returns\ReturnRequests;
+use App\Shipping\OrderShipping;
 use App\Support\ContractContext;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -130,6 +131,7 @@ class OrderDeskRecord extends Page
         return [
             'page' => app(StaffOrderPage::class)->for($order, self::actor()),
             'comments' => $this->commentViewData(),
+            'shipping' => app(OrderShipping::class)->for($order->order_id),
             'contractName' => app(ContractContext::class)->contract()->name,
             'billable' => BillableFrom::of($this->located()),
             'refunds' => RefundRequest::query()->where('order_id', $order->order_id)->orderBy('id')->get(),

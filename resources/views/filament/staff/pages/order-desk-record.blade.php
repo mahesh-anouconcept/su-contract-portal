@@ -63,6 +63,10 @@
                 </div>
             </section>
 
+            <section class="su-card p-5" style="height:auto" aria-label="Fulfilment" data-test="order-fulfilment">
+                @include('filament.orders.shipping', ['shipping' => $shipping])
+            </section>
+
             @include('filament.comments.thread', $comments)
 
             <section class="su-card flex flex-col gap-4 p-5" style="height:auto" aria-label="Timeline" data-test="order-timeline">
