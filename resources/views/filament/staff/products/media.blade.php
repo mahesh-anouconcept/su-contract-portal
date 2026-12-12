@@ -4,7 +4,7 @@
     $canUpload = \Illuminate\Support\Facades\Gate::allows('create', \App\Lunar\Models\Media::class);
     $canReorder = \Illuminate\Support\Facades\Gate::allows('Update:ProductImage');
     $canDelete = \Illuminate\Support\Facades\Gate::allows('Delete:ProductImage');
-    $tile = 'relative flex items-center justify-center overflow-hidden rounded-[10px] border border-[#e4e7ec] bg-gradient-to-r from-[#f2f5fa] to-[#e3e8f0]';
+    $tile = 'relative flex items-center justify-center overflow-hidden rounded-[10px] bg-gradient-to-r from-[#f2f5fa] to-[#e3e8f0]';
 @endphp
 <section class="flex flex-col gap-3.5 rounded-xl border border-[#e4e7ec] bg-white p-5" data-test="product-media" aria-label="Media">
     <div class="flex items-center gap-2">
@@ -25,7 +25,7 @@
                         'group',
                         $tile,
                         'size-[236px] row-span-2 border-2 border-[#242256]' => $index === 0,
-                        'size-[112px]' => $index !== 0,
+                        'size-[112px] border border-[#e4e7ec]' => $index !== 0,
                         'cursor-grab' => $canReorder && count($images) > 1,
                     ])
                     data-test="product-image"

@@ -2,13 +2,14 @@
 
 namespace App\Filament\Staff\Resources\Products;
 
+use App\Filament\MoneyInput;
 use App\Filament\Outcome;
 use App\Filament\Staff\Resources\Products\Pages\CreateProduct;
 use App\Filament\Staff\Resources\Products\Pages\EditProduct;
 use App\Filament\Staff\Resources\Products\Pages\ListProducts;
-use App\Filament\Staff\Resources\Products\RelationManagers\ImagesRelationManager;
 use App\Filament\Staff\Resources\Products\RelationManagers\VariantsRelationManager;
 use App\Lunar\Models\Product;
+use App\Lunar\Staff\Cents;
 use App\Lunar\Staff\ProductWrites;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -21,6 +22,8 @@ use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Tables\Table;
@@ -54,7 +57,7 @@ class ProductResource extends Resource
     protected static bool $isGloballySearchable = false;
 
     /** Figma 18:264 cards: 12 px radius, 20 px padding, a 15/22 heading without a divider, 13 px labels, 12 px helper text. */
-    private const CARD = '[&_.fi-section]:!rounded-xl [&_.fi-section]:!shadow-none [&_.fi-section-header]:!border-0 [&_.fi-section-content-ctn]:!border-t-0 [&_.fi-section-header]:!px-5 [&_.fi-section-header]:!pb-0 [&_.fi-section-header]:!pt-5 [&_.fi-section-header-heading]:!text-[15px] [&_.fi-section-header-heading]:!leading-[22px] [&_.fi-section-header-heading]:!tracking-[-0.1px] [&_.fi-section-content]:!p-5 [&_.fi-section-has-header_.fi-section-content]:!pt-3.5 [&_.fi-fo-field-label-content]:!text-[13px] [&_.fi-fo-field-label-content]:!leading-[18px] [&_.fi-sc-text]:!text-xs [&_.fi-sc-text]:!leading-4 [&_.fi-sc-text]:!font-medium [&_.fi-sc-text]:!text-[#667085]';
+    private const CARD = '[&_.fi-section]:!rounded-xl [&_.fi-section]:!shadow-none [&_.fi-section-header]:!border-0 [&_.fi-section-content-ctn]:!border-t-0 [&_.fi-section-header]:!px-5 [&_.fi-section-header]:!pb-0 [&_.fi-section-header]:!pt-5 [&_.fi-section-header-heading]:!text-[15px] [&_.fi-section-header-heading]:!leading-[22px] [&_.fi-section-header-heading]:!tracking-[-0.1px] [&_.fi-section-content]:!p-5 [&_.fi-section-has-header_.fi-section-content]:!pt-3.5 [&_.fi-fo-field-label-content]:!text-[13px] [&_.fi-fo-field-label-content]:!leading-[18px] [&_.fi-section-header-description]:!text-xs [&_.fi-section-header-description]:!leading-4 [&_.fi-section-header-description]:!font-medium [&_.fi-section-header-description]:!text-[#667085] [&_.fi-input-wrp-prefix]:!border-0 [&_.fi-input-wrp-prefix]:!bg-transparent [&_.fi-input-wrp-prefix]:!pe-0 [&_.fi-input-wrp-prefix]:!text-[#0e1726] [&_.fi-input-wrp-content-ctn-ps]:!ps-0 [&_.fi-sc-text]:!text-xs [&_.fi-sc-text]:!leading-4 [&_.fi-sc-text]:!font-medium [&_.fi-sc-text]:!text-[#667085]';
 
     public const STATUSES = ['published' => 'Active', 'draft' => 'Draft'];
 
@@ -75,7 +78,22 @@ class ProductResource extends Resource
                     View::make('filament.staff.products.media')->visible($edit),
                     View::make('filament.staff.products.options')->visible($edit),
                     View::make('filament.staff.products.variants')->visible($edit),
-                    View::make('filament.staff.products.price')->visible($edit),
+                    Section::make('Base price')->visible($edit)->description('Used by any contract that has no price of its own. Contract prices are set in each contract’s price list.')->schema([
+                        Grid::make(['default' => 1, 'sm' => 3])->schema([
+                            MoneyInput::make('price')->label('Price (inc GST)')
+                                ->live(onBlur: true)
+                                ->afterStateUpdated(fn (Get $get, Set $set) => $set('margin', self::marginText($get('price'), $get('cost'))))
+                                ->helperText(fn (Get $get): string => is_int($price = MoneyInput::toCents($get('price'))) && $price > 0 ? 'GST '.Cents::format(ProductScreen::gstCents($price)) : 'Set a price'),
+                            MoneyInput::make('cost')->label('Cost per item')
+                                ->live(onBlur: true)
+                                ->afterStateUpdated(fn (Get $get, Set $set) => $set('margin', self::marginText($get('price'), $get('cost'))))
+                                ->helperText('Not shown to clients'),
+                            TextInput::make('margin')->label('Margin')->readOnly()->dehydrated(false)
+                                ->formatStateUsing(fn (mixed $state, Get $get): string => self::marginText($get('price'), $get('cost')))
+                                ->helperText(fn (Get $get): string => ($margin = ProductScreen::margin(self::cents($get('price')), self::cents($get('cost')))) === null ? 'Add a cost to see the margin' : Cents::format($margin['cents']).' per item'),
+                        ]),
+                        View::make('filament.staff.products.price-note'),
+                    ])->extraAttributes(['data-test' => 'product-base-price', 'class' => self::CARD]),
                 ])->columnSpan(['lg' => 9])->extraAttributes(['class' => 'flex flex-col gap-5']),
                 Group::make([
                     Section::make('Status')->schema([
@@ -86,7 +104,10 @@ class ProductResource extends Resource
                         Actions::make([self::archiveAction()->visible($edit)->link()])
                             ->visible($edit),
                     ])->extraAttributes(['data-test' => 'product-status', 'class' => self::CARD]),
-                    Section::make('Product groups')->schema([
+                    Section::make('Product groups')->visible($edit)->schema([
+                        View::make('filament.staff.products.groups'),
+                    ])->extraAttributes(['data-test' => 'product-groups', 'class' => self::CARD]),
+                    Section::make('Product groups')->visible(fn (string $operation): bool => $operation !== 'edit')->schema([
                         Select::make('collection_ids')->hiddenLabel()->multiple()->preload()->native(false)->placeholder('Add to a group…')
                             ->options(fn (): array => self::collectionOptions())
                             ->helperText('Groups sort the shop and drive allowance rules, e.g. “2 tops a year”.'),
@@ -123,6 +144,20 @@ class ProductResource extends Resource
             });
     }
 
+    private static function cents(mixed $state): ?int
+    {
+        $cents = MoneyInput::toCents($state);
+
+        return is_int($cents) ? $cents : null;
+    }
+
+    private static function marginText(mixed $price, mixed $cost): string
+    {
+        $margin = ProductScreen::margin(self::cents($price), self::cents($cost));
+
+        return $margin === null ? '' : $margin['percent'].'%';
+    }
+
     /** @return array<int, string> */
     public static function groupOptions(): array
     {
@@ -147,7 +182,7 @@ class ProductResource extends Resource
     #[Override]
     public static function getRelations(): array
     {
-        return [VariantsRelationManager::class, ImagesRelationManager::class];
+        return [VariantsRelationManager::class];
     }
 
     #[Override]

@@ -86,6 +86,22 @@ final class OptionWrites
         });
     }
 
+    /** Set or clear the colour swatch of a value (#RRGGBB). Audited by GlobalCatalogueWriter. */
+    public function setSwatch(int $valueId, ?string $hex): ProductOptionValue
+    {
+        $this->actor(self::VALUES_PERMISSION);
+        $hex = $hex === null || trim($hex) === '' ? null : mb_strtoupper(trim($hex));
+        $clean = $this->validated(['swatch_hex' => $hex], ['swatch_hex' => ['nullable', 'string', 'regex:/^#[0-9A-F]{6}$/']]);
+
+        return DB::transaction(function () use ($valueId, $clean): ProductOptionValue {
+            $value = ProductOptionValue::query()->whereKey($valueId)->lockForWrite()->firstOrFail();
+            $value->forceFill(['swatch_hex' => $clean['swatch_hex']]);
+            $this->writer->save($value);
+
+            return $value;
+        });
+    }
+
     private function refuseDuplicate(ProductOption $option, string $name, ?int $ignoreId): void
     {
         $taken = ProductOptionValue::query()->where('product_option_id', $option->getKey())

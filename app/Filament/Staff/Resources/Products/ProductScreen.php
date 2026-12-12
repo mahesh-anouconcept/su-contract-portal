@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Lunar\Admin\Models\Staff;
+use Lunar\Models\Collection;
 use Lunar\Models\ProductOption;
 use Lunar\Models\ProductOptionValue;
 
@@ -118,7 +119,7 @@ final class ProductScreen
     /**
      * The options the product's variants use, with each value in use.
      *
-     * @return list<array{id: int, name: string, values: list<string>}>
+     * @return list<array{id: int, name: string, values: list<string>, valueIds: list<int>, swatches: list<?string>}>
      */
     public function options(): array
     {
@@ -129,25 +130,37 @@ final class ProductScreen
                 $option = $value instanceof ProductOptionValue ? $value->option : null;
                 if ($value instanceof ProductOptionValue && $option instanceof ProductOption) {
                     $byOption[(int) $option->getKey()]['name'] = (string) $option->translate('name');
-                    $byOption[(int) $option->getKey()]['values'][(int) $value->getKey()] = [(int) $value->position, (string) $value->translate('name')];
+                    $byOption[(int) $option->getKey()]['values'][(int) $value->getKey()] = [(int) $value->position, (string) $value->translate('name'), (int) $value->getKey(), self::hex($value->getAttribute('swatch_hex'))];
                 }
             }
         }
 
         $options = [];
         foreach ($byOption as $id => $option) {
-            $values = collect($option['values'])->sortBy(fn (array $pair): int => $pair[0])->map(fn (array $pair): string => $pair[1])->values()->all();
-            $options[] = ['id' => $id, 'name' => $option['name'], 'values' => $values];
+            $sorted = collect($option['values'])->sortBy(fn (array $row): int => $row[0])->values();
+            $options[] = [
+                'id' => $id,
+                'name' => $option['name'],
+                'values' => $sorted->map(fn (array $row): string => $row[1])->all(),
+                'valueIds' => $sorted->map(fn (array $row): int => $row[2])->all(),
+                'swatches' => $sorted->map(fn (array $row): ?string => $row[3])->all(),
+            ];
         }
 
         return $options;
+    }
+
+    /** A stored swatch is shown only when it is exactly #RRGGBB, so it can never carry markup into a style. */
+    public static function hex(mixed $value): ?string
+    {
+        return is_string($value) && preg_match('/^#[0-9A-Fa-f]{6}$/', $value) === 1 ? $value : null;
     }
 
     /**
      * The grid: the option with the most values runs down, the next across (Figma "size down, colour
      * across"). A product with one option, or none, gets a single column.
      *
-     * @return array{rowOption: string, columnOption: string, columns: list<string>, rows: list<array{label: string, cells: list<?array{id: int, sku: string, stock: int, price: ?string, state: string}>}>, low: int, out: int}
+     * @return array{rowOption: string, columnOption: string, columns: list<string>, swatches: list<?string>, rows: list<array{label: string, cells: list<?array{id: int, sku: string, stock: int, price: ?string, priceCents: ?int, state: string}>}>, low: int, out: int}
      */
     public function grid(): array
     {
@@ -179,6 +192,7 @@ final class ProductScreen
                 'sku' => (string) $variant->sku,
                 'stock' => $stock,
                 'price' => ($cents = $variant->basePriceCents()) === null ? null : Cents::format($cents),
+                'priceCents' => $cents,
                 'state' => $state,
             ];
         }
@@ -192,6 +206,7 @@ final class ProductScreen
             'rowOption' => $rowOption['name'] ?? 'Variant',
             'columnOption' => $columnOption['name'] ?? '',
             'columns' => $columnValues,
+            'swatches' => $columnOption === null ? [''] : $columnOption['swatches'],
             'rows' => $rows,
             'low' => $low,
             'out' => $out,
@@ -222,6 +237,62 @@ final class ProductScreen
         $range = $highest === $lowest ? Cents::format($lowest) : Cents::format($lowest).' to '.Cents::format($highest);
 
         return ['price' => $range, 'note' => $this->surchargeNote($prices, $lowest)];
+    }
+
+    /** The cheapest variant's reference price in cents: the "base price" the editor shows and edits. */
+    public function lowestPriceCents(): ?int
+    {
+        $prices = $this->variants()->map(fn (ProductVariant $variant): ?int => $variant->basePriceCents())->filter()->all();
+
+        return $prices === [] ? null : min($prices);
+    }
+
+    public function costCents(): ?int
+    {
+        $cost = $this->product->getAttribute('cost_cents');
+
+        return $cost === null ? null : (int) $cost;
+    }
+
+    /**
+     * GST inside a price that includes 10% GST, in whole cents (price / 11, rounded half up).
+     */
+    public static function gstCents(int $priceCents): int
+    {
+        return intdiv($priceCents * 2 + 11, 22);
+    }
+
+    /**
+     * Margin on a price that includes GST: price less cost, in dollars and as a whole percent.
+     *
+     * @return array{cents: int, percent: int}|null
+     */
+    public static function margin(?int $priceCents, ?int $costCents): ?array
+    {
+        if ($priceCents === null || $priceCents <= 0 || $costCents === null) {
+            return null;
+        }
+
+        $cents = $priceCents - $costCents;
+
+        return ['cents' => $cents, 'percent' => intdiv($cents * 200 + $priceCents * (($cents >= 0) ? 1 : -1), 2 * $priceCents)];
+    }
+
+    /**
+     * The groups the product is in, and the groups it could still join.
+     *
+     * @return array{in: list<array{id: int, name: string}>, available: array<int, string>}
+     */
+    public function groups(): array
+    {
+        $names = ProductResource::groupOptions();
+        $inIds = $this->product->collections()->pluck((new Collection)->getQualifiedKeyName())->map(fn (mixed $id): int => (int) $id)->all();
+        $in = [];
+        foreach ($inIds as $id) {
+            $in[] = ['id' => $id, 'name' => $names[$id] ?? 'Group '.$id];
+        }
+
+        return ['in' => $in, 'available' => array_diff_key($names, array_flip($inIds))];
     }
 
     /** @param  array<int, int>  $prices */

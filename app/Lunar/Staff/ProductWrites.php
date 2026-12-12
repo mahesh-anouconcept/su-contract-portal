@@ -57,6 +57,25 @@ final class ProductWrites
         });
     }
 
+    /**
+     * Replace the groups (Lunar collections) the product is in. The link change is audited.
+     *
+     * @param  list<int>  $collectionIds
+     */
+    public function setCollections(Product $product, array $collectionIds): void
+    {
+        $this->actor('Update:Product');
+        $clean = $this->validated(['collection_ids' => $collectionIds], [
+            'collection_ids' => ['present', 'array', 'max:100'],
+            'collection_ids.*' => ['integer', Rule::exists((new Collection)->getTable(), 'id')],
+        ]);
+
+        DB::transaction(function () use ($product, $clean): void {
+            $product = Product::query()->whereKey($product->getKey())->lockForWrite()->firstOrFail();
+            $this->syncCollections($product, $clean['collection_ids']);
+        });
+    }
+
     /** Archive (soft delete). Contracts stop seeing the product at once; its rows and links stay. */
     public function archive(Product $product): void
     {

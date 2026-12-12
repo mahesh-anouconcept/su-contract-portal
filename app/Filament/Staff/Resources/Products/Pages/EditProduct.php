@@ -8,18 +8,25 @@ use App\Filament\Staff\Resources\Products\ProductScreen;
 use App\Lunar\Models\Media;
 use App\Lunar\Models\Product;
 use App\Lunar\Models\ProductVariant;
+use App\Lunar\Staff\Cents;
 use App\Lunar\Staff\ImageWrites;
+use App\Lunar\Staff\OptionWrites;
+use App\Lunar\Staff\PriceWrites;
 use App\Lunar\Staff\ProductWrites;
 use App\Lunar\Staff\StockWrites;
 use App\Lunar\Staff\VariantWrites;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\TextInput;
 use Filament\Resources\Pages\EditRecord;
+use Filament\Schemas\Components\Component;
 use Filament\Support\Enums\Width;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\HtmlString;
+use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 use Lunar\Models\Collection;
 use Lunar\Models\ProductOptionValue;
 
@@ -40,6 +47,28 @@ class EditProduct extends EditRecord
     public function showVariantsTab(string $tab): void
     {
         $this->variantsTab = in_array($tab, ['stock', 'price', 'sku'], true) ? $tab : 'stock';
+    }
+
+    /** Whether the variants table (add, edit, archive) is open under the grid. */
+    public bool $editingVariants = false;
+
+    /**
+     * The Figma top bar breadcrumb: "Products › the product's name". The shell view reads this.
+     *
+     * @return array{label: string, url: string, current: string}|null
+     */
+    public static function trail(?string $ignored = null): ?array
+    {
+        $id = request()->route('record');
+        $product = is_string($id) && ctype_digit($id) ? Product::query()->find((int) $id) : null;
+
+        return $product === null ? null : ['label' => 'Products', 'url' => ProductResource::getUrl('index'), 'current' => (string) ($product->translateAttribute('name') ?? 'Product '.$product->getKey())];
+    }
+
+    /** The variants table stays out of sight until "Edit all variants" opens it. */
+    public function getRelationManagersContentComponent(): Component
+    {
+        return parent::getRelationManagersContentComponent()->visible(fn (): bool => $this->editingVariants);
     }
 
     private ?ProductScreen $screen = null;
@@ -71,6 +100,8 @@ class EditProduct extends EditRecord
             'status' => $product->status,
             'product_type_id' => $product->product_type_id,
             'collection_ids' => $product->collections()->pluck((new Collection)->getQualifiedKeyName())->all(),
+            'price' => $this->screen()->lowestPriceCents(),
+            'cost' => $this->screen()->costCents(),
         ];
     }
 
@@ -79,7 +110,111 @@ class EditProduct extends EditRecord
     {
         abort_unless($record instanceof Product, 404);
 
-        return Outcome::saving(fn (): Model => app(ProductWrites::class)->update($record, $data), 'Product not saved');
+        // The groups are changed by their own chips, so a save keeps whatever the product is in now.
+        $data['collection_ids'] = $record->collections()->pluck((new Collection)->getQualifiedKeyName())->map(fn (mixed $id): int => (int) $id)->all();
+
+        return Outcome::saving(function () use ($record, $data): Model {
+            $saved = app(ProductWrites::class)->update($record, $data);
+            $this->savePricing($saved, $data['price'] ?? null, $data['cost'] ?? null);
+            $this->screen = null;
+
+            return $saved;
+        }, 'Product not saved');
+    }
+
+    /** Price and cost arrive as cents (MoneyInput), or as the typed text when it is not an amount. */
+    private function savePricing(Product $product, mixed $price, mixed $cost): void
+    {
+        $prices = app(PriceWrites::class);
+        $current = $this->screen()->lowestPriceCents();
+        $currentCost = $this->screen()->costCents();
+
+        if ($price !== null && ! is_int($price)) {
+            throw ValidationException::withMessages(['price' => 'Enter the price in dollars, like 42.00.']);
+        }
+        if ($cost !== null && ! is_int($cost)) {
+            throw ValidationException::withMessages(['cost' => 'Enter the cost in dollars, like 18.50.']);
+        }
+
+        if ($price !== null && $price !== $current) {
+            $prices->setBasePrice($product, $price);
+        }
+        if ($cost !== $currentCost) {
+            $prices->setCost($product, $cost);
+        }
+    }
+
+    /** Add the product to a group from the "Add to a group…" box. */
+    public function addGroup(int|string $collectionId): void
+    {
+        $product = $this->getRecord();
+        abort_unless($product instanceof Product, 404);
+        $ids = array_column($this->screen()->groups()['in'], 'id');
+        Outcome::run(fn () => app(ProductWrites::class)->setCollections($product, [...$ids, (int) $collectionId]), 'Added to the group');
+        $this->changed();
+    }
+
+    public function removeGroup(int $collectionId): void
+    {
+        $product = $this->getRecord();
+        abort_unless($product instanceof Product, 404);
+        $ids = array_values(array_filter(array_column($this->screen()->groups()['in'], 'id'), fn (int $id): bool => $id !== $collectionId));
+        Outcome::run(fn () => app(ProductWrites::class)->setCollections($product, $ids), 'Removed from the group');
+        $this->changed();
+    }
+
+    /** One variant's reference price, from the Price view of the grid. */
+    public function setVariantPrice(int $variantId, string $dollars): void
+    {
+        $variant = $this->ownVariant($variantId);
+        Outcome::run(function () use ($variant, $dollars): void {
+            try {
+                $cents = Cents::fromDollars($dollars);
+            } catch (InvalidArgumentException) {
+                throw ValidationException::withMessages(['price' => 'Enter the price in dollars, like 42.00.']);
+            }
+            app(PriceWrites::class)->setVariantPrice($variant, $cents);
+        }, 'Price saved');
+        $this->changed();
+    }
+
+    /** Colours of one option's values, from the option's Edit box. */
+    public function editOptionAction(): Action
+    {
+        return Action::make('editOption')->label('Edit')->modalHeading('Edit option')->modalWidth('md')
+            ->visible(fn (): bool => Gate::allows('Manage:ProductOptionValues'))
+            ->fillForm(fn (array $arguments): array => $this->swatchValues((int) ($arguments['option'] ?? 0)))
+            ->schema(fn (array $arguments): array => collect($this->optionRow((int) ($arguments['option'] ?? 0))['valueIds'] ?? [])->map(
+                fn (int $valueId, int $index): TextInput => TextInput::make('swatch_'.$valueId)
+                    ->label(($this->optionRow((int) ($arguments['option'] ?? 0))['values'][$index] ?? 'Value').' swatch colour')
+                    ->placeholder('#1F2A5C')->maxLength(7)->helperText('A colour as #RRGGBB. Leave empty for none.')
+            )->all())
+            ->action(function (array $data, array $arguments): void {
+                $row = $this->optionRow((int) ($arguments['option'] ?? 0));
+                Outcome::run(function () use ($row, $data): void {
+                    foreach ($row['valueIds'] ?? [] as $index => $valueId) {
+                        $hex = $data['swatch_'.$valueId] ?? null;
+                        if (($hex === null || $hex === '' ? null : mb_strtoupper(trim((string) $hex))) !== ($row['swatches'][$index] === null ? null : mb_strtoupper($row['swatches'][$index]))) {
+                            app(OptionWrites::class)->setSwatch($valueId, is_string($hex) ? $hex : null);
+                        }
+                    }
+                }, 'Option saved');
+                $this->changed();
+            });
+    }
+
+    /** @return array{id: int, name: string, values: list<string>, valueIds: list<int>, swatches: list<?string>}|array{} */
+    private function optionRow(int $optionId): array
+    {
+        return collect($this->screen()->options())->firstWhere('id', $optionId) ?? [];
+    }
+
+    /** @return array<string, ?string> */
+    private function swatchValues(int $optionId): array
+    {
+        $row = $this->optionRow($optionId);
+
+        return collect($row['valueIds'] ?? [])->mapWithKeys(fn (int $valueId, int $index): array => ['swatch_'.$valueId => $row['swatches'][$index]])->all();
     }
 
     public function getHeading(): string|Htmlable

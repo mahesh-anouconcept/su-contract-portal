@@ -4,6 +4,7 @@
     $grid = $screen->grid();
     $count = $screen->variantCount();
     $canStock = \Illuminate\Support\Facades\Gate::allows('Update:ProductStock');
+    $canPrice = \Illuminate\Support\Facades\Gate::allows('Update:ProductVariant');
     $canSku = \Illuminate\Support\Facades\Gate::allows('Update:ProductVariant');
     $cell = 'flex h-full min-w-0 flex-1 items-center gap-1.5 border-l border-[#eef0f3] px-3.5';
     $tab = $getLivewire()->variantsTab;
@@ -25,8 +26,8 @@
         <div class="flex flex-col overflow-hidden rounded-[10px] border border-[#e4e7ec]" data-test="variant-grid">
             <div class="flex h-10 items-center border-b border-[#e4e7ec] bg-[#fbfbfc]">
                 <div class="w-[110px] shrink-0 px-3.5 text-xs font-medium leading-4 text-[#475467]">{{ $grid['rowOption'] }}</div>
-                @foreach ($grid['columns'] as $column)
-                    <div class="{{ $cell }}"><span class="text-xs font-medium leading-4 text-[#0e1726]">{{ $column === '' ? 'All' : $column }}</span></div>
+                @foreach ($grid['columns'] as $columnIndex => $column)
+                    <div class="{{ $cell }}">@if (($grid['swatches'][$columnIndex] ?? null) !== null)<span class="size-3 shrink-0 rounded-full border border-[#d0d5dd]" style="background: {{ $grid['swatches'][$columnIndex] }}" data-test="column-swatch"></span>@endif<span class="text-xs font-medium leading-4 text-[#0e1726]">{{ $column === '' ? 'All' : $column }}</span></div>
                 @endforeach
             </div>
             @foreach ($grid['rows'] as $row)
@@ -47,7 +48,11 @@
                                         <span class="shrink-0 text-xs font-medium leading-4 {{ $c['state'] === 'out' ? 'text-[#b42323]' : ($c['state'] === 'low' ? 'text-[#a15c07]' : 'text-[#667085]') }}">{{ ['in' => 'in stock', 'low' => 'Low', 'out' => 'Out'][$c['state']] }}</span>
                                     </div>
                                 @elseif ($tab === 'price')
-                                    <span class="flex-1 text-[13px] leading-[18px] text-[#0e1726]">{{ $c['price'] ?? 'No base price' }}</span>
+                                    @if ($canPrice)
+                                        <input type="text" inputmode="decimal" maxlength="10" value="{{ $c['priceCents'] === null ? '' : \App\Lunar\Staff\Cents::decimal($c['priceCents']) }}" placeholder="0.00" wire:change="setVariantPrice({{ $c['id'] }}, $event.target.value)" aria-label="Price for {{ $c['sku'] }}" class="min-w-0 flex-1 border-0 bg-transparent p-0 text-[13px] leading-[18px] text-[#0e1726] focus:ring-0" data-test="price-input">
+                                    @else
+                                        <span class="flex-1 text-[13px] leading-[18px] text-[#0e1726]">{{ $c['price'] ?? 'No base price' }}</span>
+                                    @endif
                                 @else
                                     @if ($canSku)
                                         <input type="text" maxlength="255" value="{{ $c['sku'] }}" wire:change="setSku({{ $c['id'] }}, $event.target.value)" aria-label="SKU" class="min-w-0 flex-1 border-0 bg-transparent p-0 font-mono text-xs leading-4 text-[#0e1726] focus:ring-0" data-test="sku-input">
@@ -64,8 +69,8 @@
     @endif
     <div class="flex items-center gap-3">
         <p class="flex-1 text-xs font-medium leading-4 text-[#667085]" data-test="low-stock-note">Low-stock alert below {{ $low }} · {{ $grid['low'] }} {{ $grid['low'] === 1 ? 'variant' : 'variants' }} low · {{ $grid['out'] }} out of stock</p>
-        <a href="#content.relationManagerTabs" class="flex h-[30px] items-center gap-1.5 rounded-md border border-[#d0d5dd] bg-white px-2.5 text-[13px] font-medium leading-[18px] text-[#0e1726] shadow-[0_1px_1px_#1018280d]" data-test="edit-all-variants">
+        <button type="button" wire:click="$toggle('editingVariants')" class="flex h-[30px] items-center gap-1.5 rounded-md border border-[#d0d5dd] bg-white px-2.5 text-[13px] font-medium leading-[18px] text-[#0e1726] shadow-[0_1px_1px_#1018280d]" data-test="edit-all-variants">
             <x-filament::icon icon="heroicon-m-bars-3-bottom-left" class="size-4" />Edit all variants
-        </a>
+        </button>
     </div>
 </section>
