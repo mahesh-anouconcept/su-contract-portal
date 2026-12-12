@@ -11,8 +11,8 @@ it('permanently redirects /admin/login to /admin', function () {
     $this->get('/admin/login')->assertStatus(301)->assertRedirect('/admin');
 });
 
-it('keeps the intended address of a signed-out deep link through the redirect to /admin', function () {
-    $this->get('/admin/orders')->assertRedirect('/admin/login');
+it('sends a signed-out deep link to /admin and keeps its intended address', function () {
+    $this->get('/admin/orders')->assertRedirect('/admin');
     expect(session('url.intended'))->toEndWith('/admin/orders');
 
     $this->get('/admin/login')->assertStatus(301)->assertRedirect('/admin');
@@ -20,19 +20,20 @@ it('keeps the intended address of a signed-out deep link through the redirect to
     $this->get('/admin')->assertOk()->assertSee('Sign in');
 });
 
-it('shows the dashboard, not the sign-in form, once signed in', function () {
+it('sends a signed-in person from /admin to the dashboard at /admin/dashboard', function () {
     signedIn(staffMember());
 
-    $this->get('/admin')->assertOk()->assertDontSee('Use your Southern Uniforms work account.');
+    $this->get('/admin')->assertRedirect('/admin/dashboard');
+    $this->get('/admin/dashboard')->assertOk();
 });
 
 it('still sends a signed-in person without an app code to set it up', function () {
     signedIn(staffMember(mfa: false));
 
-    $this->get('/admin')->assertRedirect('/admin/multi-factor-authentication/set-up');
+    $this->get('/admin/dashboard')->assertRedirect('/admin/multi-factor-authentication/set-up');
 });
 
-it('answers only GET at /admin with the sign-in form: other methods are unchanged', function () {
+it('answers only GET at /admin: other methods are unchanged', function () {
     $this->post('/admin')->assertStatus(405);
 });
 
@@ -41,7 +42,7 @@ it('keeps the password reset request page and its link from the sign-in form', f
     $this->get('/admin')->assertSee('/admin/password-reset/request', false);
 });
 
-it('signs in through the same Filament Login component, which still rejects a wrong password', function () {
+it('signs in through the Filament Login component, which still rejects a wrong password', function () {
     $staff = staffMember();
 
     Livewire::test(Login::class)

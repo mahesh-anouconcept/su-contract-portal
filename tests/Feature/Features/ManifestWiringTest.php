@@ -12,7 +12,8 @@ use Filament\Facades\Filament;
 /** @return list<string> */
 function onlyOurs(array $classes): array
 {
-    $ours = array_values(array_filter($classes, fn (string $class): bool => str_starts_with($class, 'App\\')));
+    // App\Lunar\StaffDashboard replaces Lunar's own dashboard page; it is not a feature page.
+    $ours = array_values(array_filter($classes, fn (string $class): bool => str_starts_with($class, 'App\\') && ! str_starts_with($class, 'App\\Lunar\\')));
     sort($ours);
 
     return $ours;

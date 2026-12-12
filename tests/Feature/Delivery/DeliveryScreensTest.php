@@ -52,7 +52,7 @@ it('opens each page only with its permission', function (string $path, string $p
 ]);
 
 it('sends guests to sign in and refuses staff without MFA', function (string $path) {
-    $this->get($path)->assertRedirect('/admin/login');
+    $this->get($path)->assertRedirect('/admin');
 
     signedIn(staffMember(mfa: false, roles: ['super_admin']));
     $this->get($path)->assertRedirect('/admin/multi-factor-authentication/set-up');

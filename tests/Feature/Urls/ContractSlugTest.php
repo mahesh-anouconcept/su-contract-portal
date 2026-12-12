@@ -27,6 +27,17 @@ describe('contract slugs', function () {
             ->and(ContractSlug::make(str_repeat('a', 200), fn () => false))->toHaveLength(ContractSlug::MAX_LENGTH);
     });
 
+    it('retries once with the next free suffix when two contracts pick the same slug at once', function () {
+        Contract::factory()->create(['name' => 'Race Co']);
+
+        // The second contract chose "race-co" before the first was saved: the unique index refuses it.
+        $second = new Contract(['name' => 'Race Co', 'status' => 'draft']);
+        $second->forceFill(['slug' => 'race-co']);
+        $second->save();
+
+        expect($second->slug)->toBe('race-co-2')->and(Contract::query()->where('slug', 'race-co-2')->count())->toBe(1);
+    });
+
     it('stays the same when the contract is renamed', function () {
         $contract = Contract::factory()->create(['name' => 'Old Name']);
         $contract->update(['name' => 'New Name']);

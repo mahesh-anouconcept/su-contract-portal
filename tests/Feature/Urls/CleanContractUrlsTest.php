@@ -38,8 +38,8 @@ describe('old numeric addresses', function () {
     });
 
     it('send a guest to sign in first, not to the slug', function () {
-        $this->get("/admin/contracts/{$this->a->id}/hub")->assertRedirect('/admin/login');
-        $this->get("/admin/delivery-addresses?contract={$this->a->id}")->assertRedirect('/admin/login');
+        $this->get("/admin/contracts/{$this->a->id}/hub")->assertRedirect('/admin');
+        $this->get("/admin/delivery-addresses?contract={$this->a->id}")->assertRedirect('/admin');
     });
 });
 

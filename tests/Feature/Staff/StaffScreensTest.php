@@ -64,7 +64,7 @@ it('opens a role\'s edit page only for editable roles the person may change', fu
 });
 
 it('refuses the staff screens to staff without MFA and to guests', function () {
-    $this->get('/admin/staff')->assertRedirect('/admin/login');
+    $this->get('/admin/staff')->assertRedirect('/admin');
 
     signedIn(staffMember(mfa: false, roles: ['super_admin']));
     $this->get('/admin/staff')->assertRedirect('/admin/multi-factor-authentication/set-up');
@@ -268,7 +268,7 @@ it('signs out a deactivated person\'s existing sessions, while deactivated and a
     // While deactivated, the old session is signed out (not only refused), so it can't wait for reactivation.
     $this->flushSession();
     signedIn($target->fresh());
-    $this->withSession($oldSession)->get('/admin')->assertRedirect();
+    $this->withSession($oldSession)->get('/admin/dashboard')->assertRedirect();
     expect(Auth::guard('staff')->check())->toBeFalse();
 
     signedIn($admin);
@@ -277,13 +277,13 @@ it('signs out a deactivated person\'s existing sessions, while deactivated and a
     // After reactivation, the racing sign-in still holds the old version and is signed out too.
     $this->flushSession();
     signedIn($target->fresh());
-    $this->withSession($racingSession)->get('/admin')->assertRedirect();
+    $this->withSession($racingSession)->get('/admin/dashboard')->assertRedirect();
     expect(Auth::guard('staff')->check())->toBeFalse();
 
     // A new sign-in after reactivation works.
     $fresh = $signInSession($target->fresh());
     signedIn($target->fresh());
-    $this->withSession($fresh)->get('/admin')->assertOk();
+    $this->withSession($fresh)->get('/admin/dashboard')->assertOk();
 });
 
 it('deactivates after confirmation, refuses that person on their next request, and reactivates them', function () {
@@ -303,7 +303,7 @@ it('deactivates after confirmation, refuses that person on their next request, a
     $this->flushSession();
     signedIn($target->fresh());
     // Its session predates the deactivation's new session version, so it is signed out, not just refused.
-    $this->get('/admin')->assertRedirect();
+    $this->get('/admin/dashboard')->assertRedirect();
     expect(Auth::guard('staff')->check())->toBeFalse();
 });
 
@@ -423,17 +423,17 @@ it('ends the person\'s other sessions when they set up or remove their authentic
 
     // Each request loads the person afresh, as the real session guard does.
     signedIn($staff->fresh());
-    $this->get('/admin')->assertOk();
+    $this->get('/admin/dashboard')->assertOk();
 
     // The other browser never passed an app code, so it is signed out rather than let in.
     $this->flushSession();
     signedIn($staff->fresh());
-    $this->withSession($otherBrowser)->get('/admin')->assertRedirect();
+    $this->withSession($otherBrowser)->get('/admin/dashboard')->assertRedirect();
     expect(Auth::guard('staff')->check())->toBeFalse();
 
     // The browser that set it up keeps working.
     signedIn($staff->fresh());
-    $this->withSession($thisBrowser)->get('/admin')->assertOk();
+    $this->withSession($thisBrowser)->get('/admin/dashboard')->assertOk();
 });
 
 it('does not bring back a session that a deactivation ended while its app set-up request was waiting', function () {
@@ -458,6 +458,6 @@ it('does not bring back a session that a deactivation ended while its app set-up
     asStaff($admin, fn () => app(StaffAccounts::class)->reactivate($staff, $admin));
     $this->flushSession();
     signedIn($staff->fresh());
-    $this->withSession($session)->get('/admin')->assertRedirect();
+    $this->withSession($session)->get('/admin/dashboard')->assertRedirect();
     expect(Auth::guard('staff')->check())->toBeFalse();
 });

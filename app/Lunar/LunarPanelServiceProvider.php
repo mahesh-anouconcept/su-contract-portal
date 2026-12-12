@@ -7,12 +7,12 @@ use App\Auth\RestoreGrants;
 use App\Auth\StaffRoles;
 use App\Auth\SuperAdminFloor;
 use App\Filament\Auth\AuditedAppAuthentication;
+use App\Filament\Auth\Login;
 use App\Filament\Auth\RequestPasswordReset;
 use App\Filament\Auth\ResetPassword;
 use App\Filament\Staff\Pages\ContractHub;
-use App\Http\Controllers\SignInAddressRedirectController;
+use App\Http\Controllers\OldSignInAddressController;
 use App\Http\Middleware\RedirectOldContractIds;
-use App\Http\Middleware\ShowSignInAtPanelRoot;
 use App\Http\Middleware\UsePanelGuard;
 use App\Lunar\Console\MakePanelUser;
 use App\Lunar\Http\StaffPanelAccess;
@@ -42,11 +42,11 @@ use Filament\FontProviders\LocalFontProvider;
 use Filament\Panel;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Auth\Events\Login as SignedIn;
-use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Foundation\Http\Kernel;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
 use LogicException;
 use Lunar\Admin\Filament\Pages\Dashboard;
 use Lunar\Admin\LunarPanelProvider;
@@ -103,7 +103,7 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
 
         $this->app->bind(MakeUserCommand::class, MakePanelUser::class);
 
-        LunarPanel::extensions([Dashboard::class => LockedDashboard::class]);
+        LunarPanel::extensions([Dashboard::class => LockedDashboard::class, StaffDashboard::class => LockedDashboard::class]);
 
         LunarPanel::panel(fn (Panel $panel): Panel => $panel
             ->path('admin') // readable URLs; the panel id and route names stay `lunar`
@@ -136,9 +136,12 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
             // Global search reads every resource the stored permissions allow, from any page.
             // It stays off until every searchable resource is limited to the person's contracts.
             ->globalSearch(false)
-            // Sign-in is the page at /admin itself (ShowSignInAtPanelRoot serves Filament's Login there);
-            // /admin/login permanently redirects to it. Everything after sign-in works as before.
-            ->login(SignInAddressRedirectController::class)
+            // Sign-in is Filament's login page at the panel root, /admin; the dashboard is /admin/dashboard.
+            // /admin/login (the old address) permanently redirects to /admin.
+            ->login(Login::class)
+            ->loginRouteSlug('/')
+            ->routes(fn () => Route::get('/login', OldSignInAddressController::class)->name('auth.login-old'))
+            ->homeUrl(fn (): string => route('filament.'.PanelAccess::STAFF_PANEL.'.pages.dashboard'))
             ->authenticatedRoutes(fn () => ContractHub::registerOldAddress())
             ->passwordReset(RequestPasswordReset::class, ResetPassword::class)
             ->authPasswordBroker('staff')
@@ -159,7 +162,6 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
                 ->pluralModelLabel('roles')
                 ->globallySearchable(false))
             ->middleware([UsePanelGuard::class], isPersistent: true)
-            ->middleware([ShowSignInAtPanelRoot::class])
             ->authMiddleware([StaffPanelAccess::class, 'can:access-lunar-staff-panel', RedirectOldContractIds::class], isPersistent: true))
             ->register();
     }
@@ -170,8 +172,6 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
 
         $this->callAfterResolving(HttpKernel::class, function (Kernel $kernel): void {
             $kernel->prependToMiddlewarePriority(UsePanelGuard::class);
-            // After the session starts, before Filament's sign-in check: it shows the sign-in page at /admin.
-            $kernel->addToMiddlewarePriorityBefore(AuthenticatesRequests::class, ShowSignInAtPanelRoot::class);
         });
 
         // Lunar logs every changed Staff attribute to its activity log; credentials must never be logged.

@@ -66,7 +66,7 @@ describe('who can open the pages', function () {
     })->with(['list' => '/admin/contracts', 'builder' => '/admin/contracts/{id}/rules', 'hub' => '/admin/contracts/{id}']);
 
     it('sends guests to sign in and staff without MFA to set it up', function (string $path) {
-        $this->get($path)->assertRedirect('/admin/login');
+        $this->get($path)->assertRedirect('/admin');
 
         signedIn(staffMember(mfa: false, roles: ['super_admin']));
         $this->get($path)->assertRedirect('/admin/multi-factor-authentication/set-up');
@@ -81,7 +81,7 @@ describe('who can open the pages', function () {
         $world = clientWorld();
         actAs($world['owner']);
 
-        $this->get("/admin/contracts/{$world['contract']->slug}/rules")->assertRedirect('/admin/login');
+        $this->get("/admin/contracts/{$world['contract']->slug}/rules")->assertRedirect('/admin');
     });
 });
 

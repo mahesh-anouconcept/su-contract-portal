@@ -71,7 +71,7 @@ it('upgrades Task 3 admins (pending and activated) to super_admin, audited, whil
     // The activated admin can open the panel again.
     usePanel('lunar');
     signedIn(Staff::query()->findOrFail($activated->id));
-    $this->get('/admin')->assertOk();
+    $this->get('/admin/dashboard')->assertOk();
 
     // Once someone holds super_admin, the flag gives nothing: a later flagged record stays without a role.
     $later = staffMember(['admin' => true], roles: []);

@@ -240,14 +240,14 @@ describe('the accounts page', function () {
     });
 
     it('sends guests to sign in', function () {
-        $this->get('/admin/accounts')->assertRedirect('/admin/login');
+        $this->get('/admin/accounts')->assertRedirect('/admin');
     });
 
     it('is closed to a signed-in client user', function () {
         $client = inContract($this->a, fn () => clientMember($this->eastA, null, mainAdmin: true));
         $this->actingAs(User::query()->findOrFail($client->user_id), 'web');
 
-        $this->get('/admin/accounts')->assertRedirect('/admin/login');
+        $this->get('/admin/accounts')->assertRedirect('/admin');
     });
 
     it('shows only the chosen contract’s accounts and is limited to granted contracts', function () {

@@ -80,7 +80,7 @@ it('resets an eligible staff password with one secret-free audit row', function 
         ->fillForm(['password' => NEW_PASSWORD, 'passwordConfirmation' => NEW_PASSWORD])
         ->call('resetPassword')
         ->assertHasNoFormErrors()
-        ->assertRedirect('/admin/login');
+        ->assertRedirect('/admin');
 
     $staff->refresh();
     $audit = DB::table('audits')->where('event', 'password_reset')->sole();

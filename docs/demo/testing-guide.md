@@ -24,7 +24,7 @@ If the screen prints a line that starts with "Skipped:", one sample step could n
 
 ## 2. Where to sign in
 
-- Staff: https://su-contract-portal.test/admin/login
+- Staff: https://su-contract-portal.test/admin
 - Clients: https://su-contract-portal.test/login
 
 ## 3. The logins

@@ -13,7 +13,7 @@
 @else
 
 <nav aria-label="Breadcrumb" class="su-breadcrumb">
-    <a href="{{ filament()->getUrl() }}">Home</a>
+    <a href="{{ filament()->getHomeUrl() }}">Home</a>
     @if ($label && $label !== 'Dashboard')
         @if (is_string($group) && $group !== '')
             <x-filament::icon icon="heroicon-m-chevron-right" aria-hidden="true" /><span>{{ $group }}</span>

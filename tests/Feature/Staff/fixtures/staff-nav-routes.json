@@ -1,11 +1,11 @@
 [
-    "/admin",
     "/admin/activity",
     "/admin/allowances/requests",
     "/admin/business-details",
     "/admin/catalogue-products",
     "/admin/contract-catalogue",
     "/admin/contracts",
+    "/admin/dashboard",
     "/admin/dispatch",
     "/admin/integrations",
     "/admin/invoices",

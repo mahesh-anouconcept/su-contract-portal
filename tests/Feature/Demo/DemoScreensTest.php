@@ -256,7 +256,8 @@ it('opens every declared screen for each demo role, and refuses the ones a role 
 
             // Nobody on the client panel reaches the staff panel.
             // /admin shows the staff sign-in form to anyone who is not signed in on the staff guard, never the dashboard.
-            screenGet(route(SCREENS_STAFF_PREFIX.'pages.dashboard'))->assertOk()->assertSee('Use your Southern Uniforms work account.');
+            screenGet(route(SCREENS_STAFF_PREFIX.'pages.dashboard'))->assertRedirect();
+            screenGet('/admin')->assertOk()->assertSee('Use your Southern Uniforms work account.');
             screenGet(route(SCREENS_STAFF_PREFIX.'resources.roles.index'))->assertRedirect();
             screenGet('/admin/contracts?contract='.$records[$contract->id]['slug'])->assertRedirect();
         }

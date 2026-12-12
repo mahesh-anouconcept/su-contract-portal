@@ -58,7 +58,7 @@ describe('the dashboard', function () {
         ]);
 
         signedIn(superAdmin());
-        $this->get('/admin')->assertOk()->assertSee('Needs attention')->assertSee('Waiting for our approval')->assertDontSee('New vs returning');
+        $this->get('/admin/dashboard')->assertOk()->assertSee('Needs attention')->assertSee('Waiting for our approval')->assertDontSee('New vs returning');
     });
 
     it('shows each tile only to someone who may open its page (both directions)', function () {
@@ -427,7 +427,7 @@ describe('the shell', function () {
     it('shows the brand block and an initials avatar, never an outside avatar service', function () {
         signedIn(superAdmin(['first_name' => 'Priya', 'last_name' => 'Nair']));
 
-        $this->get('/admin')->assertOk()
+        $this->get('/admin/dashboard')->assertOk()
             ->assertSee('Contract portal · Staff')
             ->assertSee('data:image/svg+xml;base64,', false)
             ->assertDontSee('gravatar.com', false);

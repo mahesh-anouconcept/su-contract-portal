@@ -18,7 +18,7 @@ it('registers the client panel on the web guard with sign-in, password reset and
 
     $this->get('/login')->assertOk();
     $this->get('/password-reset/request')->assertOk();
-    expect(Filament::getPanel('lunar')->getLoginUrl())->toEndWith('/admin/login');
+    expect(Filament::getPanel('lunar')->getLoginUrl())->toEndWith('/admin');
     $this->get('/register')->assertNotFound();
 });
 

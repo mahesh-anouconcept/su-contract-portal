@@ -38,7 +38,7 @@ it('keeps the staff panel closed to guests and to staff without a role when boot
     expect($result['configCached'])->toBeTrue()
         ->and($result['routesCached'])->toBeTrue()
         ->and($result['guest'][0])->toBe(302)
-        ->and($result['guest'][1])->toEndWith('/admin/login')
+        ->and($result['guest'][1])->toEndWith('/admin')
         ->and($result['roleless'])->toBe(403)
         ->and($result['rolelessStaffScreen'])->toBe(403)
         ->and($result['withRole'])->toBe(200)
