@@ -2,7 +2,7 @@
 
 use App\Enums\CommentAudience;
 use App\Models\OrderComment;
-use App\Orders\OrderComments;
+use App\Comments\OrderComments;
 use App\Support\ContractContext;
 use Illuminate\Auth\Access\AuthorizationException;
 

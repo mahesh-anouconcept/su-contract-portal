@@ -4,7 +4,7 @@ use App\Enums\CommentAudience;
 use App\Enums\Payer;
 use App\Models\OrderComment;
 use App\Models\OrderDetail;
-use App\Orders\OrderComments;
+use App\Comments\OrderComments;
 use App\Support\ContractContext;
 use Illuminate\Support\Facades\Notification;
 use Lunar\Admin\Models\Staff;
@@ -26,10 +26,10 @@ function commentStaff(array $extra = [], array $contracts = []): Staff
  */
 function commentWorld(): array
 {
-    Notification::fake();
     $w = orderWorld(approvals: ['mode' => 'none']);
     $w['orderId'] = submitOrder($w['eastUser'], $w['eastUser'], [plannedLine($w['product'], 1, group: $w['tops']->id)]);
     $w['order'] = OrderDetail::query()->where('order_id', $w['orderId'])->firstOrFail();
+    Notification::fake();
 
     return $w;
 }

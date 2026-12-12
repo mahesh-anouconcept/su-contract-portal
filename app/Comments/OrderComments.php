@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Orders;
+namespace App\Comments;
 
 use App\Allowances\StaffActor;
 use App\Auth\ClientAccess;
@@ -12,6 +12,9 @@ use App\Models\Membership;
 use App\Models\OrderBatch;
 use App\Models\OrderComment;
 use App\Models\OrderDetail;
+use App\Orders\OrderApprovals;
+use App\Orders\OrderRefused;
+use App\Orders\OrderViews;
 use App\Notifications\OrderCommentPosted;
 use App\Support\ContractContext;
 use Illuminate\Auth\Access\AuthorizationException;

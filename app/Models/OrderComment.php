@@ -15,7 +15,7 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
 /**
  * A comment on one order or on one bulk-order batch (exactly one). Written only by
- * App\Orders\OrderComments, which decides who may read it (the audience) and who may post, edit
+ * App\Comments\OrderComments, which decides who may read it (the audience) and who may post, edit
  * or delete it. The audience never changes after posting. Every create, edit and delete is audited
  * with before and after values, which is the edit history.
  *

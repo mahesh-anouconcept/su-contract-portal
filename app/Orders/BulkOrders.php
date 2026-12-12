@@ -153,7 +153,7 @@ final class BulkOrders
             // One transaction per person, holding the buyer's lock (the one ContractCart takes): no cart
             // write from another tab can slip in between this person's lines and their checkout. A refusal
             // or failure rolls back the lines added here; Checkout::place nests as a savepoint.
-            [$order, $again] = DB::transaction(function () use ($me, $row, $wearer, $choice, $fields, $key): array {
+            [$order, $again] = DB::transaction(function () use ($me, $row, $wearer, $choice, $fields, $key, $batchKey): array {
                 Membership::query()->whereKey($me->getKey())->lockForWrite()->firstOrFail();
 
                 // A repeated submit that waited on the lock finds the first one's order here.
