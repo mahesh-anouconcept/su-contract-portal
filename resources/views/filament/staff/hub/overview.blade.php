@@ -28,7 +28,7 @@
                 @foreach ($cards as $kpi)
                     <div class="{{ $card }} flex flex-col gap-1.5 p-4" data-kpi="{{ $kpi['key'] }}">
                         <p class="whitespace-nowrap text-xs font-medium leading-4 tracking-[-0.1px] text-[#475467]">{{ $kpi['label'] }}</p>
-                        <p @class(['text-[22px] font-semibold leading-[30px] tracking-[-0.3px] tabular-nums', 'text-[#0e1726] dark:text-white' => ! ($kpi['muted'] ?? false), 'text-[#667085] !text-base !font-medium' => $kpi['muted'] ?? false])>{{ $kpi['value'] }}</p>
+                        <p @class(['text-lg font-semibold leading-[26px] tracking-[-0.2px] tabular-nums', 'text-[#0e1726] dark:text-white' => ! ($kpi['muted'] ?? false), 'text-[#667085] !text-base !font-medium' => $kpi['muted'] ?? false])>{{ $kpi['value'] }}</p>
                         @if ($kpi['chip'] || $kpi['vs'])
                             <p class="flex items-center gap-1.5 text-xs font-medium leading-4 text-[#667085]">
                                 @if ($kpi['chip'])
@@ -47,7 +47,7 @@
         <div class="{{ $card }} overflow-hidden" data-test="hub-attention">
             <div class="flex flex-col gap-0.5 px-5 pb-3 pt-[18px]">
                 <h2 class="text-[15px] font-semibold leading-[22px] tracking-[-0.1px] text-[#0e1726] dark:text-white">Needs attention in this contract</h2>
-                <p class="text-xs font-medium leading-4 text-[#667085]">{{ $attention === [] ? 'Nothing needs doing right now.' : 'Each opens the place to fix it' }}</p>
+                <p class="text-xs font-medium leading-4 text-[#667085]">{{ $attention === [] ? 'Nothing needs doing right now.' : 'Each opens the list already filtered' }}</p>
             </div>
             @foreach ($attention as $row)
                 <div class="flex items-center gap-3 border-t border-[#eef0f3] px-5 py-3 dark:border-white/5">
@@ -166,20 +166,16 @@
         @if ($billing !== [])
             <div class="{{ $card }} flex flex-col gap-3 p-5" data-test="hub-billing">
                 <h2 class="text-[15px] font-semibold leading-[22px] tracking-[-0.1px] text-[#0e1726] dark:text-white">Billing</h2>
-                <dl class="flex flex-col gap-2.5">
+                <dl class="flex flex-col gap-3">
                     @foreach ($billing as [$term, $detail])
-                        <div class="flex gap-4 text-[13px] leading-[18px]"><dt class="w-[100px] shrink-0 text-[#667085]">{{ $term }}</dt><dd class="min-w-0 break-words text-[#0e1726] dark:text-white">{{ $detail }}</dd></div>
+                        <div class="flex gap-2 text-[13px] leading-[18px]"><dt class="w-[110px] shrink-0 text-[#667085]">{{ $term }}</dt><dd class="min-w-0 break-words text-[#0e1726] dark:text-white">{{ $detail }}</dd></div>
                     @endforeach
                 </dl>
             </div>
         @endif
 
-        <div class="{{ $card }} flex flex-col gap-1 p-5">
-            <h2 class="text-[15px] font-semibold leading-[22px] tracking-[-0.1px] text-[#0e1726] dark:text-white">In this contract</h2>
-            <p class="text-[13px] leading-[18px] text-[#475467]">{{ number_format($people) }} {{ $people === 1 ? 'person' : 'people' }} in {{ number_format($accounts) }} {{ $accounts === 1 ? 'account' : 'accounts' }}.</p>
-            @if ($accessUrl)
-                <a href="{{ $accessUrl }}" class="text-[13px] font-medium leading-[18px] text-[#2451c2] hover:underline">Who at Southern Uniforms can see this contract</a>
-            @endif
-        </div>
+        @if ($accessUrl)
+            <a href="{{ $accessUrl }}" class="px-1 text-[13px] font-medium leading-[18px] text-[#2451c2] hover:underline">Who at Southern Uniforms can see this contract</a>
+        @endif
     </div>
 </div>

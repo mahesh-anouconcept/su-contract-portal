@@ -7,6 +7,7 @@ use App\ContractEngine\ContractVersions;
 use App\ContractEngine\TimeWindows;
 use App\Enums\DeliveryDestination;
 use App\Models\ContractVersion;
+use App\Models\Invoice;
 use App\Models\OrderDetail;
 use App\Orders\OrderSummary;
 use App\Reports\DashboardPeriod;
@@ -177,11 +178,26 @@ final class OverviewCards
             return [];
         }
 
+        $next = is_int($data['billing_cycle_days'] ?? null) ? $this->nextInvoiceOn($data['billing_cycle_days']) : null;
+
         return array_values(array_filter([
             is_int($data['billing_cycle_days'] ?? null) ? ['Cycle', 'Every '.$data['billing_cycle_days'].' days after delivery'] : null,
+            $next === null ? null : ['Next invoice', $next->format('d/m/Y')],
             is_string($data['recipient_email'] ?? null) && $data['recipient_email'] !== '' ? ['Sent to', $data['recipient_email']] : null,
             is_int($data['payment_terms_days'] ?? null) ? ['Payment terms', $data['payment_terms_days'].' days'] : null,
         ]));
+    }
+
+    /**
+     * When the next invoice is due: the cycle after the last sent invoice, or after the live version's
+     * start when none was sent yet. Null before a version is live. Sydney dates.
+     */
+    public function nextInvoiceOn(int $cycleDays): ?CarbonImmutable
+    {
+        $last = Invoice::query()->where('kind', Invoice::KIND_INVOICE)->whereNotNull('issued_on')->max('issued_on');
+        $from = $last === null ? $this->versions->live()?->effective_from : CarbonImmutable::parse($last, self::ZONE);
+
+        return $from === null ? null : CarbonImmutable::instance($from)->setTimezone(self::ZONE)->startOfDay()->addDays($cycleDays);
     }
 
     /** The date the live version was published, d/m/Y (Sydney), or null before the first one. */
