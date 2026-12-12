@@ -13,4 +13,10 @@ final class StaffDashboard extends Dashboard
     protected static string $routePath = '/dashboard';
 
     protected static ?string $slug = 'dashboard';
+
+    /** Figma 13:2 has no page title: the greeting in the first widget is the heading. */
+    public function getHeading(): string
+    {
+        return '';
+    }
 }

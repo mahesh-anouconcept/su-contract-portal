@@ -346,6 +346,30 @@ final class StaffInboxReader
     }
 
     /**
+     * The contracts (of those given) that have an active main admin, as a lookup keyed by contract id.
+     *
+     * @param  list<int>  $contractIds  already limited to what the person may see
+     * @return Collection<int, int>
+     */
+    public function contractsWithMainAdmin(array $contractIds): Collection
+    {
+        return Membership::query()->withoutGlobalScope(ContractScope::class)->whereIn('contract_id', $contractIds)
+            ->where('is_main_admin', true)->whereNull('deactivated_at')->pluck('contract_id')->unique()->flip();
+    }
+
+    /**
+     * The newest version that has started, for each of the contracts given.
+     *
+     * @param  list<int>  $contractIds  already limited to what the person may see
+     * @return Collection<int, ContractVersion> keyed by contract id
+     */
+    public function startedVersions(array $contractIds): Collection
+    {
+        return ContractVersion::query()->withoutGlobalScope(ContractScope::class)->whereIn('contract_id', $contractIds)
+            ->where('effective_from', '<=', now())->orderBy('number')->get(['contract_id', 'number', 'effective_from'])->keyBy('contract_id');
+    }
+
+    /**
      * Plain names for the records audit rows are about, for sentences on the dashboard: a product variant by its SKU
      * and an order by its number. Only those two fields are read (never changed values), inside the person's contracts.
      * Records of other kinds are not named here.

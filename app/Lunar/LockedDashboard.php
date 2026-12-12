@@ -4,8 +4,8 @@ namespace App\Lunar;
 
 use App\Filament\Staff\Widgets\ContractHealth;
 use App\Filament\Staff\Widgets\KpiCards;
-use App\Filament\Staff\Widgets\LatestOrders;
 use App\Filament\Staff\Widgets\NeedsAttention;
+use App\Filament\Staff\Widgets\OrdersByContract;
 use App\Filament\Staff\Widgets\RecentActivity;
 use App\Filament\Staff\Widgets\SalesByContractChart;
 use App\Filament\Staff\Widgets\StaffDashboardHeader;
@@ -25,6 +25,6 @@ final class LockedDashboard extends BaseExtension
      */
     public function getWidgets(array $widgets): array
     {
-        return [StaffDashboardHeader::class, KpiCards::class, NeedsAttention::class, SalesByContractChart::class, ContractHealth::class, RecentActivity::class, WhoPaid::class, TopProducts::class, LatestOrders::class];
+        return [StaffDashboardHeader::class, KpiCards::class, NeedsAttention::class, SalesByContractChart::class, ContractHealth::class, RecentActivity::class, OrdersByContract::class, WhoPaid::class, TopProducts::class];
     }
 }

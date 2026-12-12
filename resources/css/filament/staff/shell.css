@@ -125,13 +125,33 @@
     }
 }
 
-/* The dashboard grid has three columns (Figma: 1/3 + 2/3 rows, three cards at the bottom). */
+/*
+ * The dashboard grid (Figma 13:2, 1128 px wide). The three card rows split the width differently (372 | 740,
+ * 740 | 372, 378.67 | 378.67 | 338.67 with 16 px between), so the grid has nine tracks whose widths are those
+ * boundaries, and each card spans the tracks it covers. The tracks are fr units, so they scale together.
+ */
 @media (min-width: 64rem) {
     .fi-grid:has(> * > .fi-wi-widget > [data-test='dashboard-header']) {
-        --cols-lg: repeat(3, minmax(0, 1fr)) !important;
+        display: grid;
+        grid-template-columns: 372fr 6.67fr 9.33fr 6.67fr 345.33fr 16fr 17.33fr 16fr 338.67fr !important;
+        column-gap: 0;
         row-gap: 24px;
-        column-gap: 16px;
     }
+
+    .fi-grid:has(> * > .fi-wi-widget > [data-test='dashboard-header']) > * > .fi-wi-widget {
+        grid-column: 1 / -1 !important;
+    }
+
+    /* Row 2: needs attention, sales chart. */
+    .fi-grid:has(> * > .fi-wi-widget > [data-test='dashboard-header']) > * > .fi-wi-widget:has(> [data-test='needs-attention']) { grid-column: 1 / 2 !important; }
+    .fi-grid:has(> * > .fi-wi-widget > [data-test='dashboard-header']) > * > .fi-wi-widget:has(> [data-test='sales-chart']) { grid-column: 4 / 10 !important; }
+    /* Row 3: contract health, recent activity. */
+    .fi-grid:has(> * > .fi-wi-widget > [data-test='dashboard-header']) > * > .fi-wi-widget:has(> [data-test='contract-health']) { grid-column: 1 / 6 !important; }
+    .fi-grid:has(> * > .fi-wi-widget > [data-test='dashboard-header']) > * > .fi-wi-widget:has(> [data-test='recent-activity']) { grid-column: 7 / 10 !important; }
+    /* Row 4: orders by contract, who paid, top products. */
+    .fi-grid:has(> * > .fi-wi-widget > [data-test='dashboard-header']) > * > .fi-wi-widget:has(> [data-test='orders-by-contract']) { grid-column: 1 / 3 !important; }
+    .fi-grid:has(> * > .fi-wi-widget > [data-test='dashboard-header']) > * > .fi-wi-widget:has(> [data-test='who-paid']) { grid-column: 5 / 8 !important; }
+    .fi-grid:has(> * > .fi-wi-widget > [data-test='dashboard-header']) > * > .fi-wi-widget:has(> [data-test='top-products']) { grid-column: 9 / 10 !important; }
 }
 
 /* ---- Dashboard cards ---- */
@@ -148,6 +168,7 @@
     display: flex;
     align-items: center;
     gap: 12px;
+    min-height: 70px;
     padding: 18px 20px 12px;
 }
 
@@ -247,6 +268,7 @@
 }
 
 .su-control select {
+    field-sizing: content;
     padding-inline-end: 4px;
     cursor: pointer;
 }
@@ -364,4 +386,227 @@
     background-color: var(--bg-inverse);
     white-space: nowrap;
     transform: translate(-50%, calc(-100% - 10px));
+}
+
+/* ---- Sidebar extras: pinned contracts and the portal preview card (Figma 13:3) ---- */
+
+.su-nav-group {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.su-nav-heading {
+    padding: 0 10px 4px;
+    font-size: 11px;
+    line-height: 16px;
+    font-weight: 600;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: var(--text-tertiary);
+}
+
+.su-nav-group ul {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.su-pin {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 6px;
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+.su-pin:hover {
+    background-color: var(--bg-muted);
+}
+
+.su-pin-dot {
+    flex-shrink: 0;
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+}
+
+.su-preview {
+    position: relative;
+    padding: 0 12px 16px;
+}
+
+.su-preview-card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 10px;
+    border: 1px solid var(--border-default);
+    border-radius: 8px;
+    background-color: var(--bg-surface);
+    color: var(--text-tertiary);
+}
+
+.su-preview-title,
+.su-preview-sub {
+    display: block;
+    white-space: nowrap;
+    font-weight: 500;
+}
+
+.su-preview-title {
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--text-primary);
+}
+
+.su-preview-sub {
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--text-tertiary);
+}
+
+.su-preview-list {
+    position: absolute;
+    inset-inline: 12px;
+    bottom: calc(100% - 8px);
+    max-height: 260px;
+    overflow-y: auto;
+    padding: 6px;
+    border: 1px solid var(--border-default);
+    border-radius: 8px;
+    background-color: var(--bg-surface);
+    box-shadow: var(--shadow-popover);
+}
+
+/* ---- Top bar (Figma 7:246): search 320 x 34, help and bell 34 px, avatar 32 px ---- */
+
+.fi-topbar-end {
+    gap: 12px;
+}
+
+.fi-topbar .fi-global-search-ctn {
+    margin: 0;
+}
+
+.fi-topbar .fi-global-search-field .fi-input-wrp {
+    width: 320px;
+    height: 34px;
+    align-items: center;
+    gap: 0;
+    padding-inline: 10px;
+    border-radius: 8px;
+    background-color: var(--bg-canvas);
+    box-shadow: none;
+    --tw-ring-shadow: 0 0 #0000;
+    border: 1px solid var(--border-default);
+}
+
+.fi-topbar .fi-global-search-field .fi-input-wrp-prefix {
+    padding: 0 8px 0 0;
+    color: var(--text-tertiary);
+}
+
+.fi-topbar .fi-global-search-field .fi-input-wrp-prefix .fi-icon {
+    width: 16px;
+    height: 16px;
+}
+
+.fi-topbar .fi-global-search-field .fi-input {
+    padding: 0;
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--text-primary);
+}
+
+.fi-topbar .fi-global-search-field .fi-input::placeholder {
+    color: var(--text-tertiary);
+    opacity: 1;
+}
+
+.fi-topbar .fi-global-search-field .fi-input-wrp-suffix {
+    padding: 0;
+}
+
+.fi-topbar .fi-global-search-field .fi-input-wrp-label {
+    display: flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 5px;
+    border: 1px solid var(--border-default);
+    border-radius: 4px;
+    background-color: var(--bg-surface);
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 500;
+    color: var(--text-tertiary);
+}
+
+.su-topbar-icon,
+.fi-topbar-database-notifications-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    color: var(--text-secondary);
+}
+
+.su-topbar-icon:hover,
+.fi-topbar-database-notifications-btn:hover {
+    background-color: var(--bg-muted);
+}
+
+/* The bell is the Figma line icon; the red dot shows only while something is unread. */
+.fi-topbar-database-notifications-btn {
+    position: relative;
+    background: url('/images/staff/bell.svg') center / 34px 34px no-repeat;
+}
+
+.fi-topbar-database-notifications-btn > .fi-icon {
+    visibility: hidden;
+}
+
+.fi-topbar-database-notifications-btn .fi-icon-btn-badge-ctn {
+    inset: 6px 6px auto auto;
+    width: 8px;
+    height: 8px;
+    transform: none;
+}
+
+.fi-topbar-database-notifications-btn .fi-badge {
+    width: 8px;
+    height: 8px;
+    min-height: 0;
+    padding: 0;
+    border-radius: 999px;
+    background-color: var(--status-danger-dot);
+    color: transparent;
+    font-size: 0;
+    --tw-ring-shadow: 0 0 0 2px #ffffff;
+}
+
+/* ---- Sidebar icons: the Figma line icons are painted by the text colour (inactive 475467, active brand navy) ---- */
+
+.fi-sidebar-item-btn > svg {
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+    color: var(--text-secondary);
+}
+
+.fi-sidebar-item.fi-active > .fi-sidebar-item-btn > svg {
+    color: var(--brand-primary);
+}
+
+.fi-topbar-database-notifications-btn,
+.fi-topbar .fi-user-menu {
+    margin-inline-start: 6px;
 }

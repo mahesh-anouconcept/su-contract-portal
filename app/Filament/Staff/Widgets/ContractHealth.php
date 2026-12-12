@@ -2,10 +2,12 @@
 
 namespace App\Filament\Staff\Widgets;
 
+use App\Enums\ContractStatus;
 use App\Filament\Staff\Pages\ContractList;
 use App\Filament\Staff\Widgets\Concerns\ReadsDashboardFilters;
 use App\Lunar\InitialsAvatarProvider;
 use App\Reports\StaffDashboardFigures;
+use App\Support\ContractColour;
 use Filament\Widgets\Widget;
 use Override;
 
@@ -13,9 +15,6 @@ use Override;
 class ContractHealth extends Widget
 {
     use ReadsDashboardFilters;
-
-    /** Contracts have no colour of their own yet, so each gets one of the Figma avatar colours by its id. */
-    private const AVATAR_COLOURS = ['#0e6e6e', '#2451c2', '#a15c07', '#5b3cc4', '#475467'];
 
     protected static bool $isLazy = false;
 
@@ -38,17 +37,27 @@ class ContractHealth extends Widget
             'rows' => array_map(fn (array $row): array => [
                 ...$row,
                 'initials' => InitialsAvatarProvider::initials($row['name']),
-                'colour' => self::AVATAR_COLOURS[$row['id'] % count(self::AVATAR_COLOURS)],
-                'tone' => match ($row['status']->color()) {
+                'colour' => ContractColour::hex($row['id']),
+                'tone' => $row['payment_failed'] ? 'danger' : match ($row['status']->color()) {
                     'success' => 'success',
                     'warning' => 'warning',
                     'danger' => 'danger',
                     default => 'neutral',
                 },
+                'state' => match (true) {
+                    $row['payment_failed'] => 'Payment failed',
+                    $row['status'] === ContractStatus::Live => 'Active',
+                    default => $row['status']->label(),
+                },
+                'sub' => match (true) {
+                    $row['version'] !== null && $row['status'] !== ContractStatus::Draft => 'Version '.$row['version'].' · since '.$row['since']->format('d/m/Y'),
+                    ! $row['has_admin'] => 'No main admin yet',
+                    default => 'Set-up started '.$row['created_on']->format('d/m/Y'),
+                },
             ], app(StaffDashboardFigures::class)->contractHealth($this->period())),
             'all' => ContractList::getUrl(),
+            'showOrders' => DashboardAccess::orders(),
             'showWaiting' => DashboardAccess::approvals(),
-            'showOverdue' => DashboardAccess::invoices(),
         ];
     }
 }

@@ -2,6 +2,9 @@
 
 namespace App\Filament\Staff\Widgets;
 
+use App\Filament\Staff\Pages\OrdersDesk;
+use App\Filament\Staff\Pages\ReturnsDesk;
+use App\Filament\Staff\Pages\StaffReports;
 use App\Filament\Staff\Widgets\Concerns\DrawsDashboardCharts;
 use App\Filament\Staff\Widgets\Concerns\ReadsDashboardFilters;
 use App\Lunar\Staff\Cents;
@@ -10,8 +13,8 @@ use Filament\Widgets\Widget;
 use Override;
 
 /**
- * Sales ex GST, orders and average order value for the range, each with the change against the range before and a
- * sparkline of the range by day, and what is owed (Figma "KPI card").
+ * Sales ex GST, orders, average order and returns rate for the range, each with the change against the range before
+ * and (for the first three) a sparkline of the range by day (Figma "KPI card"). A fall in returns is the good direction.
  */
 class KpiCards extends Widget
 {
@@ -33,7 +36,7 @@ class KpiCards extends Widget
 
     public static function canView(): bool
     {
-        return DashboardAccess::orders() || DashboardAccess::invoices();
+        return DashboardAccess::orders() || DashboardAccess::returns();
     }
 
     /** @return array<string, mixed> */
@@ -49,14 +52,16 @@ class KpiCards extends Widget
         if (DashboardAccess::orders()) {
             $trend = $figures->trend($period);
             $average = array_map(fn (int $cents, int $orders): int => $orders === 0 ? 0 : intdiv($cents, $orders), $trend['sales'], $trend['orders']);
+            $link = OrdersDesk::getUrl();
 
-            $cards[] = ['key' => 'sales', 'label' => 'Net sales (ex GST)', 'value' => Cents::format($kpis['sales']['cents']), 'change' => $kpis['sales']['change'], 'note' => 'vs '.self::wholeDollars($kpis['sales']['previous_cents']).' '.$prior, 'spark' => $this->spark($trend['sales'])];
-            $cards[] = ['key' => 'orders', 'label' => 'Orders', 'value' => number_format($kpis['orders']['count']), 'change' => $kpis['orders']['change'], 'note' => 'vs '.number_format($kpis['orders']['previous']).' '.$prior, 'spark' => $this->spark($trend['orders'])];
-            $cards[] = ['key' => 'average', 'label' => 'Average order value', 'value' => Cents::format($kpis['average']['cents']), 'change' => $kpis['average']['change'], 'note' => 'vs '.Cents::format($kpis['average']['previous_cents']).' '.$prior, 'spark' => $this->spark($average)];
+            $cards[] = ['key' => 'sales', 'label' => 'Net sales (ex GST)', 'value' => Cents::format($kpis['sales']['cents']), 'change' => $kpis['sales']['change'], 'good' => 'up', 'unit' => '%', 'note' => 'vs '.self::wholeDollars($kpis['sales']['previous_cents']).' '.$prior, 'spark' => $this->spark($trend['sales']), 'url' => StaffReports::canAccess() ? StaffReports::getUrl() : $link];
+            $cards[] = ['key' => 'orders', 'label' => 'Orders', 'value' => number_format($kpis['orders']['count']), 'change' => $kpis['orders']['change'], 'good' => 'up', 'unit' => '%', 'note' => 'vs '.number_format($kpis['orders']['previous']).' '.$prior, 'spark' => $this->spark($trend['orders']), 'url' => $link];
+            $cards[] = ['key' => 'average', 'label' => 'Average order', 'value' => Cents::format($kpis['average']['cents']), 'change' => $kpis['average']['change'], 'good' => 'up', 'unit' => '%', 'note' => 'vs '.Cents::format($kpis['average']['previous_cents']).' '.$prior, 'spark' => $this->spark($average), 'url' => $link];
         }
 
-        if (DashboardAccess::invoices()) {
-            $cards[] = ['key' => 'receivables', 'label' => 'Open receivables', 'value' => Cents::format($kpis['receivables']['cents']), 'change' => null, 'note' => $kpis['receivables']['count'].' open '.($kpis['receivables']['count'] === 1 ? 'invoice' : 'invoices'), 'spark' => null];
+        if (DashboardAccess::returns()) {
+            $returns = $kpis['returns'];
+            $cards[] = ['key' => 'returns', 'label' => 'Returns rate', 'value' => $returns['rate'].'%', 'change' => $returns['change'], 'good' => 'down', 'unit' => ' pts', 'note' => 'vs '.$returns['previous'].'% '.$prior, 'spark' => null, 'url' => ReturnsDesk::getUrl()];
         }
 
         return ['cards' => $cards, 'sparkWidth' => self::SPARK_WIDTH, 'sparkHeight' => self::SPARK_HEIGHT];

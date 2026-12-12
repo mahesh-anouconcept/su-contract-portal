@@ -3,6 +3,8 @@
 namespace App\Filament\Staff\Widgets;
 
 use App\Auth\StaffContracts;
+use App\Filament\Staff\Pages\StaffReports;
+use App\Filament\Staff\Widgets\Concerns\BuildsAttentionTiles;
 use App\Filament\Staff\Widgets\Concerns\ReadsDashboardFilters;
 use App\Reports\DashboardPeriod;
 use Filament\Facades\Filament;
@@ -13,6 +15,7 @@ use Override;
 /** The greeting and the date range and contract filter bar. Every widget below reads the same address values. */
 class StaffDashboardHeader extends Widget
 {
+    use BuildsAttentionTiles;
     use ReadsDashboardFilters;
 
     protected static bool $isLazy = false;
@@ -39,6 +42,8 @@ class StaffDashboardHeader extends Widget
         return [
             'greeting' => ($now->hour < 12 ? 'Good morning' : ($now->hour < 17 ? 'Good afternoon' : 'Good evening')).', '.(string) ($user?->first_name ?: 'there'),
             'today' => $now->format('l d/m/Y'),
+            'waiting' => array_sum(array_column($this->attentionTiles($period), 'count')),
+            'exportUrl' => StaffReports::canAccess() ? StaffReports::getUrl() : null,
             'period' => $period,
             'presets' => DashboardPeriod::PRESETS,
             'contracts' => StaffContracts::query()->orderBy('name')->pluck('name', 'slug')->all(),
