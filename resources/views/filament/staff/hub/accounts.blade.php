@@ -45,7 +45,7 @@
                         @else
                             <span class="flex h-[22px] items-center gap-1 rounded-md bg-[#ecf8ef] px-[7px] text-xs font-medium leading-4 text-[#1f7a42]"><x-filament::icon icon="heroicon-m-users" class="size-3" />People on</span>
                         @endif
-                        <span class="flex h-[22px] items-center gap-1 rounded-md bg-[#eef4ff] px-[7px] text-xs font-medium leading-4 text-[#2451c2]"><x-filament::icon icon="heroicon-m-map-pin" class="size-3" />{{ ! $account->hasAddress() ? 'No delivery address' : ($account->parent_id === null ? 'Delivers to head office' : ($account->is_sub_agent ? 'Delivers to own address' : 'Delivers to campus')) }}</span>
+                        <span class="flex h-[22px] items-center gap-1 rounded-md bg-[#eef4ff] px-[7px] text-xs font-medium leading-4 text-[#2451c2]"><x-filament::icon icon="heroicon-m-map-pin" class="size-3" />{{ ! $account->hasAddress() ? 'No delivery address' : ($account->parent_id === null ? 'Delivers to head office' : ($account->is_sub_agent ? 'Delivers to own address' : 'Delivers to branch')) }}</span>
                         @include('filament.staff.setup.account-menu', ['account' => $account])
                     </div>
                 </li>
@@ -133,7 +133,7 @@
                     <div class="flex flex-col gap-2 px-5 pb-5 pt-2" data-test="selected-invite">
                         <span class="text-[13px] font-medium leading-[18px] text-[#0e1726] dark:text-white">People</span>
                         <button type="button" wire:click="mountAction('invitePeople', { account: {{ $selected->id }} })" class="{{ $button }} w-full border border-[#d0d5dd] bg-white text-[#0e1726] hover:bg-[#f6f7f9]"><x-filament::icon icon="heroicon-m-envelope" class="size-4" /> Invite people</button>
-                        <span class="text-xs font-medium leading-4 text-[#667085]">They get a sign-in link when you publish. You can do this later.</span>
+                        <span class="text-xs font-medium leading-4 text-[#667085]">{{ ($invitesHeld ?? false) ? 'They get a sign-in link when you publish. You can do this later.' : 'They get a sign-in link by email straight away.' }}</span>
                     </div>
                 @endif
             </div>

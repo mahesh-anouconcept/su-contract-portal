@@ -7,6 +7,7 @@ use App\Auth\PeopleCsvImport;
 use App\Auth\StaffContracts;
 use App\ContractEngine\AccountAddresses as AccountAddressesEngine;
 use App\ContractEngine\AccountTree;
+use App\ContractEngine\ContractVersions;
 use App\Filament\Outcome;
 use App\Filament\Staff\Pages\AccountAddresses;
 use App\Filament\Staff\Pages\AccountsPage;
@@ -208,6 +209,8 @@ trait ManagesContractAccounts
             'canEdit' => self::permits(AccountTree::UPDATE_PERMISSION),
             'canAdd' => self::permits(AccountTree::CREATE_PERMISSION),
             'addressUrl' => AccountAddresses::canAccess() ? AccountAddresses::getUrl(['contract' => $this->contract()->slug]) : null,
+            // Before the first published version, invites are held until publish; after it they go at once.
+            'invitesHeld' => app(ContractVersions::class)->live() === null,
         ];
     }
 
