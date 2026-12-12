@@ -16,10 +16,12 @@ use App\Lunar\InitialsAvatarProvider;
 use App\Lunar\LockedDashboard;
 use App\Models\OrderDetail;
 use App\Models\Scopes\ContractScope;
+use App\Models\ShipStationSyncState;
 use App\Reports\DashboardPeriod;
 use App\Reports\StaffDashboardFigures;
 use App\Reports\StaffInboxReader;
 use App\Reports\StaffReportReader;
+use App\Support\ContractContext;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
@@ -262,6 +264,27 @@ describe('failed refunds and the query budget', function () {
         Cache::flush();
         signedIn(superAdmin());
         expect(app(StaffDashboardFigures::class)->attention($period)['refunds_failed'])->toBe(2);
+    });
+
+    it('shows overdue invoices and ShipStation errors only when there are some, only to staff who may open the page, and counts them in the greeting', function () {
+        businessDetails();
+        $invoice = invoiceWorld(14);
+        asStaffSend(draftFor($invoice));
+        app(ContractContext::class)->clear();
+        ShipStationSyncState::shipments()->forceFill(['last_error' => 'The check timed out'])->save();
+        $this->travelTo(now()->addDays(40));
+
+        signedIn(superAdmin());
+        $counts = app(StaffDashboardFigures::class)->attention(DashboardPeriod::from('30d'));
+        expect($counts['invoices_overdue'])->toBeGreaterThan(0)->and($counts['shipstation_errors'])->toBe(1);
+        Livewire::test(NeedsAttention::class)->assertSee('Invoices overdue')->assertSeeHtml('tab=overdue')->assertSee('ShipStation errors');
+        $shown = array_sum(array_column(Livewire::test(NeedsAttention::class)->viewData('tiles'), 'count'));
+        Livewire::test(StaffDashboardHeader::class)->assertSee($shown.' things need someone today');
+
+        $this->flushSession();
+        Cache::flush();
+        signedIn(staffWith(['ViewAny:OrderDetail']));
+        Livewire::test(NeedsAttention::class)->assertSee('Ready to send to ShipStation')->assertDontSee('Invoices overdue')->assertDontSee('ShipStation errors');
     });
 
     it('counts orders, not refunds: one order with two failed refunds is one tile and one row', function () {
