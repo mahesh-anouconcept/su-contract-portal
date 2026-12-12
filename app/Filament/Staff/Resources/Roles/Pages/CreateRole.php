@@ -19,6 +19,10 @@ class CreateRole extends CreateRecord
     /** @param  array<string, mixed>  $data */
     protected function handleRecordCreation(array $data): Model
     {
+        if (! RoleResource::confirmActOnBehalfCode(null, $data)) {
+            throw new Halt;
+        }
+
         try {
             return app(StaffRoles::class)->saveRole(null, (string) $data['name'], $data['description'] ?? null, RoleResource::chosenPermissions($data), RoleResource::actor());
         } catch (StaffRoleRefused|AuthorizationException $refused) {

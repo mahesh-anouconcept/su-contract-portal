@@ -106,6 +106,13 @@ class AuditChain
             $values[] = $value === null ? null : (string) $value;
         }
 
+        // Added in R7: only rows written while acting carry it, so every earlier row keeps its hash.
+        $acting = $audit->getAttributes()['acting_staff_id'] ?? null;
+
+        if ($acting !== null) {
+            $values[] = 'acting_staff_id:'.$acting;
+        }
+
         return hash('sha256', $previous."\n".json_encode($values, JSON_THROW_ON_ERROR));
     }
 }

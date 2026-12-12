@@ -1,6 +1,7 @@
 <?php
 
 use App\Auth\TermsAcceptance;
+use App\Models\ActingSession;
 use App\Models\Contract;
 use App\Models\Invoice;
 use App\Models\Membership;
@@ -36,6 +37,7 @@ const SCREENS_QUERY_RECORDS = [
     'pages.invoices.record' => 'invoice',
     'pages.returns-desk.return' => 'return',
     'pages.people-directory.person' => 'membership',
+    'pages.people-directory.acting-session' => 'session',
     'pages.returns.slip' => 'return',
 ];
 
@@ -71,6 +73,7 @@ function screenRecords(Contract $contract, ?Membership $person = null): array
         'invoice' => (int) Invoice::query()->orderBy('id')->value('id'),
         'return' => (int) OrderReturn::query()->when($person, fn ($q) => $q->whereIn('order_id', OrderDetail::query()->where(fn ($q) => $q->where('buyer_membership_id', $person->id)->orWhere('wearer_membership_id', $person->id))->select('order_id')))->orderBy('id')->value('id'),
         'membership' => (int) Membership::query()->orderBy('id')->value('id'),
+        'session' => (int) ActingSession::query()->orderBy('id')->value('id'),
         'product' => (int) DB::table('contract_products')->where('contract_id', $contract->id)->orderBy('id')->value('product_id'),
     ]);
 }
@@ -207,6 +210,19 @@ it('opens every declared screen for each demo role, and refuses the ones a role 
 
     $contracts = Contract::query()->orderBy('id')->get();
     expect($contracts)->toHaveCount(3);
+
+    // One closed acting session per contract (R7), so its record page has something to open.
+    $actor = Staff::query()->where('email', DemoSeeder::SUPER_ADMIN_EMAIL)->firstOrFail();
+    foreach ($contracts as $contract) {
+        inContract($contract, function () use ($contract, $actor): void {
+            $person = Membership::query()->orderBy('id')->firstOrFail();
+            (new ActingSession)->forceFill([
+                'contract_id' => $contract->id, 'staff_id' => $actor->id, 'user_id' => $person->user_id, 'membership_id' => $person->id,
+                'reason' => 'Demo session for the screen walk', 'started_at' => now()->subHour(), 'expires_at' => now()->subMinutes(30),
+                'ended_at' => now()->subMinutes(45), 'end_reason' => 'staff_ended',
+            ])->save();
+        });
+    }
     $records = $contracts->mapWithKeys(fn (Contract $contract): array => [$contract->id => screenRecords($contract)])->all();
 
     // Super admin on the staff panel: every declared page and resource, once per contract (pages take ?contract=).

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Auth\ActingOnBehalf;
 use App\Auth\ClientAccess;
 use App\Models\Concerns\BelongsToContract;
 use App\Models\Contracts\ContractOwned;
@@ -53,6 +54,17 @@ class Membership extends Model implements AuditableContract, ContractOwned, Reco
     use RecycleBinRecord;
 
     protected $table = 'contract_user';
+
+    protected static function booted(): void
+    {
+        // Roles and permissions are not changed on a person's behalf (R7).
+        static::deleting(fn () => ActingOnBehalf::refuseWhileActing('Deleting a person'));
+        static::saving(function (Membership $person): void {
+            if ($person->exists && $person->isDirty(['client_role_id', 'is_main_admin', 'can_restore', 'account_id'])) {
+                ActingOnBehalf::refuseWhileActing('Changing roles, permissions or branches');
+            }
+        });
+    }
 
     /** @var list<string> */
     protected $fillable = [];

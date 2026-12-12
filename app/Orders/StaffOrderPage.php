@@ -2,6 +2,7 @@
 
 namespace App\Orders;
 
+use App\Auth\ActingSessions;
 use App\Comments\OrderComments;
 use App\Enums\FieldShowsOn;
 use App\Enums\Payer;
@@ -138,6 +139,12 @@ final class StaffOrderPage
             // "Draft to Approved: Submitted" reads as "Moved to Approved", with the reason underneath.
             $moved = preg_match('/^.+? to (.+?)(?:: (.*))?$/', $event['text'], $parts) === 1;
             $events[] = ['at' => $event['at'], 'text' => $moved ? 'Moved to '.$parts[1] : $event['text'], 'detail' => $moved ? ($parts[2] ?? null) : null, 'kind' => 'state'];
+        }
+
+        $actingStaff = app(ActingSessions::class)->placedByStaff($order);
+
+        if ($actingStaff !== null) {
+            $events[] = ['at' => $order->created_at->getTimestamp(), 'text' => "Placed by Southern Uniforms staff ({$actingStaff}) on behalf of the person", 'detail' => null, 'kind' => 'state'];
         }
 
         foreach (Shipment::query()->where('order_id', $order->order_id)->where('status', Shipment::APPLIED)->orderBy('id')->get() as $shipment) {

@@ -39,6 +39,7 @@ const NOT_IN_RECYCLE_BIN = [
     'App\Models\OrderStateChange' => 'Append-only order state log (model and database refuse updates and deletes).',
     'App\Models\OrderBatch' => 'R5: bulk-order batch record: written once with its orders, no delete path; the audit holds its history.',
     'App\Models\OrderComment' => 'R5: an author soft-deletes their own comment within 15 minutes; it is not restorable (a correction is a new comment) and the audit keeps its text.',
+    'App\Models\ActingSession' => 'R7: record of a staff member acting for a person: written once, closed once, no delete path; the audit holds its history.',
     'App\Models\RefundRequest' => 'Money record: refunds are corrected by a new request, never deleted.',
     'App\Models\AllowanceEntry' => 'Append-only allowance ledger (model and database refuse updates and deletes).',
     'App\Models\AllowanceAccount' => 'Allowance balance holder tied to the ledger: no delete path.',

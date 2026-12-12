@@ -2,6 +2,7 @@
 
 namespace App\Filament\Staff\Resources\Roles;
 
+use App\Auth\ActingOnBehalf;
 use App\Auth\StaffPermissions;
 use App\Auth\StaffRoles;
 use App\Filament\Outcome;
@@ -16,6 +17,7 @@ use Filament\Facades\Filament;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Filament\Tables\Columns\TextColumn;
@@ -63,9 +65,15 @@ class RoleResource extends ShieldRoleResource
                         ->disableOptionWhen(fn (string $value): bool => ! self::actorHolds($value))
                         ->helperText('You can only give permissions you have yourself; others are greyed out.')
                         ->bulkToggleable()
+                        ->live()
                         ->columns(['sm' => 2]),
                 ])
                 ->columnSpanFull(), array_keys(StaffPermissions::areas())),
+            Section::make('Fresh code')
+                ->description('Letting someone act on behalf of a client person is a serious change.')
+                ->schema([Outcome::codeField(fn (Get $get, ?Role $record): bool => self::grantsActOnBehalf($record, self::chosenFromForm($get)))])
+                ->visible(fn (Get $get, ?Role $record): bool => self::grantsActOnBehalf($record, self::chosenFromForm($get)))
+                ->columnSpanFull(),
         ]);
     }
 
@@ -155,6 +163,35 @@ class RoleResource extends ShieldRoleResource
         }
 
         return array_map('strval', $chosen);
+    }
+
+    /** @return list<string> */
+    private static function chosenFromForm(Get $get): array
+    {
+        return self::chosenPermissions(collect(array_keys(StaffPermissions::areas()))
+            ->mapWithKeys(fn (string $area): array => [self::areaField($area) => $get(self::areaField($area))])->all());
+    }
+
+    /**
+     * Does this save add the act-on-behalf permission to the role? (Then it needs a fresh code.)
+     *
+     * @param  list<string>  $chosen
+     */
+    public static function grantsActOnBehalf(?Role $record, array $chosen): bool
+    {
+        return in_array(ActingOnBehalf::PERMISSION, $chosen, true)
+            && ! ($record?->permissions()->where('name', ActingOnBehalf::PERMISSION)->exists() ?? false);
+    }
+
+    /**
+     * Confirms the fresh code when a save grants act-on-behalf; false (with a notification) if it is wrong.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public static function confirmActOnBehalfCode(?Role $record, array $data): bool
+    {
+        return ! self::grantsActOnBehalf($record, self::chosenPermissions($data))
+            || Outcome::confirmCode(StaffRoles::STEP_UP_ACT_ON_BEHALF, $record?->getKey() ?? StaffRoles::NEW_ROLE, $data['code'] ?? null);
     }
 
     public static function actor(): Staff

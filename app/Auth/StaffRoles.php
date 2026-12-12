@@ -37,6 +37,12 @@ final class StaffRoles
 
     public const STEP_UP_DELETE_ROLE = 'delete-role';
 
+    /** Giving the permission to act on behalf of a client person: to a role (target: the role id, or NEW_ROLE) or to a staff member (target: the staff id). */
+    public const STEP_UP_ACT_ON_BEHALF = 'grant-act-on-behalf';
+
+    /** The step-up target for a role that does not exist yet. */
+    public const NEW_ROLE = 'new-role';
+
     /** Lunar's own roles from before Task 4A. Removed by seedRoles(); nothing grants them any more. */
     public const LEGACY_LUNAR_ROLES = ['admin', 'staff'];
 
@@ -63,7 +69,7 @@ final class StaffRoles
      */
     public function setRoles(Staff $target, array $roleIds, Staff $by): void
     {
-        DB::transaction(fn () => $this->applyRoles($target, $roleIds, $this->actor($by, 'Update:Staff')));
+        DB::transaction(fn () => $this->applyRoles($target, $roleIds, $this->actor($by, 'Update:Staff'), false));
     }
 
     /**
@@ -84,7 +90,7 @@ final class StaffRoles
             throw new StaffRoleRefused('Roles can only be given here to the person being invited. Use “Change roles” for anyone else.');
         }
 
-        $this->applyRoles($target, $roleIds, $by);
+        $this->applyRoles($target, $roleIds, $by, true);
 
         return $target;
     }
@@ -95,7 +101,7 @@ final class StaffRoles
      *
      * @param  list<int>  $roleIds
      */
-    private function applyRoles(Staff $target, array $roleIds, Staff $by): void
+    private function applyRoles(Staff $target, array $roleIds, Staff $by, bool $isNewPerson): void
     {
         $this->assertInTransaction();
 
@@ -122,6 +128,16 @@ final class StaffRoles
         }
 
         $held = $this->permissionsOf($by);
+
+        $added = $requested->diff($before)->reject(fn (Role $role): bool => $role->isSuperAdmin());
+
+        if ($added->contains(fn (Role $role): bool => $role->permissions->contains('name', ActingOnBehalf::PERMISSION))) {
+            if ($isNewPerson) {
+                throw new StaffRoleRefused('A role that lets someone act on behalf of a client person can’t be given while inviting. Invite them first, then use “Change roles”.');
+            }
+
+            $this->assertActOnBehalfStepUp($target->getKey());
+        }
 
         foreach ($changed as $role) {
             if ($role->isSuperAdmin()) {
@@ -172,6 +188,11 @@ final class StaffRoles
             }
 
             $before = $role?->permissions->pluck('name')->sort()->values()->all() ?? [];
+
+            if (in_array(ActingOnBehalf::PERMISSION, $permissions, true) && ! in_array(ActingOnBehalf::PERMISSION, $before, true)) {
+                $this->assertActOnBehalfStepUp($role?->getKey() ?? self::NEW_ROLE);
+            }
+
             $role ??= new Role(['guard_name' => self::GUARD]);
             $role->fill(['name' => $name, 'description' => $description])->save();
 
@@ -363,6 +384,14 @@ final class StaffRoles
 
         if ($role->permissions->pluck('name')->diff($this->permissionsOf($by))->isNotEmpty()) {
             throw new StaffRoleRefused('You can only change roles whose permissions you have yourself.');
+        }
+    }
+
+    /** Acting for a client person is serious, so granting it (to a role, or a role to a person) needs a fresh code. Removing it never does. */
+    private function assertActOnBehalfStepUp(int|string $target): void
+    {
+        if (! $this->stepUp->consume(self::GUARD, self::STEP_UP_ACT_ON_BEHALF, $target)) {
+            throw new StaffRoleRefused('Enter a fresh code from your authenticator app to give the permission to act on behalf of a client person.');
         }
     }
 
