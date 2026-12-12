@@ -307,7 +307,11 @@ class ContractHub extends Page implements HasTable
             ));
     }
 
-    /** The version, found inside this contract only: another contract's id finds nothing. */
+    /**
+     * The version, found inside this contract only: another contract's id finds nothing.
+     *
+     * @param  array<string, mixed>  $arguments
+     */
     private function versionFor(array $arguments): ContractVersion
     {
         $this->enterContract();
