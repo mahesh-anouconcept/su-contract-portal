@@ -44,7 +44,7 @@ it('lets a child insert through a parent row locked for write, where FOR UPDATE 
         $a = DB::connection('rl_a');
         $b = DB::connection('rl_b');
         $now = ['created_at' => now(), 'updated_at' => now()];
-        $contract = $a->table('contracts')->insertGetId(['name' => 'Lock', 'status' => 'live', ...$now]);
+        $contract = $a->table('contracts')->insertGetId(['name' => 'Lock', 'slug' => 'lock', 'status' => 'live', ...$now]);
         $b->statement("set lock_timeout = '300ms'");
 
         $a->beginTransaction();

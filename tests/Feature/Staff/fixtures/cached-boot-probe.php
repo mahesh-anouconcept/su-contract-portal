@@ -18,7 +18,7 @@ $app = require __DIR__.'/../../../../bootstrap/app.php';
 $kernel = $app->make(Kernel::class);
 
 $result = [];
-$guest = $kernel->handle(Request::create('/admin'));
+$guest = $kernel->handle(Request::create('/admin/staff'));
 $result['guest'] = [$guest->getStatusCode(), $guest->headers->get('Location')];
 $result['configCached'] = $app->configurationIsCached();
 $result['routesCached'] = $app->routesAreCached();

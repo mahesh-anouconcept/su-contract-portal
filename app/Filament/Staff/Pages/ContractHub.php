@@ -41,6 +41,9 @@ use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Illuminate\Contracts\View\View as ViewContract;
+use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Route;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
@@ -48,7 +51,7 @@ use Lunar\Admin\Models\Staff;
 use Override;
 
 /**
- * One hub per contract (`/admin/contracts/{contract}/hub`): the header (name, status, version, "Invite
+ * One hub per contract (`/admin/contracts/{slug}`): the header (name, status, version, "Invite
  * people", the portal preview), and tabs for everything staff do to a contract. Overview and People
  * are built here, on the engine classes the older pages use (AccountTree, AccountAddresses,
  * ClientInvitations, ContractSetupProgress). Every other tab is a card that opens the existing page
@@ -81,7 +84,7 @@ class ContractHub extends Page implements HasTable
 
     public static function getRoutePath(Panel $panel): string
     {
-        return '/contracts/{contract}/hub';
+        return '/contracts/{contract}';
     }
 
     public static function getRelativeRouteName(Panel $panel): string
@@ -105,14 +108,48 @@ class ContractHub extends Page implements HasTable
         return PanelAccess::staffCan($permission);
     }
 
+    /**
+     * The hub's second address, `/contracts/{contract}/hub`, is the old one: it only redirects.
+     * (Registered in the staff panel provider; the route name is declared in the contracts manifest.)
+     */
+    public static function registerOldAddress(): void
+    {
+        Route::get('/contracts/{contract}/hub', static::class)->name('pages.contract-hub-old');
+    }
+
     public function mount(string $contract): void
     {
-        $found = ctype_digit($contract) ? StaffContracts::find((int) $contract) : null;
+        abort_unless(static::canAccess(), 403); // before any redirect, so an old address shows nothing to a person without the permission
+        $this->redirectOldAddress($contract);
+
+        $found = StaffContracts::findBySlug($contract);
         abort_if($found === null, 404);
 
         $this->contractId = $found->id;
         $this->enterContract();
         $this->tab = array_key_exists($this->tab, $this->tabs()) ? $this->tab : 'overview';
+    }
+
+    /**
+     * Old addresses keep working with a permanent redirect, but only for a contract the person may open
+     * (404 otherwise, so no slug is shown for one they cannot): `/contracts/12/hub` was this hub and
+     * `/contracts/12` was the contract builder. `/contracts/{slug}/hub` is this hub.
+     */
+    private function redirectOldAddress(string $contract): void
+    {
+        $isOldHub = request()->routeIs('*pages.contract-hub-old');
+
+        if (! $isOldHub && ! ctype_digit($contract)) {
+            return;
+        }
+
+        $found = ctype_digit($contract) ? StaffContracts::find((int) $contract) : StaffContracts::findBySlug($contract);
+        abort_if($found === null, 404);
+
+        $url = $isOldHub ? static::getUrl(['contract' => $found->slug]) : ContractBuilder::getUrl(['contract' => $found->slug]);
+        $query = request()->getQueryString();
+
+        throw new HttpResponseException(new RedirectResponse($url.($query === null ? '' : '?'.$query), 301));
     }
 
     public function hydrate(): void
@@ -250,7 +287,7 @@ class ContractHub extends Page implements HasTable
             Action::make('editRules')
                 ->label('Edit rules')->icon('heroicon-m-pencil-square')->color('gray')
                 ->visible(fn (): bool => ContractBuilder::canAccess())
-                ->url(fn (): string => ContractBuilder::getUrl(['contract' => $this->contractId])),
+                ->url(fn (): string => ContractBuilder::getUrl(['contract' => $this->contract()->slug])),
             $this->importAction(),
             Action::make('invitePeople')
                 ->label('Invite people')->icon('heroicon-m-user-plus')
@@ -465,7 +502,7 @@ class ContractHub extends Page implements HasTable
             'recent' => $recent,
             'ordersUrl' => $canOrders ? $this->filtered(OrdersDesk::getUrl()) : null,
             'rules' => $cards->rules(),
-            'rulesUrl' => ContractBuilder::canAccess() ? ContractBuilder::getUrl(['contract' => $this->contractId]) : null,
+            'rulesUrl' => ContractBuilder::canAccess() ? ContractBuilder::getUrl(['contract' => $this->contract()->slug]) : null,
             'billing' => $canInvoices ? $cards->billing() : [],
             'showAdmins' => self::canSeePeople(),
             'admins' => $admins->map(fn (Membership $admin): array => [
@@ -538,16 +575,16 @@ class ContractHub extends Page implements HasTable
             'canInvite' => self::permits(ClientInvitations::STAFF_PERMISSION),
             'canEdit' => self::permits(AccountTree::UPDATE_PERMISSION),
             'canAdd' => self::permits(AccountTree::CREATE_PERMISSION),
-            'addressUrl' => AccountAddresses::canAccess() ? AccountAddresses::getUrl(['contract' => $this->contractId]) : null,
+            'addressUrl' => AccountAddresses::canAccess() ? AccountAddresses::getUrl(['contract' => $this->contract()->slug]) : null,
         ];
     }
 
     /** @return array<string, mixed> */
     private function linksView(string $tab): array
     {
-        $id = $this->contractId;
+        $id = $this->contract()->slug;
         $links = match ($tab) {
-            'catalogue' => ['text' => 'Choose which products this contract sells and set contract prices in the price grid.', 'items' => [['Open the price grid', ContractCatalogue::canAccess() ? ContractCatalogue::getUrl(['contractId' => $id]) : null]]],
+            'catalogue' => ['text' => 'Choose which products this contract sells and set contract prices in the price grid.', 'items' => [['Open the price grid', ContractCatalogue::canAccess() ? ContractCatalogue::getUrl(['contract' => $id]) : null]]],
             'allowances' => ['text' => 'Set the allowance rules and see what each person has left.', 'items' => [
                 ['Allowance set-up', AllowanceSetup::canAccess() ? AllowanceSetup::getUrl(['contract' => $id]) : null],
                 ['Allowance per person', PeopleAllowances::canAccess() ? PeopleAllowances::getUrl(['contract' => $id]) : null],
@@ -560,7 +597,7 @@ class ContractHub extends Page implements HasTable
                 ['People’s addresses', PeopleAddresses::canAccess() ? PeopleAddresses::getUrl(['contract' => $id]) : null],
             ]],
             'branding' => ['text' => 'The logo, colours and help contact this contract’s people see.', 'items' => [['Open branding', ContractBrandPage::canAccess() ? ContractBrandPage::getUrl(['contract' => $id]) : null]]],
-            'emails' => ['text' => 'Which optional emails this contract sends.', 'items' => [['Open contract emails', ContractEmailsPage::canAccess() ? ContractEmailsPage::getUrl(['contractId' => $id]) : null]]],
+            'emails' => ['text' => 'Which optional emails this contract sends.', 'items' => [['Open contract emails', ContractEmailsPage::canAccess() ? ContractEmailsPage::getUrl(['contract' => $id]) : null]]],
             default => ['text' => 'Every version of this contract. Each order keeps the version it was placed under.', 'items' => [['Open versions', ContractVersionHistory::canAccess() ? ContractVersionHistory::getUrl(['contract' => $id]) : null]]],
         };
 

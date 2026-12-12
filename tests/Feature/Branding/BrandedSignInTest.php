@@ -256,9 +256,9 @@ describe('the staff screen', function () {
         Filament::setCurrentPanel(Filament::getPanel('lunar'));
         $old = $this->a->entry_key;
 
-        $this->get('/admin/contract-branding?contract='.$this->a->id)->assertOk()->assertSee('/c/'.$old.'/login');
-        Livewire::withQueryParams(['contract' => $this->a->id])->test(ContractBrandPage::class)->callAction('rotateKey')->assertHasNoActionErrors();
-        $this->get('/admin/contract-branding?contract='.$this->a->id)->assertSee('/c/'.$this->a->fresh()->entry_key.'/login')->assertDontSee('/c/'.$old.'/login');
+        $this->get('/admin/contract-branding?contract='.$this->a->slug)->assertOk()->assertSee('/c/'.$old.'/login');
+        Livewire::withQueryParams(['contract' => $this->a->slug])->test(ContractBrandPage::class)->callAction('rotateKey')->assertHasNoActionErrors();
+        $this->get('/admin/contract-branding?contract='.$this->a->slug)->assertSee('/c/'.$this->a->fresh()->entry_key.'/login')->assertDontSee('/c/'.$old.'/login');
 
         $audit = Audit::query()->where('auditable_type', Contract::class)->where('auditable_id', $this->a->id)->where('event', 'updated')->latest('id')->first();
         expect($this->a->fresh()->entry_key)->not->toBe($old)->and($audit->old_values['entry_key'])->toBe($old)->and($audit->user_id)->toBe($staff->id);
@@ -268,7 +268,7 @@ describe('the staff screen', function () {
         signedIn(staffWith([ContractBranding::VIEW_PERMISSION]));
         Filament::setCurrentPanel(Filament::getPanel('lunar'));
 
-        $this->get('/admin/contract-branding?contract='.$this->a->id)->assertOk()->assertDontSee('/c/'.$this->a->entry_key.'/login');
+        $this->get('/admin/contract-branding?contract='.$this->a->slug)->assertOk()->assertDontSee('/c/'.$this->a->entry_key.'/login');
         session()->forget('filament.notifications');
         assertHeaderActionRefused(ContractBrandPage::class, 'rotateKey');
         expect(fn () => $this->service->rotateEntryKey($this->a, auth('staff')->user()))->toThrow(AuthorizationException::class);

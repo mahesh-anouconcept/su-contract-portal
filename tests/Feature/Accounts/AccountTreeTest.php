@@ -57,7 +57,7 @@ function treeAs(Staff $by, Contract $contract, Closure $call): mixed
 
 function onAccountsPage(Contract $contract): Testable
 {
-    return Livewire::withQueryParams(['contract' => $contract->id])->test(AccountsPage::class);
+    return Livewire::withQueryParams(['contract' => $contract->slug])->test(AccountsPage::class);
 }
 
 describe('head office', function () {
@@ -254,7 +254,7 @@ describe('the accounts page', function () {
         signedIn(limitedStaff([TREE_VIEW], [$this->a]));
 
         onAccountsPage($this->a)->assertCanSeeTableRecords([$this->eastA, $this->storeA])->assertCanNotSeeTableRecords([$this->eastB, $this->headB]);
-        Livewire::withQueryParams(['contract' => $this->b->id])->test(AccountsPage::class)->assertNotFound();
+        Livewire::withQueryParams(['contract' => $this->b->slug])->test(AccountsPage::class)->assertNotFound();
     });
 
     it('adds, renames, moves and deactivates through the buttons', function () {
@@ -276,7 +276,7 @@ describe('the accounts page', function () {
 
     it('refuses each button without its permission, and another contract’s account by id', function () {
         signedIn(staffWith([TREE_VIEW]));
-        Livewire::withQueryParams(['contract' => $this->a->id]);
+        Livewire::withQueryParams(['contract' => $this->a->slug]);
         assertHeaderActionRefused(AccountsPage::class, 'addBranch', ['name' => 'X', 'parent_id' => $this->headA->id]);
         assertTableActionRefused(AccountsPage::class, 'rename', $this->eastA, ['name' => 'X']);
         assertTableActionRefused(AccountsPage::class, 'move', $this->storeA, ['parent_id' => $this->headA->id]);
@@ -312,7 +312,7 @@ describe('inviting the main admin', function () {
 
     it('refuses without the permission, another contract’s account, and a second main admin', function () {
         signedIn(staffWith([TREE_VIEW]));
-        Livewire::withQueryParams(['contract' => $this->a->id]);
+        Livewire::withQueryParams(['contract' => $this->a->slug]);
         assertHeaderActionRefused(AccountsPage::class, 'inviteMainAdmin', ['name' => 'X', 'email' => 'x@example.test', 'account_id' => $this->headA->id]);
 
         signedIn(staffWith([TREE_VIEW, 'Create:Membership']));

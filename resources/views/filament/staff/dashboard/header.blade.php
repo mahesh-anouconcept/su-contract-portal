@@ -29,8 +29,8 @@
                 <span class="sr-only">Contract</span>
                 <select name="contract" x-on:change="$el.form.requestSubmit()">
                     <option value="">All contracts</option>
-                    @foreach ($contracts as $id => $name)
-                        <option value="{{ $id }}" @selected($period->contractId === (int) $id)>{{ $name }}</option>
+                    @foreach ($contracts as $slug => $name)
+                        <option value="{{ $slug }}" @selected($chosenContract === $slug)>{{ $name }}</option>
                     @endforeach
                 </select>
                 <x-filament::icon icon="heroicon-m-chevron-down" aria-hidden="true" />

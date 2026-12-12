@@ -5,11 +5,13 @@ namespace App\Models;
 use App\Enums\ContractStatus;
 use App\Models\Concerns\AuditedWrites;
 use App\Models\Concerns\RefusesDeletion;
+use App\Support\ContractSlug;
 use Database\Factories\ContractFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Schema;
 use OwenIt\Auditing\Auditable;
 use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
@@ -18,6 +20,7 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  *
  * @property int $id
  * @property string $name
+ * @property string $slug The readable key in staff web addresses; set once on create, stable on rename
  * @property string|null $client_name The client's name, kept from the Client details block (never mass-assigned)
  * @property ContractStatus $status
  * @property Carbon|null $ends_on
@@ -44,6 +47,16 @@ class Contract extends Model implements AuditableContract
 
     /** @var list<string> */
     protected $fillable = ['name', 'status', 'ends_on'];
+
+    protected static function booted(): void
+    {
+        static::creating(function (Contract $contract): void {
+            // A database mid-upgrade (older migrations) has no slug column yet; the migration back-fills it.
+            if (blank($contract->getAttribute('slug')) && Schema::hasColumn($contract->getTable(), 'slug')) {
+                $contract->setAttribute('slug', ContractSlug::make((string) $contract->name, fn (string $slug): bool => static::query()->where('slug', $slug)->exists()));
+            }
+        });
+    }
 
     /** @return array<string, string> */
     protected function casts(): array

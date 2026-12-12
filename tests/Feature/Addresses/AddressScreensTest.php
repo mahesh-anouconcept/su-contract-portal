@@ -169,7 +169,7 @@ describe('staff screen', function () {
     it('edits a person’s address with the update permission, in the chosen contract only', function () {
         signedIn(staffWith([PersonAddresses::STAFF_VIEW_PERMISSION, PersonAddresses::STAFF_PERMISSION]));
 
-        Livewire::withQueryParams(['contract' => $this->w['contract']->id])->test(PeopleAddresses::class)
+        Livewire::withQueryParams(['contract' => $this->w['contract']->slug])->test(PeopleAddresses::class)
             ->assertCanSeeTableRecords([$this->w['eastUser']])
             ->callAction(TestAction::make('editAddress')->table($this->w['eastUser']), screenAddress())
             ->assertNotified('Address saved');
@@ -177,12 +177,12 @@ describe('staff screen', function () {
         expect(PersonAddress::query()->count())->toBe(1);
 
         $other = Contract::factory()->create();
-        Livewire::withQueryParams(['contract' => $other->id])->test(PeopleAddresses::class)->assertCanNotSeeTableRecords([$this->w['eastUser']]);
+        Livewire::withQueryParams(['contract' => $other->slug])->test(PeopleAddresses::class)->assertCanNotSeeTableRecords([$this->w['eastUser']]);
     });
 
     it('refuses the edit to staff who may only view', function () {
         signedIn(staffWith([PersonAddresses::STAFF_VIEW_PERMISSION]));
-        Livewire::withQueryParams(['contract' => $this->w['contract']->id]);
+        Livewire::withQueryParams(['contract' => $this->w['contract']->slug]);
 
         assertTableActionRefused(PeopleAddresses::class, 'editAddress', $this->w['eastUser'], screenAddress());
         expect(PersonAddress::query()->count())->toBe(0);

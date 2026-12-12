@@ -112,18 +112,18 @@ describe('the staff inbox', function () {
 
     it('opens only for staff with Approve:Order, and lists every contract with no picker', function () {
         signedIn(staffWith(['Approve:Order']));
-        $this->get('/admin/order-approvals?contract='.$this->contract->id)->assertOk()->assertSee($this->w['eastUser']->user->name);
+        $this->get('/admin/order-approvals?contract='.$this->contract->slug)->assertOk()->assertSee($this->w['eastUser']->user->name);
         $this->get('/admin/order-approvals')->assertOk()->assertDontSee('Choose a contract to start.')->assertSee($this->w['eastUser']->user->name);
 
         $this->flushSession();
         signedIn(staffWith(['Adjust:Allowance', 'Cancel:Order']));
-        $this->get('/admin/order-approvals?contract='.$this->contract->id)->assertForbidden();
+        $this->get('/admin/order-approvals?contract='.$this->contract->slug)->assertForbidden();
     });
 
     it('approves an order, and records who', function () {
         $staff = signedIn(staffWith(['Approve:Order']));
 
-        Livewire::withQueryParams(['contract' => $this->contract->id])->test(OrderApprovalsPage::class)
+        Livewire::withQueryParams(['contract' => $this->contract->slug])->test(OrderApprovalsPage::class)
             ->assertSee($this->w['eastUser']->user->name)
             ->callTableAction('approve', orderOf($this->east), data: ['note' => 'Fine'])
             ->assertNotified('Order approved');
@@ -135,7 +135,7 @@ describe('the staff inbox', function () {
     it('rejects an order with a reason', function () {
         signedIn(staffWith(['Approve:Order']));
 
-        Livewire::withQueryParams(['contract' => $this->contract->id])->test(OrderApprovalsPage::class)
+        Livewire::withQueryParams(['contract' => $this->contract->slug])->test(OrderApprovalsPage::class)
             ->callTableAction('reject', orderOf($this->west), data: ['reason' => 'Over budget'])->assertNotified('Order rejected');
 
         expect(stateOf($this->west))->toBe('rejected');
@@ -146,7 +146,7 @@ describe('the staff inbox', function () {
         app(OrderPayments::class)->received($third);
         signedIn(staffWith(['Approve:Order']));
 
-        Livewire::withQueryParams(['contract' => $this->contract->id])->test(OrderApprovalsPage::class)
+        Livewire::withQueryParams(['contract' => $this->contract->slug])->test(OrderApprovalsPage::class)
             ->assertCanNotSeeTableRecords([orderOf($third)])->assertCanSeeTableRecords([orderOf($this->east)]);
     });
 });

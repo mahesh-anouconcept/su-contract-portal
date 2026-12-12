@@ -32,7 +32,7 @@ beforeEach(function () {
 /** Runs a Livewire test of a contract page as if opened with ?contract=. */
 function onContractPage(string $page, Contract $contract): Testable
 {
-    return Livewire::withQueryParams(['contract' => $contract->id])->test($page);
+    return Livewire::withQueryParams(['contract' => $contract->slug])->test($page);
 }
 
 it('opens each page only with its permission', function (string $path, string $permission) {
@@ -130,7 +130,7 @@ describe('delivery addresses', function () {
 
     it('refuses editing without the permission, and another contract’s account by id', function () {
         signedIn(staffWith([AccountAddresses::VIEW_PERMISSION]));
-        Livewire::withQueryParams(['contract' => $this->a->id]);
+        Livewire::withQueryParams(['contract' => $this->a->slug]);
         assertTableActionRefused(AccountAddresses::class, 'editAddress', $this->accountA, ['address_line_one' => 'x']);
 
         signedIn(staffWith([AccountAddresses::VIEW_PERMISSION, Addresses::PERMISSION]));

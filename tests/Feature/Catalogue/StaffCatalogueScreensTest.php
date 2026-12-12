@@ -74,7 +74,7 @@ it('keeps every other Lunar resource locked for a super admin, with the catalogu
 
     $open = ['pages.dashboard', 'resources.staff.index', 'resources.roles.index', 'resources.roles.create', 'resources.roles.edit',
         'resources.catalogue-products.index', 'resources.catalogue-products.create', 'resources.catalogue-products.edit', 'pages.contract-catalogue',
-        'pages.contracts', 'pages.contract-builder', 'pages.contract-hub', 'pages.contract-versions', 'pages.delivery-addresses', 'pages.accounts', 'pages.sizes-and-options', 'pages.allowances.setup', 'pages.allowances.people',
+        'pages.contracts', 'pages.contract-builder', 'pages.contract-hub', 'pages.contract-hub-old', 'pages.contract-versions', 'pages.delivery-addresses', 'pages.accounts', 'pages.sizes-and-options', 'pages.allowances.setup', 'pages.allowances.people',
         'pages.allowances.requests', 'pages.people-addresses', 'pages.contract-branding', 'pages.order-approvals', 'pages.integrations', 'pages.contract-emails', 'pages.recycle-bin',
         'pages.staff-contract-access', 'pages.order-desk', 'pages.order-desk.order', 'pages.dispatch', 'pages.people-directory', 'pages.people-directory.person', 'pages.invoices', 'pages.invoices.record', 'pages.business-details', 'pages.reports', 'pages.contract-overview', 'pages.activity', 'pages.returns-desk', 'pages.returns-desk.return',
         'auth.multi-factor-authentication.set-up-required', 'auth.logout', 'auth.login', 'auth.password-reset.request', 'auth.password-reset.reset'];
@@ -215,7 +215,7 @@ it('refuses contract catalogue buttons without the matching permission and never
     inContract($contracts[0], fn () => expect(ContractProduct::query()->count())->toBe(0));
 
     signedIn(staffWith(['ViewAny:ContractCatalogue', 'Update:ContractProduct']));
-    $page = Livewire::test(ContractCatalogue::class, ['contractId' => $contracts[0]->id])
+    $page = Livewire::test(ContractCatalogue::class, ['contractSlug' => $contracts[0]->slug])
         ->callAction('addProducts', ['products' => [$product->id]])
         ->callAction('saveChanges', ['reason' => 'New assortment']);
     $page->assertCanSeeTableRecords([$variant])->assertActionHidden('importCsv')

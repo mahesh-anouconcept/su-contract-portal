@@ -109,4 +109,20 @@ final class StaffContracts
     {
         return is_numeric($id) ? self::query()->find((int) $id) : null;
     }
+
+    /** The contract with this readable key (slug), or null when it doesn't exist or the signed-in person may not see it. */
+    public static function findBySlug(mixed $slug): ?Contract
+    {
+        return is_string($slug) && $slug !== '' ? self::query()->where('slug', $slug)->first() : null;
+    }
+
+    /**
+     * Slugs of the contracts the signed-in person may see, keyed by contract id (for links to many contracts' pages).
+     *
+     * @return array<int, string>
+     */
+    public static function slugs(): array
+    {
+        return self::query()->pluck('slug', 'id')->all();
+    }
 }

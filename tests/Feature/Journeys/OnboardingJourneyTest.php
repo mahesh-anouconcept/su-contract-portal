@@ -106,7 +106,7 @@ it('takes a new client from a staff-created contract to a signed-up employee', f
     });
 
     // 3. Staff invite the main admin into the head office.
-    Livewire::withQueryParams(['contract' => $contract->id])->test(AccountsPage::class)
+    Livewire::withQueryParams(['contract' => $contract->slug])->test(AccountsPage::class)
         ->callAction('inviteMainAdmin', ['name' => 'Mia Manager', 'email' => 'mia@harbour.test', 'account_id' => $head->id])
         ->assertNotified('Invitation sent');
 

@@ -49,7 +49,7 @@ function hubAddress(string $line): array
 
 function hub(Contract $contract, array $query = []): Testable
 {
-    return Livewire::withQueryParams($query)->test(ContractHub::class, ['contract' => (string) $contract->id]);
+    return Livewire::withQueryParams($query)->test(ContractHub::class, ['contract' => $contract->slug]);
 }
 
 function csvOf(array $rows, array $header = ['name', 'email', 'account', 'role']): string
@@ -68,20 +68,20 @@ describe('opening the hub', function () {
     it('opens for staff who may see the contract list and the contract', function () {
         signedIn(staffWith(HUB_VIEW));
 
-        $this->get("/admin/contracts/{$this->a->id}/hub")->assertOk()->assertSee('Alpha')->assertSee('Overview');
+        $this->get("/admin/contracts/{$this->a->slug}")->assertOk()->assertSee('Alpha')->assertSee('Overview');
     });
 
     it('is refused without the contract permission', function () {
         signedIn(staffWith(['ViewAny:Account']));
 
-        $this->get("/admin/contracts/{$this->a->id}/hub")->assertForbidden();
+        $this->get("/admin/contracts/{$this->a->slug}")->assertForbidden();
     });
 
     it('is a 404, by id, for a contract the staff member may not see, and for an unknown or odd id', function () {
         signedIn(limitedStaff(HUB_PEOPLE, [$this->a]));
 
-        $this->get("/admin/contracts/{$this->a->id}/hub")->assertOk();
-        $this->get("/admin/contracts/{$this->b->id}/hub")->assertNotFound();
+        $this->get("/admin/contracts/{$this->a->slug}")->assertOk();
+        $this->get("/admin/contracts/{$this->b->slug}")->assertNotFound();
         $this->get('/admin/contracts/999999/hub')->assertNotFound();
         $this->get('/admin/contracts/abc/hub')->assertNotFound();
     });
@@ -99,7 +99,7 @@ describe('opening the hub', function () {
     it('is where a contract list row leads', function () {
         signedIn(staffWith(HUB_VIEW));
 
-        Livewire::test(ContractList::class)->assertTableActionHasUrl('open', ContractHub::getUrl(['contract' => $this->a->id]), $this->a);
+        Livewire::test(ContractList::class)->assertTableActionHasUrl('open', ContractHub::getUrl(['contract' => $this->a->slug]), $this->a);
     });
 
     it('shows every tab to a super admin and only the allowed ones to others', function () {
@@ -135,7 +135,7 @@ describe('opening the hub', function () {
         }
 
         foreach (['accounts', 'allowances/people', 'allowances/setup', 'contract-branding', 'contract-emails', 'contract-overview', 'contract-versions', 'delivery-addresses', 'people-addresses', 'staff-contract-access'] as $path) {
-            $this->get("/admin/{$path}?contract={$this->a->id}")->assertOk();
+            $this->get("/admin/{$path}?contract={$this->a->slug}")->assertOk();
         }
     });
 });

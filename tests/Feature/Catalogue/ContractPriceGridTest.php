@@ -73,7 +73,7 @@ it('opens the accessible contract specified in the URL', function () {
     gridPrice($linked, $variant, 1200);
     signedIn(limitedStaff(['ViewAny:ContractCatalogue'], [$first, $linked]));
 
-    Livewire::withQueryParams(['contractId' => $linked->id])->test(ContractCatalogue::class)
+    Livewire::withQueryParams(['contract' => $linked->slug])->test(ContractCatalogue::class)
         ->assertSet('contractId', $linked->id)
         ->assertFormSet(['contractId' => $linked->id])
         ->assertCanSeeTableRecords([$variant]);
@@ -93,7 +93,7 @@ it('rejects a direct Livewire update to locked pending rows', function () {
     $variant = gridVariant('LOCKED-ROW');
     gridPrice($contract, $variant, 1200);
     signedIn(staffWith(['ViewAny:ContractCatalogue', 'Update:ContractPrice']));
-    $page = Livewire::test(ContractCatalogue::class, ['contractId' => $contract->id]);
+    $page = Livewire::test(ContractCatalogue::class, ['contractSlug' => $contract->slug]);
 
     expect(fn () => $page->set('pendingRows', [
         $variant->id => ['wasSold' => true, 'before' => 1200, 'sell' => true, 'price' => 1],
@@ -111,7 +111,7 @@ it('leaves the page empty without rendering foreign rows when the Livewire contr
     gridPrice($other, $foreign, 3500);
     signedIn(limitedStaff(['ViewAny:ContractCatalogue'], [$own]));
 
-    $page = Livewire::test(ContractCatalogue::class, ['contractId' => $own->id])
+    $page = Livewire::test(ContractCatalogue::class, ['contractSlug' => $own->slug])
         ->assertCanSeeTableRecords([$ownVariant]);
 
     DB::flushQueryLog();
@@ -143,7 +143,7 @@ it('shows the first product image and uses a placeholder for products without me
     $second = $product->addMedia(public_path('images/brand/logo.png'))->preservingOriginal()->toMediaCollection('images', 'local');
     $thumbnail = $first->refresh()->getTemporaryUrl(now()->addMinutes(10), 'small');
 
-    Livewire::test(ContractCatalogue::class, ['contractId' => $contract->id])
+    Livewire::test(ContractCatalogue::class, ['contractSlug' => $contract->slug])
         ->assertSee($thumbnail)
         ->assertDontSee($second->getPathRelativeToRoot('small'))
         ->assertSeeHtml('data-product-image-placeholder')
@@ -160,7 +160,7 @@ it('shows the base and contract price and applies an inline edit with an audited
     gridPrice($contract, $variant, 1200);
     $staff = signedIn(staffWith(['ViewAny:ContractCatalogue', 'Update:ContractPrice']));
 
-    $page = Livewire::test(ContractCatalogue::class, ['contractId' => $contract->id])
+    $page = Livewire::test(ContractCatalogue::class, ['contractSlug' => $contract->slug])
         ->assertCanSeeTableRecords([$variant])->assertSee('$20.00')
         ->call('stagePrice', $variant->id, '13.25')
         ->assertHasNoErrors()->assertSee('Pending');
@@ -186,7 +186,7 @@ it('stages a bulk adjustment computed from the contract price in whole cents', f
     gridPrice($contract, $variant, 1005);
     signedIn(staffWith(['ViewAny:ContractCatalogue', 'Update:ContractPrice']));
 
-    $page = Livewire::test(ContractCatalogue::class, ['contractId' => $contract->id])
+    $page = Livewire::test(ContractCatalogue::class, ['contractSlug' => $contract->slug])
         ->callTableBulkAction('adjustPrices', [$variant], ['unit' => $unit, 'amount' => $amount])
         ->assertHasNoErrors()->assertSee('Pending');
     inContract($contract, fn () => expect(app(Catalogue::class)->unitPrice($variant->id))->toBe(1005));
@@ -208,7 +208,7 @@ it('refuses non-positive or imprecise prices and a bulk change that would zero a
     gridPrice($contract, $variant, 1250);
     signedIn(staffWith(['ViewAny:ContractCatalogue', 'Update:ContractPrice']));
 
-    Livewire::test(ContractCatalogue::class, ['contractId' => $contract->id])
+    Livewire::test(ContractCatalogue::class, ['contractSlug' => $contract->slug])
         ->call('stagePrice', $variant->id, '0.00')->assertHasErrors('price.'.$variant->id)
         ->call('stagePrice', $variant->id, '12.345')->assertHasErrors('price.'.$variant->id)
         ->callTableBulkAction('adjustPrices', [$variant], ['unit' => 'dollars', 'amount' => '-12.50'])
@@ -226,7 +226,7 @@ it('rolls back the earlier price and its audit when a later row fails to save', 
     gridPrice($contract, $second, 2000);
     signedIn(staffWith(['ViewAny:ContractCatalogue', 'Update:ContractPrice']));
 
-    $page = Livewire::test(ContractCatalogue::class, ['contractId' => $contract->id])
+    $page = Livewire::test(ContractCatalogue::class, ['contractSlug' => $contract->slug])
         ->call('stagePrice', $first->id, '11.00')
         ->call('stagePrice', $second->id, '21.00');
 
@@ -247,7 +247,7 @@ it('exports the saved list and previews a CSV before saving its prices', functio
     gridPrice($contract, $variant, 1200);
     signedIn(staffWith(['ViewAny:ContractCatalogue', 'Update:ContractPrice']));
 
-    $page = Livewire::test(ContractCatalogue::class, ['contractId' => $contract->id])
+    $page = Livewire::test(ContractCatalogue::class, ['contractSlug' => $contract->slug])
         ->call('exportCsv')->assertFileDownloaded("contract-{$contract->id}-prices.csv", "contract_id,sku,base_price,contract_price\n{$contract->id},EXPORT-1,20.00,12.00\n");
     $page->callAction('importCsv', ['csv' => gridCsv($contract, 'EXPORT-1', '15.25')])
         ->assertHasNoErrors()->assertSee('Pending');
@@ -270,11 +270,11 @@ it('scopes table records, inline edits, CSV exports and CSV imports in both dire
     $foreign = $variants[1 - $side];
     signedIn(limitedStaff(['ViewAny:ContractCatalogue', 'Update:ContractPrice', 'Update:ContractProduct'], [$own]));
 
-    $page = Livewire::test(ContractCatalogue::class, ['contractId' => $own->id])
+    $page = Livewire::test(ContractCatalogue::class, ['contractSlug' => $own->slug])
         ->assertCanSeeTableRecords([$variants[$side], $shared])->assertCanNotSeeTableRecords([$foreign]);
     $page->call('stagePrice', $foreign->id, '99.00')->assertNotFound();
 
-    $page = Livewire::test(ContractCatalogue::class, ['contractId' => $own->id])
+    $page = Livewire::test(ContractCatalogue::class, ['contractSlug' => $own->slug])
         ->call('exportCsv')->assertFileDownloaded("contract-{$own->id}-prices.csv", "contract_id,sku,base_price,contract_price\n{$own->id},{$variants[$side]->sku},,1{$side}.00\n{$own->id},SHARED,,2{$side}.00\n");
     $page->callAction('importCsv', ['csv' => gridCsv($other, 'SHARED', '99.00')])->assertNotified('CSV could not be previewed')->unmountAction();
 
@@ -283,7 +283,7 @@ it('scopes table records, inline edits, CSV exports and CSV imports in both dire
             ->assertNotified('CSV could not be previewed')->assertSet('pendingRows', [])->unmountAction();
     }
 
-    Livewire::test(ContractCatalogue::class, ['contractId' => $other->id])
+    Livewire::test(ContractCatalogue::class, ['contractSlug' => $other->slug])
         ->assertDontSee($foreign->sku)->assertActionHidden('importCsv')
         ->call('exportCsv')->assertNotFound()->assertNoFileDownloaded();
     inContract($other, fn () => expect(app(Catalogue::class)->unitPrice($shared->id))->toBe(2000 + (1 - $side) * 100));
@@ -295,7 +295,7 @@ it('forbids inline price changes and hides price actions from other staff permis
     gridPrice($contract, $variant, 1000);
     signedIn(staffWith(['ViewAny:ContractCatalogue', ...$permissions]));
 
-    Livewire::test(ContractCatalogue::class, ['contractId' => $contract->id])
+    Livewire::test(ContractCatalogue::class, ['contractSlug' => $contract->slug])
         ->assertActionHidden('importCsv')
         ->call('stagePrice', $variant->id, '99.00')->assertForbidden();
     inContract($contract, fn () => expect(Price::query()->sole()->getRawOriginal('price'))->toBe(1000));
@@ -320,7 +320,7 @@ it('stages a removal separately from prices, supports undo and audits the remova
     gridPrice($contract, $retained, 3000);
     signedIn(staffWith(['ViewAny:ContractCatalogue', 'Update:ContractProduct']));
 
-    $page = Livewire::test(ContractCatalogue::class, ['contractId' => $contract->id])
+    $page = Livewire::test(ContractCatalogue::class, ['contractSlug' => $contract->slug])
         ->callTableAction('stopSelling', $removed)->assertSee('Pending removal')
         ->callTableAction('undoChange', $removed)->assertSet('pendingRows', [])
         ->callTableAction('stopSelling', $removed)->assertSee('Pending removal');
@@ -348,7 +348,7 @@ it('refuses a mixed CSV without staging any of its rows and round-trips a formul
     $header = "contract_id,sku,base_price,contract_price\n";
     $goodRow = "{$contract->id},'=1+1,,12.00\n";
     $badRow = "{$contract->id},UNKNOWN,,99.00\n";
-    $page = Livewire::test(ContractCatalogue::class, ['contractId' => $contract->id])
+    $page = Livewire::test(ContractCatalogue::class, ['contractSlug' => $contract->slug])
         ->call('exportCsv')->assertFileDownloaded("contract-{$contract->id}-prices.csv", $header.$goodRow);
 
     $page->callAction('importCsv', ['csv' => $header.$goodRow.$badRow])
@@ -366,7 +366,7 @@ it('re-imports the downloaded CSV unchanged, including protected and Unicode SKU
         gridPrice($contract, gridVariant($sku), 1200);
     }
     signedIn(staffWith(['ViewAny:ContractCatalogue', 'Update:ContractPrice']));
-    $page = Livewire::test(ContractCatalogue::class, ['contractId' => $contract->id])
+    $page = Livewire::test(ContractCatalogue::class, ['contractSlug' => $contract->slug])
         ->call('exportCsv');
     $expected = "contract_id,sku,base_price,contract_price\n{$contract->id},'=1+1,,12.00\n{$contract->id},''=1+1,,12.00\n{$contract->id},ＡPOLO,,12.00\n{$contract->id},'＋POLO,,12.00\n";
     $page->assertFileDownloaded("contract-{$contract->id}-prices.csv", $expected);
@@ -385,7 +385,7 @@ it('discards staged edits when switching contracts even when they share a varian
     gridPrice($second, $variant, 2000);
     signedIn(staffWith(['ViewAny:ContractCatalogue', 'Update:ContractPrice']));
 
-    Livewire::test(ContractCatalogue::class, ['contractId' => $first->id])
+    Livewire::test(ContractCatalogue::class, ['contractSlug' => $first->slug])
         ->call('stagePrice', $variant->id, '15.50')->assertSee('Pending price')
         ->fillForm(['contractId' => $second->id])->assertSet('pendingRows', [])
         ->assertActionDisabled('saveChanges');

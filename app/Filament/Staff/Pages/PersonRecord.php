@@ -3,6 +3,7 @@
 namespace App\Filament\Staff\Pages;
 
 use App\Allowances\StaffActor;
+use App\Auth\StaffContracts;
 use App\Enums\OrderState;
 use App\Filament\Outcome;
 use App\Models\Membership;
@@ -74,8 +75,8 @@ class PersonRecord extends Page
             'person' => $person,
             'orders' => OrderDetail::query()->where('wearer_membership_id', $person->id)->orderByDesc('order_id')->limit(20)->get(),
             'dollars' => fn (int $cents): string => OrderSummary::dollars($cents),
-            'addressesUrl' => PeopleAddresses::canAccess() ? PeopleAddresses::getUrl(['contract' => $person->contract_id]) : null,
-            'allowancesUrl' => PeopleAllowances::canAccess() ? PeopleAllowances::getUrl(['contract' => $person->contract_id]) : null,
+            'addressesUrl' => PeopleAddresses::canAccess() ? PeopleAddresses::getUrl(['contract' => StaffContracts::slugs()[$person->contract_id] ?? abort(404)]) : null,
+            'allowancesUrl' => PeopleAllowances::canAccess() ? PeopleAllowances::getUrl(['contract' => StaffContracts::slugs()[$person->contract_id] ?? abort(404)]) : null,
             'status' => $this->status($person),
             'warehouseOrders' => $person->left_on === null ? collect() : OrderDetail::query()->where('wearer_membership_id', $person->id)
                 ->whereIn('state', [OrderState::SentToShipstation->value, OrderState::PartiallyShipped->value])->orderBy('order_id')->get(),

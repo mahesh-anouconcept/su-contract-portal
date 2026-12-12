@@ -35,9 +35,9 @@ it('mounts the choose-contract action and selects the contract on submit', funct
         ->assertSee('Choose a contract to start.')
         ->mountAction('chooseContract')
         ->assertActionMounted('chooseContract')
-        ->setActionData(['contract' => $this->a->id])
+        ->setActionData(['contract' => $this->a->slug])
         ->callMountedAction()
-        ->assertRedirect($page::getUrl(['contract' => $this->a->id]));
+        ->assertRedirect($page::getUrl(['contract' => $this->a->slug]));
 })->with('pickerPages');
 
 it('serves the page with the modal container inside the page component itself', function (string $page, string $url) {

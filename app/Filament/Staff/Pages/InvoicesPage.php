@@ -61,6 +61,9 @@ class InvoicesPage extends Page implements HasTable
     /** @var array<int, int>|null what is owed on each sent invoice in the rows of this request */
     private ?array $owed = null;
 
+    /** @var array<int, string>|null */
+    private ?array $slugCache = null;
+
     public static function canAccess(): bool
     {
         return StaffActor::allows(Filament::auth()->user(), self::PERMISSION);
@@ -78,6 +81,12 @@ class InvoicesPage extends Page implements HasTable
             View::make('filament.staff.invoice-ageing')->viewData(fn (): array => ['buckets' => app(StaffInboxReader::class)->ageing($this->chosenContract())]),
             EmbeddedTable::make(),
         ]);
+    }
+
+    /** @return array<int, string> */
+    private function slugs(): array
+    {
+        return $this->slugCache ??= StaffContracts::slugs();
     }
 
     /** @return array<string, string> */
@@ -143,7 +152,7 @@ class InvoicesPage extends Page implements HasTable
                     ->options(fn (): array => StaffContracts::query()->orderBy('name')->pluck('name', 'id')->all())
                     ->query(fn (Builder $query, array $data): Builder => is_numeric($data['value'] ?? null) ? $query->where('invoices.contract_id', (int) $data['value']) : $query),
             ])
-            ->recordUrl(fn (Invoice $record): string => InvoiceRecord::getUrl(['contract' => $record->contract_id, 'invoice' => $record->id]))
+            ->recordUrl(fn (Invoice $record): string => InvoiceRecord::getUrl(['contract' => $this->slugs()[$record->contract_id] ?? abort(404), 'invoice' => $record->id]))
             ->emptyStateHeading('No invoices to show')
             ->emptyStateDescription('Invoices appear here once delivered orders reach the end of their billing cycle.');
     }

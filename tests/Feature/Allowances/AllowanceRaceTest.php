@@ -25,7 +25,7 @@ beforeEach(function () {
 
     $db = $this->race = DB::connection('race');
     $now = ['created_at' => now(), 'updated_at' => now()];
-    $this->contract = $db->table('contracts')->insertGetId(['name' => 'Race', 'status' => 'live', ...$now]);
+    $this->contract = $db->table('contracts')->insertGetId(['name' => 'Race', 'slug' => 'race', 'status' => 'live', ...$now]);
     $account = $db->table('accounts')->insertGetId(['contract_id' => $this->contract, 'name' => 'Head office', ...$now]);
     $user = $db->table('users')->insertGetId(['name' => 'Racer', 'email' => 'racer@race.test', 'password' => 'x', 'activated_at' => now(), ...$now]);
     $this->person = $db->table('contract_user')->insertGetId(['contract_id' => $this->contract, 'user_id' => $user, 'account_id' => $account, 'is_main_admin' => true, ...$now]);

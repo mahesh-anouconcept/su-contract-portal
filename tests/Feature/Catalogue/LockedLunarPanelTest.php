@@ -70,7 +70,8 @@ it('sends guests and client users to the staff sign-in, and refuses their Livewi
         $this->actingAs(User::factory()->create(), 'web');
     }
 
-    $this->get('/admin')->assertRedirect('/admin/login');
+    // The sign-in form is shown at /admin itself, never the dashboard.
+    $this->get('/admin')->assertOk()->assertSee('Use your Southern Uniforms work account.');
     $this->get('/admin/products')->assertRedirect('/admin/login');
     $this->get('/admin/products/100/edit')->assertRedirect('/admin/login');
     lunarLivewireUpdate(ListProducts::class, '/admin/products')->assertUnauthorized();

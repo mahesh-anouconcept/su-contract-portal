@@ -41,7 +41,8 @@ class StaffDashboardHeader extends Widget
             'today' => $now->format('l d/m/Y'),
             'period' => $period,
             'presets' => DashboardPeriod::PRESETS,
-            'contracts' => StaffContracts::query()->orderBy('name')->pluck('name', 'id')->all(),
+            'contracts' => StaffContracts::query()->orderBy('name')->pluck('name', 'slug')->all(),
+            'chosenContract' => $period->contractId === null ? null : (StaffContracts::slugs()[$period->contractId] ?? null),
             'from' => $period->from->format('Y-m-d'),
             'to' => $period->until->format('Y-m-d'),
         ];

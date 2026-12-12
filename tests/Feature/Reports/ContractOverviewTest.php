@@ -28,7 +28,7 @@ describe('who may open it (both directions)', function () {
         foreach ([limitedStaff(['View:Reports'], [$this->a]), superAdmin()] as $holder) {
             $this->flushSession();
             signedIn($holder);
-            $this->get("/admin/contract-overview?contract={$this->a->id}")->assertOk();
+            $this->get("/admin/contract-overview?contract={$this->a->slug}")->assertOk();
         }
     });
 
@@ -40,12 +40,12 @@ describe('who may open it (both directions)', function () {
         ] as $refused) {
             $this->flushSession();
             signedIn($refused);
-            expect($this->get("/admin/contract-overview?contract={$this->a->id}")->status())->not->toBe(200);
+            expect($this->get("/admin/contract-overview?contract={$this->a->slug}")->status())->not->toBe(200);
         }
 
         $this->flushSession();
         actAs($this->w['a']['owner']);
-        expect($this->get("/admin/contract-overview?contract={$this->a->id}")->status())->not->toBe(200);
+        expect($this->get("/admin/contract-overview?contract={$this->a->slug}")->status())->not->toBe(200);
     });
 });
 
@@ -53,7 +53,7 @@ describe('the figures, to the cent', function () {
     it('shows contract A’s own money, items and branches, and none of contract B’s', function () {
         signedIn(superAdmin());
 
-        Livewire::withQueryParams(['contract' => $this->a->id])->test(ContractOverview::class)
+        Livewire::withQueryParams(['contract' => $this->a->slug])->test(ContractOverview::class)
             ->assertSee('$33.00')->assertSee('$16.50')   // employer and card this month
             ->assertSee('Polo shirt')->assertSee('East')->assertSee('West')
             ->assertSee($this->a->name)->assertDontSee($this->b->name);
@@ -88,14 +88,14 @@ describe('limited staff and two clients', function () {
     it('shows a limited person their contract, and 404s contract B by id', function () {
         signedIn(limitedStaff(['View:Reports'], [$this->a]));
 
-        $this->get("/admin/contract-overview?contract={$this->a->id}")->assertOk()->assertSee($this->a->name);
-        $this->get("/admin/contract-overview?contract={$this->b->id}")->assertOk()->assertDontSee($this->b->name)->assertSee('Choose a contract to start');
-        Livewire::withQueryParams(['contract' => $this->a->id])->test(ContractOverview::class)->mountAction('chooseContract')->assertSee($this->a->name)->assertDontSee($this->b->name);
+        $this->get("/admin/contract-overview?contract={$this->a->slug}")->assertOk()->assertSee($this->a->name);
+        $this->get("/admin/contract-overview?contract={$this->b->slug}")->assertOk()->assertDontSee($this->b->name)->assertSee('Choose a contract to start');
+        Livewire::withQueryParams(['contract' => $this->a->slug])->test(ContractOverview::class)->mountAction('chooseContract')->assertSee($this->a->name)->assertDontSee($this->b->name);
     });
 
     it('can’t be pointed at another contract with a crafted property', function () {
         signedIn(limitedStaff(['View:Reports'], [$this->a]));
-        $page = Livewire::withQueryParams(['contract' => $this->a->id])->test(ContractOverview::class);
+        $page = Livewire::withQueryParams(['contract' => $this->a->slug])->test(ContractOverview::class);
 
         expect(fn () => $page->set('contractId', $this->b->id))->toThrow(CannotUpdateLockedPropertyException::class);
     });
@@ -103,7 +103,7 @@ describe('limited staff and two clients', function () {
     it('ends the page when access is taken away mid-session', function () {
         $staff = limitedStaff(['View:Reports'], [$this->a]);
         signedIn($staff);
-        $page = Livewire::withQueryParams(['contract' => $this->a->id])->test(ContractOverview::class);
+        $page = Livewire::withQueryParams(['contract' => $this->a->slug])->test(ContractOverview::class);
         DB::table('staff_contract_access')->where('staff_id', $staff->id)->delete();
         signedIn($staff->fresh());
 
@@ -115,7 +115,7 @@ describe('speed', function () {
     it('stays within a small query budget', function () {
         signedIn(superAdmin());
         DB::enableQueryLog();
-        Livewire::withQueryParams(['contract' => $this->a->id])->test(ContractOverview::class);
+        Livewire::withQueryParams(['contract' => $this->a->slug])->test(ContractOverview::class);
         $count = count(DB::getQueryLog());
         DB::disableQueryLog();
 

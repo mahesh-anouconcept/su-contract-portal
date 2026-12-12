@@ -64,8 +64,12 @@ class ContractCatalogue extends Page implements HasTable
     /** @var array<string, mixed> */
     public array $data = [];
 
-    #[Url]
+    /** The contract shown (set from the address on open, then by the picker). */
     public ?int $contractId = null;
+
+    /** The address holds the contract's slug (`?contract=`). It only mirrors the contract chosen: only `contractId` is acted on. */
+    #[Url(as: 'contract')]
+    public ?string $contractSlug = null;
 
     #[Locked]
     public ?int $pendingContractId = null;
@@ -89,7 +93,11 @@ class ContractCatalogue extends Page implements HasTable
     public function mount(): void
     {
         abort_unless(static::canAccess(), 403);
-        $this->contractId ??= $this->contractQuery()->orderBy('name')->orderBy('id')->value('id');
+        // A slug that names no contract this person may use leaves the page empty (id 0), never another contract.
+        $this->contractId = $this->contractSlug === null
+            ? $this->contractQuery()->orderBy('name')->orderBy('id')->value('id')
+            : ($this->contractQuery()->where('slug', $this->contractSlug)->value('id') ?? 0);
+        $this->contractSlug = $this->contract()?->slug;
         $this->form->fill(['contractId' => $this->contract()?->id]);
     }
 
@@ -106,6 +114,7 @@ class ContractCatalogue extends Page implements HasTable
             Notification::make()->warning()->title('Unsaved catalogue changes discarded')->send();
         }
 
+        $this->contractSlug = $this->contract()?->slug;
         $this->clearPreview();
         $this->form->fill(['contractId' => $this->contractId]);
         $this->resetTable();

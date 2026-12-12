@@ -8,6 +8,10 @@
  * A line that appears twice needs two entries. A path belongs in one file only.
  */
 return [
+    'database/migrations/2026_12_17_090000_add_slug_to_contracts.php' => [
+        ['DB::statement("alter table contracts add constraint contracts_slug_format check (slug ~ \'^[a-z0-9]+(-[a-z0-9]+)*$\' and slug ~ \'[a-z]\')");', 'Static PostgreSQL CHECK: a contract slug is lower-case words joined by single hyphens and holds a letter (never an old numeric id).'],
+        ['DB::statement(\'alter table contracts drop constraint contracts_slug_format\');', 'Drops the slug CHECK on rollback.'],
+    ],
     'database/migrations/2026_12_10_170000_add_entry_key_to_contracts.php' => [
         ['DB::statement("alter table contracts add constraint contracts_entry_key_format check (entry_key is null or entry_key ~ \'^[A-Za-z0-9]{24}$\')");', 'Static PostgreSQL CHECK: the sign-in entry key is 24 letters and digits.'],
         ['DB::statement(\'alter table contracts drop constraint contracts_entry_key_format\');', 'Drops the entry key CHECK on rollback.'],

@@ -347,14 +347,14 @@ it('lets staff with the permission use the staff screen, and refuses everyone el
     $this->get('/admin/contract-emails')->assertOk(); // the page is reachable over HTTP, not only through Livewire
 
     Livewire::test(ContractEmailsPage::class)
-        ->set('contractId', $this->contract->id)
+        ->set('contractSlug', $this->contract->slug)
         ->call('toggle', 'shipped')
         ->call('toggle', 'invoice_sent'); // required: refused
 
     expect(app(ContractEmails::class)->isEnabled($this->contract, EmailType::Shipped))->toBeFalse()
         ->and(app(ContractEmails::class)->isEnabled($this->contract, EmailType::InvoiceSent))->toBeTrue();
 
-    Livewire::test(ContractEmailsPage::class)->set('contractId', $this->contract->id)->call('sendTest', 'shipped');
+    Livewire::test(ContractEmailsPage::class)->set('contractSlug', $this->contract->slug)->call('sendTest', 'shipped');
 
     $this->flushSession(); // a fresh session for the second staff member
     signedIn(staffWith(['ViewAny:Staff']));

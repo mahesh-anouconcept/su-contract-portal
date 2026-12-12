@@ -1,6 +1,6 @@
 # Contract builder (Task 8)
 
-Southern Uniforms staff set up each client contract in the staff panel: **Contracts** (`/admin/contracts`) lists them, and a contract opens in the builder (`/admin/contracts/{contract}`) with one tab per part: Basic info, People and accounts, What clients can do, Products and prices, Ordering, Payments, Delivery, Returns and Invoices. Each tab holds premade blocks. The builder stores and checks the settings; the shop, payment, approval, checkout, invoice and shipping tasks act on them later. `docs/plans/task-8-build-notes.md` lists the exact keys each of those tasks reads.
+Southern Uniforms staff set up each client contract in the staff panel: **Contracts** (`/admin/contracts`) lists them, and a contract opens in the builder (`/admin/contracts/{slug}/rules`) with one tab per part: Basic info, People and accounts, What clients can do, Products and prices, Ordering, Payments, Delivery, Returns and Invoices. Each tab holds premade blocks. The builder stores and checks the settings; the shop, payment, approval, checkout, invoice and shipping tasks act on them later. `docs/plans/task-8-build-notes.md` lists the exact keys each of those tasks reads.
 
 | Button, screen or rule | What it does | Why | Who | How to reverse | How it is tested |
 | --- | --- | --- | --- | --- | --- |

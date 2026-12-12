@@ -16,6 +16,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Components\Attributes\Exposed;
 use Filament\Support\Components\Attributes\Unexposed;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -96,6 +97,14 @@ class Login extends FilamentLogin
             $this->getEmailFormComponent(),
             $this->getPasswordFormComponent(),
         ]);
+    }
+
+    /** The staff sign-in (Figma 26:8) says whose account to use. */
+    public function getSubheading(): string|Htmlable|null
+    {
+        return Filament::getCurrentOrDefaultPanel()->getId() === PanelAccess::STAFF_PANEL
+            ? 'Use your Southern Uniforms work account.'
+            : parent::getSubheading();
     }
 
     /** Shows the contract's brand when the visitor came through its signed address. */

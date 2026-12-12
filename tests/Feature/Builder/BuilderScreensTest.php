@@ -30,13 +30,13 @@ beforeEach(function () {
 
 function builderPage(Contract $contract): Testable
 {
-    return Livewire::test(ContractBuilder::class, ['contract' => $contract->id]);
+    return Livewire::test(ContractBuilder::class, ['contract' => $contract->slug]);
 }
 
 it('renders every part tab with its Required badge for staff who can see contracts', function () {
     signedIn(staffWith(['ViewAny:Contract']));
 
-    $page = $this->get("/admin/contracts/{$this->a->id}")->assertOk();
+    $page = $this->get("/admin/contracts/{$this->a->slug}/rules")->assertOk();
 
     foreach (ContractPartName::cases() as $part) {
         $page->assertSee($part->label());
@@ -54,16 +54,16 @@ function formBlocks(array $blocks): array
 describe('who can open the pages', function () {
     it('opens the contracts list and the builder only with "See contracts"', function (string $path) {
         signedIn(staffWith(['ViewAny:Contract']));
-        $this->get(str_replace('{id}', (string) $this->a->id, $path))->assertOk();
+        $this->get(str_replace('{id}', $this->a->slug, $path))->assertOk();
 
         $this->flushSession();
         signedIn(staffWith(['ViewAny:Staff', 'ViewAny:ContractVersion', 'Update:Contract', 'Publish:Contract']));
-        $this->get(str_replace('{id}', (string) $this->a->id, $path))->assertForbidden();
+        $this->get(str_replace('{id}', $this->a->slug, $path))->assertForbidden();
 
         $this->flushSession();
         signedIn(staffMember());
-        $this->get(str_replace('{id}', (string) $this->a->id, $path))->assertForbidden();
-    })->with(['list' => '/admin/contracts', 'builder' => '/admin/contracts/{id}']);
+        $this->get(str_replace('{id}', $this->a->slug, $path))->assertForbidden();
+    })->with(['list' => '/admin/contracts', 'builder' => '/admin/contracts/{id}/rules', 'hub' => '/admin/contracts/{id}']);
 
     it('sends guests to sign in and staff without MFA to set it up', function (string $path) {
         $this->get($path)->assertRedirect('/admin/login');
@@ -81,7 +81,7 @@ describe('who can open the pages', function () {
         $world = clientWorld();
         actAs($world['owner']);
 
-        $this->get("/admin/contracts/{$world['contract']->id}")->assertRedirect('/admin/login');
+        $this->get("/admin/contracts/{$world['contract']->slug}/rules")->assertRedirect('/admin/login');
     });
 });
 
@@ -489,7 +489,7 @@ describe('every block', function () {
 it('links the contract versions page to the builder, which no longer has its own publish form', function () {
     signedIn(builderStaff());
 
-    Livewire::withQueryParams(['contract' => $this->a->id])->test(ContractVersionHistory::class)
+    Livewire::withQueryParams(['contract' => $this->a->slug])->test(ContractVersionHistory::class)
         ->assertActionVisible('openBuilder')
         ->assertActionDoesNotExist('publish');
 });
