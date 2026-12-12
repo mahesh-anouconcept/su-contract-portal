@@ -59,6 +59,20 @@ final class ActivityLog
         return $ids === null ? $query->whereNotNull('audits.contract_id') : $query->whereIn('audits.contract_id', $ids);
     }
 
+    /**
+     * The audit rows of one shared catalogue record (a product, a variant), which carry no contract.
+     * The caller has already checked that the person may see that record's screen.
+     *
+     * @return Builder<Audit>
+     */
+    public function forGlobalRecord(Model $record): Builder
+    {
+        return $this->withActors(Audit::query()->withoutGlobalScope(ContractScope::class))
+            ->whereNull('audits.contract_id')
+            ->where('audits.auditable_type', $record->getMorphClass())
+            ->where('audits.auditable_id', $record->getKey());
+    }
+
     /** @return Builder<Audit> */
     public function forClient(?Membership $me): Builder
     {
