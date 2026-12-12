@@ -8,5 +8,5 @@
     </a>
     <span>{{ $title }}</span>
     <span class="su-pill su-tone-{{ $tone }}" data-test="order-state">{{ $order->state->label() }}</span>
-    @if ($order->order_batch_id !== null)<span class="su-pill su-tone-violet">Bulk order</span>@endif
+    @if ($order->order_batch_id !== null)<a href="{{ $bulkUrl }}" class="su-pill su-tone-violet" data-test="order-bulk-link">Bulk order</a>@endif
 </span>

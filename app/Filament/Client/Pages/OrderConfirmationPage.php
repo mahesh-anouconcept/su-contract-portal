@@ -49,6 +49,13 @@ class OrderConfirmationPage extends Page
         return "Order #{$this->order}";
     }
 
+    /** The page draws its own heading (the number, the state and when it was placed). */
+    #[Override]
+    public function getHeading(): string|Htmlable
+    {
+        return '';
+    }
+
     protected static bool $shouldRegisterNavigation = false;
 
     #[Locked]
@@ -116,7 +123,8 @@ class OrderConfirmationPage extends Page
             'paymentReceived' => $this->paymentReceived,
             'publishableKey' => (string) app(Integrations::class)->get('stripe.publishable_key'),
             'returnUrl' => self::getUrl(['orderId' => $detail->order_id]),
-            'shopUrl' => Shop::getUrl(),
+            'ordersUrl' => MyOrders::getUrl(),
+            'placed' => $detail->created_at?->timezone('Australia/Sydney')->format('d/m/Y \a\t g:i a'),
             'comments' => $this->commentViewData(),
         ])]);
     }

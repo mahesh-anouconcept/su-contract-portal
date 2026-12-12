@@ -1,6 +1,7 @@
 {{-- The printable packing slip of one order. No prices. Escaped output only. --}}
 <x-filament-panels::page>
-    <div style="height:auto" class="su-card mx-auto flex w-full max-w-3xl flex-col gap-5 p-8 text-sm text-[#101828] print:border-0 print:shadow-none" data-test="packing-slip">
+    @foreach ($slips as $slip)
+    <div style="height:auto" class="su-card mx-auto flex w-full max-w-3xl flex-col gap-5 p-8 print:break-after-page text-sm text-[#101828] print:border-0 print:shadow-none" data-test="packing-slip">
         <div class="flex items-start justify-between gap-4">
             <div>
                 <h2 class="text-xl font-semibold">Packing slip</h2>
@@ -29,4 +30,5 @@
             </tbody>
         </table>
     </div>
+    @endforeach
 </x-filament-panels::page>

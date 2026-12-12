@@ -17,7 +17,8 @@ use Livewire\Attributes\Locked;
  * The printable packing slip of one order (`?order=`), for staff who may see the order's contract.
  * The order is found through the staff reader on every request, so another contract's order is a 404.
  * The page prints from the browser, and "Download PDF" draws the same slip with PackingSlipPdf.
- * Neither shows a price.
+ * Neither shows a price. With `?batch=` it prints one slip per order of that bulk order (found the same
+ * way, so another contract's batch is a 404); the PDF download is for a single order only.
  */
 class OrderPackingSlip extends Page
 {
@@ -32,6 +33,9 @@ class OrderPackingSlip extends Page
     #[Locked]
     public ?int $orderId = null;
 
+    #[Locked]
+    public ?int $batchId = null;
+
     public static function canAccess(): bool
     {
         return StaffActor::allows(Filament::auth()->user(), OrdersDesk::PERMISSION);
@@ -42,19 +46,20 @@ class OrderPackingSlip extends Page
         abort_unless(static::canAccess(), 403);
 
         $this->orderId = request()->integer('order') ?: null;
-        $this->order();
+        $this->batchId = $this->orderId === null ? (request()->integer('batch') ?: null) : null;
+        $this->slips();
     }
 
     public function hydrate(): void
     {
         abort_unless(static::canAccess(), 403);
-        $this->order();
+        $this->slips();
     }
 
     /** @return array<string, mixed> */
     protected function getViewData(): array
     {
-        return ['slip' => app(PackingSlipData::class)->for($this->order())];
+        return ['slips' => array_map(fn (OrderDetail $order): array => app(PackingSlipData::class)->for($order), $this->slips())];
     }
 
     /** @return list<Action> */
@@ -62,12 +67,31 @@ class OrderPackingSlip extends Page
     {
         return [
             Action::make('pdf')->label('Download PDF')->icon('heroicon-m-arrow-down-tray')->color('gray')
+                ->visible(fn (): bool => $this->orderId !== null)
                 ->action(fn () => response()->streamDownload(
                     fn () => print (app(PackingSlipPdf::class)->render(app(PackingSlipData::class)->for($this->order()))),
                     'packing-slip-'.$this->orderId.'.pdf',
                     ['Content-Type' => 'application/pdf'],
                 )),
         ];
+    }
+
+    /**
+     * The order, or the orders of the bulk order, through the staff reader and inside their contract.
+     *
+     * @return list<OrderDetail>
+     */
+    private function slips(): array
+    {
+        if ($this->orderId === null && $this->batchId !== null) {
+            $first = app(StaffOrderReader::class)->orders()->where('order_details.order_batch_id', $this->batchId)->first();
+            abort_if($first === null, 404);
+            app(ContractContext::class)->set($first->contract);
+
+            return OrderDetail::query()->where('order_batch_id', $this->batchId)->orderBy('order_id')->get()->all();
+        }
+
+        return [$this->order()];
     }
 
     /** The order through the staff reader, inside its own contract. */

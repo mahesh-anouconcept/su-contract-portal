@@ -18,7 +18,7 @@ Plan: `docs/plans/task-r-redesign.md`, section 4 "R5", with the amendments of se
 | Audience | Read by |
 | --- | --- |
 | Person and their admins | The order's buyer and wearer, and the admins above them, and staff |
-| Client admins only | The admins above the order's people (main admin; anyone with `orders.view-team` or `orders.approve` who may see the person), and staff. Not the person, and not a branch admin of another branch |
+| Client admins only | The admins above the order's people (main admin; anyone with `orders.view-team` or `orders.approve` who may see the person), and staff. Never the order's own person, even when they are an admin or branch manager themselves (their own order is read by the admins above them), and not a branch admin of another branch. The same rule decides who is emailed |
 | Internal (Southern Uniforms only) | Staff only. A client query filters it out in SQL, so it is never loaded, shown, emailed or exported |
 
 - The audience is fixed when the comment is posted. Text is plain, 1 to 2,000 characters, escaped on output. Posting is limited to 10 a minute per person.
@@ -30,3 +30,16 @@ Plan: `docs/plans/task-r-redesign.md`, section 4 "R5", with the amendments of se
 ## Engine changes
 
 `BulkOrders` writes an `order_batches` row and stamps each order it places with `order_details.order_batch_id`. No pricing or rule change.
+
+## Bulk order page (`/admin/order-desk/bulk?batch=`)
+
+- **What:** one bulk order for staff (Figma 29:699): the people with their items and who pays, order total, approval, delivery, contract and the one comment thread the whole batch shares. "Packing slips" prints one slip per order (`order-desk/packing-slip?batch=`; the PDF download stays single-order).
+- **Why:** staff handle a bulk order as one job. It is reached from the "Bulk order" badge on any of its orders.
+- **Who:** staff with `ViewAny:OrderDetail` for the contract. Approve and Send back also need `Approve:Order`; each order runs through `OrderApprovals`, which checks the person and the order again, and one refused order never stops the rest.
+- **How to reverse:** a comment can be edited or deleted for 15 minutes; an approval is reversed with the same actions on each order.
+- **How tested:** `tests/Feature/OrderComments/BulkOrderPageTest.php` (page, whole-batch posting even if the browser lies, approve all, permission refusal, another contract's batch by id is a 404 on the page and the slips).
+- **Not shown (no data yet):** the "over $1,000 needs approval" rule text, freight, "one carton / named bags", Reply and "Emailed to" on comments, "Show more" beyond six people is a toggle.
+
+## Client order page (`/orders/{id}`)
+
+Laid out to Figma 30:588: back link, number and state, Items, Messages, Progress, Who paid, Delivery. Payment stays buyer-only. Not shown (no data): Download receipt, Start a return, "1 item returned", delivered date, per-person allowance split, allowance-left box, Visa refund line.

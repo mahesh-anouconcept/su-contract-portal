@@ -255,7 +255,7 @@ describe('checkout and confirmation', function () {
 
         $order = OrderDetail::query()->sole();
         Livewire::test(OrderConfirmationPage::class, ['orderId' => $order->order_id])
-            ->assertSee('Thank you, your order is in')->assertSee('#'.$order->order_id)->assertSee('Waiting for payment')
+            ->assertSee('Order #'.$order->order_id)->assertSee('Waiting for payment')
             ->assertSee('You still need to pay $11.00 by card')->assertSee('Card payment isn’t open yet')->assertSee('1 East Street');
     });
 

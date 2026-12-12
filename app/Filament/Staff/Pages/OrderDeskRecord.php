@@ -101,7 +101,7 @@ class OrderDeskRecord extends Page
 
     public function getHeading(): string|Htmlable
     {
-        return new HtmlString(view('filament.staff.order-heading', ['order' => $this->detail(), 'title' => $this->getTitle(), 'backUrl' => OrdersDesk::getUrl()])->render());
+        return new HtmlString(view('filament.staff.order-heading', ['order' => $this->detail(), 'title' => $this->getTitle(), 'backUrl' => OrdersDesk::getUrl(), 'bulkUrl' => $this->detail()->order_batch_id === null ? null : OrderBatchRecord::getUrl(['batch' => $this->detail()->order_batch_id])])->render());
     }
 
     /** "Placed 02/12/2026 at 9:14 am by Jess Taylor · Coastal Care Health · Penrith branch" */
