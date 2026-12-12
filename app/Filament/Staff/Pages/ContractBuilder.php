@@ -477,7 +477,7 @@ class ContractBuilder extends Page
                     ->badge()
                     ->color(fn (): string => $complete() ? 'success' : (($this->editing[$part->value] ?? false) ? 'info' : 'warning')),
             ])
-            ->extraAttributes(['x-data' => '{}', 'x-on:dragover.prevent' => '', 'x-on:drop.prevent' => $drop, 'class' => 'scroll-mt-4'])
+            ->extraAttributes(['x-data' => '{}', 'x-on:dragover.prevent' => '', 'x-on:drop.prevent' => $drop, 'class' => 'scroll-mt-4 [&_.fi-section-header-after-ctn]:shrink-0'])
             ->schema([
                 Callout::make("{$part->label()} isn’t finished")
                     ->description(fn (): string => implode(' ', $this->missing()[$part->value] ?? []))
@@ -509,7 +509,7 @@ class ContractBuilder extends Page
             ->searchable()
             ->cloneable(false)
             ->addActionLabel('Drag a block here, or click to choose')
-            ->extraAttributes(['class' => '[&_.fi-fo-builder-add-action]:w-full'])
+            ->extraAttributes(['class' => '[&_.fi-fo-builder-add-action]:w-full [&_.fi-fo-builder-actions]:hidden'])
             ->deleteAction(fn (Action $action): Action => $action
                 ->hidden(fn (array $arguments): bool => $this->isLocked($part, $arguments['item'] ?? null))
                 ->requiresConfirmation()

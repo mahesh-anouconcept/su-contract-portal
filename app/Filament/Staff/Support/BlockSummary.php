@@ -7,6 +7,7 @@ use App\ContractEngine\Blocks\Block;
 use App\ContractEngine\Blocks\CustomFieldsBlock;
 use App\ContractEngine\ContractFlowSummary;
 use App\Enums\CheckoutFieldType;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
 /**
@@ -70,6 +71,7 @@ final class BlockSummary
 
             return match (true) {
                 is_bool($value) => $label.': '.($value ? 'yes' : 'no'),
+                is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}/', $value) === 1 => $label.': '.Carbon::parse($value)->format('j M Y'),
                 is_scalar($value) => $label.': '.$value,
                 is_array($value) => $label.': '.count($value).' set',
                 default => null,
