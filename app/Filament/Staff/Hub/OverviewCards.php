@@ -199,26 +199,33 @@ final class OverviewCards
     public function nextInvoiceOn(): ?CarbonImmutable
     {
         $billables = app(Billables::class);
-        $candidates = $billables->delivered()->filter(fn (DueOrder $due): bool => $due->billableFrom() !== null)
-            ->sortBy(fn (DueOrder $due): string => (string) $due->billableFrom()?->format('Y-m-d'));
+        $due = $billables->delivered()->filter(fn (DueOrder $order): bool => $order->billableFrom() !== null)->keyBy(fn (DueOrder $order): int => (int) $order->order->order_id);
 
-        foreach ($candidates as $due) {
-            $lines = OrderLine::query()->where('order_id', $due->order->order_id)->get();
-            $ledger = $billables->ledger($lines->pluck('id')->map(fn (mixed $id): int => (int) $id)->all());
+        if ($due->isEmpty()) {
+            return null;
+        }
 
-            foreach ($lines as $line) {
-                $have = $ledger[$line->id];
+        // One read of every delivered order's lines and one ledger read for them all, not a pair per order.
+        $lines = OrderLine::query()->whereIn('order_id', $due->keys())->get();
+        $ledger = $billables->ledger($lines->pluck('id')->map(fn (mixed $id): int => (int) $id)->all());
+        $earliest = null;
 
-                if ($billables->targetUnits($line) - $have['draft'] - $have['sent'] - $have['written_off'] > 0) {
-                    $today = CarbonImmutable::now(self::ZONE)->startOfDay();
-                    $from = $due->billableFrom();
+        foreach ($lines as $line) {
+            $have = $ledger[$line->id];
+            $from = $due[(int) $line->order_id]->billableFrom();
 
-                    return $from !== null && $from->greaterThan($today) ? $from : $today;
-                }
+            if ($from !== null && ($earliest === null || $from->lessThan($earliest)) && $billables->targetUnits($line) - $have['draft'] - $have['sent'] - $have['written_off'] > 0) {
+                $earliest = $from;
             }
         }
 
-        return null;
+        if ($earliest === null) {
+            return null;
+        }
+
+        $today = CarbonImmutable::now(self::ZONE)->startOfDay();
+
+        return $earliest->greaterThan($today) ? $earliest : $today;
     }
 
     /** The date the live version was published, d/m/Y (Sydney), or null before the first one. */

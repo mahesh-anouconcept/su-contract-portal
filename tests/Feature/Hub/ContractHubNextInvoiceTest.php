@@ -46,15 +46,15 @@ describe('next invoice', function () {
     });
 
     it('shows it on the billing card for an invoice holder, and reads this contract only (two-client)', function () {
+        // B has a shipped, unbilled order due 15/03/2027; A has nothing to bill yet.
         $b = invoiceWorld(14);
-        asStaffSend(draftFor($b));
+        setLine(lineIdOf($b['orderId']), ['shipped' => 1]);
         $a = invoiceWorld(14);
+        $this->travelTo(CarbonImmutable::parse('2027-03-05 09:00', 'Australia/Sydney'));
         signedIn(staffWith(['ViewAny:Contract', 'ViewAny:Invoice']));
 
-        $sentB = inContract($b['contract'], fn () => Invoice::query()->where('status', 'sent')->firstOrFail()->issued_on);
-        $html = hubOf($a['contract'])->assertSee('Next invoice')->html();
-
-        expect($html)->not->toContain($sentB->addDays(14)->format('d/m/Y').'</dd>');
+        hubOf($a['contract'])->assertSee('Next invoice')->assertSee('Nothing delivered to bill yet')->assertDontSee('15/03/2027');
+        hubOf($b['contract'])->assertSee('15/03/2027');
     });
 });
 
