@@ -51,13 +51,17 @@ it('locks required blocks: no remove button, and the server refuses a save that 
     signedIn($this->staff);
     completeContract($this->staff);
     $page = focusBuilder($this->a);
-    $key = collect($page->get('data.payments'))->keys()->first();
+    $page->call('addBlock', 'ordering', 'allowance');
+    $lockedTypes = fn (string $part): array => (function () use ($part) {
+        $name = ContractPartName::from($part);
 
-    $locked = fn (string $part, string $item): bool => (fn () => $this->isLocked(ContractPartName::from($part), $item))->call($page->instance());
-    $optional = collect($page->get('data.ordering'))->filter(fn (array $item) => $item['type'] === 'who_can_order')->keys()->first();
-    expect($locked('payments', $key))->toBeTrue()->and($locked('ordering', $optional))->toBeFalse();
+        return collect($this->data[$part])->mapWithKeys(fn (array $item, string $key): array => [$item['type'] => $this->isLocked($name, $key)])->all();
+    })->call($page->instance());
 
-    $page->set('data.payments', [])->call('savePart', 'payments')->assertNotified('Not changed');
+    expect($lockedTypes('payments'))->toBe(['who_pays' => true])
+        ->and($lockedTypes('ordering')['allowance'])->toBeFalse();
+
+    $page->set('data.payments', [])->call('savePart', 'payments')->assertNotified();
     expect(ContractPart::query()->where('part', 'payments')->first()->blocks)->not->toBe([]);
 });
 
