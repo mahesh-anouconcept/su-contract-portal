@@ -186,7 +186,7 @@ class CheckoutPage extends Page
             $this->delivery = $choices[0]->needsAddress ? '' : $choices[0]->key;
         }
 
-        $cartLines = collect(app(ContractCart::class)->view()?->lines ?? [])->filter(fn ($line): bool => $line instanceof CartLine)->keyBy(fn (CartLine $line): int => (int) $line->purchasable_id);
+        $cartLines = collect(app(ContractCart::class)->view()->lines)->filter(fn ($line): bool => $line instanceof CartLine)->keyBy(fn (CartLine $line): int => (int) $line->purchasable_id);
         $lines = $preview->lines ?? [];
         $cents = fn (callable $keep): int => (int) array_sum(array_map(fn ($line): int => $keep($line) ? $line->lineTotalCents() : 0, $lines));
         $destinations = array_map(fn ($choice): DeliveryDestination => $choice->destination, $choices);

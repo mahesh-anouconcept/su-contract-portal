@@ -21,6 +21,8 @@ use Illuminate\Pagination\LengthAwarePaginator as Page;
 use Lunar\Models\Collection;
 use Lunar\Models\Currency;
 use Lunar\Models\Product;
+use Lunar\Models\ProductOption;
+use Lunar\Models\ProductOptionValue;
 use Lunar\Models\ProductVariant;
 
 /**
@@ -99,7 +101,7 @@ final class Storefront
                 'from_cents' => $cents === [] ? null : min($cents),
                 'image' => $this->catalogue->mediaOf($product->getKey())[0]['id'] ?? null,
                 'variant' => $cheapest === null || $cheapest === false ? null : (int) $own->all()[$cheapest]->getKey(),
-                'colours' => $own->map(fn (ProductVariant $variant): ?string => $this->optionValue($variant, 'colou?r'))->filter()->unique()->values()->all(),
+                'colours' => array_values($own->map(fn (ProductVariant $variant): ?string => $this->optionValue($variant, 'colou?r'))->filter()->unique()->all()),
                 'low_stock' => $stock > 0 && $stock <= 5,
             ];
         }
@@ -137,7 +139,7 @@ final class Storefront
             'description' => $this->plain($product),
             'images' => array_column($this->catalogue->mediaOf($id), 'id'),
             'variants' => $rows,
-            'category' => ($collection = $product->collections()->orderBy('lunar_collections.id')->first()) === null ? null : ['id' => (int) $collection->getKey(), 'name' => (string) ($collection->translateAttribute('name') ?? 'Category')],
+            'category' => ($collection = Collection::query()->whereHas('products', fn ($query) => $query->whereKey($product->getKey()))->orderBy('id')->first()) instanceof Collection ? ['id' => (int) $collection->getKey(), 'name' => (string) ($collection->translateAttribute('name') ?? 'Category')] : null,
         ];
     }
 
@@ -279,6 +281,10 @@ final class Storefront
     private function optionValue(ProductVariant $variant, string $pattern): ?string
     {
         foreach ($variant->values as $value) {
+            if (! $value instanceof ProductOptionValue || ! $value->option instanceof ProductOption) {
+                continue;
+            }
+
             if (preg_match('/^('.$pattern.')$/i', (string) $value->option->translate('name')) === 1) {
                 return (string) $value->translate('name');
             }

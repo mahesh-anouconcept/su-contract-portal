@@ -9,6 +9,7 @@ use App\Filament\OrderScreens;
 use App\Filament\Outcome;
 use App\Models\Membership;
 use App\Models\OrderDetail;
+use App\Models\OrderReturn;
 use App\Orders\OrderSummary;
 use App\Orders\OrderViews;
 use App\Orders\Reorder;
@@ -16,16 +17,21 @@ use App\Returns\ReturnRequests;
 use App\Shipping\OrderShipping;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\EmbeddedTable;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Columns\ViewColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
-use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Database\Eloquent\Builder;
+use Livewire\Attributes\Url;
 use Override;
 
 /**
@@ -51,38 +57,103 @@ class MyOrders extends Page implements HasTable
         return (bool) app(ClientAccess::class)->current()?->isActive();
     }
 
+    /** The page draws its own heading (Figma 33:582). */
+    #[Override]
+    public function getHeading(): string|Htmlable
+    {
+        return '';
+    }
+
+    /** Which pill is on: all, open, delivered or returns. */
+    #[Url(as: 'show', except: 'all')]
+    public string $tab = 'all';
+
+    public function showOnly(string $tab): void
+    {
+        $this->tab = in_array($tab, ['all', 'open', 'delivered', 'returns'], true) ? $tab : 'all';
+        $this->resetTable();
+    }
+
+    /**
+     * The pills' own counts, from the same query the table uses (only this person's orders).
+     *
+     * @return array{all: int, open: int, delivered: int, returns: int}
+     */
+    private function counts(): array
+    {
+        $mine = fn (): Builder => app(OrderViews::class)->mine(app(ClientAccess::class)->current());
+
+        return [
+            'all' => $mine()->count(),
+            'open' => $this->tabbed($mine(), 'open')->count(),
+            'delivered' => $this->tabbed($mine(), 'delivered')->count(),
+            'returns' => $this->tabbed($mine(), 'returns')->count(),
+        ];
+    }
+
+    /** @param  Builder<OrderDetail>  $query
+     * @return Builder<OrderDetail> */
+    private function tabbed(Builder $query, string $tab): Builder
+    {
+        return match ($tab) {
+            'open' => $query->whereNotIn('state', [OrderState::Delivered->value, OrderState::Rejected->value, OrderState::Cancelled->value, OrderState::ApprovalExpired->value, OrderState::PaymentExpired->value]),
+            'delivered' => $query->where('state', OrderState::Delivered->value),
+            'returns' => $query->whereIn('order_id', OrderReturn::query()->select('order_id')),
+            default => $query,
+        };
+    }
+
     #[Override]
     public function content(Schema $schema): Schema
     {
-        return $schema->components([EmbeddedTable::make()]);
+        return $schema->components([
+            View::make('filament.shop.orders-head')->viewData(['counts' => $this->counts(), 'tab' => $this->tab, 'shopUrl' => Shop::getUrl()]),
+            EmbeddedTable::make(),
+            View::make('filament.shop.orders-foot'),
+        ]);
     }
 
     public function table(Table $table): Table
     {
         return $table
-            ->query(fn () => app(OrderViews::class)->mine(app(ClientAccess::class)->current())->with(['buyer.user', 'wearer.user'])->withSum('lines as items', 'quantity'))
+            ->query(fn () => $this->tabbed(app(OrderViews::class)->mine(app(ClientAccess::class)->current()), $this->tab)->with(['buyer.user', 'wearer.user', 'lines'])->withSum('lines as items', 'quantity'))
             ->defaultSort('id', 'desc')
             ->columns([
-                TextColumn::make('order_id')->label('Order')->prefix('#')->sortable(),
-                TextColumn::make('created_at')->label('Date')->dateTime('j M Y', 'Australia/Sydney')->sortable(),
-                TextColumn::make('state')->label('Status')->badge()->color(fn (OrderState $state): string => $state->color())->formatStateUsing(fn (OrderState $state): string => $state->label()),
-                TextColumn::make('wearer.user.name')->label('For'),
-                TextColumn::make('items')->label('Items')->numeric(),
-                TextColumn::make('card_total_cents')->label('I pay by card')->formatStateUsing(fn (int $state): string => OrderSummary::dollars($state)),
-                TextColumn::make('employer_total_cents')->label('Employer pays')->formatStateUsing(fn (int $state): string => OrderSummary::dollars($state)),
+                TextColumn::make('order_id')->label('Order')->formatStateUsing(fn (int $state): string => '#'.$state)
+                    ->description(fn (OrderDetail $record): ?string => self::sub($record)),
+                TextColumn::make('created_at')->label('Placed')->dateTime('d/m/Y', 'Australia/Sydney'),
+                TextColumn::make('items')->label('Items')->state(fn (OrderDetail $record): string => $record->lines->where('type', 'physical')->groupBy('description')->map(fn ($group, $name): string => ($group->sum('quantity') > 1 ? $group->sum('quantity').' × ' : '').$name)->implode(', '))->limit(48),
+                TextColumn::make('total')->label('Total')->state(fn (OrderDetail $record): string => OrderSummary::dollars($record->employer_total_cents + $record->card_total_cents))->alignEnd(),
+                TextColumn::make('card_total_cents')->label('You paid')->formatStateUsing(fn (int $state): string => OrderSummary::dollars($state))->alignEnd(),
+                ViewColumn::make('state')->label('Status')->view('filament.shop.order-status'),
+                ViewColumn::make('open')->label('')->view('filament.shop.order-chevron'),
             ])
-            ->filters([
-                SelectFilter::make('state')->label('Status')->options(collect(OrderState::cases())->mapWithKeys(fn (OrderState $state): array => [$state->value => $state->label()])->all()),
-            ])
+            ->paginated([25])
+            ->defaultPaginationPageOption(25)
             ->emptyStateHeading('No orders yet')
+            ->recordUrl(fn (OrderDetail $record): string => OrderConfirmationPage::getUrl(['orderId' => $record->order_id]))
             ->recordActions([
-                OrderScreens::viewAction(),
-                Action::make('open')->label('Open')->icon('heroicon-m-arrow-top-right-on-square')->color('gray')
-                    ->url(fn (OrderDetail $record): string => OrderConfirmationPage::getUrl(['orderId' => $record->order_id])),
-                $this->trackingAction(),
-                $this->clientReturnAction(),
-                $this->reorderAction(),
+                ActionGroup::make([
+                    OrderScreens::viewAction(),
+                    Action::make('open')->label('Open')->icon('heroicon-m-arrow-top-right-on-square')->color('gray')
+                        ->url(fn (OrderDetail $record): string => OrderConfirmationPage::getUrl(['orderId' => $record->order_id])),
+                    $this->trackingAction(),
+                    $this->clientReturnAction(),
+                    $this->reorderAction(),
+                ])->label('More'),
             ]);
+    }
+
+    /** The grey line under the order number: who it was placed by or for, when that is not just me. */
+    private static function sub(OrderDetail $record): ?string
+    {
+        $me = app(ClientAccess::class)->current();
+
+        if ($me === null || $record->buyer_membership_id === $record->wearer_membership_id) {
+            return null;
+        }
+
+        return $record->buyer_membership_id === $me->getKey() ? 'For '.$record->wearer?->user?->name : 'Placed by '.$record->buyer?->user?->name;
     }
 
     /** Shipments with their tracking numbers and links, and any cancelled units, of one of my orders. */

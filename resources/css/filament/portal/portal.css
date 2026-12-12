@@ -46,6 +46,10 @@
 .pt-i--clock { --pt-icon: url('/images/portal/clock.svg'); width: 16px; height: 16px; }
 .pt-i--card { --pt-icon: url('/images/portal/card.svg'); width: 16px; height: 16px; color: var(--text-tertiary); }
 .pt-i--lock { --pt-icon: url('/images/portal/lock.svg'); width: 12px; height: 12px; color: var(--text-tertiary); }
+.pt-i--arrow-left { --pt-icon: url('/images/portal/arrow-left.svg'); width: 14px; height: 14px; }
+.pt-i--package { --pt-icon: url('/images/portal/package.svg'); width: 20px; height: 20px; color: var(--text-tertiary); }
+.pt-i--return { --pt-icon: url('/images/portal/return.svg'); width: 16px; height: 16px; }
+.pt-i--check-circle { --pt-icon: url('/images/portal/check-circle.svg'); width: 18px; height: 18px; color: var(--status-success-fg); }
 .pt-i--info { --pt-icon: url('/images/portal/info.svg'); width: 16px; height: 16px; color: var(--text-tertiary); }
 
 /* Layout: no sidebar, content 40 px in from each edge. */
@@ -235,3 +239,54 @@
 .pt .pt-badge--warning { color: var(--status-warning-fg); }
 .pt .pt-badge--neutral { color: var(--status-neutral-fg); }
 .pt .pt-badge--success { color: var(--status-success-fg); }
+
+/* My orders (33:551): Filament's table dressed as the Figma table. */
+.pt-status { display: inline-flex; align-items: center; gap: 6px; padding: 0 9px 0 8px; border-radius: 999px; font-size: 12px; line-height: 16px; font-weight: 500; white-space: nowrap; }
+.pt-status__dot { width: 6px; height: 6px; border-radius: 3px; background: currentColor; }
+.pt-status--warning { background: var(--status-warning-bg); color: var(--status-warning-fg); }
+.pt-status--info { background: var(--status-info-bg); color: var(--status-info-fg); }
+.pt-status--teal { background: var(--status-teal-bg); color: var(--status-teal-fg); }
+.pt-status--success { background: var(--status-success-bg); color: var(--status-success-fg); }
+.pt-status--neutral { background: var(--status-neutral-bg); color: var(--status-neutral-fg); }
+.pt-status--danger { background: #fdecec; color: var(--status-danger-fg); }
+.pt-status--warning .pt-status__dot { background: var(--amber-500); }
+.pt-status--info .pt-status__dot { background: var(--status-info-dot); }
+.pt-status--teal .pt-status__dot { background: var(--teal-500); }
+.pt-status--success .pt-status__dot { background: #2fa35c; }
+.pt-status--neutral .pt-status__dot { background: var(--gray-400); }
+.pt-status--danger .pt-status__dot { background: var(--status-danger-fg); }
+.fi-main .fi-ta-ctn { border: 1px solid var(--border-default); border-radius: 12px; background: var(--bg-surface); box-shadow: none; overflow: hidden; }
+.fi-main .fi-ta-table { width: 100%; table-layout: fixed; }
+.fi-main .fi-ta-header-cell { padding: 10px 8px; background: var(--bg-subtle); border-top: 0; border-bottom: 1px solid var(--border-subtle); font-size: 12px; line-height: 16px; font-weight: 500; color: var(--text-secondary); text-align: left; }
+.fi-main .fi-ta-cell { padding: 0 8px; }
+.fi-main .fi-ta-header-cell:first-child, .fi-main .fi-ta-cell:first-child { padding-left: 20px; }
+.fi-main .fi-ta-header-cell-total, .fi-main .fi-ta-header-cell-card-total-cents { text-align: right; }
+.fi-main .fi-ta-header-cell-created-at { width: 136px; }
+.fi-main .fi-ta-header-cell-items { width: 216px; }
+.fi-main .fi-ta-header-cell-total, .fi-main .fi-ta-header-cell-card-total-cents { width: 116px; }
+.fi-main .fi-ta-header-cell-state { width: 186px; }
+.fi-main .fi-ta-header-cell-open { width: 40px; }
+.fi-main .fi-ta-header-cell:last-child { width: 56px; }
+.fi-main .fi-ta-col { padding: 14px 0; }
+.fi-main .fi-ta-text { padding: 0; font-size: 13px; line-height: 18px; font-weight: 400; color: var(--text-primary); white-space: normal; }
+.fi-main .fi-ta-cell-order-id .fi-ta-text { font-weight: 500; }
+.fi-main .fi-ta-row { border-bottom: 1px solid var(--border-subtle); }
+.fi-main .fi-ta-row:last-child { border-bottom: 0; }
+.fi-main .fi-ta-text-item .fi-ta-text-description, .fi-main .fi-ta-cell .fi-ta-col + .fi-ta-text-description { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--text-tertiary); }
+.fi-main .fi-pagination-overview, .fi-main .fi-pagination-records-per-page-select-ctn { display: none; }
+.fi-main .fi-ta-ctn .fi-pagination:not(:has(.fi-pagination-items)) { display: none; }
+.fi-main .fi-ta-content-ctn, .fi-main .fi-ta-content { border: 0; }
+
+/* Order page (30:588). */
+.pt-back { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; font-size: 13px; line-height: 18px; font-weight: 500; color: var(--text-link); text-decoration: none; }
+.pt .pt-badge--danger { background: #fdecec; color: var(--status-danger-fg); }
+.pt-step { display: flex; align-items: flex-start; gap: 10px; }
+.pt-step p { margin: 0; }
+.pt-step__title { font-size: 13px; line-height: 18px; font-weight: 500; color: var(--text-primary); }
+.pt-step__when { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--text-tertiary); }
+.pt-meter--small { gap: 6px; width: auto; padding: 12px; border-radius: 10px; font-size: 12px; line-height: 16px; }
+.pt-meter--small .pt-meter__bar { height: 6px; border-radius: 3px; }
+.pt-meter--small .pt-meter__fill { height: 6px; border-radius: 3px; }
+.pt-meter--small { background: var(--brand-subtle); color: var(--brand-subtle-fg); border: 0; }
+.pt-meter--small .pt-meter__bar { background: color-mix(in srgb, var(--brand-primary) 20%, white); }
+.pt-meter--small .pt-meter__fill { background: var(--brand-primary); }

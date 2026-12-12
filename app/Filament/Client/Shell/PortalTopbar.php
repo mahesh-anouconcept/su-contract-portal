@@ -24,7 +24,7 @@ class PortalTopbar extends Topbar
     public function render(): View
     {
         $me = app(ClientAccess::class)->current();
-        $name = (string) ($me?->user?->name ?? filament()->getUserName(filament()->auth()->user()));
+        $name = (string) ($me?->user->name ?? filament()->getUserName(filament()->auth()->user()));
         $initials = Str::of($name)->explode(' ')->filter()->map(fn (string $part): string => Str::upper(Str::substr($part, 0, 1)))->take(2)->implode('');
 
         $items = collect(filament()->getNavigation())->flatMap(fn ($group) => $group->getItems())->reject(fn ($item): bool => $item->getLabel() === 'My cart');
@@ -38,7 +38,7 @@ class PortalTopbar extends Topbar
             'more' => $items->reject(fn ($item): bool => in_array($item->getLabel(), $inline, true))->values()->all(),
             'initials' => $initials,
             'name' => $name,
-            'role' => trim(($me?->role?->name ?? '').(($me?->account?->name ?? '') === '' ? '' : ' · '.$me->account->name), ' ·'),
+            'role' => trim(($me?->role->name ?? '').(($me?->account->name ?? '') === '' ? '' : ' · '.$me->account->name), ' ·'),
             'cartCount' => Shop::canAccess() ? (int) app(ContractCart::class)->view()?->lines->sum('quantity') : 0,
             'cartUrl' => CartPage::getUrl(),
             'shopUrl' => Shop::getUrl(),

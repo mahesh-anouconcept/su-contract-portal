@@ -2,6 +2,7 @@
 
 namespace App\Filament\Client\Pages;
 
+use App\Branding\ContractBrand;
 use App\Comments\OrderComments;
 use App\ContractEngine\DeliveryChoice;
 use App\ContractEngine\PersonAddresses;
@@ -9,6 +10,7 @@ use App\Enums\FieldShowsOn;
 use App\Enums\OrderState;
 use App\Exceptions\ActingRefused;
 use App\Filament\Client\Pages\Concerns\ChecksShopAccess;
+use App\Filament\Client\Shell\AllowanceMeter;
 use App\Filament\Concerns\HasOrderComments;
 use App\Lunar\Models\OrderAddress;
 use App\Models\Membership;
@@ -17,7 +19,9 @@ use App\Models\PersonAddress;
 use App\Orders\OrderSummary;
 use App\Payments\PaymentAlreadyMade;
 use App\Payments\PaymentIntentService;
+use App\Returns\ReturnRequests;
 use App\Settings\Integrations;
+use App\Support\ContractContext;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Panel;
@@ -129,6 +133,10 @@ class OrderConfirmationPage extends Page
             'ordersUrl' => MyOrders::getUrl(),
             'placed' => $detail->created_at?->timezone('Australia/Sydney')->format('d/m/Y \a\t g:i a'),
             'comments' => $this->commentViewData(),
+            'canReturn' => self::me() !== null && app(ReturnRequests::class)->mayRequest(self::me(), $detail),
+            'returnsUrl' => Returns::getUrl(),
+            'meter' => $detail->wearer_membership_id === self::me()?->getKey() ? app(AllowanceMeter::class)->for(self::me()) : null,
+            'brandName' => ContractBrand::for(app(ContractContext::class)->contract())->name,
         ])]);
     }
 
