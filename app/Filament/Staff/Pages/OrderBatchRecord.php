@@ -80,6 +80,12 @@ class OrderBatchRecord extends Page
         $this->commentOnBatch = true;
     }
 
+    /** A browser update sent in the same request as postComment cannot move the comment off the batch. */
+    public function updatedCommentOnBatch(): void
+    {
+        $this->commentOnBatch = true;
+    }
+
     public function getTitle(): string
     {
         return $this->batchId === null ? 'Bulk order' : "Bulk order #{$this->batchId}";

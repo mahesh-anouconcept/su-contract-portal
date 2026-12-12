@@ -1,11 +1,13 @@
 <?php
 
+use App\Allowances\Allowances;
 use App\Comments\OrderComments;
 use App\Enums\CommentAudience;
 use App\Filament\Client\Pages\OrderConfirmationPage;
 use App\Models\OrderComment;
 use App\Notifications\OrderCommentPosted;
 use App\Support\ContractContext;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Notification;
 use Livewire\Livewire;
 
@@ -71,7 +73,7 @@ it('never puts internal text in the page HTML, the Livewire payload or an email'
 
 it('gives a same-branch colleague without view-team a 404 on another person\'s order, and refuses their comment', function () {
     $colleague = clientMember($this->w['east'], $this->w['userRole']);
-    app(\App\Allowances\Allowances::class)->start($colleague);
+    app(Allowances::class)->start($colleague);
     app(ContractContext::class)->set($this->w['contract']);
     actAs($colleague);
 
@@ -81,6 +83,6 @@ it('gives a same-branch colleague without view-team a 404 on another person\'s o
     Livewire::test(OrderConfirmationPage::class, ['orderId' => $this->w['orderId']])->assertStatus(404);
 
     expect(fn () => app(OrderComments::class)->postAsClient($this->w['order'], $colleague, 'Let me in'))
-        ->toThrow(\Illuminate\Auth\Access\AuthorizationException::class)
+        ->toThrow(AuthorizationException::class)
         ->and(OrderComment::query()->where('body', 'Let me in')->exists())->toBeFalse();
 });

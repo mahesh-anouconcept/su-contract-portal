@@ -1,10 +1,13 @@
 <?php
 
+use App\Comments\OrderComments;
 use App\Enums\CommentAudience;
 use App\Models\OrderComment;
-use App\Comments\OrderComments;
+use App\Models\OrderDetail;
+use App\Notifications\OrderCommentPosted;
 use App\Support\ContractContext;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\Notification;
 
 beforeEach(function () {
     $this->w = commentWorld();
@@ -81,8 +84,8 @@ it('never shows "Client admins only" to the order\'s own person, even a branch m
     $w = $this->w;
     app(ContractContext::class)->set($w['contract']);
     $orderId = submitOrder($w['eastAdmin'], $w['eastAdmin'], [plannedLine($w['product'], 1, group: $w['tops']->id)]);
-    $order = \App\Models\OrderDetail::query()->where('order_id', $orderId)->firstOrFail();
-    \Illuminate\Support\Facades\Notification::fake();
+    $order = OrderDetail::query()->where('order_id', $orderId)->firstOrFail();
+    Notification::fake();
     app(OrderComments::class)->postAsStaff($order, $this->staff, CommentAudience::ClientAdmins, 'Admins above only');
     app(OrderComments::class)->postAsStaff($order, $this->staff, CommentAudience::PersonAndAdmins, 'For the manager');
 
@@ -95,6 +98,6 @@ it('never shows "Client admins only" to the order\'s own person, even a branch m
     expect($read('eastAdmin'))->toBe(['For the manager'])
         ->and($read('owner'))->toBe(['Admins above only', 'For the manager']);
 
-    \Illuminate\Support\Facades\Notification::assertNotSentTo($w['eastAdmin']->user, \App\Notifications\OrderCommentPosted::class, fn ($n) => str_contains(serialize($n), 'Admins above only'));
-    \Illuminate\Support\Facades\Notification::assertSentTo($w['owner']->user, \App\Notifications\OrderCommentPosted::class);
+    Notification::assertNotSentTo($w['eastAdmin']->user, OrderCommentPosted::class, fn ($n) => str_contains(serialize($n), 'Admins above only'));
+    Notification::assertSentTo($w['owner']->user, OrderCommentPosted::class);
 });

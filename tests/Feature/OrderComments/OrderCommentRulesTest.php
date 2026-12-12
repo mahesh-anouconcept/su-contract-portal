@@ -2,6 +2,7 @@
 
 use App\Allowances\Allowances;
 use App\Auth\ClientPermissions as P;
+use App\Comments\OrderComments;
 use App\Enums\CommentAudience;
 use App\Models\Audit;
 use App\Models\Membership;
@@ -9,7 +10,6 @@ use App\Models\OrderComment;
 use App\Models\OrderDetail;
 use App\Notifications\OrderCommentPosted;
 use App\Orders\BulkOrders;
-use App\Comments\OrderComments;
 use App\Orders\OrderRefused;
 use App\Support\ContractContext;
 use Illuminate\Auth\Access\AuthorizationException;
