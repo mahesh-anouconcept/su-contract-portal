@@ -16,6 +16,9 @@ final class Product extends LunarProduct implements AuditableContract
 {
     use Auditable, AuditedWrites;
 
+    /** What the item costs us: staff only, so it never leaves the model in an array, a JSON or an export. */
+    protected $hidden = ['cost_cents'];
+
     protected static function newFactory(): CatalogueProductFactory
     {
         return CatalogueProductFactory::new();
