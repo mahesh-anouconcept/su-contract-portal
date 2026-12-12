@@ -6,7 +6,11 @@ use App\Allowances\AllowanceTerms;
 use App\ContractEngine\ContractVersions;
 use App\ContractEngine\TimeWindows;
 use App\Enums\DeliveryDestination;
+use App\Invoicing\Billables;
+use App\Invoicing\DueOrder;
+use App\Lunar\Models\OrderLine;
 use App\Models\ContractVersion;
+use App\Models\Invoice;
 use App\Models\OrderDetail;
 use App\Orders\OrderSummary;
 use App\Reports\DashboardPeriod;
@@ -177,11 +181,51 @@ final class OverviewCards
             return [];
         }
 
+        $next = is_int($data['billing_cycle_days'] ?? null) ? $this->nextInvoiceOn() : null;
+
         return array_values(array_filter([
             is_int($data['billing_cycle_days'] ?? null) ? ['Cycle', 'Every '.$data['billing_cycle_days'].' days after delivery'] : null,
+            is_int($data['billing_cycle_days'] ?? null) ? ['Next invoice', $next === null ? 'Nothing delivered to bill yet' : $next->format('d/m/Y')] : null,
             is_string($data['recipient_email'] ?? null) && $data['recipient_email'] !== '' ? ['Sent to', $data['recipient_email']] : null,
             is_int($data['payment_terms_days'] ?? null) ? ['Payment terms', $data['payment_terms_days'].' days'] : null,
         ]));
+    }
+
+    /**
+     * When the next invoice can go out, by the engine's own rule (Billables, InvoiceGenerator): each delivered order
+     * is billable its cycle after delivery, so it is the earliest such day among delivered orders with units still
+     * to bill, and today when that day has passed. Null when nothing delivered is left to bill. Sydney dates.
+     */
+    public function nextInvoiceOn(): ?CarbonImmutable
+    {
+        $billables = app(Billables::class);
+        $due = $billables->delivered()->filter(fn (DueOrder $order): bool => $order->billableFrom() !== null)->keyBy(fn (DueOrder $order): int => (int) $order->order->order_id);
+
+        if ($due->isEmpty()) {
+            return null;
+        }
+
+        // One read of every delivered order's lines and one ledger read for them all, not a pair per order.
+        $lines = OrderLine::query()->whereIn('order_id', $due->keys())->get();
+        $ledger = $billables->ledger($lines->pluck('id')->map(fn (mixed $id): int => (int) $id)->all());
+        $earliest = null;
+
+        foreach ($lines as $line) {
+            $have = $ledger[$line->id];
+            $from = $due[(int) $line->order_id]->billableFrom();
+
+            if ($from !== null && ($earliest === null || $from->lessThan($earliest)) && $billables->targetUnits($line) - $have['draft'] - $have['sent'] - $have['written_off'] > 0) {
+                $earliest = $from;
+            }
+        }
+
+        if ($earliest === null) {
+            return null;
+        }
+
+        $today = CarbonImmutable::now(self::ZONE)->startOfDay();
+
+        return $earliest->greaterThan($today) ? $earliest : $today;
     }
 
     /** The date the live version was published, d/m/Y (Sydney), or null before the first one. */

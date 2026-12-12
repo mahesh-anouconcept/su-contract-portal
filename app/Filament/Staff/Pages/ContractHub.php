@@ -25,6 +25,7 @@ use App\Models\Membership;
 use App\Models\OrderDetail;
 use App\Models\UserInvitation;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Textarea;
 use Filament\Pages\Page;
@@ -203,7 +204,7 @@ class ContractHub extends Page implements HasTable
      */
     public static function trail(?string $contract): ?array
     {
-        $found = $contract !== null && ctype_digit($contract) ? StaffContracts::find((int) $contract) : null;
+        $found = $contract === null ? null : (ctype_digit($contract) ? StaffContracts::find((int) $contract) : StaffContracts::findBySlug($contract));
 
         return $found === null ? null : ['label' => 'Contracts', 'url' => ContractList::getUrl(), 'current' => $found->name];
     }
@@ -219,11 +220,11 @@ class ContractHub extends Page implements HasTable
         $tabs = ['overview' => ['label' => 'Overview', 'url' => null]];
 
         if (AccountsPage::canAccess()) {
-            $tabs['people'] = ['label' => 'Accounts & people', 'url' => null];
+            $tabs['people'] = ['label' => 'People', 'url' => null];
         }
 
         foreach ([
-            'catalogue' => ['Catalogue & prices', ContractCatalogue::canAccess()],
+            'catalogue' => ['Catalogue and prices', ContractCatalogue::canAccess()],
             'allowances' => ['Allowances', AllowanceSetup::canAccess() || PeopleAllowances::canAccess()],
             'orders' => ['Orders', OrdersDesk::canAccess()],
             'invoices' => ['Invoices', InvoicesPage::canAccess()],
@@ -247,6 +248,7 @@ class ContractHub extends Page implements HasTable
             'people' => Membership::query()->where('is_recipient', false)->whereNull('left_on')->whereNull('deactivated_at')->count(),
             'catalogue' => ContractProduct::query()->count(),
             'orders' => OrderDetail::query()->count(),
+            'addresses' => Account::query()->whereNotNull('address_line_one')->count(),
         ]);
     }
 
@@ -273,27 +275,28 @@ class ContractHub extends Page implements HasTable
         ]);
     }
 
-    /** @return list<Action> */
+    /** @return list<Action|ActionGroup> */
     protected function getHeaderActions(): array
     {
-        return [
-            Action::make('togglePin')
-                ->label(fn (): string => $this->isPinned() ? 'Unpin' : 'Pin')
-                ->icon(fn (): string => $this->isPinned() ? 'heroicon-s-star' : 'heroicon-o-star')->color('gray')
-                ->tooltip(fn (): string => $this->isPinned() ? 'Remove this contract from your sidebar' : 'Pin this contract to your sidebar')
-                ->action(function (): void {
-                    $pinned = $this->isPinned();
-                    $done = Outcome::run(function () use ($pinned): void {
-                        $staff = StaffContracts::signedIn() ?? throw new AuthorizationException('You don’t have permission to do that.');
-                        $pinned ? app(StaffPins::class)->unpin($staff, $this->contract()) : app(StaffPins::class)->pin($staff, $this->contract());
-                    }, $pinned ? 'Contract unpinned' : 'Contract pinned');
+        $pin = Action::make('togglePin')
+            ->label(fn (): string => $this->isPinned() ? 'Unpin' : 'Pin')
+            ->icon(fn (): string => $this->isPinned() ? 'heroicon-s-star' : 'heroicon-o-star')->color('gray')
+            ->tooltip(fn (): string => $this->isPinned() ? 'Remove this contract from your sidebar' : 'Pin this contract to your sidebar')
+            ->action(function (): void {
+                $pinned = $this->isPinned();
+                $done = Outcome::run(function () use ($pinned): void {
+                    $staff = StaffContracts::signedIn() ?? throw new AuthorizationException('You don’t have permission to do that.');
+                    $pinned ? app(StaffPins::class)->unpin($staff, $this->contract()) : app(StaffPins::class)->pin($staff, $this->contract());
+                }, $pinned ? 'Contract unpinned' : 'Contract pinned');
 
-                    if ($done) {
-                        $this->redirect(static::getUrl(['contract' => $this->contract()->slug]));
-                    }
-                }),
+                if ($done) {
+                    $this->redirect(static::getUrl(['contract' => $this->contract()->slug]));
+                }
+            });
+
+        return [
             Action::make('previewPortal')
-                ->label('Preview portal')->icon('heroicon-m-eye')->color('gray')
+                ->label('Preview portal')->icon('heroicon-o-eye')->color('gray')
                 ->visible(fn (): bool => $this->portalUrl() !== null)
                 ->url(fn (): ?string => $this->portalUrl())->openUrlInNewTab(),
             Action::make('guidedSetup')
@@ -301,11 +304,11 @@ class ContractHub extends Page implements HasTable
                 ->visible(fn (): bool => ContractSetup::canAccess() && $this->contract()->status === ContractStatus::Draft)
                 ->url(fn (): string => ContractSetup::getUrl(['contract' => $this->contract()->slug])),
             Action::make('editRules')
-                ->label('Edit rules')->icon('heroicon-m-pencil-square')->color('gray')
+                ->label('Edit rules')->icon('heroicon-o-pencil-square')->color('gray')
                 ->visible(fn (): bool => ContractBuilder::canAccess())
                 ->url(fn (): string => ContractBuilder::getUrl(['contract' => $this->contract()->slug])),
-            $this->importAction(),
-            $this->invitePeopleAction(),
+            $this->invitePeopleAction()->icon('heroicon-o-envelope'),
+            ActionGroup::make([$pin, $this->importAction()])->label('More actions')->icon('heroicon-m-ellipsis-horizontal')->color('gray')->iconButton(),
         ];
     }
 
@@ -429,8 +432,6 @@ class ContractHub extends Page implements HasTable
                 'name' => (string) $admin->user?->name,
                 'pending' => $admin->user?->getAttribute('activated_at') === null,
             ])->all(),
-            'people' => Membership::query()->where('is_recipient', false)->whereNull('left_on')->whereNull('deactivated_at')->count(),
-            'accounts' => Account::query()->count(),
             'contract' => $contract,
             'attention' => $this->attention($staff, $cards),
             'canInvite' => self::permits(ClientInvitations::STAFF_PERMISSION),
