@@ -37,7 +37,7 @@ class RecentActivity extends Widget
                 ...$row,
                 'initials' => InitialsAvatarProvider::initials($row['actor']),
                 'rest' => Str::startsWith($row['text'], $row['actor']) ? Str::after($row['text'], $row['actor']) : ' '.$row['text'],
-            ], app(StaffDashboardFigures::class)->recentActivity($this->period())),
+            ], app(StaffDashboardFigures::class)->recentActivity($this->period(), null, 5)),
             'all' => StaffActivityLog::getUrl(),
         ];
     }

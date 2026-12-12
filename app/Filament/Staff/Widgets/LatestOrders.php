@@ -33,7 +33,7 @@ class LatestOrders extends Widget
     #[Override]
     protected function getViewData(): array
     {
-        $orders = app(StaffDashboardFigures::class)->latestOrders($this->period());
+        $orders = app(StaffDashboardFigures::class)->latestOrders($this->period(), null, 5);
 
         return [
             'rows' => $orders->map(fn (OrderDetail $order): array => [
