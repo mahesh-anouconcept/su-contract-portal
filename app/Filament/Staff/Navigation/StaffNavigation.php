@@ -2,6 +2,7 @@
 
 namespace App\Filament\Staff\Navigation;
 
+use App\Auth\PanelAccess;
 use App\Filament\Staff\Pages\ContractList;
 use App\Filament\Staff\Pages\InvoicesPage;
 use App\Filament\Staff\Pages\OrderApprovalsPage;
@@ -70,7 +71,7 @@ final class StaffNavigation
         }
 
         $item = NavigationItem::make($label)
-            ->url(is_subclass_of($page, Resource::class) ? $page::getUrl('index') : $page::getUrl())
+            ->url(is_subclass_of($page, Resource::class) ? $page::getUrl('index', panel: PanelAccess::STAFF_PANEL) : $page::getUrl(panel: PanelAccess::STAFF_PANEL))
             ->icon(StaffIcon::svg($icon))
             ->isActiveWhen(fn (): bool => request()->routeIs(array_map(fn (string $route): string => 'filament.lunar.'.$route, $routes)));
 
