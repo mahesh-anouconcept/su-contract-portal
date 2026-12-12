@@ -243,7 +243,8 @@ it('refuses a bad price or cost, and a price or cost change without the permissi
     Livewire::test(EditProduct::class, ['record' => $product->getRouteKey()])
         ->fillForm(['price' => 'abc'])->call('save')->assertNotified('Product not saved');
     Livewire::test(EditProduct::class, ['record' => $product->getRouteKey()])
-        ->fillForm(['cost' => '1.234'])->call('save')->assertNotified('Product not saved');
+        ->fillForm(['name' => 'Renamed polo', 'cost' => '1.234'])->call('save')->assertNotified('Product not saved');
+    expect($product->fresh()->translateAttribute('name'))->toBe('Polo');
     expect($variants['Teal S']->fresh()->basePriceCents())->toBe(4200)->and($product->fresh()->cost_cents)->toBeNull();
 
     foreach ([['Update:Product'], ['Update:ProductVariant']] as $only) {

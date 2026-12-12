@@ -23,6 +23,7 @@ use Filament\Schemas\Components\Component;
 use Filament\Support\Enums\Width;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\HtmlString;
 use Illuminate\Validation\ValidationException;
@@ -114,8 +115,13 @@ class EditProduct extends EditRecord
         $data['collection_ids'] = $record->collections()->pluck((new Collection)->getQualifiedKeyName())->map(fn (mixed $id): int => (int) $id)->all();
 
         return Outcome::saving(function () use ($record, $data): Model {
-            $saved = app(ProductWrites::class)->update($record, $data);
-            $this->savePricing($saved, $data['price'] ?? null, $data['cost'] ?? null);
+            // One transaction: a refused price or cost leaves the title, status and type unsaved too.
+            $saved = DB::transaction(function () use ($record, $data): Product {
+                $saved = app(ProductWrites::class)->update($record, $data);
+                $this->savePricing($saved, $data['price'] ?? null, $data['cost'] ?? null);
+
+                return $saved;
+            });
             $this->screen = null;
 
             return $saved;
