@@ -66,7 +66,7 @@ trait PublishesContract
                 $this->enterContract();
 
                 if ($by instanceof Staff) {
-                    $published = Outcome::run(fn () => app(ContractPublisher::class)->publish((string) $data['effective_on'], AllowanceMode::from((string) $data['allowance_mode']), $by, $this->publishSeen), 'Contract published. Held invitations were sent.');
+                    $published = Outcome::run(fn () => app(ContractPublisher::class)->publish((string) $data['effective_on'], AllowanceMode::from((string) $data['allowance_mode']), $by, $this->publishSeen), 'Contract published');
                     $this->missing = null;
                     $this->enterContract();
 

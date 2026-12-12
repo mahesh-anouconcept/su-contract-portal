@@ -115,7 +115,7 @@ final class SetupOverview
             'problems' => $problems,
             'done' => $done,
             'total' => count($all),
-            'percent' => count($all) === 0 ? 0 : (int) floor($done * 100 / count($all)),
+            'percent' => (int) floor($done * 100 / max(1, count($all))),
             'held' => $this->held(),
             'published' => $published,
         ];

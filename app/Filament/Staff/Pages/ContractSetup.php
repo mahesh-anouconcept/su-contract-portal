@@ -187,8 +187,7 @@ class ContractSetup extends Page
         $this->enterContract();
         $state = $this->getSchema('form')?->getState() ?? [];
         $parts = app(ContractParts::class);
-        $part = ContractPart::query()->where('part', ContractPartName::BasicInfo->value)->first();
-        $blocks = $part?->blocks ?? [];
+        $blocks = $this->basicInfoBlocks();
         $set = function (string $type, array $values) use (&$blocks): void {
             foreach ($blocks as $index => $block) {
                 if ($block['type'] === $type) {
@@ -214,11 +213,18 @@ class ContractSetup extends Page
         Outcome::run(fn () => app(ClientInvitations::class)->cancelHeld($this->openContract(), $membershipId, $this->staff()), 'Held invitation cancelled');
     }
 
+    /** @return list<array{type: string, key: string, data: array<string, mixed>}> */
+    private function basicInfoBlocks(): array
+    {
+        $part = ContractPart::query()->where('part', ContractPartName::BasicInfo->value)->first();
+
+        return $part === null ? [] : $part->blocks;
+    }
+
     /** @return array<string, mixed> */
     private function clientState(): array
     {
-        $blocks = ContractPart::query()->where('part', ContractPartName::BasicInfo->value)->first()?->blocks ?? [];
-        $data = array_column($blocks, 'data', 'type');
+        $data = array_column($this->basicInfoBlocks(), 'data', 'type');
 
         return [
             'client_name' => $data['client_details']['client_name'] ?? $this->contract()->client_name,
