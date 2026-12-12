@@ -14,17 +14,21 @@ use App\Filament\Auth\AuditedAppAuthentication;
 use App\Filament\Auth\Login;
 use App\Filament\Auth\RequestPasswordReset;
 use App\Filament\Auth\ResetPassword;
+use App\Filament\Auth\SetUpAuthenticator;
+use App\Filament\Auth\SignedOutResponse;
 use App\Filament\Client\Pages\AcceptTerms;
 use App\Filament\Client\Pages\MyDetails;
 use App\Filament\Client\Pages\PrivacyNotice;
 use App\Http\Controllers\ActingStopController;
 use App\Http\Controllers\ShopMediaController;
+use App\Http\Controllers\SignedOutController;
 use App\Http\Middleware\ClientPanelAccess;
 use App\Http\Middleware\RequireTermsAccepted;
 use App\Http\Middleware\UsePanelGuard;
 use App\Support\ContractContext;
 use App\Support\FeatureManifests;
 use App\Support\ShellTheme;
+use Filament\Auth\Http\Responses\Contracts\LogoutResponse;
 use Filament\FontProviders\LocalFontProvider;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -51,6 +55,9 @@ class ClientPanelProvider extends PanelProvider
 {
     public function boot(): void
     {
+        // Both panels end sign-out on the "You were signed out" page (Figma 27:175).
+        $this->app->bind(LogoutResponse::class, SignedOutResponse::class);
+
         // The session version at sign-in, so deactivation ends every session signed in before it.
         Event::listen(SignedIn::class, static function (SignedIn $login): void {
             if ($login->guard === 'web') {
@@ -116,6 +123,7 @@ class ClientPanelProvider extends PanelProvider
             ->font(ShellTheme::FONT, provider: LocalFontProvider::class)
             ->viteTheme(ShellTheme::PORTAL_THEME)
             ->login(Login::class)
+            ->routes(fn () => Route::get('/signed-out', SignedOutController::class)->name('auth.signed-out'))
             // Each feature declares its own pages and resources in app/Features.
             ->pages(array_keys($features->clientPages()))
             ->authenticatedRoutes(function (): void {
@@ -148,11 +156,19 @@ class ClientPanelProvider extends PanelProvider
                     ? view('filament.client.address-banner', ['url' => MyDetails::getUrl()])->render()
                     : '';
             })
-            ->renderHook(PanelsRenderHook::FOOTER, fn (): string => view('filament.client.brand-footer', ['brand' => $this->brand()])->render())
+            // The brand panel and sign-in notes of Figma 27:205 and 27:258, for people who are not signed in.
+            ->renderHook(PanelsRenderHook::SIMPLE_LAYOUT_START, fn (): string => filament()->auth()->check() ? '' : view('filament.auth.brand-panel', [
+                'brand' => $this->brand(),
+                'logoUrl' => $this->brand()->logoPath === null ? null : $this->logoUrl(),
+            ])->render())
+            ->renderHook(PanelsRenderHook::AUTH_LOGIN_FORM_AFTER, fn (): string => view('filament.auth.client-signin-note')->render())
+            ->renderHook(PanelsRenderHook::AUTH_PASSWORD_RESET_REQUEST_FORM_AFTER, fn (): string => view('filament.auth.reset-note')->render())
+            // The brand panel already names the contract and its help on the pages before sign-in.
+            ->renderHook(PanelsRenderHook::FOOTER, fn (): string => filament()->auth()->check() ? view('filament.client.brand-footer', ['brand' => $this->brand()])->render() : '')
             ->resources(array_keys($features->clientResources()))
             ->databaseNotifications()
             ->passwordReset(RequestPasswordReset::class, ResetPassword::class)
-            ->multiFactorAuthentication(AuditedAppAuthentication::make()->recoverable(), isRequired: true)
+            ->multiFactorAuthentication(AuditedAppAuthentication::make()->recoverable(), SetUpAuthenticator::class, isRequired: true)
             ->middleware([UsePanelGuard::class], isPersistent: true)
             ->middleware([
                 EncryptCookies::class,

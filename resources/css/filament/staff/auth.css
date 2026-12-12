@@ -48,6 +48,7 @@
 }
 
 .fi-simple-header-heading {
+    text-align: left;
     font-size: 24px;
     line-height: 32px;
     font-weight: 600;
@@ -57,6 +58,7 @@
 
 .fi-simple-header-subheading {
     margin-top: 20px;
+    text-align: left;
     font-size: 13px;
     line-height: 18px;
     color: var(--text-secondary);
@@ -129,4 +131,274 @@
     height: 16px;
     flex-shrink: 0;
     margin-top: 1px;
+}
+
+/* A 44 px icon tile above the heading (Figma 26:49, 27:133, 27:175). */
+.su-auth-icon {
+    display: flex;
+    width: 44px;
+    height: 44px;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 0;
+    border-radius: 12px;
+    background-color: var(--brand-subtle);
+    color: var(--brand-primary);
+}
+
+.su-auth-icon svg {
+    width: 22px;
+    height: 22px;
+}
+
+/* The one-time code step (Figma 26:49): six boxes, no extra callout, no field label. */
+.fi-simple-main:has(#multiFactorChallengeForm) .su-auth-callout {
+    display: none;
+}
+
+#multiFactorChallengeForm .fi-fo-field-label-col {
+    display: none;
+}
+
+.fi-simple-main .fi-one-time-code-input-ctn {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.fi-simple-main .fi-one-time-code-input-digit {
+    width: 100%;
+    height: 52px;
+    padding: 0;
+    border: 1px solid var(--gray-300);
+    border-radius: 8px;
+    background-color: var(--bg-surface);
+    text-align: center;
+    font-size: 24px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+}
+
+.fi-simple-main .fi-one-time-code-input-digit:focus {
+    border-color: var(--blue-500, #3a6ff0);
+    outline: 2px solid rgb(58 111 240 / 0.25);
+    outline-offset: 0;
+}
+
+.su-auth-callout + .su-auth-callout {
+    margin-top: 12px;
+}
+
+.su-auth-eyebrow {
+    display: block;
+    margin-bottom: 8px;
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 600;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: var(--text-tertiary);
+}
+
+.su-auth-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 20px;
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 500;
+    color: var(--text-link, var(--blue-700, #2451c2));
+}
+
+.su-auth-back svg {
+    width: 14px;
+    height: 14px;
+}
+
+.fi-simple-main .fi-fo-field-label-required-mark {
+    display: none;
+}
+
+/* Expired links: the amber tint of the status palette (amber 50 and 700). */
+.su-auth-icon.su-auth-icon-warn {
+    background-color: #fdf3e1;
+    color: #a15c07;
+}
+
+/*
+ * The code step (Figma 26:49, 27:258) puts "Use a recovery code instead" under the button. Filament
+ * renders it inside the code field, above the button, so the wrappers between them step aside
+ * (display: contents) and the form orders its parts: boxes, button, link.
+ */
+#multiFactorChallengeForm {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+#multiFactorChallengeForm div:not(.fi-one-time-code-input-ctn):not(.fi-ac) {
+    display: contents;
+}
+
+#multiFactorChallengeForm .fi-fo-field-label-col {
+    display: none !important;
+}
+
+#multiFactorChallengeForm .fi-ac {
+    order: 2;
+}
+
+#multiFactorChallengeForm .fi-link {
+    order: 3;
+    align-self: flex-start;
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 500;
+    color: var(--text-link, var(--blue-700, #2451c2));
+}
+
+/* Password strength hint (Figma 26:560): four bars and a word. A hint only; the server decides. */
+.su-strength {
+    display: grid;
+    gap: 8px;
+    margin-top: -4px;
+}
+
+.su-strength-bars {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+}
+
+.su-strength-bars i {
+    display: block;
+    height: 3px;
+    border-radius: 2px;
+    background-color: var(--gray-200, #e4e7ec);
+}
+
+.su-strength-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--text-tertiary);
+}
+
+.su-strength-label {
+    font-weight: 500;
+}
+
+.su-strength[data-level='1'] .su-strength-bars i:nth-child(-n + 1) { background-color: #d92d20; }
+.su-strength[data-level='1'] .su-strength-label { color: #b42318; }
+.su-strength[data-level='2'] .su-strength-bars i:nth-child(-n + 2) { background-color: #f79009; }
+.su-strength[data-level='2'] .su-strength-label { color: #a15c07; }
+.su-strength[data-level='3'] .su-strength-bars i:nth-child(-n + 3) { background-color: #2f9e55; }
+.su-strength[data-level='3'] .su-strength-label { color: #1f7a42; }
+.su-strength[data-level='4'] .su-strength-bars i:nth-child(-n + 4) { background-color: #2f9e55; }
+.su-strength[data-level='4'] .su-strength-label { color: #1f7a42; }
+
+.su-hint {
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--text-tertiary);
+}
+
+/* Who invited you (Figma 27:133). */
+.su-inviter {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 20px;
+    padding: 12px;
+    border-radius: 10px;
+    background-color: color-mix(in srgb, var(--primary-600, var(--brand-primary)) 9%, #ffffff);
+    color: var(--primary-700, var(--brand-primary));
+    font-size: 13px;
+    line-height: 18px;
+}
+
+.su-inviter-badge {
+    flex-shrink: 0;
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 500;
+}
+
+.su-terms-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--text-primary);
+}
+
+/* Terms and privacy text on the invitation page: two quiet, expandable sections above the tick. */
+.su-terms { display: grid; gap: 8px; }
+.su-legal {
+    border: 1px solid var(--border-default);
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 13px;
+    line-height: 18px;
+}
+.su-legal summary { cursor: pointer; font-weight: 500; color: var(--text-primary); }
+.su-legal .sf-prose { max-height: 240px; overflow-y: auto; margin-top: 8px; color: var(--text-secondary, inherit); }
+.su-legal h3 { font-weight: 600; margin-top: 8px; }
+
+/* The authenticator set-up modal (Figma 26:86): a framed QR code, the key in a quiet box, six code boxes, recovery codes as chips. */
+.fi-modal-window img[alt] {
+    padding: 8px;
+    border: 1px solid var(--border-default);
+    border-radius: 12px;
+    background-color: #ffffff;
+}
+
+.fi-modal-window .fi-sc-text.fi-copyable {
+    padding: 10px 12px;
+    border: 1px solid var(--border-default);
+    border-radius: 8px;
+    background-color: var(--bg-subtle);
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text-primary);
+}
+
+.fi-modal-window .fi-one-time-code-input-ctn {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.fi-modal-window .fi-one-time-code-input-digit {
+    width: 100%;
+    height: 52px;
+    padding: 0;
+    border: 1px solid var(--gray-300);
+    border-radius: 10px;
+    text-align: center;
+    font-size: 24px;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.fi-modal-window .fi-sc-unordered-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    list-style: none;
+    padding: 0;
+}
+
+.fi-modal-window .fi-sc-unordered-list > li {
+    padding: 10px 12px;
+    border-radius: 8px;
+    background-color: var(--bg-subtle);
+    text-align: center;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text-primary);
 }

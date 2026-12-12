@@ -70,6 +70,19 @@ final readonly class ContractBrand
         return Storage::disk('local')->get($this->logoPath);
     }
 
+    /** True when the main colour is light enough that dark text reads better on it (WCAG relative luminance). */
+    public function isLight(): bool
+    {
+        $linear = static function (string $pair): float {
+            $channel = hexdec($pair) / 255;
+
+            return $channel <= 0.03928 ? $channel / 12.92 : (($channel + 0.055) / 1.055) ** 2.4;
+        };
+        $hex = ltrim($this->primary, '#');
+
+        return 0.2126 * $linear(substr($hex, 0, 2)) + 0.7152 * $linear(substr($hex, 2, 2)) + 0.0722 * $linear(substr($hex, 4, 2)) > 0.4;
+    }
+
     public function hasHelp(): bool
     {
         return $this->helpName !== null || $this->helpEmail !== null || $this->helpPhone !== null;

@@ -1,0 +1,185 @@
+/*
+ * Client sign-in, password and invitation pages (Figma "09 Auth & sign-in", frames 27:66 to 27:258):
+ * the contract's brand panel (600 px, main colour) beside a 400 px form. The panel is added by a
+ * render hook; Filament's own `fi-simple-*` classes stay the hooks for everything else.
+ * Auth only: nothing here touches a signed-in page.
+ */
+.fi-simple-layout:has(> .su-split-brand) {
+    display: grid;
+    min-height: 100dvh;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    align-items: stretch;
+    justify-content: normal;
+    gap: 0;
+    padding: 0;
+    background-color: var(--bg-surface);
+    font-family: var(--font-sans);
+}
+
+@media (min-width: 1024px) {
+    .fi-simple-layout:has(> .su-split-brand) {
+        grid-template-columns: 600px minmax(0, 1fr);
+        grid-template-rows: 1fr;
+    }
+}
+
+.su-split-brand {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 32px;
+    padding: 24px;
+    background-color: var(--su-split-bg, var(--navy-800));
+    color: #ffffff;
+}
+
+@media (min-width: 1024px) {
+    .su-split-brand {
+        padding: 56px;
+    }
+}
+
+.su-split-brand-light {
+    color: var(--gray-900);
+}
+
+.su-split-brand-top {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.su-split-mark {
+    display: flex;
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border-radius: 10px;
+    background-color: #ffffff;
+    color: var(--su-split-bg, var(--navy-800));
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 600;
+}
+
+.su-split-mark img {
+    max-width: 32px;
+    max-height: 32px;
+    object-fit: contain;
+}
+
+.su-split-name {
+    display: block;
+    font-size: 15px;
+    line-height: 22px;
+    font-weight: 600;
+}
+
+.su-split-sub {
+    display: block;
+    font-size: 12px;
+    line-height: 16px;
+    opacity: 0.8;
+}
+
+.su-split-welcome {
+    display: none;
+}
+
+@media (min-width: 1024px) {
+    .su-split-welcome {
+        display: block;
+    }
+}
+
+.su-split-welcome h2 {
+    font-size: 30px;
+    line-height: 36px;
+    font-weight: 600;
+    letter-spacing: -0.5px;
+}
+
+.su-split-welcome p {
+    margin-top: 14px;
+    font-size: 14px;
+    line-height: 20px;
+    opacity: 0.85;
+}
+
+.su-split-welcome ul {
+    margin-top: 14px;
+    display: grid;
+    gap: 10px;
+    font-size: 14px;
+    line-height: 20px;
+}
+
+.su-split-welcome li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.su-split-tick {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+}
+
+.su-split-foot {
+    display: none;
+    font-size: 12px;
+    line-height: 16px;
+    opacity: 0.8;
+}
+
+@media (min-width: 1024px) {
+    .su-split-foot {
+        display: block;
+    }
+}
+
+/* The form side: no card, 400 px wide, centred in the white half. */
+.fi-simple-layout:has(> .su-split-brand) .fi-simple-main-ctn {
+    display: flex;
+    max-width: none;
+    align-items: center;
+    justify-content: center;
+    padding: 32px 24px;
+}
+
+.fi-simple-layout:has(> .su-split-brand) .fi-simple-main {
+    max-width: 400px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background-color: transparent;
+    box-shadow: none;
+}
+
+.su-auth-note {
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--text-secondary);
+}
+
+/* Sign-in step and code step each show their own note. */
+.fi-simple-main:has(#multiFactorChallengeForm) .su-auth-signin-only,
+.fi-simple-main:not(:has(#multiFactorChallengeForm)) .su-auth-code-only {
+    display: none;
+}
+
+/* Invitation pages (Figma 27:66, 27:133): the page is not Livewire, so the form side is a plain column. */
+.su-invite-eyebrow {
+    margin-bottom: 8px;
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 600;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: var(--primary-600, var(--text-tertiary));
+}
