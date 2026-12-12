@@ -3,15 +3,16 @@
 namespace App\Filament\Client\Pages;
 
 use App\Filament\Client\Pages\Concerns\ChecksShopAccess;
+use App\Filament\Client\Shell\AllowanceMeter;
 use App\Filament\Outcome;
 use App\Lunar\Cart\ContractCart;
 use App\Lunar\Storefront;
-use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Panel;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Livewire\Attributes\Locked;
 use Override;
@@ -46,6 +47,9 @@ class ProductPage extends Page
 
     public ?int $imageId = null;
 
+    /** The colour whose sizes are shown (Figma 33:259); null when the product has no colour option. */
+    public ?string $colour = null;
+
     public static function getRoutePath(Panel $panel): string
     {
         return '/shop/products/{productId}';
@@ -61,6 +65,7 @@ class ProductPage extends Page
         }
 
         $this->variantId = count($found['variants']) === 1 ? $found['variants'][0]['id'] : null;
+        $this->colour = $found['variants'][0]['colour'] ?? null;
         $this->imageId = $found['images'][0] ?? null;
     }
 
@@ -69,9 +74,16 @@ class ProductPage extends Page
         return app(Storefront::class)->product($this->product)['name'];
     }
 
+    /** The page draws its own breadcrumbs and heading (Figma 33:211). */
+    #[Override]
+    public function getHeading(): string|Htmlable
+    {
+        return '';
+    }
+
     public function getBreadcrumbs(): array
     {
-        return [Shop::getUrl() => 'Shop'];
+        return [];
     }
 
     public function chooseVariant(int $variantId): void
@@ -79,6 +91,20 @@ class ProductPage extends Page
         // Only a size of this product counts; anything else the browser sends is dropped.
         $found = collect(app(Storefront::class)->product($this->product)['variants'])->firstWhere('id', $variantId);
         $this->variantId = $found === null ? null : $variantId;
+    }
+
+    public function chooseColour(string $colour): void
+    {
+        // Only a colour of this product counts; the chosen size is dropped when it is not in that colour.
+        $variants = collect(app(Storefront::class)->product($this->product)['variants']);
+
+        if ($variants->contains('colour', $colour)) {
+            $this->colour = $colour;
+
+            if (($variants->firstWhere('id', $this->variantId)['colour'] ?? null) !== $colour) {
+                $this->variantId = null;
+            }
+        }
     }
 
     public function chooseImage(int $mediaId): void
@@ -108,11 +134,6 @@ class ProductPage extends Page
         );
     }
 
-    protected function getHeaderActions(): array
-    {
-        return [Action::make('cart')->label('View cart')->icon('heroicon-m-shopping-cart')->color('gray')->url(CartPage::getUrl())];
-    }
-
     #[Override]
     public function content(Schema $schema): Schema
     {
@@ -120,11 +141,15 @@ class ProductPage extends Page
         $product = $shop->product($this->product);
         $chosen = collect($product['variants'])->firstWhere('id', $this->variantId);
         $cover = $chosen === null ? null : $shop->cover((int) $chosen['id'], $this->quantity);
+        $meter = $cover === null ? null : app(AllowanceMeter::class)->for(self::me());
 
         return $schema->components([View::make('filament.shop.product')->viewData([
             'product' => $product,
             'chosen' => $chosen,
             'cover' => $cover,
+            'meter' => $meter,
+            'shopUrl' => Shop::getUrl(),
+            'cartUrl' => CartPage::getUrl(),
         ])]);
     }
 }

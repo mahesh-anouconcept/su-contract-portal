@@ -139,3 +139,43 @@
 /* The help and terms footer sits on the same 40 px grid as the content. */
 .sf-footer { padding: 16px 40px 24px; font-size: 12px; line-height: 16px; color: var(--text-tertiary); }
 .sf-footer a { color: var(--text-secondary); }
+
+/* Product page (33:180). */
+.pt-crumbs { display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 18px; color: var(--text-tertiary); }
+.pt-crumbs a { color: var(--text-link); text-decoration: none; }
+.pt-crumbs .is-current { color: var(--text-secondary); }
+.pt-detail { display: flex; align-items: flex-start; gap: 48px; }
+.pt-gallery { display: flex; flex: none; flex-direction: column; gap: 12px; width: 620px; }
+.pt-gallery__main { display: flex; align-items: center; justify-content: center; height: 560px; border-radius: 16px; background: var(--bg-subtle); overflow: hidden; }
+.pt-gallery__main img { width: 100%; height: 100%; object-fit: cover; }
+.pt-gallery__thumbs { display: flex; gap: 12px; }
+.pt-thumb { display: flex; flex: 1 1 0%; align-items: center; justify-content: center; min-width: 1px; height: 110px; padding: 0; border: 1px solid var(--border-default); border-radius: 10px; background: var(--bg-subtle); overflow: hidden; cursor: pointer; }
+.pt-thumb[aria-pressed='true'] { border: 2px solid var(--brand-primary); }
+.pt-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.pt-buy { display: flex; flex: 1 1 0%; flex-direction: column; gap: 20px; min-width: 0; }
+.pt-display { margin: 0; font-size: 30px; line-height: 36px; font-weight: 600; letter-spacing: -0.6px; color: var(--text-primary); }
+.pt-priceline { display: flex; align-items: center; gap: 10px; }
+.pt-price { font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -0.4px; }
+.pt-body { margin: 0; font-size: 14px; line-height: 20px; color: var(--text-secondary); }
+.pt-label { margin: 0; font-size: 13px; line-height: 18px; font-weight: 500; color: var(--text-primary); }
+.pt-swatches { display: flex; gap: 10px; }
+.pt-swatch { display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 1px solid var(--border-default); border-radius: 18px; background: transparent; cursor: pointer; }
+.pt-swatch span { width: 26px; height: 26px; border-radius: 13px; }
+.pt-swatch[aria-pressed='true'] { border: 2px solid var(--brand-primary); }
+.pt-sizes { display: flex; gap: 8px; }
+.pt-size { display: flex; flex: 1 1 0%; max-width: 92px; flex-direction: column; align-items: center; justify-content: center; min-width: 1px; height: 52px; padding: 0; border: 1px solid var(--border-default); border-radius: 10px; background: var(--bg-surface); color: var(--text-primary); font-size: 13px; line-height: 18px; font-weight: 500; cursor: pointer; }
+.pt-size[aria-pressed='true'] { border: 2px solid var(--brand-primary); background: var(--brand-subtle); color: var(--brand-subtle-fg); }
+.pt-size__note { font-size: 12px; line-height: 16px; color: var(--text-tertiary); }
+.pt-size__note.is-low { color: var(--status-warning-fg); }
+.pt-size.is-out { background: var(--bg-subtle); color: var(--text-tertiary); cursor: not-allowed; }
+.pt-size.is-out .pt-size__name { text-decoration: line-through; }
+.pt-add { display: flex; align-items: center; gap: 12px; }
+.pt-qty { display: flex; align-items: center; border: 1px solid var(--border-default); border-radius: 10px; background: var(--bg-surface); }
+.pt-qty button, .pt-qty span { display: flex; align-items: center; justify-content: center; width: 40px; height: 44px; padding: 0; border: 0; background: transparent; font-size: 15px; line-height: 22px; font-weight: 600; letter-spacing: -0.1px; color: var(--text-secondary); cursor: pointer; }
+.pt-qty span { font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: 0; color: var(--text-primary); cursor: default; }
+.pt-who { display: flex; flex-direction: column; gap: 8px; padding: 14px; border: 1px solid var(--border-default); border-radius: 12px; background: var(--bg-surface); }
+.pt-who__row { display: flex; justify-content: space-between; font-size: 13px; line-height: 18px; color: var(--text-secondary); }
+.pt-who__row span:last-child { color: var(--text-primary); }
+.pt-who__row .is-strong { font-weight: 500; }
+.pt-who__note { margin: 0; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--text-tertiary); }
+.pt-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

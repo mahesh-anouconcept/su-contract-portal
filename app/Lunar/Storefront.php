@@ -110,7 +110,7 @@ final class Storefront
     /**
      * One product of this contract, with its sizes and pictures.
      *
-     * @return array{id: int, name: string, description: string, images: list<int>, variants: list<Variant>}
+     * @return array{id: int, name: string, description: string, images: list<int>, variants: list<Variant>, category: array{id: int, name: string}|null}
      *
      * @throws ModelNotFoundException
      */
@@ -137,6 +137,7 @@ final class Storefront
             'description' => $this->plain($product),
             'images' => array_column($this->catalogue->mediaOf($id), 'id'),
             'variants' => $rows,
+            'category' => ($collection = $product->collections()->orderBy('lunar_collections.id')->first()) === null ? null : ['id' => (int) $collection->getKey(), 'name' => (string) ($collection->translateAttribute('name') ?? 'Category')],
         ];
     }
 
