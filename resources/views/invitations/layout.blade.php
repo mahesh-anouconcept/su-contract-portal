@@ -10,6 +10,9 @@
     $isClient = filament()->getId() === \App\Auth\PanelAccess::CLIENT_PANEL;
     $context = app(\App\Support\ContractContext::class);
     $contract = $isClient && $context->has() ? $context->contract() : null;
+    if ($contract !== null) {
+        app(\App\Branding\ClientTheme::class)->apply($contract); // the contract's colour on the buttons, as on the sign-in page
+    }
     $brand = \App\Branding\ContractBrand::for($contract);
     $logoUrl = $contract !== null && $brand->logoPath !== null ? app(\App\Branding\SignInBrand::class)->logoUrl($contract) : null;
 @endphp
