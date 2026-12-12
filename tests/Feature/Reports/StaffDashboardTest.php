@@ -12,6 +12,7 @@ use App\Filament\Staff\Widgets\SalesByContractChart;
 use App\Filament\Staff\Widgets\StaffDashboardHeader;
 use App\Filament\Staff\Widgets\TopProducts;
 use App\Filament\Staff\Widgets\WhoPaid;
+use App\Lunar\InitialsAvatarProvider;
 use App\Lunar\LockedDashboard;
 use App\Models\OrderDetail;
 use App\Models\Scopes\ContractScope;
@@ -353,5 +354,86 @@ describe('top products, recent activity and contract health', function () {
         $row = collect(app(StaffDashboardFigures::class)->contractHealth(DashboardPeriod::from('30d')))->firstWhere('id', $this->a->id);
 
         expect($row['progress'])->toBeIn([25, 50, 75, 100])->and($row['progress'])->toBeGreaterThanOrEqual(50);
+    });
+});
+
+/*
+ * Figma fidelity pass: the day-by-day trend behind the sparklines and the sales chart, the "vs prior" figures,
+ * refunds under the chart and the shell's brand block and initials avatar.
+ */
+describe('the trend behind the sparklines and the sales chart', function () {
+    it('totals only contract A for staff limited to A, both for a super admin, nothing for staff with no contracts', function () {
+        approveBoth($this);
+        $period = DashboardPeriod::from('30d');
+        $figures = app(StaffDashboardFigures::class);
+
+        signedIn(limitedStaff(dashboardPerms(), [$this->a]));
+        $a = $figures->trend($period);
+        $kpisA = $figures->kpis($period);
+
+        expect($a['dates'])->toHaveCount(30)->and($a['labels'])->toHaveCount(30)
+            ->and(array_sum($a['orders']))->toBe($kpisA['orders']['count'])->toBe(1)
+            ->and(abs(array_sum($a['sales']) - $kpisA['sales']['cents']))->toBeLessThanOrEqual(30)
+            ->and(array_sum($a['sales']))->toBeGreaterThan(0);
+
+        expect(array_sum(app(StaffDashboardFigures::class)->trend(DashboardPeriod::from('30d', null, null, (string) $this->b->id))['orders']))->toBe(1);
+
+        $this->flushSession();
+        signedIn(superAdmin());
+        $both = $figures->trend($period);
+        expect(array_sum($both['orders']))->toBe(2)->and(array_sum($both['sales']))->toBeGreaterThan(array_sum($a['sales']));
+
+        $this->flushSession();
+        signedIn(limitedStaff(dashboardPerms()));
+        $none = $figures->trend($period);
+        expect(array_sum($none['orders']))->toBe(0)->and(array_sum($none['sales']))->toBe(0);
+    });
+
+    it('buckets by month past about two months, with whole cents', function () {
+        signedIn(superAdmin());
+        $trend = app(StaffDashboardFigures::class)->trend(DashboardPeriod::from('fy'));
+
+        expect($trend['dates'][0])->toMatch('#^\d{4}-\d{2}$#')
+            ->and($trend['sales'])->each->toBeInt();
+    });
+
+    it('gives the previous range’s figures with the change, and the refunds already netted off', function () {
+        approveBoth($this);
+        signedIn(superAdmin());
+        DB::table('order_details')->where('order_id', $this->w['orderB'])->update(['created_at' => now()->subDays(45)]);
+        $kpis = app(StaffDashboardFigures::class)->kpis(DashboardPeriod::from('30d'));
+
+        expect($kpis['orders']['previous'])->toBe(1)->and($kpis['sales']['previous_cents'])->toBeGreaterThan(0);
+
+        refundOn($this->a, $this->w['orderA'], 500, RefundStatus::Done);
+        expect(app(StaffDashboardFigures::class)->whoPaid(DashboardPeriod::from('30d'))['refunded'])->toBe(500);
+    });
+
+    it('draws the chart and sparklines as SVG with no chart script, and names the person in recent activity', function () {
+        approveBoth($this);
+        signedIn(superAdmin());
+
+        $chart = Livewire::test(SalesByContractChart::class)->assertSee('Sales over time')->assertSee('Prior period')->assertSee('Refunds')->html();
+        expect($chart)->toContain('<path d="M')->not->toContain('<canvas');
+
+        Livewire::test(KpiCards::class)->assertSee('prior 30 days')->assertSeeHtml('<svg');
+
+        $row = app(StaffDashboardFigures::class)->recentActivity(DashboardPeriod::from('30d'))[0];
+        expect($row['text'])->toStartWith($row['actor']);
+    });
+});
+
+describe('the shell', function () {
+    it('shows the brand block and an initials avatar, never an outside avatar service', function () {
+        signedIn(superAdmin(['first_name' => 'Priya', 'last_name' => 'Nair']));
+
+        $this->get('/admin')->assertOk()
+            ->assertSee('Contract portal · Staff')
+            ->assertSee('data:image/svg+xml;base64,', false)
+            ->assertDontSee('gravatar.com', false);
+
+        expect(InitialsAvatarProvider::initials('Priya  Nair'))->toBe('PN')
+            ->and(InitialsAvatarProvider::initials('Cher'))->toBe('C')
+            ->and(InitialsAvatarProvider::initials(''))->toBe('?');
     });
 });

@@ -1,26 +1,34 @@
 <x-filament-widgets::widget>
-    <div class="rounded-xl border border-gray-200 bg-white shadow-sm dark:border-white/10 dark:bg-gray-900" data-test="contract-health">
-        <div class="flex items-center justify-between border-b border-gray-200 p-4 dark:border-white/10">
-            <div>
-                <h2 class="text-base font-semibold text-gray-900 dark:text-white">Contract health</h2>
-                <p class="text-xs text-gray-500">Soonest ending first</p>
-            </div>
-            <a href="{{ $all }}" class="text-sm text-primary-600">All contracts</a>
-        </div>
-        <div class="overflow-x-auto"><table class="w-full text-left text-sm">
-            <thead class="text-xs text-gray-500">
-                <tr><th class="px-4 py-2">Contract</th><th class="px-2 py-2">Set-up</th><th class="px-2 py-2">Ends</th>@if ($showWaiting)<th class="px-2 py-2 text-right">Waiting</th>@endif @if ($showOverdue)<th class="px-4 py-2 text-right">Overdue</th>@endif</tr>
+    <div class="su-card" data-test="contract-health">
+        @include('filament.staff.dashboard.card-head', ['title' => 'Contract health', 'caption' => 'Live contracts and contracts being set up, soonest ending first', 'link' => $all, 'linkLabel' => 'All contracts'])
+        <div class="overflow-x-auto"><table class="w-full text-left">
+            <thead class="su-caption border-y border-(--border-subtle) bg-(--bg-subtle)">
+                <tr><th class="px-5 py-2.5 font-medium">Contract</th><th class="px-2 py-2.5 font-medium">Set-up</th>@if ($showWaiting)<th class="px-4 py-2.5 text-right font-medium">Waiting</th>@endif @if ($showOverdue)<th class="px-4 py-2.5 text-right font-medium">Overdue</th>@endif<th class="px-4 py-2.5 font-medium">Status</th></tr>
             </thead>
-            <tbody class="divide-y divide-gray-100 dark:divide-white/5">
+            <tbody>
                 @forelse ($rows as $row)
-                    <tr data-contract="{{ $row['id'] }}">
-                        <td class="px-4 py-2"><div class="font-medium text-gray-900 dark:text-white">{{ $row['name'] }}</div><div class="mt-1 flex"><x-filament::badge size="sm" :color="$row['status']->color()">{{ $row['status']->label() }}</x-filament::badge></div></td>
-                        <td class="px-2 py-2" data-progress="{{ $row['progress'] }}"><div class="h-1.5 w-14 rounded-full bg-gray-100"><div class="h-1.5 rounded-full bg-primary-600" style="width: {{ (int) $row['progress'] }}%"></div></div><span class="text-xs text-gray-500">{{ $row['progress'] }}%</span></td>
-                        <td class="whitespace-nowrap px-2 py-2 text-gray-600"><div>{{ $row['ends_on']?->format('d/m/Y') ?? 'No end date' }}</div>@if ($row['days_left'] !== null && $row['days_left'] >= 0)<div class="text-xs text-gray-500">{{ $row['days_left'] }} days left</div>@endif</td>
-                        @if ($showWaiting)<td class="px-2 py-2 text-right">{{ $row['waiting'] }}</td>@endif @if ($showOverdue)<td class="px-4 py-2 text-right">{{ $row['overdue'] }}</td>@endif
+                    <tr class="border-b border-(--border-subtle) last:border-b-0" data-contract="{{ $row['id'] }}">
+                        <td class="px-5 py-[11px]">
+                            <div class="flex items-center gap-2.5">
+                                <span class="flex size-7 shrink-0 items-center justify-center rounded-[7px] text-xs leading-4 font-medium text-white" style="background-color: {{ $row['colour'] }}" aria-hidden="true">{{ $row['initials'] }}</span>
+                                <div class="min-w-0">
+                                    <p class="su-small-strong truncate">{{ $row['name'] }}</p>
+                                    <p class="su-caption whitespace-nowrap">@if ($row['ends_on'])Ends {{ $row['ends_on']->format('d/m/Y') }}@if ($row['days_left'] !== null && $row['days_left'] >= 0) · {{ $row['days_left'] }} days left @endif @else No end date @endif</p>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="px-2 py-[11px]" data-progress="{{ $row['progress'] }}">
+                            <div class="flex items-center gap-2">
+                                <div class="su-track h-1.5 w-16"><span @class(['bg-(--status-success-dot)' => $row['progress'] >= 100, 'bg-(--status-warning-dot)' => $row['progress'] < 100]) style="width: {{ (int) $row['progress'] }}%"></span></div>
+                                <span class="text-xs leading-4 font-medium text-(--text-secondary)">{{ $row['progress'] }}%</span>
+                            </div>
+                        </td>
+                        @if ($showWaiting)<td class="px-4 py-[11px] text-right text-[13px] leading-[18px] text-(--text-primary)">{{ $row['waiting'] }}</td>@endif
+                        @if ($showOverdue)<td class="px-4 py-[11px] text-right text-[13px] leading-[18px] text-(--text-primary)">{{ $row['overdue'] }}</td>@endif
+                        <td class="px-4 py-[11px]"><span class="su-pill su-tone-{{ $row['tone'] }}">{{ $row['status']->label() }}</span></td>
                     </tr>
                 @empty
-                    <tr><td class="px-4 py-6 text-center text-gray-500" colspan="5">No contracts to show.</td></tr>
+                    <tr><td class="su-small px-5 py-6 text-center" colspan="5">No contracts to show.</td></tr>
                 @endforelse
             </tbody>
         </table></div>
