@@ -69,12 +69,16 @@ final class ContractVersions
      * they were placed under, and the new version's audit trail names the version it copies.
      * Only a version of the current contract can be copied.
      *
+     * @internal Call ContractPublisher::rollBack(): it runs the publish checks and releases held invitations.
+     *
      * @param  string  $effectiveOn  a date (Y-m-d) in Australia/Sydney, today or later
      * @param  string|null  $reason  why staff rolled back; kept in the audit entry
      */
     public function rollBackTo(ContractVersion $target, string $effectiveOn, Staff $by, ?string $reason = null): ContractVersion
     {
         return DB::transaction(function () use ($target, $effectiveOn, $by, $reason): ContractVersion {
+            // A roll back publishes a new version, so it needs both permissions. Call it through ContractPublisher::rollBack(), which re-checks the old snapshot first.
+            StaffActor::require($by, self::PUBLISH_PERMISSION);
             $actor = StaffActor::require($by, self::ROLL_BACK_PERMISSION);
             $contract = Contract::query()->whereKey($this->context->id())->lockForWrite()->firstOrFail();
 

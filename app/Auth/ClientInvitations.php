@@ -44,6 +44,7 @@ final class ClientInvitations
     public function inviteNew(string $name, string $email, int $accountId, int $roleId, Membership $by): Membership
     {
         return DB::transaction(function () use ($name, $email, $accountId, $roleId, $by): Membership {
+            $this->lockContract();
             $membership = $this->access->addPerson($name, $email, $accountId, $roleId, $by);
             $this->send($membership, createdBy: $by);
 
@@ -55,6 +56,7 @@ final class ClientInvitations
     public function resend(Membership $target, Membership $by): void
     {
         DB::transaction(function () use ($target, $by): void {
+            $this->lockContract();
             [$actor, $locked] = $this->access->lockActorAndTarget($by, $target, ClientPermissions::INVITE_PEOPLE);
             $this->send($locked, createdBy: $actor);
         });
@@ -228,6 +230,9 @@ final class ClientInvitations
      */
     private function send(Membership $membership, ?Membership $createdBy, ?Staff $staff = null, ?UserInvitation $replacing = null): void
     {
+        // Lock order everywhere: contract, then membership, then invitation (the same as a publish releasing held invitations).
+        // The contract lock also makes "is this contract still unpublished?" below safe against a publish running now.
+        $this->lockContract();
         $locked = Membership::query()->whereKey($membership->getKey())->lockForWrite()->firstOrFail();
         $user = User::query()->findOrFail($locked->user_id);
 
@@ -275,6 +280,12 @@ final class ClientInvitations
         $user->notify(new ClientInvited($this->context->id(), $url, $this->context->contract()->name));
     }
 
+    /** Takes the contract row lock, the same one ContractPublisher takes. Safe to call again in one transaction. */
+    private function lockContract(): void
+    {
+        Contract::query()->whereKey($this->context->id())->lockForWrite()->firstOrFail();
+    }
+
     /**
      * True while the contract in context has no published version. Every invitation made now is
      * saved as held, with no email, and ContractPublisher releases it with the first publish.
@@ -299,8 +310,16 @@ final class ClientInvitations
         $contractName = $this->context->contract()->name;
         $sends = [];
 
-        foreach (UserInvitation::query()->held()->lockForWrite()->get() as $invitation) {
-            $membership = Membership::query()->whereKey($invitation->membership_id)->lockForWrite()->first();
+        // Contract lock is held by the caller. Then membership, then invitation, as send() does.
+        foreach (UserInvitation::query()->held()->pluck('id') as $invitationId) {
+            $held = UserInvitation::query()->whereKey($invitationId)->first();
+            $membership = $held === null ? null : Membership::query()->whereKey($held->membership_id)->lockForWrite()->first();
+            $invitation = $held === null ? null : UserInvitation::query()->held()->whereKey($invitationId)->lockForWrite()->first();
+
+            if ($invitation === null) {
+                continue; // released or revoked since we looked
+            }
+
             $user = $membership === null ? null : User::query()->find($membership->user_id);
 
             if ($membership === null || $user === null || $membership->is_recipient || $membership->left_on !== null

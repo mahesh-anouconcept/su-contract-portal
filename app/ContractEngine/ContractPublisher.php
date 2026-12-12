@@ -100,6 +100,34 @@ final class ContractPublisher
     }
 
     /**
+     * Rolls back to an older version: the same checks as a publish run on the old snapshot, so a
+     * version that went stale (a product that left the contract, a removed approver) is refused
+     * with the same refusal. A success releases held invitations exactly as a publish does.
+     * Needs both RollBack:Contract and Publish:Contract.
+     *
+     * @param  string  $effectiveOn  a Sydney date (Y-m-d), today or later
+     *
+     * @throws ContractRulesRefused
+     */
+    public function rollBack(ContractVersion $target, string $effectiveOn, Staff $by, ?string $reason = null): ContractVersion
+    {
+        return DB::transaction(function () use ($target, $effectiveOn, $by, $reason): ContractVersion {
+            StaffActor::require($by, ContractVersions::PUBLISH_PERMISSION);
+            StaffActor::require($by, ContractVersions::ROLL_BACK_PERMISSION);
+            Contract::query()->whereKey($this->context->id())->lockForWrite()->firstOrFail();
+
+            $source = ContractVersion::query()->whereKey($target->getKey())->first()
+                ?? throw new ContractRulesRefused('That version isn’t one of this contract’s.');
+
+            $this->recheckFrozen($source->snapshot['parts'] ?? []);
+            $version = $this->versions->rollBackTo($source, $effectiveOn, $by, $reason);
+            app(ClientInvitations::class)->releaseHeld();
+
+            return $version;
+        });
+    }
+
+    /**
      * Runs every block's own rules and checks again on the stored data, so a version can never freeze a
      * block that went stale after it was saved (for example a decoration price for a product
      * that has since left the contract).
@@ -124,14 +152,44 @@ final class ContractPublisher
             }
         }
 
+        $this->recheckAcrossBlocks($parts);
+
+        return $parts;
+    }
+
+    /**
+     * The checks a publish runs that depend on today's contract, run on an old frozen snapshot: each
+     * block's own cross-checks (a product that has left the contract is refused), then the rules
+     * across blocks. The block rules are not run again: a snapshot is already tidied and was valid when it was frozen.
+     *
+     * @param  array<string, Blocks>  $parts
+     *
+     * @throws ContractRulesRefused
+     */
+    private function recheckFrozen(array $parts): void
+    {
+        foreach ($parts as $name => $blocks) {
+            foreach ($blocks as $block) {
+                $this->registry->find(ContractPartName::from($name), $block['type'])->check($block['data']);
+            }
+        }
+
+        $this->recheckAcrossBlocks($parts);
+    }
+
+    /**
+     * @param  array<string, Blocks>  $parts
+     *
+     * @throws ContractRulesRefused
+     */
+    private function recheckAcrossBlocks(array $parts): void
+    {
         $data = $this->dataByType($parts);
         $this->refuseChargesTheShopCannotMakeYet($data);
 
         if (($data['who_pays']['payer_model'] ?? null) === 'person' && ($data['approval']['mode'] ?? null) === 'over_allocation_only') {
             throw new ContractRulesRefused('When the person pays for everything, “only orders past the allowance” has no meaning. In Approval, choose one of: '.collect(ApprovalBlock::MODES)->except('over_allocation_only')->implode('; ').'.');
         }
-
-        return $parts;
     }
 
     /**

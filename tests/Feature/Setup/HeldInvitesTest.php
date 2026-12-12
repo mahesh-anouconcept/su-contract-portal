@@ -55,6 +55,14 @@ function publishSetUp(): void
     app(ContractPublisher::class)->publish(now('Australia/Sydney')->toDateString(), AllowanceMode::NextReset, test()->staff, app(ContractParts::class)->stateToken());
 }
 
+/** A version written through ContractVersions, which skips the publish checks, as an older release could have. */
+function staleVersion(Closure $change): ContractVersion
+{
+    $first = ContractVersion::query()->orderBy('number')->firstOrFail();
+
+    return app(ContractVersions::class)->publish($change($first->snapshot['parts']), $first->snapshot['windows'], now('Australia/Sydney')->toDateString(), AllowanceMode::NextReset, test()->staff);
+}
+
 function sentTo(string $email): int
 {
     return Notification::sent(User::query()->where('email', $email)->firstOrFail(), ClientInvited::class)->count();
@@ -218,7 +226,7 @@ describe('roll back and required blocks', function () {
         app(ContractPublisher::class)->publish(now('Australia/Sydney')->toDateString(), AllowanceMode::NextReset, $this->staff, app(ContractParts::class)->stateToken());
         $super = signedIn(staffWith([...HELD_STAFF, ContractVersions::ROLL_BACK_PERMISSION]));
 
-        $new = app(ContractVersions::class)->rollBackTo($first, now('Australia/Sydney')->toDateString(), $super);
+        $new = app(ContractPublisher::class)->rollBack($first, now('Australia/Sydney')->toDateString(), $super);
 
         expect($new->number)->toBe(3)->and($new->snapshot)->toBe($first->snapshot)
             ->and($first->fresh()->only(['number', 'snapshot', 'effective_from']))->toEqual($before)
@@ -231,12 +239,71 @@ describe('roll back and required blocks', function () {
         $first = ContractVersion::query()->firstOrFail();
         $without = signedIn(staffWith(HELD_STAFF));
 
-        expect(fn () => app(ContractVersions::class)->rollBackTo($first, now('Australia/Sydney')->toDateString(), $without))->toThrow(AuthorizationException::class);
+        expect(fn () => app(ContractPublisher::class)->rollBack($first, now('Australia/Sydney')->toDateString(), $without))->toThrow(AuthorizationException::class);
+
+        $rollBackOnly = signedIn(staffWith(['ViewAny:Contract', 'ViewAny:ContractVersion', ContractVersions::ROLL_BACK_PERMISSION]));
+        expect(fn () => app(ContractPublisher::class)->rollBack($first, now('Australia/Sydney')->toDateString(), $rollBackOnly))->toThrow(AuthorizationException::class);
+        expect(ContractVersion::query()->count())->toBe(1);
 
         $other = Contract::factory()->create();
         $foreign = inContract($other, fn () => publishContractVersion());
         $with = signedIn(staffWith([...HELD_STAFF, ContractVersions::ROLL_BACK_PERMISSION]));
-        expect(fn () => app(ContractVersions::class)->rollBackTo($foreign, now('Australia/Sydney')->toDateString(), $with))->toThrow(ContractRulesRefused::class);
+        expect(fn () => app(ContractPublisher::class)->rollBack($foreign, now('Australia/Sydney')->toDateString(), $with))->toThrow(ContractRulesRefused::class);
+    });
+
+    it('refuses a roll back to a version whose approval rule no longer fits, with the publish refusal', function () {
+        publishSetUp();
+        $stale = staleVersion(function (array $parts): array {
+            foreach ($parts['payments'] as $i => $block) {
+                $parts['payments'][$i]['data']['payer_model'] = 'person';
+            }
+            foreach ($parts['ordering'] as $i => $block) {
+                if ($block['type'] === 'approval') {
+                    $parts['ordering'][$i]['data'] = ['mode' => 'over_allocation_only', 'expiry_days' => 14, 'over_allocation_approver' => 'su'];
+                }
+            }
+
+            return $parts;
+        });
+        $count = ContractVersion::query()->count();
+        $super = signedIn(staffWith([...HELD_STAFF, ContractVersions::ROLL_BACK_PERMISSION]));
+
+        expect(fn () => app(ContractPublisher::class)->rollBack($stale, now('Australia/Sydney')->toDateString(), $super))
+            ->toThrow(ContractRulesRefused::class, 'only orders past the allowance')
+            ->and(ContractVersion::query()->count())->toBe($count);
+    });
+
+    it('refuses a roll back to a version that carries a product no longer in the contract', function () {
+        publishSetUp();
+        $stale = staleVersion(function (array $parts): array {
+            $parts['products_prices'][] = ['type' => 'decoration', 'key' => 'decoration_x', 'data' => [
+                'decorations' => [['key' => 'k1', 'name' => 'Logo', 'position' => 'left_chest', 'method' => 'embroidery', 'artwork_ref' => null]],
+                'applies' => [['product_id' => 987654, 'decoration' => 'Logo', 'mandatory' => false, 'price_cents' => 0]],
+                'lead_time_days' => 0, 'no_change_of_mind_returns' => false, 'employer_always_pays' => false,
+            ]];
+
+            return $parts;
+        });
+        $count = ContractVersion::query()->count();
+        $super = signedIn(staffWith([...HELD_STAFF, ContractVersions::ROLL_BACK_PERMISSION]));
+
+        expect(fn () => app(ContractPublisher::class)->rollBack($stale, now('Australia/Sydney')->toDateString(), $super))
+            ->toThrow(ContractRulesRefused::class, 'Decoration can only be set for products in this contract')
+            ->and(ContractVersion::query()->count())->toBe($count);
+    });
+
+    it('releases held invitations after a successful roll back, once', function () {
+        publishSetUp();
+        $first = ContractVersion::query()->firstOrFail();
+        // Simulate an invite left held after a publish (the lost-invite case): roll back must release it.
+        $pat = heldPerson();
+        UserInvitation::query()->where('membership_id', $pat->id)->update(['held_until_publish' => true]);
+        Notification::fake();
+        $super = signedIn(staffWith([...HELD_STAFF, ContractVersions::ROLL_BACK_PERMISSION]));
+
+        app(ContractPublisher::class)->rollBack($first, now('Australia/Sydney')->toDateString(), $super);
+
+        expect(UserInvitation::query()->held()->count())->toBe(0)->and(sentTo('pat@example.test'))->toBe(1);
     });
 
     it('marks required blocks and refuses removing a saved one on the server', function () {
@@ -246,5 +313,20 @@ describe('roll back and required blocks', function () {
         expect($registry->find(ContractPartName::Payments, 'who_pays')->isRequired())->toBeTrue()
             ->and($registry->find(ContractPartName::Payments, 'custom_fields')->isRequired())->toBeFalse()
             ->and(fn () => saveBuilderPart('payments', [], $this->staff))->toThrow(ContractRulesRefused::class, 'required');
+    });
+});
+
+describe('invitations racing a publish', function () {
+    it('sends at once for a contract that is already live, and holds then releases for a draft', function () {
+        $draftHeld = heldPerson('draft@example.test');
+        expect(UserInvitation::query()->held()->where('membership_id', $draftHeld->id)->count())->toBe(1)->and(sentTo('draft@example.test'))->toBe(0);
+
+        publishSetUp();
+        expect(UserInvitation::query()->held()->count())->toBe(0)->and(sentTo('draft@example.test'))->toBe(1);
+
+        $live = heldPerson('live@example.test');
+        expect(UserInvitation::query()->held()->where('membership_id', $live->id)->count())->toBe(0)
+            ->and(UserInvitation::query()->usable()->where('membership_id', $live->id)->count())->toBe(1)
+            ->and(sentTo('live@example.test'))->toBe(1);
     });
 });

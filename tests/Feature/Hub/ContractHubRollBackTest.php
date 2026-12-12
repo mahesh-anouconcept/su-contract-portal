@@ -8,7 +8,7 @@ use App\Models\ContractVersion;
 use Filament\Facades\Filament;
 use Livewire\Livewire;
 
-const ROLLBACK_PERMISSIONS = ['ViewAny:Contract', 'ViewAny:ContractVersion', 'RollBack:Contract'];
+const ROLLBACK_PERMISSIONS = ['ViewAny:Contract', 'ViewAny:ContractVersion', 'RollBack:Contract', 'Publish:Contract'];
 
 function historyHub(Contract $contract)
 {
@@ -30,6 +30,9 @@ describe('roll back from the History tab', function () {
         historyHub($this->a)->assertSeeHtml("roll-back-{$this->a1->number}")->assertDontSeeHtml("roll-back-{$this->a2->number}");
 
         signedIn(staffWith(['ViewAny:Contract', 'ViewAny:ContractVersion']));
+        historyHub($this->a)->assertDontSeeHtml('roll-back-');
+
+        signedIn(staffWith(['ViewAny:Contract', 'ViewAny:ContractVersion', 'RollBack:Contract']));
         historyHub($this->a)->assertDontSeeHtml('roll-back-');
     });
 

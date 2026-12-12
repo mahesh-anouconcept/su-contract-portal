@@ -28,5 +28,8 @@ Every entry: what, why, who, how to reverse, how it is tested.
 
 ## Roll back a version (engine)
 
-- **What:** `ContractVersions::rollBackTo` publishes a copy of an old snapshot as the next version, audited as `rolled_back`. Permission `RollBack:Contract`. No screen yet.
-- **Tests:** `HeldInvitesTest`.
+- **What:** `ContractPublisher::rollBack` publishes a copy of an old snapshot as the next version, audited as `rolled_back`. It runs the publish checks that depend on today's contract on the old snapshot (a product that left the contract, the person-pays rule), under the same contract row lock. A success releases held invitations, as a publish does, after commit.
+- **Who:** both `RollBack:Contract` and `Publish:Contract`. The History tab button needs both.
+- **Step-up:** none. A roll back publishes a new version and is itself reversible, so it is a publish, not a "restore".
+- **Invitations:** `ClientInvitations::send()` locks the contract row first, so an invitation made while a first publish runs is either held and released by it, or sent at once. Lock order is contract, membership, invitation in both paths.
+- **Tests:** `HeldInvitesTest`, `ContractHubRollBackTest`.

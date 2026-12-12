@@ -8,6 +8,7 @@ use App\Auth\PanelAccess;
 use App\Auth\StaffContracts;
 use App\Branding\SignInBrand;
 use App\ContractEngine\AccountTree;
+use App\ContractEngine\ContractPublisher;
 use App\ContractEngine\ContractSetupProgress;
 use App\ContractEngine\ContractVersions;
 use App\ContractEngine\TimeWindows;
@@ -296,13 +297,13 @@ class ContractHub extends Page implements HasTable
     {
         return Action::make('rollBackVersion')
             ->label('Roll back to this version')->icon('heroicon-m-arrow-uturn-left')->color('gray')
-            ->authorize(fn (): bool => self::permits(ContractVersions::ROLL_BACK_PERMISSION))
+            ->authorize(fn (): bool => self::permits(ContractVersions::ROLL_BACK_PERMISSION) && self::permits(ContractVersions::PUBLISH_PERMISSION))
             ->requiresConfirmation()
             ->modalHeading(fn (array $arguments): string => 'Roll back to version '.$this->versionFor($arguments)->number.'?')
-            ->modalDescription('This publishes a copy of that version as a new version, starting today. Older versions and existing orders are not changed. Held invitations stay held or are sent as a normal publish would.')
+            ->modalDescription('This publishes a copy of that version as a new version, starting today. Older versions and existing orders are not changed. Held invitations are sent, as a normal publish sends them.')
             ->schema([Textarea::make('reason')->label('Reason')->required()->maxLength(500)->rows(3)])
             ->action(fn (array $arguments, array $data) => Outcome::run(
-                fn () => app(ContractVersions::class)->rollBackTo($this->versionFor($arguments), now(TimeWindows::ZONE)->format('Y-m-d'), $this->staff(), trim((string) preg_replace('/\p{Cc}/u', ' ', (string) $data['reason']))),
+                fn () => app(ContractPublisher::class)->rollBack($this->versionFor($arguments), now(TimeWindows::ZONE)->format('Y-m-d'), $this->staff(), trim((string) preg_replace('/\p{Cc}/u', ' ', (string) $data['reason']))),
                 'Rolled back: a new version is live from today',
             ));
     }
@@ -475,7 +476,7 @@ class ContractHub extends Page implements HasTable
             'text' => $links['text'],
             'items' => array_values(array_filter($links['items'], fn (array $item): bool => $item[1] !== null)),
             'versions' => $tab === 'history' ? ContractVersion::query()->with('publisher')->orderByDesc('number')->limit(10)->get() : null,
-            'canRollBack' => self::permits(ContractVersions::ROLL_BACK_PERMISSION),
+            'canRollBack' => self::permits(ContractVersions::ROLL_BACK_PERMISSION) && self::permits(ContractVersions::PUBLISH_PERMISSION),
             'liveId' => $tab === 'history' ? app(ContractVersions::class)->live()?->id : null,
         ];
     }
