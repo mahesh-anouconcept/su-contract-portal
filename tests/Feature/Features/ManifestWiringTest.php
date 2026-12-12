@@ -1,6 +1,7 @@
 <?php
 
 use App\Auth\StaffPermissions;
+use App\Lunar\StaffDashboard;
 use App\Support\FeatureManifests;
 use Filament\Facades\Filament;
 
@@ -13,7 +14,7 @@ use Filament\Facades\Filament;
 function onlyOurs(array $classes): array
 {
     // App\Lunar\StaffDashboard replaces Lunar's own dashboard page; it is not a feature page.
-    $ours = array_values(array_filter($classes, fn (string $class): bool => str_starts_with($class, 'App\\') && ! str_starts_with($class, 'App\\Lunar\\')));
+    $ours = array_values(array_filter($classes, fn (string $class): bool => str_starts_with($class, 'App\\') && $class !== StaffDashboard::class));
     sort($ours);
 
     return $ours;

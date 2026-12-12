@@ -61,7 +61,7 @@ it('refuses a wrong app code through /livewire/update and stays signed out', fun
     $this->assertGuest('staff');
 });
 
-it('refuses a wrong password through /livewire/update, and throttles repeated attempts', function () {
+it('refuses repeated wrong passwords through /livewire/update and counts them toward the account lock', function () {
     $staff = staffMember();
     RateLimiter::clear('livewire-rate-limiter:'.sha1(Login::class.'|authenticate|127.0.0.1'));
     [$snapshot, $token] = signInPage($this);
