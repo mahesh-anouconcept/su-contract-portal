@@ -15,7 +15,7 @@ use Lunar\Admin\Models\Staff;
  * Every value is plain text for escaped output.
  *
  * @phpstan-type Line array{label: string, quantity: int, payer: string, total: string, allowance: string|null}
- * @phpstan-type Event array{when: string, text: string}
+ * @phpstan-type Event array{when: string, text: string, at: int}
  */
 final class OrderSummary
 {
@@ -82,6 +82,7 @@ final class OrderSummary
 
         return array_map(fn (array $event): array => [
             'when' => $event['at']->timezone('Australia/Sydney')->format('j M Y g:ia'),
+            'at' => $event['at']->getTimestamp(),
             'text' => $event['text'],
         ], $events);
     }
