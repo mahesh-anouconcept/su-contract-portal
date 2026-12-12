@@ -3,19 +3,25 @@
 namespace App\Filament\Client\Pages;
 
 use App\Auth\ClientAccess;
+use App\Branding\ContractBrand;
 use App\ContractEngine\ContractRulesRefused;
 use App\ContractEngine\ContractVersions;
 use App\ContractEngine\DeliveryRules;
 use App\Enums\CheckoutFieldType;
+use App\Enums\DeliveryDestination;
+use App\Enums\Payer;
 use App\Filament\Client\Pages\Concerns\ChecksShopAccess;
 use App\Filament\Outcome;
 use App\Lunar\Cart\CartRefused;
+use App\Lunar\Cart\ContractCart;
+use App\Lunar\Models\CartLine;
 use App\Models\Membership;
 use App\Orders\Checkout;
 use App\Orders\CheckoutPreview;
 use App\Orders\OrderRefused;
 use App\Orders\OrderSummary;
 use App\Orders\WhoMayOrder;
+use App\Support\ContractContext;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -23,6 +29,8 @@ use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
@@ -95,9 +103,26 @@ class CheckoutPage extends Page
         return $people;
     }
 
+    /** The page draws its own heading (Figma 33:374). */
+    #[Override]
+    public function getHeading(): string|Htmlable
+    {
+        return '';
+    }
+
     public function getBreadcrumbs(): array
     {
-        return [CartPage::getUrl() => 'My cart'];
+        return [];
+    }
+
+    /** The bin on a line of the review. The line must be in this person's own cart (ContractCart checks it). */
+    public function removeLine(int $lineId): void
+    {
+        try {
+            Outcome::run(fn () => app(ContractCart::class)->remove($lineId), 'Removed from your cart');
+        } catch (ModelNotFoundException) {
+            // Already gone (another tab, or a double click): the page shows the current cart.
+        }
     }
 
     public function updatedWearerId(): void
@@ -161,15 +186,38 @@ class CheckoutPage extends Page
             $this->delivery = $choices[0]->needsAddress ? '' : $choices[0]->key;
         }
 
+        $cartLines = collect(app(ContractCart::class)->view()?->lines ?? [])->filter(fn ($line): bool => $line instanceof CartLine)->keyBy(fn (CartLine $line): int => (int) $line->purchasable_id);
+        $lines = $preview->lines ?? [];
+        $cents = fn (callable $keep): int => (int) array_sum(array_map(fn ($line): int => $keep($line) ? $line->lineTotalCents() : 0, $lines));
+        $destinations = array_map(fn ($choice): DeliveryDestination => $choice->destination, $choices);
+
         return $schema->components([View::make('filament.shop.checkout')->viewData([
+            'brandName' => ContractBrand::for(app(ContractContext::class)->contract())->name,
+            'split' => [
+                'allowance' => $cents(fn ($line): bool => $line->payer === Payer::Employer && $line->allowanceGroupId !== null),
+                'company' => $cents(fn ($line): bool => $line->payer === Payer::Employer && $line->allowanceGroupId === null),
+                'card' => $cents(fn ($line): bool => $line->payer !== Payer::Employer),
+            ],
+            'deliversTo' => $destinations !== [] && collect($destinations)->every(fn ($destination): bool => $destination === DeliveryDestination::Branch) ? 'Your contract delivers to your branch.' : 'Your contract sets where this order is delivered.',
+            'homeOffered' => in_array(DeliveryDestination::Person, $destinations, true),
             'people' => $people,
             'preview' => $preview,
             'problem' => $problem,
             'cartUrl' => CartPage::getUrl(),
-            'lines' => array_map(fn ($line): array => [
-                'name' => $line->label, 'quantity' => $line->quantity, 'covered' => $line->payer->value === 'employer',
-                'total' => OrderSummary::dollars($line->lineTotalCents()),
-            ], $preview->lines ?? []),
+            'lines' => collect($lines)->groupBy(fn ($line): string => $line->variantId === null ? 'p'.$line->productId : 'v'.$line->variantId)->map(function ($group) use ($cartLines): array {
+                $first = $group->first();
+                $part = fn (callable $keep): int => (int) $group->filter($keep)->sum(fn ($line): int => $line->lineTotalCents());
+
+                return [
+                    'name' => $first->label,
+                    'quantity' => (int) $group->sum('quantity'),
+                    'total' => OrderSummary::dollars((int) $group->sum(fn ($line): int => $line->lineTotalCents())),
+                    'allowance' => $part(fn ($line): bool => $line->payer === Payer::Employer && $line->allowanceGroupId !== null),
+                    'company' => $part(fn ($line): bool => $line->payer === Payer::Employer && $line->allowanceGroupId === null),
+                    'card' => $part(fn ($line): bool => $line->payer !== Payer::Employer),
+                    'cartLine' => $first->variantId === null ? null : $cartLines->get($first->variantId)?->id,
+                ];
+            })->values()->all(),
             'totals' => $preview === null ? null : [
                 'employer' => OrderSummary::dollars($preview->totals['employer_cents']),
                 'card' => OrderSummary::dollars($preview->totals['card_cents']),
