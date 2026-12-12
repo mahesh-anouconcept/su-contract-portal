@@ -109,7 +109,7 @@ class ActingSessionRecord extends Page
     private function endReason(ActingSession $session): string
     {
         return match ($session->end_reason) {
-            null => 'Still open',
+            null => now()->greaterThanOrEqualTo($session->expires_at) ? 'Ended (expired)' : 'Still open',
             'staff_ended' => 'Ended by '.$this->staffName($session).' at '.$session->ended_at?->copy()->timezone('Australia/Sydney')->format('g:i a'),
             'expired' => 'Ended by the 30-minute limit',
             'staff_signed_out' => 'Ended when '.$this->staffName($session).' signed out',

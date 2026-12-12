@@ -90,6 +90,19 @@ final class ClientPanelAccess
             return redirect()->to($ended === null ? (string) Filament::getPanel(PanelAccess::STAFF_PANEL)->getUrl() : ActingOnBehalf::returnUrl($ended));
         }
 
+        // The staff member's own idle or 12-hour limit. The person is never signed out or touched
+        // here (their remember token and security log are not ours to change): the acting session
+        // ends, the whole browser session is dropped and the staff member signs in again.
+        if (SessionLimits::expired($request)) {
+            $acting->end($session, 'expired');
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            abort_if($request->hasHeader('X-Livewire'), 403);
+
+            return redirect()->guest((string) Filament::getPanel(PanelAccess::STAFF_PANEL)->getLoginUrl());
+        }
+
         if ($request->routeIs('filament.portal.auth.logout')) {
             $acting->end($session, 'staff_ended');
 

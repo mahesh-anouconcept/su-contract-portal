@@ -41,6 +41,10 @@ class EditRole extends EditRecord
             abort(404);
         }
 
+        if (! RoleResource::confirmActOnBehalfCode($record, $data)) {
+            throw new Halt;
+        }
+
         try {
             return app(StaffRoles::class)->saveRole($record, (string) $data['name'], $data['description'] ?? null, RoleResource::chosenPermissions($data), RoleResource::actor());
         } catch (StaffRoleRefused|AuthorizationException $refused) {

@@ -106,7 +106,7 @@ final class ActingOnBehalf
             return 'This person cannot be acted for: they are a leaver, deactivated, do not sign in, or their contract has ended.';
         }
 
-        if (Staff::query()->where('email', $user->getAttribute('email'))->exists()) {
+        if (Staff::query()->where('email', 'ilike', addcslashes((string) $user->getAttribute('email'), '\\%_'))->exists()) {
             return 'Staff members cannot be acted for.';
         }
 

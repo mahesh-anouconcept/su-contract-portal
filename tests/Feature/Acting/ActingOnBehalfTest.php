@@ -315,3 +315,39 @@ describe('what is refused while acting', function () {
         expect($w['userRole']->fresh()->name)->toBe('Renamed');
     });
 });
+
+describe('the staff member’s own session limits while acting', function () {
+    it('ends the acting session as expired, drops the browser session and leaves the person untouched', function (string $limit) {
+        $w = $this->w;
+        $user = User::query()->findOrFail($w['eastUser']->user_id);
+        $remember = $user->remember_token;
+        $version = $user->session_version;
+        $session = startActing($w['staff'], $w['eastUser']);
+        Auth::shouldUse('web');
+
+        // The acting limit (30 minutes) is longer than the shortened session limit, so only the staff limit passes.
+        config(['session.'.$limit => 5]);
+        $this->get('/')->assertOk();
+        $this->travel(10)->minutes();
+        Event::fake([Login::class]);
+        Notification::fake();
+
+        $this->get('/')->assertRedirect();
+
+        expect(storedSession($session)->end_reason)->toBe('expired')
+            ->and(Audit::withoutGlobalScope(ContractScope::class)->where('event', 'acting_ended')->count())->toBe(1)
+            ->and($user->fresh()->remember_token)->toBe($remember)->and($user->fresh()->session_version)->toBe($version)
+            ->and(Audit::withoutGlobalScope(ContractScope::class)->where('event', 'security_event')->count())->toBe(0);
+        Notification::assertNothingSentTo($user);
+    })->with(['idle' => ['lifetime'], 'absolute' => ['absolute_lifetime']]);
+});
+
+describe('the staff email check', function () {
+    it('refuses a person whose email matches a staff email in a different case', function () {
+        $w = $this->w;
+        $email = User::query()->find($w['eastUser']->user_id)->email;
+        Staff::factory()->create(['email' => strtoupper($email)]);
+
+        expect(ActingOnBehalf::refusalFor($w['staff'], $w['eastUser']->fresh()))->toBe('Staff members cannot be acted for.');
+    });
+});
