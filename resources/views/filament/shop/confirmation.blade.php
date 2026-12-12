@@ -11,8 +11,9 @@
             <div class="pt-row" style="gap:10px">
                 <h1 class="pt-h1">Order #{{ $summary['order_id'] }}</h1>
                 <span class="pt-badge {{ $state === \App\Enums\OrderState::Delivered ? 'pt-badge--success' : (in_array($state->value, ['awaiting_payment', 'awaiting_approval'], true) ? 'pt-badge--warning' : (in_array($state->value, ['cancelled', 'rejected'], true) ? 'pt-badge--danger' : 'pt-badge--neutral')) }}" data-test="order-state">@if ($state === \App\Enums\OrderState::Delivered)<span class="pt-i pt-i--check" aria-hidden="true"></span>@endif{{ $summary['state'] }}</span>
+                @if ($progress['returned_units'] > 0)<span class="pt-badge pt-badge--neutral" data-test="order-returned"><span class="pt-i pt-i--return" aria-hidden="true"></span>{{ $progress['returned_units'] }} {{ \Illuminate\Support\Str::plural('item', $progress['returned_units']) }} returned</span>@endif
             </div>
-            <p class="pt-sub">Placed {{ $placed }}@if ($summary['buyer'] !== $summary['wearer']) · for {{ $summary['wearer'] }}, placed by {{ $summary['buyer'] }}@endif</p>
+            <p class="pt-sub">Placed {{ $progress['delivered_on'] !== null ? \Illuminate\Support\Str::before($placed, ' at') : $placed }}@if ($progress['delivered_on'] !== null) · delivered{{ $place !== null ? ' to '.$place : '' }} on {{ $progress['delivered_on'] }}@endif @if ($summary['buyer'] !== $summary['wearer']) · for {{ $summary['wearer'] }}, placed by {{ $summary['buyer'] }}@endif</p>
         </div>
         @if ($canReturn)
             <a class="pt-btn pt-btn--secondary" href="{{ $returnsUrl }}"><span class="pt-i pt-i--return" aria-hidden="true"></span>Start a return</a>
@@ -85,15 +86,18 @@
             <section class="pt-card" aria-label="Items" data-test="order-items">
                 <h2 class="pt-h3 pt-card__title">Items · {{ count($summary['lines']) }}</h2>
                 @foreach ($summary['lines'] as $line)
-                    @php($split = preg_match('/^(.*?) \((.*)\)$/', $line['label'], $m) === 1 ? [$m[1], $m[2]] : [$line['label'], null])
+                    @php
+                        $split = preg_match('/^(.*?) \((.*)\)$/', $line['label'], $m) === 1 ? [$m[1], $m[2]] : [$line['label'], null];
+                        $back = $progress['line_notes'][$line['id']] ?? null;
+                    @endphp
                     <div class="pt-cartline" data-test="order-line">
                         <span class="pt-cartline__img" style="width:48px;height:48px"><span class="pt-i pt-i--package" aria-hidden="true"></span></span>
                         <div class="pt-cartline__text" style="gap:2px">
                             <span class="pt-cartline__name">{{ $split[0] }}</span>
-                            <span class="pt-cartline__meta">{{ $split[1] ?? ($line['allowance'] ?? ($line['payer'] === 'Employer' ? 'Paid by your employer' : 'Paid by card')) }}</span>
+                            <span class="pt-cartline__meta">{{ $split[1] ?? ($line['allowance'] ?? ($line['payer'] === 'Employer' ? 'Paid by your employer' : 'Paid by card')) }}@if ($back !== null) · returned {{ $back['on'] }}@if ($back['cents'] > 0), refunded {{ \App\Orders\OrderSummary::dollars($back['cents']) }}@endif @endif</span>
                         </div>
                         <span class="pt-sub">Qty {{ $line['quantity'] }}</span>
-                        <span class="pt-cartline__total">{{ $line['total'] }}</span>
+                        <span class="pt-cartline__total" @if ($back !== null && $back['units'] >= $line['quantity']) style="text-decoration:line-through" @endif>{{ $line['total'] }}</span>
                     </div>
                 @endforeach
             </section>
@@ -104,10 +108,10 @@
         <aside class="flex flex-col gap-5">
             <section class="pt-card pt-panel" aria-label="Progress" data-test="order-progress">
                 <h2 class="pt-h3">Progress</h2>
-                @forelse (array_reverse($summary['trail']) as $event)
+                @forelse ($progress['steps'] as $step)
                     <div class="pt-step">
                         <span class="pt-i pt-i--check-circle" aria-hidden="true"></span>
-                        <div><p class="pt-step__title">{{ preg_match('/^.+? to (.+?)(?:: .*)?$/', $event['text'], $moved) === 1 ? 'Moved to '.$moved[1] : $event['text'] }}</p><p class="pt-step__when">{{ $event['when'] }}</p></div>
+                        <div><p class="pt-step__title">{{ $step['title'] }}</p><p class="pt-step__when">{{ $step['detail'] !== null && $step['detail'] !== '' ? $step['detail'] : $step['when'] }}@if ($step['detail'] !== null && $step['detail'] !== '' && ! str_starts_with($step['detail'], substr($step['when'], 0, 10))) <br>{{ $step['when'] }}@endif</p></div>
                     </div>
                 @empty
                     <p class="pt-sub">Nothing has happened to this order yet.</p>
@@ -116,11 +120,19 @@
 
             <section class="pt-card pt-panel" style="gap:10px" aria-label="Who paid" data-test="order-paid">
                 <h2 class="pt-h3">Who paid</h2>
-                <div class="pt-who__row"><span>Paid by your employer</span><span>{{ $summary['employer_total'] }}</span></div>
+                @php
+                    $money = fn (int $cents): string => \App\Orders\OrderSummary::dollars($cents);
+                    $viaAllowance = collect($summary['lines'])->where('payer', 'Employer')->whereNotNull('allowance')->sum('cents');
+                    $employerOnly = collect($summary['lines'])->where('payer', 'Employer')->whereNull('allowance')->sum('cents');
+                    $cardPaid = max(0, $summary['card_cents'] - $progress['refunded_cents']);
+                @endphp
+                @if ($viaAllowance > 0)<div class="pt-who__row"><span>Your allowance</span><span>{{ $money($viaAllowance) }}</span></div>@endif
+                @if ($employerOnly > 0)<div class="pt-who__row"><span>{{ $brandName }} pays</span><span>{{ $money($employerOnly) }}</span></div>@endif
                 <div class="pt-who__row"><span>Your card</span><span>{{ $summary['card_total'] }}</span></div>
+                @if ($progress['refunded_cents'] > 0)<div class="pt-who__row"><span>Refunded to your card</span><span style="color:var(--status-danger-fg)">−{{ $money($progress['refunded_cents']) }}</span></div>@endif
                 <div class="pt-who__row"><span>GST included</span><span>{{ $summary['gst_total'] }}</span></div>
                 <div class="pt-rule"></div>
-                <div class="pt-sumrow is-total"><span>You paid</span><span>{{ $summary['card_total'] }}</span></div>
+                <div class="pt-sumrow is-total"><span>You paid</span><span>{{ $money($cardPaid) }}</span></div>
                 @if ($meter !== null)
                     <div class="pt-meter pt-meter--small">
                         <div class="pt-meter__row"><span>{{ $meter['label'] }}</span><span class="pt-spacer"></span><span>{{ $meter['left'] }} left of {{ $meter['total'] }}</span></div>

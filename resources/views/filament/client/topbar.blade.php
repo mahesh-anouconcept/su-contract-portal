@@ -12,7 +12,8 @@
 
         <ul class="pt-nav">
             @foreach ($navigation as $item)
-                <li><a href="{{ $item->getUrl() }}" @class(['pt-nav__item', 'is-active' => $item->isActive()]) @if ($item->isActive()) aria-current="page" @endif>{{ $item->getLabel() }}@if ($item->getBadge() !== null)<span class="pt-nav__badge">{{ $item->getBadge() }}</span>@endif</a></li>
+                @php($active = $item->isActive() || ($shopFlow && $item->getLabel() === 'Shop'))
+                <li><a href="{{ $item->getUrl() }}" @class(['pt-nav__item', 'is-active' => $active]) @if ($active) aria-current="page" @endif>{{ $item->getLabel() }}@if ($item->getBadge() !== null)<span class="pt-nav__badge">{{ $item->getBadge() }}</span>@endif</a></li>
             @endforeach
             @if ($more !== [])
                 <li>

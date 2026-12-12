@@ -430,7 +430,7 @@ describe('terms and privacy', function () {
     });
 });
 
-describe('the help footer', function () {
+describe('the help contact in the account menu', function () {
     it('shows the contract’s own contact, and not another contract’s', function () {
         $parts = orderRuleParts();
         $parts['delivery'] = contractParts(['branch'])['delivery'];
@@ -438,12 +438,12 @@ describe('the help footer', function () {
         publishSnapshotDirect($parts); // the builder has no help block yet, so this reads a version frozen below it
         ($this->openAs)($this->person, http: true);
 
-        $this->get('/')->assertOk()->assertSee('help@acme.example')->assertSee('1300 123 456')->assertSee('Mon to Fri, 9 to 5')->assertSee('Ask for Jo.')->assertSee('Terms of use')->assertSee('Privacy notice')
+        $this->get('/')->assertOk()->assertSee('help@acme.example')->assertSee('Terms of use')->assertSee('Privacy notice')
             ->assertSee('href="mailto:help@acme.example"', false); // "@" stays readable for mail clients
 
         $theirs = shopWorld();
         ($this->openAs)($theirs['eastUser'], http: true);
-        $this->get('/')->assertOk()->assertDontSee('help@acme.example')->assertSee('Contact your Southern Uniforms account manager');
+        $this->get('/')->assertOk()->assertDontSee('help@acme.example');
     });
 
     it('refuses a help block that is not a real contact', function () {

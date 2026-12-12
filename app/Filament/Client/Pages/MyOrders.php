@@ -8,8 +8,11 @@ use App\Filament\Concerns\RequestsReturns;
 use App\Filament\OrderScreens;
 use App\Filament\Outcome;
 use App\Models\Membership;
+use App\Models\OrderApproval;
 use App\Models\OrderDetail;
 use App\Models\OrderReturn;
+use App\Models\OrderReturnLine;
+use App\Models\Shipment;
 use App\Orders\OrderSummary;
 use App\Orders\OrderViews;
 use App\Orders\Reorder;
@@ -122,7 +125,7 @@ class MyOrders extends Page implements HasTable
                 TextColumn::make('order_id')->label('Order')->formatStateUsing(fn (int $state): string => '#'.$state)
                     ->description(fn (OrderDetail $record): ?string => self::sub($record)),
                 TextColumn::make('created_at')->label('Placed')->dateTime('d/m/Y', 'Australia/Sydney'),
-                TextColumn::make('items')->label('Items')->state(fn (OrderDetail $record): string => $record->lines->where('type', 'physical')->groupBy('description')->map(fn ($group, $name): string => ($group->sum('quantity') > 1 ? $group->sum('quantity').' × ' : '').$name)->implode(', '))->limit(48),
+                TextColumn::make('items')->label('Items')->state(fn (OrderDetail $record): string => $record->lines->where('type', 'physical')->groupBy(fn ($line): string => (string) preg_replace('/ \(.*\)$/', '', (string) $line->description))->map(fn ($group, $name): string => ($group->sum('quantity') > 1 ? $group->sum('quantity').' × ' : '').$name)->implode(', '))->limit(48),
                 TextColumn::make('total')->label('Total')->state(fn (OrderDetail $record): string => OrderSummary::dollars($record->employer_total_cents + $record->card_total_cents))->alignEnd(),
                 TextColumn::make('card_total_cents')->label('You paid')->formatStateUsing(fn (int $state): string => OrderSummary::dollars($state))->alignEnd(),
                 ViewColumn::make('state')->label('Status')->view('filament.shop.order-status'),
@@ -144,10 +147,37 @@ class MyOrders extends Page implements HasTable
             ]);
     }
 
-    /** The grey line under the order number: who it was placed by or for, when that is not just me. */
+    /**
+     * The grey line under the order number (Figma 30:588): the refund, the tracking number, who an order
+     * waits for, a bulk order, or who it was placed by or for. Each comes from the order's own records.
+     */
     private static function sub(OrderDetail $record): ?string
     {
+        $refunded = (int) OrderReturnLine::query()->where('order_id', $record->order_id)->sum('refunded_cents');
+
+        if ($refunded > 0) {
+            return 'Refunded '.OrderSummary::dollars($refunded);
+        }
+
+        $tracking = in_array($record->state, [OrderState::PartiallyShipped, OrderState::Shipped, OrderState::Delivered], true)
+            ? Shipment::query()->where('order_id', $record->order_id)->where('status', 'applied')->whereNull('voided_at')->whereNotNull('tracking_number')->orderByDesc('id')->value('tracking_number')
+            : null;
+
+        if (is_string($tracking) && $tracking !== '') {
+            return 'Tracking '.$tracking;
+        }
+
+        if ($record->state === OrderState::AwaitingApproval) {
+            $kind = OrderApproval::query()->where('order_id', $record->order_id)->where('decision', OrderApproval::PENDING)->orderBy('round')->orderBy('step')->value('kind');
+
+            return 'Waiting for '.($kind === OrderApproval::SU ? 'Southern Uniforms' : 'your admin');
+        }
+
         $me = app(ClientAccess::class)->current();
+
+        if ($record->order_batch_id !== null) {
+            return 'Bulk order by '.$record->buyer?->user?->name;
+        }
 
         if ($me === null || $record->buyer_membership_id === $record->wearer_membership_id) {
             return null;

@@ -40,6 +40,7 @@ class PortalTopbar extends Topbar
             'initials' => $initials,
             'name' => $name,
             'role' => trim(($me?->role->name ?? '').(($me?->account->name ?? '') === '' ? '' : ' · '.$me->account->name), ' ·'),
+            'shopFlow' => request()->routeIs('filament.portal.pages.cart', 'filament.portal.pages.checkout', 'filament.portal.pages.product-page'),
             'cartCount' => $this->cartCount(),
             'cartUrl' => CartPage::getUrl(),
             'shopUrl' => Shop::getUrl(),

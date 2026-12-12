@@ -14,6 +14,7 @@ use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Str;
 use Livewire\Attributes\Locked;
 use Override;
 
@@ -66,6 +67,16 @@ class ProductPage extends Page
 
         $this->variantId = count($found['variants']) === 1 ? $found['variants'][0]['id'] : null;
         $this->colour = $found['variants'][0]['colour'] ?? null;
+
+        // The size this person ordered last time is picked for them, when it can still be ordered.
+        $last = app(Storefront::class)->lastOrdered($productId);
+        $again = $last === null ? null : collect($found['variants'])->firstWhere('id', $last['variant']);
+
+        if ($again !== null && $again['can_add']) {
+            $this->variantId = $again['id'];
+            $this->colour = $again['colour'];
+        }
+
         $this->imageId = $found['images'][0] ?? null;
     }
 
@@ -140,12 +151,20 @@ class ProductPage extends Page
         $shop = app(Storefront::class);
         $product = $shop->product($this->product);
         $chosen = collect($product['variants'])->firstWhere('id', $this->variantId);
-        $cover = $chosen === null ? null : $shop->cover((int) $chosen['id'], $this->quantity);
+        // Before a size is chosen the page shows the lowest price, and who would pay for it.
+        $display = $chosen ?? collect($product['variants'])->where('can_add', true)->sortBy('cents')->first() ?? collect($product['variants'])->sortBy('cents')->first();
+        $cover = $display === null ? null : $shop->cover((int) $display['id'], $this->quantity);
         $meter = $cover === null ? null : app(AllowanceMeter::class)->for(self::me());
 
         return $schema->components([View::make('filament.shop.product')->viewData([
             'product' => $product,
             'chosen' => $chosen,
+            'display' => $display,
+            'prices' => collect($product['variants'])->pluck('cents')->unique()->count(),
+            'policy' => $shop->policy($product['id']),
+            'last' => $shop->lastOrdered($product['id']),
+            'firstName' => Str::before((string) self::me()?->user->name, ' '),
+            'branch' => self::me()?->account?->name,
             'cover' => $cover,
             'meter' => $meter,
             'shopUrl' => Shop::getUrl(),

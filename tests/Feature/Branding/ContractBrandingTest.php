@@ -249,7 +249,7 @@ describe('the client panel', function () {
 
         openPortalAs($this->world['eastUser']);
         $page = $this->get('/my-details');
-        $page->assertOk()->assertSee('Alpha Uniforms')->assertDontSee('Bravo Uniforms')->assertSee('Supplied by Southern Uniforms')
+        $page->assertOk()->assertSee('Alpha Uniforms')->assertDontSee('Bravo Uniforms')
             ->assertSee(route('brand.logo', absolute: false), false);
         $alphaPrimary = Color::hex('#1F3A8A')[600];
         $bravoPrimary = Color::hex('#7F1D1D')[600];
@@ -265,7 +265,7 @@ describe('the client panel', function () {
         saveBrand($this->a, ['help_name' => '<script>alert(1)</script>']);
 
         openPortalAs($this->world['eastUser']);
-        $this->get('/my-details')->assertOk()->assertSee('&lt;script&gt;alert(1)&lt;/script&gt;', false)->assertDontSee('<script>alert(1)</script>', false)->assertSee('pat@alpha.test');
+        $this->get('/my-details')->assertOk()->assertDontSee('<script>alert(1)</script>', false)->assertSee('pat@alpha.test');
 
         $bare = inContract($this->b, fn () => clientMember(Account::factory()->create(), ClientRole::factory()->create(['level' => 10])));
         openPortalAs($bare);

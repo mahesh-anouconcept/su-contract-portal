@@ -31,7 +31,7 @@
                 <button type="button" class="pt-pill" wire:click="chooseCategory({{ $category['id'] }})" aria-pressed="{{ $this->category === $category['id'] ? 'true' : 'false' }}">{{ $category['name'] }} · {{ $category['count'] }}</button>
             @endforeach
             <span class="pt-spacer"></span>
-            <div class="pt-sort"><label for="pt-sort">Sort</label><select id="pt-sort" wire:model.live="sort"><option value="oldest">Oldest first</option><option value="newest">Newest first</option></select><span class="pt-i pt-i--chevron-down" aria-hidden="true"></span></div>
+            <div class="pt-sort"><label for="pt-sort">Sort</label><select id="pt-sort" wire:model.live="sort"><option value="popular">Most ordered</option><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select><span class="pt-i pt-i--chevron-down" aria-hidden="true"></span></div>
         </div>
 
         @if ($products->isEmpty())

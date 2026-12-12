@@ -7,6 +7,7 @@ use App\Auth\ClientAccess;
 use App\ContractEngine\ContractVersions;
 use App\Enums\Payer;
 use App\Lunar\Models\CustomerGroup;
+use App\Lunar\Models\OrderLine;
 use App\Lunar\Models\Price;
 use App\Models\AllowanceAccount;
 use App\Models\Membership;
@@ -16,6 +17,7 @@ use App\Orders\OrderSummary;
 use App\Orders\PayerSplit;
 use App\Orders\PricedItem;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Pagination\LengthAwarePaginator as Page;
 use Lunar\Models\Collection;
@@ -77,15 +79,16 @@ final class Storefront
     }
 
     /**
-     * One page of products, oldest first unless $newestFirst.
+     * One page of products: most ordered first by default (units on this contract's orders), or by age.
      *
      * @return LengthAwarePaginator<int, Card>
      */
-    public function page(string $search, ?int $category, int $page, bool $newestFirst = false): LengthAwarePaginator
+    public function page(string $search, ?int $category, int $page, string $sort = 'popular'): LengthAwarePaginator
     {
         $query = $this->catalogue->browse($search)->when($category !== null, fn ($products) => $products->whereHas('collections', fn ($collections) => $collections->whereKey($category)));
         $total = (clone $query)->count();
-        $products = $query->orderBy('id', $newestFirst ? 'desc' : 'asc')->forPage(max(1, $page), self::PER_PAGE)->get();
+        $pageIds = $this->orderedIds($query, $sort, max(1, $page));
+        $products = $this->catalogue->browse($search)->whereIn('id', $pageIds)->get()->sortBy(fn ($product): int => (int) array_search($product->getKey(), $pageIds, true))->values();
         $variants = $this->catalogue->selectedVariantsQuery()->with(['taxClass', 'values.option'])->whereIn('product_id', $products->modelKeys())->get()->groupBy('product_id');
         $prices = $this->pricesFor($variants->flatten()->all());
         $cards = [];
@@ -107,6 +110,101 @@ final class Storefront
         }
 
         return new Page($cards, $total, self::PER_PAGE, max(1, $page), ['path' => request()->url(), 'pageName' => 'page']);
+    }
+
+    /**
+     * The ids on one page, in the order asked for. "Most ordered" counts product units on this
+     * contract's own order lines (the lines are contract-scoped); ties and "oldest" go by id.
+     *
+     * @param  Builder<Product>  $query
+     * @return list<int>
+     */
+    private function orderedIds($query, string $sort, int $page): array
+    {
+        $ids = $query->orderBy('id', $sort === 'newest' ? 'desc' : 'asc')->pluck('id')->map(fn ($id): int => (int) $id)->all();
+
+        if ($sort === 'popular') {
+            $units = [];
+
+            foreach (OrderLine::query()->where('line_type', 'product')->whereIn('product_id', $ids)->get(['product_id', 'quantity']) as $line) {
+                $units[(int) $line->product_id] = ($units[(int) $line->product_id] ?? 0) + (int) $line->quantity;
+            }
+
+            usort($ids, fn (int $a, int $b): int => [$units[$b] ?? 0, $a] <=> [$units[$a] ?? 0, $b]);
+        }
+
+        return array_slice($ids, ($page - 1) * self::PER_PAGE, self::PER_PAGE);
+    }
+
+    /**
+     * What this contract says about a product that the buying screen shows: the return window and
+     * reasons, and any embroidery or print on it with its extra lead time. Read from the live version.
+     *
+     * @return array{return_days: int|null, reasons: list<string>, decoration: array{method: string, lead_days: int, no_change: bool}|null}
+     */
+    public function policy(int $productId): array
+    {
+        $version = $this->versions->live();
+        $blocks = [];
+
+        foreach ($version?->snapshot['parts'] ?? [] as $part) {
+            foreach ($part as $block) {
+                $blocks[$block['type']] = $block['data'];
+            }
+        }
+
+        $returns = $blocks['returns'] ?? null;
+        $decoration = $blocks['decoration'] ?? [];
+        $methods = [];
+        $applied = null;
+
+        foreach ($decoration['decorations'] ?? [] as $row) {
+            $methods[mb_strtolower((string) ($row['name'] ?? ''))] = (string) ($row['method'] ?? '');
+        }
+
+        foreach ($decoration['applies'] ?? [] as $row) {
+            if ((int) ($row['product_id'] ?? 0) === $productId) {
+                $applied = $row;
+                break;
+            }
+        }
+
+        $method = $applied === null ? null : ($methods[mb_strtolower((string) ($applied['decoration'] ?? ''))] ?? null);
+
+        return [
+            'return_days' => is_array($returns) && isset($returns['return_days']) ? (int) $returns['return_days'] : null,
+            'reasons' => is_array($returns) ? array_values(array_map('strval', $returns['reasons'] ?? [])) : [],
+            'decoration' => $method === null ? null : [
+                'method' => $method === 'print' ? 'Printed' : 'Embroidered',
+                'lead_days' => (int) ($blocks['decoration']['lead_time_days'] ?? 0),
+                'no_change' => (bool) ($blocks['decoration']['no_change_of_mind_returns'] ?? false),
+            ],
+        ];
+    }
+
+    /**
+     * The size and date of the signed-in person's most recent order of this product, to help them pick.
+     *
+     * @return array{variant: int, label: string, date: string}|null
+     */
+    public function lastOrdered(int $productId): ?array
+    {
+        $me = $this->access->current();
+
+        if ($me === null) {
+            return null;
+        }
+
+        $line = OrderLine::query()->where('membership_id', $me->getKey())->where('product_id', $productId)->where('line_type', 'product')->orderByDesc('id')->first();
+        $variant = $line === null ? null : $this->catalogue->selectedVariantsQuery()->with('values.option')->find($line->purchasable_id);
+
+        if ($line === null || $variant === null) {
+            return null;
+        }
+
+        $label = $this->optionValue($variant, 'size') ?? $variant->getOption();
+
+        return $label === '' ? null : ['variant' => (int) $variant->getKey(), 'label' => $label, 'date' => $line->created_at?->timezone('Australia/Sydney')->format('d/m/Y') ?? ''];
     }
 
     /**

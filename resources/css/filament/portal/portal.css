@@ -140,10 +140,6 @@
     .pt-meter { width: auto; }
 }
 
-/* The help and terms footer sits on the same 40 px grid as the content. */
-.sf-footer { padding: 16px 40px 24px; font-size: 12px; line-height: 16px; color: var(--text-tertiary); }
-.sf-footer a { color: var(--text-secondary); }
-
 /* Product page (33:180). */
 .pt-crumbs { display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 18px; color: var(--text-tertiary); }
 .pt-crumbs a { color: var(--text-link); text-decoration: none; }
@@ -290,3 +286,16 @@
 .pt-meter--small { background: var(--brand-subtle); color: var(--brand-subtle-fg); border: 0; }
 .pt-meter--small .pt-meter__bar { background: color-mix(in srgb, var(--brand-primary) 20%, white); }
 .pt-meter--small .pt-meter__fill { background: var(--brand-primary); }
+
+/* Product page: delivery note and accordion (33:180). */
+.pt-note-line { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; line-height: 18px; color: var(--text-secondary); }
+.pt-acc { border-top: 1px solid var(--border-default); }
+.pt-acc summary { display: flex; align-items: center; justify-content: space-between; padding: 14px 0; font-size: 13px; line-height: 18px; font-weight: 500; color: var(--text-primary); cursor: pointer; list-style: none; }
+.pt-acc summary::-webkit-details-marker { display: none; }
+.pt-acc__plus { width: 14px; height: 14px; background: linear-gradient(var(--text-secondary), var(--text-secondary)) center / 100% 1.5px no-repeat, linear-gradient(var(--text-secondary), var(--text-secondary)) center / 1.5px 100% no-repeat; }
+.pt-acc details[open] .pt-acc__plus { background: linear-gradient(var(--text-secondary), var(--text-secondary)) center / 100% 1.5px no-repeat; }
+.pt-acc__body { padding: 0 0 14px; font-size: 13px; line-height: 18px; color: var(--text-secondary); }
+.pt-acc__body p { margin: 0 0 6px; }
+
+/* The grey line under an order number in My orders (Figma 30:588). */
+.fi-main .fi-ta-text-description { margin: 2px 0 0; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--text-tertiary); }

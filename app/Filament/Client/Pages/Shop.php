@@ -54,8 +54,8 @@ class Shop extends Page
     #[Url(except: 1)]
     public int $page = 1;
 
-    #[Url(as: 'sort', except: 'oldest')]
-    public string $sort = 'oldest';
+    #[Url(as: 'sort', except: 'popular')]
+    public string $sort = 'popular';
 
     /** The page draws its own heading (Figma 33:2), so Filament's is left empty. */
     #[Override]
@@ -71,7 +71,7 @@ class Shop extends Page
 
     public function updatedSort(): void
     {
-        $this->sort = $this->sort === 'newest' ? 'newest' : 'oldest';
+        $this->sort = in_array($this->sort, ['newest', 'oldest'], true) ? $this->sort : 'popular';
         $this->page = 1;
     }
 
@@ -107,7 +107,7 @@ class Shop extends Page
             $allowanceProblem = $damaged->getMessage();
         }
 
-        $products = $open ? $shop->page($this->search, $this->category, $this->page, $this->sort === 'newest') : null;
+        $products = $open ? $shop->page($this->search, $this->category, $this->page, $this->sort) : null;
         $me = self::me();
 
         return $schema->components([View::make('filament.shop.home')->viewData([

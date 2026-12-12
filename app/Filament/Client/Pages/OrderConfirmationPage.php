@@ -11,6 +11,7 @@ use App\Enums\OrderState;
 use App\Exceptions\ActingRefused;
 use App\Filament\Client\Pages\Concerns\ChecksShopAccess;
 use App\Filament\Client\Shell\AllowanceMeter;
+use App\Filament\Client\Shell\OrderProgress;
 use App\Filament\Concerns\HasOrderComments;
 use App\Lunar\Models\OrderAddress;
 use App\Models\Membership;
@@ -119,6 +120,7 @@ class OrderConfirmationPage extends Page
 
         return $schema->components([View::make('filament.shop.confirmation')->viewData([
             'summary' => app(OrderSummary::class)->for($detail->order_id),
+            'progress' => app(OrderProgress::class)->for($detail, $address?->company_name),
             'state' => $detail->state,
             'address' => $address === null ? null : ($this->hidesHome($detail, $address) ? DeliveryChoice::maskedLabel((string) $address->city) : trim("{$address->first_name}, {$address->line_one}".($address->line_two ? ", {$address->line_two}" : '').", {$address->city} {$address->state} {$address->postcode}", ', ')),
             'place' => $address?->company_name,

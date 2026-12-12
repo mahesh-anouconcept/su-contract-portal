@@ -207,7 +207,7 @@ class BulkOrder extends Page implements HasSchemas
         $options = [];
 
         for ($page = 1; $page <= 20; $page++) {
-            $cards = $shop->page('', null, $page);
+            $cards = $shop->page('', null, $page, 'oldest');
 
             foreach ($cards->items() as $card) {
                 $product = $shop->product($card['id']);

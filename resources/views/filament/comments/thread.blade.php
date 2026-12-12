@@ -34,7 +34,7 @@
             @forelse ($shown as $row)
                 @php($tone = $tones[$row['audience']])
                 <li class="flex gap-3" data-comment="{{ $row['id'] }}" data-audience="{{ $row['audience'] }}">
-                    <span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-[#eceafb] text-[10px] font-semibold text-[#3d3a8c]" aria-hidden="true">{{ $initials($row['author']) }}</span>
+                    <span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-[#eceafb] text-[10px] font-semibold text-[#3d3a8c]" @if (! $isStaff) style="background:var(--brand-subtle, #eceafb); color:var(--brand-subtle-fg, #3d3a8c)" @endif aria-hidden="true">{{ $initials($row['author']) }}</span>
                     <div class="flex min-w-0 flex-1 flex-col gap-1.5">
                         <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
                             <span class="font-medium text-[#0e1726]">{{ $row['mine'] && ! $isStaff ? 'You' : $row['author'] }}</span>
@@ -60,7 +60,7 @@
                                 </div>
                             </form>
                         @else
-                            <div class="whitespace-pre-line rounded-lg px-3.5 py-2.5 text-sm leading-5 text-[#1d2939] {{ $isStaff ? $tone['bubble'] : ($row['mine'] ? 'bg-[#e6f6f3]' : 'bg-[#f9fafb]') }}" data-test="comment-body">{{ $row['body'] }}</div>
+                            <div class="whitespace-pre-line rounded-lg px-3.5 py-2.5 text-sm leading-5 text-[#1d2939] {{ $isStaff ? $tone['bubble'] : ($row['mine'] ? 'bg-[#e6f6f3]' : 'bg-[#f9fafb]') }}" @if (! $isStaff && $row['mine']) style="background:var(--brand-subtle, #e6f6f3)" @endif data-test="comment-body">{{ $row['body'] }}</div>
                             @if ($row['mine'] && $row['minutes_left'] > 0)
                                 <div class="flex gap-3 text-xs font-medium text-[#2850c8]">
                                     <button type="button" wire:click="startEditingComment({{ $row['id'] }})" data-test="comment-edit">Edit · {{ $row['minutes_left'] }} min left</button>
@@ -107,7 +107,7 @@
                       <div class="flex flex-wrap items-center justify-between gap-3">
                         <p class="min-w-0 flex-1 text-xs text-[#475467]">Your uniform admin can also see this.</p>
                     @endif
-                    <button type="submit" class="inline-flex items-center gap-2 rounded-lg bg-[#1f1b4b] px-4 py-2 text-[13px] font-semibold text-white" @if (! $isStaff) style="background:#0f766e" @endif wire:loading.attr="disabled" wire:target="postComment" data-test="comment-post">
+                    <button type="submit" class="inline-flex items-center gap-2 rounded-lg bg-[#1f1b4b] px-4 py-2 text-[13px] font-semibold text-white" @if (! $isStaff) style="background:var(--brand-primary, #0f766e); color:var(--brand-on-primary, #fff)" @endif wire:loading.attr="disabled" wire:target="postComment" data-test="comment-post">
                         <x-filament::icon icon="heroicon-m-paper-airplane" class="size-4" />{{ $isStaff ? 'Post comment' : 'Send' }}
                     </button>
                       </div>

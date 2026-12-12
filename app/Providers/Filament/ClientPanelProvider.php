@@ -35,6 +35,7 @@ use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
+use Filament\Navigation\MenuItem;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Enums\Width;
@@ -104,6 +105,19 @@ class ClientPanelProvider extends PanelProvider
         return '<style>:root{'.$css.'}</style>';
     }
 
+    /** The help email people see in the account menu: the contract's brand help, else its version's help block. */
+    private function helpEmail(): ?string
+    {
+        if (! app(ContractContext::class)->has()) {
+            return null;
+        }
+
+        $version = app(ContractVersions::class)->live();
+        $email = $this->brand()->helpEmail ?? ($version === null ? null : (ContractSnapshot::helpContact($version->snapshot)['email'] ?? null));
+
+        return is_string($email) && filter_var($email, FILTER_VALIDATE_EMAIL) !== false ? $email : null;
+    }
+
     /** The acting-as banner, or nothing when the person is signed in on their own. */
     private function actingBanner(): string
     {
@@ -152,21 +166,6 @@ class ClientPanelProvider extends PanelProvider
             // Every client page, the terms and privacy pages included: it cannot be dismissed (R7).
             ->renderHook(PanelsRenderHook::BODY_START, fn (): string => $this->actingBanner())
             ->renderHook(PanelsRenderHook::HEAD_END, fn (): string => '<link rel="stylesheet" href="'.e(asset('css/storefront.css')).'?v=1">'.$this->brandTokens())
-            ->renderHook(PanelsRenderHook::FOOTER, function (): string {
-                if (! app(ContractContext::class)->has()) {
-                    return ''; // sign-in and password pages have no contract
-                }
-
-                $version = app(ContractVersions::class)->live();
-
-                // The contract's own brand help (task 7) is shown by the brand footer; the version's help block is the fallback.
-                return view('filament.client.help-footer', [
-                    'help' => $version === null ? null : ContractSnapshot::helpContact($version->snapshot),
-                    'brandHasHelp' => $this->brand()->hasHelp(),
-                    'termsUrl' => AcceptTerms::getUrl(),
-                    'privacyUrl' => PrivacyNotice::getUrl(),
-                ])->render();
-            })
             ->renderHook(PanelsRenderHook::CONTENT_START, function (): string {
                 $me = app(ClientAccess::class)->current();
 
@@ -181,8 +180,13 @@ class ClientPanelProvider extends PanelProvider
             ])->render())
             ->renderHook(PanelsRenderHook::AUTH_LOGIN_FORM_AFTER, fn (): string => view('filament.auth.client-signin-note')->render())
             ->renderHook(PanelsRenderHook::AUTH_PASSWORD_RESET_REQUEST_FORM_AFTER, fn (): string => view('filament.auth.reset-note')->render())
-            // The brand panel already names the contract and its help on the pages before sign-in.
-            ->renderHook(PanelsRenderHook::FOOTER, fn (): string => filament()->auth()->check() ? view('filament.client.brand-footer', ['brand' => $this->brand()])->render() : '')
+            // Figma has no page footer: the terms, privacy notice and the contract's help contact live in the account menu.
+            ->userMenuItems([
+                'terms' => MenuItem::make()->label('Terms of use')->icon('heroicon-o-document-text')->url(fn (): string => AcceptTerms::getUrl()),
+                'privacy' => MenuItem::make()->label('Privacy notice')->icon('heroicon-o-lock-closed')->url(fn (): string => PrivacyNotice::getUrl()),
+                'help' => MenuItem::make()->label(fn (): string => 'Help: '.($this->helpEmail() ?? ''))->icon('heroicon-o-lifebuoy')
+                    ->url(fn (): string => 'mailto:'.str_replace('%40', '@', rawurlencode((string) $this->helpEmail())))->visible(fn (): bool => $this->helpEmail() !== null),
+            ])
             ->resources(array_keys($features->clientResources()))
             ->databaseNotifications()
             ->passwordReset(RequestPasswordReset::class, ResetPassword::class)

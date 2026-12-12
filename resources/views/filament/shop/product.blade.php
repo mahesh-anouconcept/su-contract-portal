@@ -3,7 +3,7 @@
     $money = fn (int $cents): string => \App\Orders\OrderSummary::dollars($cents);
     $colours = collect($product['variants'])->pluck('colour')->filter()->unique()->values();
     $shown = collect($product['variants'])->when($colours->isNotEmpty() && $this->colour !== null, fn ($variants) => $variants->where('colour', $this->colour))->values();
-    $unit = $chosen['cents'] ?? 0;
+    $unit = $display['cents'] ?? 0;
     $coveredCents = $cover !== null && $cover['ok'] ? $unit * $cover['covered'] : 0;
     $employerUnits = $cover !== null && $cover['ok'] ? max(0, $this->quantity - $cover['covered'] - $cover['paid']) : 0;
 @endphp
@@ -38,12 +38,14 @@
             @if ($product['category'] !== null)<span class="pt-badge pt-badge--neutral" style="align-self:flex-start">{{ $product['category']['name'] }}</span>@endif
             <h1 class="pt-display">{{ $product['name'] }}</h1>
 
-            @if ($chosen !== null)
+            @if ($display !== null)
                 <div class="pt-priceline">
-                    <span class="pt-price">{{ $money($chosen['cents']) }}</span>
+                    <span class="pt-price">@if ($chosen === null && $prices > 1)<span class="pt-sub">From </span>@endif{{ $money($display['cents']) }}</span>
                     <span class="pt-sub" style="color:var(--text-tertiary)">inc. GST</span>
                     @if ($cover !== null && $cover['ok'] && $cover['covered'] > 0)
                         <span class="pt-badge"><span class="pt-i pt-i--check" aria-hidden="true"></span>Paid from your allowance</span>
+                    @elseif ($cover !== null && $cover['ok'] && $cover['paid'] === 0)
+                        <span class="pt-badge pt-badge--info">Paid by your employer</span>
                     @endif
                 </div>
             @endif
@@ -75,32 +77,48 @@
                     @endforeach
                 </div>
 
-                @if ($chosen !== null)
-                    <div class="pt-add">
-                        <div class="pt-qty">
-                            <button type="button" wire:click="step(-1)" aria-label="One fewer">−</button>
-                            <span aria-live="polite">{{ $this->quantity }}</span>
-                            <button type="button" wire:click="step(1)" aria-label="One more">+</button>
-                        </div>
-                        <button type="button" class="pt-btn" style="flex:1" wire:click="addToCart" wire:loading.attr="disabled" @disabled(! $chosen['can_add'] || ($cover !== null && ! $cover['ok']))><span class="pt-i pt-i--cart-add" aria-hidden="true"></span>Add to cart</button>
-                    </div>
+                @if ($last !== null)
+                    <p class="pt-body" data-test="last-ordered">Not sure? {{ $firstName }}, you ordered {{ $last['label'] }} in your last {{ \Illuminate\Support\Str::lower(\Illuminate\Support\Str::before($product['name'], ' · ')) }} ({{ $last['date'] }}).</p>
+                @endif
 
-                    @if ($cover !== null)
-                        <section class="pt-who" aria-label="Who pays for this item">
-                            <p class="pt-label">Who pays for this item</p>
-                            @if (! $cover['ok'])
-                                <p class="pt-who__note" role="status">{{ $cover['message'] }}</p>
-                            @else
-                                @if ($coveredCents > 0)<div class="pt-who__row"><span>Your allowance</span><span>{{ $money($coveredCents) }}</span></div>@endif
-                                @if ($employerUnits > 0)<div class="pt-who__row"><span>Employer pays</span><span>{{ $money($unit * $employerUnits) }}</span></div>@endif
-                                @if ($coveredCents > 0 || $cover['pay_cents'] > 0)<div class="pt-who__row"><span>You pay</span><span class="is-strong">{{ $money($cover['pay_cents']) }}</span></div>@endif
-                                @if ($meter !== null && $cover['covered'] > 0)<p class="pt-who__note">{{ max(0, $meter['left'] - $cover['covered']) }} of your allowance stays left after this.</p>@endif
-                                <span class="pt-sr" role="status">{{ $cover['message'] }}</span>
-                            @endif
-                        </section>
-                    @endif
-                @else
-                    <p class="pt-body">Choose a size to see your price and allowance.</p>
+                <div class="pt-add">
+                    <div class="pt-qty">
+                        <button type="button" wire:click="step(-1)" aria-label="One fewer">−</button>
+                        <span aria-live="polite">{{ $this->quantity }}</span>
+                        <button type="button" wire:click="step(1)" aria-label="One more">+</button>
+                    </div>
+                    <button type="button" class="pt-btn" style="flex:1; height:44px" wire:click="addToCart" wire:loading.attr="disabled" @disabled($chosen === null || ! $chosen['can_add'] || ($cover !== null && ! $cover['ok']))><span class="pt-i pt-i--cart-add" aria-hidden="true"></span>{{ $chosen === null ? 'Choose a size' : 'Add to cart' }}</button>
+                </div>
+
+                @if ($cover !== null)
+                    <section class="pt-who" aria-label="Who pays for this item">
+                        <p class="pt-label">Who pays for this item</p>
+                        @if (! $cover['ok'])
+                            <p class="pt-who__note" role="status">{{ $cover['message'] }}</p>
+                        @else
+                            @if ($coveredCents > 0)<div class="pt-who__row"><span>Your allowance</span><span>{{ $money($coveredCents) }}</span></div>@endif
+                            @if ($employerUnits > 0)<div class="pt-who__row"><span>Employer pays</span><span>{{ $money($unit * $employerUnits) }}</span></div>@endif
+                            @if ($coveredCents > 0 || $cover['pay_cents'] > 0)<div class="pt-who__row"><span>You pay</span><span class="is-strong">{{ $money($cover['pay_cents']) }}</span></div>@endif
+                            @if ($meter !== null && $cover['covered'] > 0)<p class="pt-who__note">{{ max(0, $meter['left'] - $cover['covered']) }} left in your allowance after this.</p>@endif
+                            <span class="pt-sr" role="status">{{ $cover['message'] }}</span>
+                        @endif
+                    </section>
+                @endif
+
+                @if ($policy['decoration'] !== null)
+                    <p class="pt-note-line" data-test="lead-time"><span class="pt-i pt-i--truck" aria-hidden="true"></span>{{ $policy['decoration']['method'] }} to order{{ $policy['decoration']['lead_days'] > 0 ? ' · adds '.$policy['decoration']['lead_days'].' business '.\Illuminate\Support\Str::plural('day', $policy['decoration']['lead_days']).' to delivery' : '' }}{{ $branch !== null ? ' · ships to '.$branch : '' }}</p>
+                @endif
+
+                @if ($policy['return_days'] !== null)
+                    <div class="pt-acc" data-test="returns-info">
+                        <details>
+                            <summary><span>{{ $policy['return_days'] > 0 ? 'Returns: '.$policy['return_days'].' days after delivery' : 'Returns: not accepted for a change of mind' }}</span><span class="pt-acc__plus" aria-hidden="true"></span></summary>
+                            <div class="pt-acc__body">
+                                @if ($policy['reasons'] !== [])<p>Reasons you can give: {{ implode(', ', $policy['reasons']) }}.</p>@endif
+                                @if ($policy['decoration'] !== null && $policy['decoration']['no_change'])<p>{{ $policy['decoration']['method'] }} items can’t be returned for a change of mind. Faulty items can always be returned.</p>@endif
+                            </div>
+                        </details>
+                    </div>
                 @endif
             @endif
         </div>
