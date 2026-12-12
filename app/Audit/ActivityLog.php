@@ -99,7 +99,8 @@ final class ActivityLog
         $type = is_string($actorType) ? Model::getActualClassNameForMorph($actorType) : null;
 
         return match ($type) {
-            User::class => (string) ($audit->getAttribute('actor_user_name') ?? 'Unknown person'),
+            User::class => (string) ($audit->getAttribute('actor_user_name') ?? 'Unknown person')
+                .($audit->getAttribute('acting_staff_id') === null ? '' : ' (with Southern Uniforms staff acting for them)'),
             Staff::class => trim($audit->getAttribute('actor_staff_first').' '.$audit->getAttribute('actor_staff_last')) ?: 'Staff member',
             default => 'System',
         };

@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Auth\ActingOnBehalf;
 use App\Auth\TermsAcceptance;
 use App\Filament\Client\Pages\AcceptTerms;
 use App\Models\User;
@@ -24,7 +25,8 @@ final class RequireTermsAccepted
     {
         $user = Auth::guard('web')->user();
 
-        if (! $user instanceof User || $this->terms->hasAccepted($user) || $request->hasHeader('X-Livewire') || ! $request->isMethodSafe()
+        // Staff acting for a person cannot accept for them; the money step still refuses an unaccepted person.
+        if (! $user instanceof User || ActingOnBehalf::active() || $this->terms->hasAccepted($user) || $request->hasHeader('X-Livewire') || ! $request->isMethodSafe()
             || $request->routeIs(['filament.portal.pages.terms', 'filament.portal.pages.privacy', 'filament.portal.auth.*'])) {
             return $next($request);
         }

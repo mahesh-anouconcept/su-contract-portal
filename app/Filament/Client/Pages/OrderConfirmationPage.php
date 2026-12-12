@@ -15,6 +15,7 @@ use App\Models\OrderDetail;
 use App\Models\PersonAddress;
 use App\Orders\OrderSummary;
 use App\Payments\PaymentAlreadyMade;
+use App\Exceptions\ActingRefused;
 use App\Payments\PaymentIntentService;
 use App\Settings\Integrations;
 use Filament\Notifications\Notification;
@@ -96,6 +97,8 @@ class OrderConfirmationPage extends Page
         try {
             $this->clientSecret = app(PaymentIntentService::class)->forOrder($detail->order_id)->clientSecret;
             $this->dispatch('card-form-ready', secret: $this->clientSecret);
+        } catch (ActingRefused $refused) {
+            Notification::make()->warning()->title('Card payments are turned off while you act for this person')->body($refused->getMessage())->send();
         } catch (PaymentAlreadyMade) {
             $this->paymentReceived = true;
         } catch (Throwable $failure) {

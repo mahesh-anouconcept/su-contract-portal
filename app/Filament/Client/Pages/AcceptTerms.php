@@ -3,6 +3,7 @@
 namespace App\Filament\Client\Pages;
 
 use App\Auth\ClientAccess;
+use App\Exceptions\ActingRefused;
 use App\Auth\TermsAcceptance;
 use App\Models\User;
 use Filament\Notifications\Notification;
@@ -38,7 +39,14 @@ class AcceptTerms extends Page
             abort(403);
         }
 
-        app(TermsAcceptance::class)->accept($user);
+        try {
+            app(TermsAcceptance::class)->accept($user);
+        } catch (ActingRefused $refused) {
+            Notification::make()->danger()->title('Not accepted')->body($refused->getMessage())->persistent()->send();
+
+            return;
+        }
+
         Notification::make()->success()->title('Thank you')->send();
         $this->redirect(Shop::getUrl());
     }

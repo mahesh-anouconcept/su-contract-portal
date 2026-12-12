@@ -3,6 +3,7 @@
 namespace App\Orders;
 
 use App\Auth\ClientAccess;
+use App\Auth\ActingOnBehalf;
 use App\Auth\TermsAcceptance;
 use App\ContractEngine\CheckoutFields;
 use App\ContractEngine\ContractRulesRefused;
@@ -124,6 +125,11 @@ final class Checkout
             $this->whoMayOrder->assertMayOrder($buyer, $wearer, $version);
             $choice = $this->delivery->resolve($wearer, $deliveryKey, $version);
             $plan = $this->split->plan($wearer, $this->items($cart), $version);
+
+            if (PayerSplit::totals($plan)['card_cents'] > 0 && ActingOnBehalf::active()) {
+                throw new OrderRefused('Card payments are turned off while you act for this person. Remove the items over their allowance, or ask them to order.');
+            }
+
             $order = $this->writer->write($wearer, $plan, $version, $choice, $this->billingAddress($buyer, $choice, PayerSplit::totals($plan)['card_cents'] > 0));
             $this->versions->pinOrder($order->getKey(), $fields, $checkoutKey, $version);
             $this->submission->submit($order->getKey(), $wearer);

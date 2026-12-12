@@ -35,6 +35,20 @@
             </div>
         @endif
 
+        <div data-test="acting-sessions">
+            <h3 class="mb-1 font-semibold">Acting on behalf</h3>
+            <p class="text-gray-500 dark:text-gray-400">Last 90 days</p>
+            @if ($actingSessions->isEmpty())
+                <p class="mt-1 text-gray-500 dark:text-gray-400">No acting sessions yet.</p>
+            @else
+                <ul class="mt-1 space-y-1">
+                    @foreach ($actingSessions as $acting)
+                        <li><a href="{{ $sessionUrl($acting->id) }}" class="font-medium text-primary-600 hover:underline">{{ $acting->started_at->copy()->timezone('Australia/Sydney')->format('d/m/Y g:i a') }}</a> · {{ trim($acting->staff->first_name.' '.$acting->staff->last_name) }}</li>
+                    @endforeach
+                </ul>
+            @endif
+        </div>
+
         <div>
             <h3 class="mb-1 font-semibold">Orders for this person</h3>
             @if ($orders->isEmpty())

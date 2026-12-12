@@ -2,6 +2,7 @@
 
 namespace App\Payments;
 
+use App\Auth\ActingOnBehalf;
 use App\Enums\OrderPaymentPosition;
 use App\Payments\Data\PayableOrder;
 use App\Payments\Data\PaymentIntentDetails;
@@ -28,6 +29,8 @@ final class PaymentIntentService
 
     public function forOrder(int $orderId): PaymentIntentDetails
     {
+        ActingOnBehalf::refuseWhileActing('Paying by card');
+
         return DB::transaction(function () use ($orderId): PaymentIntentDetails {
             $order = $this->orders->lockForPayment($this->context->id(), $orderId)
                 ?? throw new LogicException("Order [{$orderId}] is not in this contract.");

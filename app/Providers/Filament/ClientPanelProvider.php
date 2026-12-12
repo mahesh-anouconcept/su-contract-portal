@@ -2,6 +2,7 @@
 
 namespace App\Providers\Filament;
 
+use App\Auth\ActingOnBehalf;
 use App\Auth\ClientAccess;
 use App\Auth\PanelAccess;
 use App\Branding\ContractBrand;
@@ -16,6 +17,7 @@ use App\Filament\Auth\ResetPassword;
 use App\Filament\Client\Pages\AcceptTerms;
 use App\Filament\Client\Pages\MyDetails;
 use App\Filament\Client\Pages\PrivacyNotice;
+use App\Http\Controllers\ActingStopController;
 use App\Http\Controllers\ShopMediaController;
 use App\Http\Middleware\ClientPanelAccess;
 use App\Http\Middleware\RequireTermsAccepted;
@@ -81,6 +83,20 @@ class ClientPanelProvider extends PanelProvider
         return ($contract === null ? null : app(SignInBrand::class)->logoUrl($contract)) ?? asset('images/brand/logo.png');
     }
 
+    /** The acting-as banner, or nothing when the person is signed in on their own. */
+    private function actingBanner(): string
+    {
+        $banner = app(ActingOnBehalf::class)->banner();
+
+        return $banner === null ? '' : view('filament.client.acting-banner', [
+            ...$banner,
+            'startedAt' => $banner['started'],
+            'endsAt' => $banner['ends'],
+            'warnMinutes' => ActingOnBehalf::WARN_MINUTES,
+            'stopUrl' => route('filament.portal.acting-stop'),
+        ])->render();
+    }
+
     public function panel(Panel $panel): Panel
     {
         $features = $this->app->make(FeatureManifests::class);
@@ -105,7 +121,10 @@ class ClientPanelProvider extends PanelProvider
             ->authenticatedRoutes(function (): void {
                 Route::get('/shop/media/{productId}/{mediaId}/{size?}', ShopMediaController::class)
                     ->whereNumber(['productId', 'mediaId'])->whereIn('size', ['small', 'medium', 'original'])->name('shop-media');
+                Route::post('/acting/stop', ActingStopController::class)->name('acting-stop');
             })
+            // Every client page, the terms and privacy pages included: it cannot be dismissed (R7).
+            ->renderHook(PanelsRenderHook::BODY_START, fn (): string => $this->actingBanner())
             ->renderHook(PanelsRenderHook::HEAD_END, fn (): string => '<link rel="stylesheet" href="'.e(asset('css/storefront.css')).'?v=1">')
             ->renderHook(PanelsRenderHook::FOOTER, function (): string {
                 if (! app(ContractContext::class)->has()) {
