@@ -101,7 +101,7 @@ final class ContractPublisher
 
     /**
      * Rolls back to an older version: the same checks as a publish run on the old snapshot, so a
-     * version that went stale (a product that left the contract, a removed approver) is refused
+     * version that went stale (a product that left the contract, or a payer or approval rule that no longer fits) is refused
      * with the same refusal. A success releases held invitations exactly as a publish does.
      * Needs both RollBack:Contract and Publish:Contract.
      *

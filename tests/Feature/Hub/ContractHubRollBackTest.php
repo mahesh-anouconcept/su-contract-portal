@@ -78,7 +78,7 @@ describe('roll back from the History tab', function () {
         $this->get('/admin/contracts/no-such-contract?tab=history')->assertNotFound();
     });
 
-    it('leaves held invitations as the engine decides, untouched by a roll back', function () {
+    it('keeps a published contract sending invitations at once after a roll back', function () {
         signedIn(staffWith(ROLLBACK_PERMISSIONS));
         $before = inContract($this->a, fn () => app(ClientInvitations::class)->holdsInvitations());
 
