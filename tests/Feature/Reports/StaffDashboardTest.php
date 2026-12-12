@@ -63,7 +63,7 @@ describe('the dashboard', function () {
 
     it('shows each tile only to someone who may open its page (both directions)', function () {
         signedIn(staffWith(['ViewAny:OrderDetail']));
-        Livewire::test(NeedsAttention::class)->assertSee('Ready to send to ShipStation')->assertDontSee('Approvals waiting');
+        Livewire::test(NeedsAttention::class)->assertSee('Ready to send to ShipStation')->assertDontSee('Approvals waiting')->assertDontSee('Failed refunds not repaid')->assertDontSee('Invoices overdue')->assertDontSee('ShipStation errors');
 
         $this->flushSession();
         signedIn(staffWith(['Approve:Order', 'ViewAny:Invoice']));
@@ -256,6 +256,7 @@ describe('failed refunds and the query budget', function () {
         signedIn(limitedStaff(dashboardPerms(), [$this->a]));
         $period = DashboardPeriod::from('30d');
         expect(app(StaffDashboardFigures::class)->attention($period)['refunds_failed'])->toBe(1);
+        Livewire::test(NeedsAttention::class)->assertSee('Failed refunds not repaid')->assertSeeHtml('tab=refund_failed');
         Livewire::withQueryParams(['tab' => 'refund_failed'])->test(OrdersDesk::class)->assertCanSeeTableRecords([$this->ordA])->assertCanNotSeeTableRecords([$this->ordB]);
 
         Cache::flush();
