@@ -1,6 +1,7 @@
 @extends('invitations.layout', ['heading' => 'Set your password', 'subheading' => 'At least 12 characters. Next you sign in and set up an authenticator app.'])
 
 @section('title', 'Set your password')
+@section('eyebrow', 'You are invited')
 
 @section('content')
     <form method="POST" action="{{ request()->fullUrl() }}" class="su-form">
@@ -31,4 +32,9 @@
             Set password
         </x-filament::button>
     </form>
+
+    <div class="su-auth-callout" data-test="invite-callout">
+        <x-filament::icon icon="heroicon-o-clock" class="su-auth-callout-icon" aria-hidden="true" />
+        <p>This invite expires on {{ $expiresAt->copy()->timezone('Australia/Sydney')->format('d/m/Y') }}. Next, you sign in and set up your authenticator app.</p>
+    </div>
 @endsection

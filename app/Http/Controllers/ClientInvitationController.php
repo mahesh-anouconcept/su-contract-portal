@@ -35,7 +35,7 @@ class ClientInvitationController extends Controller
             return match (true) {
                 $invitation === null => $this->invalid(),
                 $invitation->hasExpired() => $this->expired($invitation, $token),
-                default => response()->view('invitations.accept'),
+                default => response()->view('invitations.accept', ['expiresAt' => $invitation->expires_at]),
             };
         });
     }

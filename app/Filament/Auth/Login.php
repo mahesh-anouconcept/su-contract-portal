@@ -17,9 +17,11 @@ use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
 use Filament\Support\Components\Attributes\Exposed;
 use Filament\Support\Components\Attributes\Unexposed;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -121,20 +123,55 @@ class Login extends FilamentLogin
         }
     }
 
-    /** The staff sign-in (Figma 26:8) calls the email field "Work email". */
+    /** Both sign-ins (Figma 26:8 and 27:205) call the email field "Work email". */
     protected function getEmailFormComponent(): Component
     {
         $field = parent::getEmailFormComponent();
 
-        return $field instanceof TextInput && Filament::getCurrentOrDefaultPanel()->getId() === PanelAccess::STAFF_PANEL ? $field->label('Work email') : $field;
+        return $field instanceof TextInput ? $field->label('Work email') : $field;
     }
 
-    /** The staff sign-in (Figma 26:8) says whose account to use. */
+    private function isStaffPanel(): bool
+    {
+        return Filament::getCurrentOrDefaultPanel()->getId() === PanelAccess::STAFF_PANEL;
+    }
+
+    private function isAskingForCode(): bool
+    {
+        return filled($this->userUndertakingMultiFactorAuthentication);
+    }
+
+    /** The one-time code step (Figma 26:49, 27:258): a shield, then what to enter. */
+    public function getHeading(): string|Htmlable
+    {
+        if (! $this->isAskingForCode()) {
+            return parent::getHeading();
+        }
+
+        return new HtmlString('<span class="su-auth-icon">'.\Filament\Support\generate_icon_html(Heroicon::OutlinedShieldCheck)->toHtml().'</span>'.e('Enter your 6-digit code'));
+    }
+
+    /**
+     * Staff: whose account to use (Figma 26:8). Client: the contract's name, which comes only from a
+     * valid signed address (SignInBrand), never from what the visitor typed or the URL.
+     */
     public function getSubheading(): string|Htmlable|null
     {
-        return Filament::getCurrentOrDefaultPanel()->getId() === PanelAccess::STAFF_PANEL
-            ? 'Use your Southern Uniforms work account.'
-            : parent::getSubheading();
+        $brand = app(SignInBrand::class)->brand();
+
+        if ($this->isAskingForCode()) {
+            $email = trim((string) ($this->data['email'] ?? ''));
+
+            return $this->isStaffPanel()
+                ? 'Open your authenticator app and enter the code for Southern Uniforms'.($email === '' ? '.' : ' ('.$email.').')
+                : 'Open your authenticator app and enter the code for '.$brand->name.'.';
+        }
+
+        if ($this->isStaffPanel()) {
+            return 'Use your Southern Uniforms work account.';
+        }
+
+        return $brand->isCustom ? 'Use your '.$brand->name.' work email.' : 'Use your work email.';
     }
 
     /**

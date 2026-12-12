@@ -13,6 +13,7 @@ use Filament\Support\Components\Attributes\Exposed;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\CanResetPassword;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -27,6 +28,17 @@ use Lunar\Admin\Models\Staff;
  */
 class ResetPassword extends FilamentResetPassword
 {
+    /** Figma 26:560. The address is the one in the signed link, shown escaped. */
+    public function getHeading(): string|Htmlable
+    {
+        return 'Choose a new password';
+    }
+
+    public function getSubheading(): string|Htmlable|null
+    {
+        return filled($this->email) ? 'For '.$this->email : null;
+    }
+
     #[Exposed]
     public function resetPassword(): ?PasswordResetResponse
     {

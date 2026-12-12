@@ -14,6 +14,7 @@ use App\Filament\Auth\AuditedAppAuthentication;
 use App\Filament\Auth\Login;
 use App\Filament\Auth\RequestPasswordReset;
 use App\Filament\Auth\ResetPassword;
+use App\Filament\Auth\SetUpAuthenticator;
 use App\Filament\Client\Pages\AcceptTerms;
 use App\Filament\Client\Pages\MyDetails;
 use App\Filament\Client\Pages\PrivacyNotice;
@@ -148,11 +149,19 @@ class ClientPanelProvider extends PanelProvider
                     ? view('filament.client.address-banner', ['url' => MyDetails::getUrl()])->render()
                     : '';
             })
-            ->renderHook(PanelsRenderHook::FOOTER, fn (): string => view('filament.client.brand-footer', ['brand' => $this->brand()])->render())
+            // The brand panel and sign-in notes of Figma 27:205 and 27:258, for people who are not signed in.
+            ->renderHook(PanelsRenderHook::SIMPLE_LAYOUT_START, fn (): string => filament()->auth()->check() ? '' : view('filament.auth.brand-panel', [
+                'brand' => $this->brand(),
+                'logoUrl' => $this->brand()->logoPath === null ? null : $this->logoUrl(),
+            ])->render())
+            ->renderHook(PanelsRenderHook::AUTH_LOGIN_FORM_AFTER, fn (): string => view('filament.auth.client-signin-note')->render())
+            ->renderHook(PanelsRenderHook::AUTH_PASSWORD_RESET_REQUEST_FORM_AFTER, fn (): string => view('filament.auth.reset-note')->render())
+            // The brand panel already names the contract and its help on the pages before sign-in.
+            ->renderHook(PanelsRenderHook::FOOTER, fn (): string => filament()->auth()->check() ? view('filament.client.brand-footer', ['brand' => $this->brand()])->render() : '')
             ->resources(array_keys($features->clientResources()))
             ->databaseNotifications()
             ->passwordReset(RequestPasswordReset::class, ResetPassword::class)
-            ->multiFactorAuthentication(AuditedAppAuthentication::make()->recoverable(), isRequired: true)
+            ->multiFactorAuthentication(AuditedAppAuthentication::make()->recoverable(), SetUpAuthenticator::class, isRequired: true)
             ->middleware([UsePanelGuard::class], isPersistent: true)
             ->middleware([
                 EncryptCookies::class,

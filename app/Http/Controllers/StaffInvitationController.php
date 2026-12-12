@@ -30,7 +30,7 @@ class StaffInvitationController extends Controller
             return $this->expired($token);
         }
 
-        return response()->view('invitations.accept');
+        return response()->view('invitations.accept', ['expiresAt' => $invitation->expires_at]);
     }
 
     public function accept(Request $request, string $token): Response|RedirectResponse

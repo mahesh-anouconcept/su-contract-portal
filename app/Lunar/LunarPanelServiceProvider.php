@@ -10,6 +10,7 @@ use App\Filament\Auth\AuditedAppAuthentication;
 use App\Filament\Auth\Login;
 use App\Filament\Auth\RequestPasswordReset;
 use App\Filament\Auth\ResetPassword;
+use App\Filament\Auth\SetUpAuthenticator;
 use App\Filament\Staff\Pages\ContractHub;
 use App\Http\Controllers\OldSignInAddressController;
 use App\Http\Middleware\RedirectOldContractIds;
@@ -122,6 +123,7 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
             // Figma 26:8: the brand sits above the one-card pages (sign-in, password reset, authenticator), and sign-in names the next step.
             ->renderHook(PanelsRenderHook::SIMPLE_LAYOUT_START, fn (): string => view('filament.staff.auth-brand')->render())
             ->renderHook(PanelsRenderHook::AUTH_LOGIN_FORM_AFTER, fn (): string => view('filament.staff.auth-next-step')->render())
+            ->renderHook(PanelsRenderHook::AUTH_PASSWORD_RESET_REQUEST_FORM_AFTER, fn (): string => view('filament.auth.reset-note')->render())
             ->renderHook(PanelsRenderHook::SIDEBAR_START, fn (): string => view('filament.staff.sidebar-brand')->render())
             ->defaultAvatarProvider(InitialsAvatarProvider::class)
             // Lunar turns the top bar off; the Figma shell has one (breadcrumb, bell and profile) beside the sidebar.
@@ -147,7 +149,7 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
             ->authPasswordBroker('staff')
             ->registration(null)
             ->profile(null)
-            ->multiFactorAuthentication(AuditedAppAuthentication::make()->recoverable(), isRequired: true)
+            ->multiFactorAuthentication(AuditedAppAuthentication::make()->recoverable(), SetUpAuthenticator::class, isRequired: true)
             // A resource or page whose model has no policy is denied, never allowed by default.
             ->strictAuthorization()
             // Each feature declares its own pages and resources in app/Features.

@@ -130,3 +130,71 @@
     flex-shrink: 0;
     margin-top: 1px;
 }
+
+/* A 44 px icon tile above the heading (Figma 26:49, 27:133, 27:175). */
+.su-auth-icon {
+    display: flex;
+    width: 44px;
+    height: 44px;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 20px;
+    border-radius: 12px;
+    background-color: var(--brand-subtle);
+    color: var(--brand-primary);
+}
+
+.su-auth-icon svg {
+    width: 22px;
+    height: 22px;
+}
+
+/* The one-time code step (Figma 26:49): six boxes, no extra callout, no field label. */
+.fi-simple-main:has(#multiFactorChallengeForm) .su-auth-callout {
+    display: none;
+}
+
+#multiFactorChallengeForm .fi-fo-field-label-col {
+    display: none;
+}
+
+.fi-simple-main .fi-one-time-code-input-ctn {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.fi-simple-main .fi-one-time-code-input-digit {
+    width: 100%;
+    height: 52px;
+    padding: 0;
+    border: 1px solid var(--gray-300);
+    border-radius: 8px;
+    background-color: var(--bg-surface);
+    text-align: center;
+    font-size: 24px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+}
+
+.fi-simple-main .fi-one-time-code-input-digit:focus {
+    border-color: var(--blue-500, #3a6ff0);
+    outline: 2px solid rgb(58 111 240 / 0.25);
+    outline-offset: 0;
+}
+
+.su-auth-callout + .su-auth-callout {
+    margin-top: 12px;
+}
+
+.su-auth-eyebrow {
+    display: block;
+    margin-bottom: 8px;
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 600;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: var(--text-tertiary);
+}
