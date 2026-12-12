@@ -91,7 +91,7 @@ class ClientInvitationController extends Controller
     {
         $person = Membership::query()->with(['user', 'role', 'account'])->find($invitation->membership_id);
         $by = $invitation->getAttribute('created_by_membership_id') === null ? null : Membership::query()->with('user')->find($invitation->getAttribute('created_by_membership_id'));
-        $inviter = $by?->user?->name ?? ($invitation->getAttribute('created_by_staff_id') === null ? null : 'Southern Uniforms');
+        $inviter = $by?->user->name ?? ($invitation->getAttribute('created_by_staff_id') === null ? null : 'Southern Uniforms');
         $role = $person === null ? null : ($person->is_main_admin ? 'Main admin' : $person->role?->name);
         $account = $person?->account?->name;
         $as = $role === null ? '' : ' as '.$role.($account === null ? '' : ' for '.$account);

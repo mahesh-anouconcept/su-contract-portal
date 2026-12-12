@@ -181,5 +181,5 @@
     font-weight: 600;
     letter-spacing: 0.6px;
     text-transform: uppercase;
-    color: var(--text-tertiary);
+    color: var(--primary-600, var(--text-tertiary));
 }

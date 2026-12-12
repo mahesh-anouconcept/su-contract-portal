@@ -9,7 +9,9 @@ use Filament\Actions\Action;
 use Filament\Auth\Http\Responses\Contracts\PasswordResetResponse;
 use Filament\Auth\Pages\PasswordReset\ResetPassword as FilamentResetPassword;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Components\Attributes\Exposed;
@@ -44,10 +46,24 @@ class ResetPassword extends FilamentResetPassword
     {
         return $schema->components([
             $this->getEmailFormComponent(),
-            $this->getPasswordFormComponent()->label('New password'),
+            $this->getPasswordFormComponent(),
             View::make('filament.auth.password-strength'),
-            $this->getPasswordConfirmationFormComponent()->label('Confirm new password'),
+            $this->getPasswordConfirmationFormComponent(),
         ]);
+    }
+
+    protected function getPasswordFormComponent(): Component
+    {
+        $field = parent::getPasswordFormComponent();
+
+        return $field instanceof TextInput ? $field->label('New password') : $field;
+    }
+
+    protected function getPasswordConfirmationFormComponent(): Component
+    {
+        $field = parent::getPasswordConfirmationFormComponent();
+
+        return $field instanceof TextInput ? $field->label('Confirm new password') : $field;
     }
 
     #[Unexposed]
