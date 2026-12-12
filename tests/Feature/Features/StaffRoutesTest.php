@@ -38,8 +38,9 @@ function staffRouteUrl(string $name): string
     $records = [
         'resources.roles.edit' => fn () => Role::query()->value('id'),
         'resources.catalogue-products.edit' => fn () => builderProduct(),
-        'pages.contract-builder' => fn () => contractWithVersion()->id,
-        'pages.contract-hub' => fn () => contractWithVersion()->id,
+        'pages.contract-builder' => fn () => contractWithVersion()->slug,
+        'pages.contract-hub' => fn () => contractWithVersion()->slug,
+        'pages.contract-hub-old' => fn () => contractWithVersion()->slug,
     ];
 
     $route = guardedStaffRoutes()[$name];

@@ -52,18 +52,19 @@ function leakStaff(): Staff
 }
 
 describe('contract lists, pickers and links', function () {
-    it('lists only contract A in the contract list, and 404s contract B’s builder by id', function () {
+    it('lists only contract A in the contract list, and 404s contract B’s builder by slug and by id', function () {
         signedIn(leakStaff());
 
         Livewire::test(ContractList::class)->assertCanSeeTableRecords([$this->a])->assertCanNotSeeTableRecords([$this->b]);
-        $this->get("/admin/contracts/{$this->a->id}")->assertOk();
+        $this->get("/admin/contracts/{$this->a->slug}/rules")->assertOk();
+        $this->get("/admin/contracts/{$this->b->slug}/rules")->assertNotFound();
         $this->get("/admin/contracts/{$this->b->id}")->assertNotFound();
     });
 
     it('ends a builder page when access is taken away mid-session', function () {
         $staff = leakStaff();
         signedIn($staff);
-        $page = Livewire::test(ContractBuilder::class, ['contract' => $this->a->id]);
+        $page = Livewire::test(ContractBuilder::class, ['contract' => $this->a->slug]);
 
         asStaff(superAdmin(), fn () => app(StaffContractGrants::class)->set($staff, true, [$this->b->id], signedIn(superAdmin())));
         // The signed-in staff guard still names the limited person; the reader asks the database again.
@@ -88,9 +89,9 @@ describe('contract lists, pickers and links', function () {
         signedIn(leakStaff());
         $page = Livewire::test(ContractEmailsPage::class);
 
-        expect($page->instance()->contractOptions())->toHaveKey($this->a->id)->not->toHaveKey($this->b->id);
+        expect($page->instance()->contractOptions())->toHaveKey($this->a->slug)->not->toHaveKey($this->b->slug);
 
-        $page->set('contractId', $this->b->id);
+        $page->set('contractSlug', $this->b->slug);
         expect($page->instance()->rows())->toBeArray();
         $page->call('toggle', 'shipped');
         expect(DB::table('contract_email_settings')->where('contract_id', $this->b->id)->count())->toBe(0);
@@ -99,10 +100,10 @@ describe('contract lists, pickers and links', function () {
     it('treats a ?contract= link to B as no contract on the in-contract pages, and 404s the work-in-one pages', function () {
         signedIn(leakStaff());
 
-        $this->get("/admin/allowances/people?contract={$this->b->id}")->assertOk()->assertSee('Choose a contract to start.')
+        $this->get("/admin/allowances/people?contract={$this->b->slug}")->assertOk()->assertSee('Choose a contract to start.')
             ->assertDontSee($this->w['b']['eastUser']->user->name);
         $this->get('/admin/order-approvals')->assertOk()->assertSee($this->w['a']['eastUser']->user->name)->assertDontSee($this->w['b']['eastUser']->user->name);
-        $this->get("/admin/order-approvals?contract={$this->b->id}")->assertOk()->assertDontSee($this->w['b']['eastUser']->user->name);
+        $this->get("/admin/order-approvals?contract={$this->b->slug}")->assertOk()->assertDontSee($this->w['b']['eastUser']->user->name);
     });
 
     it('never errors on the approvals page, and shows nothing of B however it is opened', function () {
@@ -110,13 +111,13 @@ describe('contract lists, pickers and links', function () {
 
         $this->get('/admin/order-approvals')->assertOk()->assertDontSee($this->w['b']['eastUser']->user->name);
         Livewire::test(OrderApprovalsPage::class)->assertOk()->call('$refresh')->assertOk()->filterTable('contract', $this->b->id)->assertCountTableRecords(0);
-        Livewire::withQueryParams(['contract' => $this->b->id])->test(OrderApprovalsPage::class)->assertOk()->call('$refresh')->assertOk()->assertDontSee($this->w['b']['eastUser']->user->name);
+        Livewire::withQueryParams(['contract' => $this->b->slug])->test(OrderApprovalsPage::class)->assertOk()->call('$refresh')->assertOk()->assertDontSee($this->w['b']['eastUser']->user->name);
     });
 
     it('offers only contract A in the contract filter of the inboxes and the picker of the in-contract pages', function () {
         signedIn(leakStaff());
         Livewire::test(OrderApprovalsPage::class)->assertSee($this->a->name)->assertDontSee($this->b->name);
-        Livewire::withQueryParams(['contract' => $this->a->id])->test(PeopleAllowances::class)
+        Livewire::withQueryParams(['contract' => $this->a->slug])->test(PeopleAllowances::class)
             ->mountAction('chooseContract')->assertSee($this->a->name)->assertDontSee($this->b->name);
     });
 
@@ -139,8 +140,8 @@ describe('contract lists, pickers and links', function () {
         foreach ([superAdmin(), staffWith(['ViewAny:Contract', 'Approve:Order'], ['contracts_limited' => false])] as $staff) {
             $this->flushSession();
             signedIn($staff);
-            $this->get("/admin/contracts/{$this->b->id}")->assertOk();
-            $this->get("/admin/order-approvals?contract={$this->b->id}")->assertOk()->assertSee($this->w['b']['eastUser']->user->name);
+            $this->get("/admin/contracts/{$this->b->slug}")->assertOk();
+            $this->get("/admin/order-approvals?contract={$this->b->slug}")->assertOk()->assertSee($this->w['b']['eastUser']->user->name);
         }
     });
 
@@ -148,7 +149,7 @@ describe('contract lists, pickers and links', function () {
         signedIn(limitedStaff(['ViewAny:Contract', 'Approve:Order', 'Adjust:Allowance']));
 
         Livewire::test(ContractList::class)->assertCanNotSeeTableRecords([$this->a, $this->b]);
-        $this->get("/admin/contracts/{$this->a->id}")->assertNotFound();
+        $this->get("/admin/contracts/{$this->a->slug}")->assertNotFound();
         Livewire::test(AllowanceRequestsPage::class)->assertCountTableRecords(0);
     });
 });
@@ -252,7 +253,7 @@ describe('creating a contract', function () {
         $fresh = Contract::query()->where('name', 'Fresh contract')->firstOrFail();
 
         expect(StaffContracts::allows($staff->fresh(), $fresh->id))->toBeTrue()->and(StaffContracts::allows($staff->fresh(), $this->b->id))->toBeFalse();
-        $this->get("/admin/contracts/{$fresh->id}")->assertOk();
+        $this->get("/admin/contracts/{$fresh->slug}")->assertOk();
 
         // Only a contract created in this request, and only for the person who made it.
         expect(fn () => app(StaffContractGrants::class)->grantToCreator(Contract::query()->findOrFail($this->b->id), $staff))->toThrow(Exception::class)

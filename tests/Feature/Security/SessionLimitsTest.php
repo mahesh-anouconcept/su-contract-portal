@@ -14,12 +14,12 @@ function secSignInTo(string $panel): void
 
 function secPanelHome(string $panel): string
 {
-    return $panel === 'lunar' ? '/admin' : '/';
+    return $panel === 'lunar' ? '/admin/dashboard' : '/';
 }
 
 function secLoginOf(string $panel): string
 {
-    return $panel === 'lunar' ? '/admin/login' : '/login';
+    return $panel === 'lunar' ? '/admin' : '/login';
 }
 
 it('ships with 30 idle minutes and 12 absolute hours', function () {
@@ -67,8 +67,8 @@ it('keeps a session just inside the 12 hour limit', function (string $panel) {
 it('ends a Livewire update past the limit with a 403 instead of a redirect', function () {
     config(['session.lifetime' => 30]);
     signedIn(staffMember());
-    $this->get('/admin')->assertSuccessful();
+    $this->get('/admin/dashboard')->assertSuccessful();
     $this->travel(31)->minutes();
 
-    $this->withHeader('X-Livewire', '1')->get('/admin')->assertForbidden();
+    $this->withHeader('X-Livewire', '1')->get('/admin/dashboard')->assertForbidden();
 });

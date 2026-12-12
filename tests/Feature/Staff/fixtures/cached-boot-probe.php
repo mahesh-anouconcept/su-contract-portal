@@ -18,7 +18,7 @@ $app = require __DIR__.'/../../../../bootstrap/app.php';
 $kernel = $app->make(Kernel::class);
 
 $result = [];
-$guest = $kernel->handle(Request::create('/admin'));
+$guest = $kernel->handle(Request::create('/admin/staff'));
 $result['guest'] = [$guest->getStatusCode(), $guest->headers->get('Location')];
 $result['configCached'] = $app->configurationIsCached();
 $result['routesCached'] = $app->routesAreCached();
@@ -33,13 +33,13 @@ try {
     ])->save();
     $app['auth']->guard('staff')->setUser($staff);
 
-    $result['roleless'] = $kernel->handle(Request::create('/admin'))->getStatusCode();
+    $result['roleless'] = $kernel->handle(Request::create('/admin/dashboard'))->getStatusCode();
     $result['rolelessStaffScreen'] = $kernel->handle(Request::create('/admin/staff'))->getStatusCode();
 
     // The same person with a role is let in, so the refusals above are the lock, not a broken boot.
     app(StaffRoles::class)->seedRoles();
     app(StaffRoles::class)->assignFromConsole($staff, ['Order desk']);
-    $result['withRole'] = $kernel->handle(Request::create('/admin'))->getStatusCode();
+    $result['withRole'] = $kernel->handle(Request::create('/admin/dashboard'))->getStatusCode();
 } finally {
     DB::rollBack();
 }

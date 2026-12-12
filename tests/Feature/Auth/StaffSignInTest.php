@@ -59,7 +59,7 @@ it('signs an admin without MFA in, and the panel then forces MFA setup', functio
     staffLogin($staff->email)->assertHasNoFormErrors();
 
     $this->assertAuthenticatedAs($staff, 'staff');
-    $this->get('/admin')->assertRedirect('/admin/multi-factor-authentication/set-up');
+    $this->get('/admin/dashboard')->assertRedirect('/admin/multi-factor-authentication/set-up');
 });
 
 it('refuses a wrong app code', function () {
@@ -169,11 +169,11 @@ it('keeps the account lock per guard', function () {
 it('ends other staff sessions when the password changes', function () {
     $staff = staffMember();
     $this->actingAs($staff, 'staff');
-    $this->get('/admin')->assertOk();
+    $this->get('/admin/dashboard')->assertOk();
 
     $staff->forceFill(['password' => 'a different long passphrase'])->save();
 
-    $this->get('/admin')->assertRedirect('/admin/login');
+    $this->get('/admin/dashboard')->assertRedirect('/admin');
     $this->assertGuest('staff');
 });
 

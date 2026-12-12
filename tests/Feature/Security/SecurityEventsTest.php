@@ -106,10 +106,10 @@ it('audits a logout, with the person as the actor', function () {
 
 it('audits the logout that ends an expired session', function () {
     signedIn(staffMember());
-    $this->get('/admin')->assertSuccessful();
+    $this->get('/admin/dashboard')->assertSuccessful();
     $this->travel(31)->minutes();
 
-    $this->get('/admin')->assertRedirect('/admin/login');
+    $this->get('/admin/dashboard')->assertRedirect('/admin');
 
     expect(secAuditRows('logout'))->toHaveCount(1);
 });

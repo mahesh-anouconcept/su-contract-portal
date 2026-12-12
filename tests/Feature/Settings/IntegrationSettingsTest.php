@@ -59,7 +59,7 @@ describe('access', function () {
     it('sends someone who is not signed in to the sign-in page', function () {
         $this->flushSession();
         auth()->forgetGuards();
-        $this->get('/admin/integrations')->assertRedirect('/admin/login');
+        $this->get('/admin/integrations')->assertRedirect('/admin');
     });
 
     it('refuses a client user', function () {

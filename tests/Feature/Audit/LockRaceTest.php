@@ -36,7 +36,7 @@ function raceDatabase(?string &$database = null): array
 
     $a = DB::connection('race_a');
     $now = ['created_at' => now(), 'updated_at' => now()];
-    $contract = $a->table('contracts')->insertGetId(['name' => 'Race', 'status' => 'live', ...$now]);
+    $contract = $a->table('contracts')->insertGetId(['name' => 'Race', 'slug' => 'race', 'status' => 'live', ...$now]);
     $account = $a->table('accounts')->insertGetId(['contract_id' => $contract, 'name' => 'Head office', ...$now]);
 
     // The app's code under test now works on the race database. RefreshDatabase's transaction stays on the test database.

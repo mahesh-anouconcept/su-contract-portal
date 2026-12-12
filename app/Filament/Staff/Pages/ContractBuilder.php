@@ -43,7 +43,7 @@ use LogicException;
 use Lunar\Admin\Models\Staff;
 
 /**
- * The contract builder (`/admin/contracts/{contract}`): one tab per part of the contract, each
+ * The contract builder (`/admin/contracts/{slug}/rules`): one tab per part of the contract, each
  * holding premade blocks the admin adds, fills in, reorders and removes, then saves.
  *
  * Safety:
@@ -88,7 +88,7 @@ class ContractBuilder extends Page
 
     public static function getRoutePath(Panel $panel): string
     {
-        return '/contracts/{contract}';
+        return '/contracts/{contract}/rules';
     }
 
     public static function getRelativeRouteName(Panel $panel): string
@@ -108,7 +108,7 @@ class ContractBuilder extends Page
 
     public function mount(string $contract): void
     {
-        $found = ctype_digit($contract) ? StaffContracts::find((int) $contract) : null;
+        $found = StaffContracts::findBySlug($contract);
         abort_if($found === null, 404);
 
         $this->contractId = $found->id;
@@ -338,7 +338,7 @@ class ContractBuilder extends Page
 
         foreach ($this->missing(fresh: true) as $part => $reasons) {
             $name = ContractPartName::from($part);
-            $missing[] = ['label' => $name->label(), 'reasons' => $reasons, 'url' => self::getUrl(['contract' => $this->contractId, 'tab' => $part])];
+            $missing[] = ['label' => $name->label(), 'reasons' => $reasons, 'url' => self::getUrl(['contract' => $this->contract()->slug, 'tab' => $part])];
         }
 
         $fields = [];

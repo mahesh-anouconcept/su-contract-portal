@@ -12,10 +12,13 @@ use DanHarrin\LivewireRateLimiting\Exceptions\TooManyRequestsException;
 use Filament\Auth\Http\Responses\Contracts\LoginResponse;
 use Filament\Auth\Pages\Login as FilamentLogin;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
 use Filament\Support\Components\Attributes\Exposed;
 use Filament\Support\Components\Attributes\Unexposed;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -98,16 +101,40 @@ class Login extends FilamentLogin
         ]);
     }
 
-    /** Shows the contract's brand when the visitor came through its signed address. */
+    /**
+     * Signed in, the sign-in page at the panel root sends the person on (Filament's default would
+     * return them to the panel root, which is this page).
+     */
+    #[Unexposed]
     public function mount(): void
     {
-        parent::mount();
+        if (Filament::auth()->check()) {
+            redirect()->intended(Filament::getHomeUrl());
+        }
+
+        $this->form->fill();
 
         $contract = app(SignInBrand::class)->contract();
 
         if ($contract !== null) {
             app(ClientTheme::class)->apply($contract);
         }
+    }
+
+    /** The staff sign-in (Figma 26:8) calls the email field "Work email". */
+    protected function getEmailFormComponent(): Component
+    {
+        $field = parent::getEmailFormComponent();
+
+        return $field instanceof TextInput && Filament::getCurrentOrDefaultPanel()->getId() === PanelAccess::STAFF_PANEL ? $field->label('Work email') : $field;
+    }
+
+    /** The staff sign-in (Figma 26:8) says whose account to use. */
+    public function getSubheading(): string|Htmlable|null
+    {
+        return Filament::getCurrentOrDefaultPanel()->getId() === PanelAccess::STAFF_PANEL
+            ? 'Use your Southern Uniforms work account.'
+            : parent::getSubheading();
     }
 
     /**

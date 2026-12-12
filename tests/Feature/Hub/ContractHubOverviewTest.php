@@ -23,7 +23,7 @@ beforeEach(function () {
 
 function overview(Contract $contract)
 {
-    return Livewire::test(ContractHub::class, ['contract' => (string) $contract->id]);
+    return Livewire::test(ContractHub::class, ['contract' => $contract->slug]);
 }
 
 describe('the key figures', function () {

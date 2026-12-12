@@ -12,7 +12,7 @@ use Filament\Schemas\Components\View;
 use Livewire\Attributes\Locked;
 
 /**
- * For staff pages that work inside one client contract, chosen with `?contract=` (task 8's
+ * For staff pages that work inside one client contract, chosen with `?contract=<slug>` (task 8's
  * contract page will link here). The id is read once, when the page opens, and locked, so a
  * crafted Livewire request can't switch contracts mid-page. Every request, Livewire updates
  * included, sets the contract context before any record loads, and checks again that the signed-in
@@ -26,14 +26,21 @@ trait InStaffContract
 
     public function mountInStaffContract(): void
     {
-        $id = request()->integer('contract');
-        $this->contractId = $id > 0 && $this->openContract($id) !== null ? $id : null;
+        $slug = request()->query('contract');
+        $found = is_string($slug) && $slug !== '' ? StaffContracts::findBySlug($slug) : null;
+        $this->contractId = $found !== null && $this->openContract($found->id) !== null ? $found->id : null;
         $this->enterContract();
     }
 
     public function bootedInStaffContract(): void
     {
         $this->enterContract();
+    }
+
+    /** The readable key of this page's contract, for links to other pages in it. */
+    public function contractSlug(): string
+    {
+        return (string) StaffContracts::query()->whereKey($this->contractId)->value('slug');
     }
 
     public function getSubheading(): ?string
@@ -50,9 +57,9 @@ trait InStaffContract
             ->modalWidth('md')
             ->schema([
                 Select::make('contract')->label('Contract')->required()->searchable()
-                    ->options(fn (): array => StaffContracts::query()->where('status', '!=', ContractStatus::Archived)->orderBy('name')->pluck('name', 'id')->all()),
+                    ->options(fn (): array => StaffContracts::query()->where('status', '!=', ContractStatus::Archived)->orderBy('name')->pluck('name', 'slug')->all()),
             ])
-            ->action(fn (array $data) => $this->redirect(static::getUrl(['contract' => (int) $data['contract']])));
+            ->action(fn (array $data) => $this->redirect(static::getUrl(['contract' => StaffContracts::query()->where('slug', $data['contract'])->firstOrFail()->slug])));
     }
 
     /**

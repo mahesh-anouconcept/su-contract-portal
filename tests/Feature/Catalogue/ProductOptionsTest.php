@@ -109,7 +109,7 @@ it('opens the page only with the option values permission', function () {
 });
 
 it('sends guests to sign in', function () {
-    $this->get('/admin/sizes-and-options')->assertRedirect('/admin/login');
+    $this->get('/admin/sizes-and-options')->assertRedirect('/admin');
 });
 
 it('sends staff without MFA to set it up', function () {
@@ -119,7 +119,7 @@ it('sends staff without MFA to set it up', function () {
 
 it('refuses a signed-in client user the page', function () {
     $this->actingAs(User::factory()->create(), 'web');
-    $this->get('/admin/sizes-and-options')->assertRedirect('/admin/login');
+    $this->get('/admin/sizes-and-options')->assertRedirect('/admin');
 });
 
 it('adds and renames through the buttons, and hides Add an option without its permission', function () {

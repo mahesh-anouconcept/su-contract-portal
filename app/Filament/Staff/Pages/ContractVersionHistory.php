@@ -68,7 +68,7 @@ class ContractVersionHistory extends Page implements HasTable
                 ->icon('heroicon-m-wrench-screwdriver')
                 ->color('gray')
                 ->visible(fn (): bool => $this->contractId !== null && ContractBuilder::canAccess())
-                ->url(fn (): string => ContractBuilder::getUrl(['contract' => $this->contractId])),
+                ->url(fn (): string => ContractBuilder::getUrl(['contract' => $this->contractSlug()])),
         ];
     }
 

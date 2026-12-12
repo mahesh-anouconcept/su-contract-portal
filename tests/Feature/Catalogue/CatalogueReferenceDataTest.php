@@ -95,7 +95,7 @@ it('leaves archived contracts out of the picker and the page', function () {
     $page->fillForm(['contractId' => $archived->id]);
     expect($page->instance()->contract())->toBeNull();
 
-    $archivedUrl = Livewire::withQueryParams(['contractId' => $archived->id])->test(ContractCatalogue::class);
+    $archivedUrl = Livewire::withQueryParams(['contract' => $archived->slug])->test(ContractCatalogue::class);
     expect($archivedUrl->instance()->contract())->toBeNull();
 });
 

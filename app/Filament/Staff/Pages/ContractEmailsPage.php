@@ -35,8 +35,9 @@ class ContractEmailsPage extends Page
 
     protected string $view = 'filament.pages.staff-contract-emails';
 
-    #[Url]
-    public ?int $contractId = null;
+    /** The contract chosen: its slug, shown in the address as `?contract=`. Read through StaffContracts, never trusted. */
+    #[Url(as: 'contract')]
+    public ?string $contractSlug = null;
 
     public static function canAccess(): bool
     {
@@ -49,12 +50,12 @@ class ContractEmailsPage extends Page
         return Width::FiveExtraLarge;
     }
 
-    /** @return array<int, string> */
+    /** @return array<string, string> */
     public function contractOptions(): array
     {
         abort_unless(self::canAccess(), 403);
 
-        return StaffContracts::query()->orderBy('name')->pluck('name', 'id')->all();
+        return StaffContracts::query()->orderBy('name')->pluck('name', 'slug')->all();
     }
 
     /** @return list<array{key: string, label: string, required: bool, enabled: bool}> */
@@ -98,8 +99,13 @@ class ContractEmailsPage extends Page
         Outcome::run(fn () => app(ContractEmails::class)->sendTest($type->hasContract() ? $this->contract() : null, $type, Filament::auth()->user()), 'Test email queued to your address');
     }
 
+    public function hasContract(): bool
+    {
+        return $this->contract() !== null;
+    }
+
     private function contract(): ?Contract
     {
-        return $this->contractId === null ? null : StaffContracts::find($this->contractId);
+        return StaffContracts::findBySlug($this->contractSlug);
     }
 }

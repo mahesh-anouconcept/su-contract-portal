@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Lunar\StaffDashboard;
 use App\Support\FeatureManifests;
 use Filament\Pages\Dashboard;
 use Filament\Widgets\AccountWidget;
@@ -91,6 +92,7 @@ return [
         'exclude' => [
             Dashboard::class,
             LunarDashboard::class,
+            StaffDashboard::class,
             Taxes::class, // Lunar's tax settings cluster, closed with Lunar's resources
             // Each staff page declares `shield_exclude` in its manifest (app/Features). Pages that check
             // their own permission or role are excluded; a page left out of the list gets Shield's `view` permission.

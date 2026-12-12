@@ -53,8 +53,8 @@ describe('who may open the invoices (both directions)', function () {
     it('opens the list and a record for a holder of ViewAny:Invoice, and the business details for its permission', function () {
         signedIn(staffWith([InvoicesPage::PERMISSION]));
 
-        $this->get(invoiceUrl('invoices', ['contract' => $this->aContract->id]))->assertOk()->assertSee('Invoices');
-        $this->get(invoiceUrl('invoices/record', ['contract' => $this->aContract->id, 'invoice' => $this->aSent->id]))->assertOk()->assertSee($this->aSent->number);
+        $this->get(invoiceUrl('invoices', ['contract' => $this->aContract->slug]))->assertOk()->assertSee('Invoices');
+        $this->get(invoiceUrl('invoices/record', ['contract' => $this->aContract->slug, 'invoice' => $this->aSent->id]))->assertOk()->assertSee($this->aSent->number);
         $this->get('/admin/business-details')->assertForbidden();
     });
 
@@ -66,13 +66,13 @@ describe('who may open the invoices (both directions)', function () {
         ] as $refused) {
             $this->flushSession();
             signedIn($refused);
-            expect($this->get(invoiceUrl('invoices', ['contract' => $this->aContract->id]))->status())->not->toBe(200)
-                ->and($this->get(invoiceUrl('invoices/record', ['contract' => $this->aContract->id, 'invoice' => $this->aSent->id]))->status())->not->toBe(200);
+            expect($this->get(invoiceUrl('invoices', ['contract' => $this->aContract->slug]))->status())->not->toBe(200)
+                ->and($this->get(invoiceUrl('invoices/record', ['contract' => $this->aContract->slug, 'invoice' => $this->aSent->id]))->status())->not->toBe(200);
         }
 
         $this->flushSession();
         actAs($this->a['world']['owner']);
-        expect($this->get(invoiceUrl('invoices', ['contract' => $this->aContract->id]))->status())->not->toBe(200);
+        expect($this->get(invoiceUrl('invoices', ['contract' => $this->aContract->slug]))->status())->not->toBe(200);
     });
 
     it('opens the business details for a super admin and a holder of Update:BusinessDetails only', function () {
@@ -118,10 +118,10 @@ describe('what staff see, and nothing of another contract', function () {
             ->call('setInboxTab', 'issued')->assertCanSeeTableRecords([$sent])->assertCanNotSeeTableRecords([$draft, $theirs])
             ->call('setInboxTab', 'all')->filterTable('contract', $this->bContract->id)->assertCanNotSeeTableRecords([$theirs]);
 
-        $this->get(invoiceUrl('invoices', ['contract' => $this->bContract->id]))->assertOk()->assertDontSee($theirs->number);
-        $this->get(invoiceUrl('invoices/record', ['contract' => $this->bContract->id, 'invoice' => $this->bSentId]))->assertNotFound();
-        $this->get(invoiceUrl('invoices/record', ['contract' => $this->aContract->id, 'invoice' => $this->bSentId]))->assertNotFound();
-        $this->get(invoiceUrl('invoices/record', ['contract' => $this->aContract->id, 'invoice' => 999999]))->assertNotFound();
+        $this->get(invoiceUrl('invoices', ['contract' => $this->bContract->slug]))->assertOk()->assertDontSee($theirs->number);
+        $this->get(invoiceUrl('invoices/record', ['contract' => $this->bContract->slug, 'invoice' => $this->bSentId]))->assertNotFound();
+        $this->get(invoiceUrl('invoices/record', ['contract' => $this->aContract->slug, 'invoice' => $this->bSentId]))->assertNotFound();
+        $this->get(invoiceUrl('invoices/record', ['contract' => $this->aContract->slug, 'invoice' => 999999]))->assertNotFound();
         $this->get('/admin/invoices/record')->assertNotFound();
     });
 
@@ -148,7 +148,7 @@ describe('what staff see, and nothing of another contract', function () {
     it('keeps another contract’s invoice out of the page even if the invoice id is swapped after load', function () {
         signedIn(limitedStaff([InvoicesPage::PERMISSION], [$this->aContract]));
 
-        Livewire::withQueryParams(['contract' => $this->aContract->id, 'invoice' => $this->aSent->id])->test(InvoiceRecord::class)
+        Livewire::withQueryParams(['contract' => $this->aContract->slug, 'invoice' => $this->aSent->id])->test(InvoiceRecord::class)
             ->assertOk()->assertSee($this->aSent->number)
             ->tap(fn ($page) => expect(fn () => $page->set('invoiceId', $this->bSentId))->toThrow(Exception::class, 'locked property'));
     });
@@ -156,7 +156,7 @@ describe('what staff see, and nothing of another contract', function () {
 
 describe('the record page buttons', function () {
     it('shows each button only to people with its permission and refuses a crafted call from anyone else', function () {
-        $params = ['contract' => $this->aContract->id, 'invoice' => $this->aDraft->id];
+        $params = ['contract' => $this->aContract->slug, 'invoice' => $this->aDraft->id];
         signedIn(staffWith([InvoicesPage::PERMISSION]));
 
         $page = Livewire::withQueryParams($params)->test(InvoiceRecord::class);
@@ -173,7 +173,7 @@ describe('the record page buttons', function () {
 
     it('records a payment and a reversal through the page, and refuses an overpayment with the reason', function () {
         signedIn(staffWith([InvoicesPage::PERMISSION, InvoicePayments::PERMISSION]));
-        $page = Livewire::withQueryParams(['contract' => $this->aContract->id, 'invoice' => $this->aSent->id])->test(InvoiceRecord::class);
+        $page = Livewire::withQueryParams(['contract' => $this->aContract->slug, 'invoice' => $this->aSent->id])->test(InvoiceRecord::class);
 
         $page->callAction('recordPayment', ['amount' => '12.00', 'paid_on' => now('Australia/Sydney')->toDateString(), 'reference' => 'r'])->assertNotified('Not changed');
         $page->callAction('recordPayment', ['amount' => '5.50', 'paid_on' => now('Australia/Sydney')->toDateString(), 'reference' => 'r'])->assertNotified('Payment recorded');
@@ -190,7 +190,7 @@ describe('the record page buttons', function () {
 
             return asStaff($staff, fn () => app(InvoicePayments::class)->record($this->bSentId, 100, now('Australia/Sydney')->toDateString(), null, $staff));
         });
-        $keys = ['contract' => $this->aContract->id, 'invoice' => $this->aSent->id];
+        $keys = ['contract' => $this->aContract->slug, 'invoice' => $this->aSent->id];
         $staff = limitedStaff([InvoicesPage::PERMISSION, InvoicePayments::PERMISSION, 'Void:Invoice', 'Send:Invoice'], [$this->aContract]);
         asStaffIn($this->aContract, $staff, fn () => app(InvoicePayments::class)->record($this->aSent->id, 200, now('Australia/Sydney')->toDateString(), null, $staff));
         app(ContractContext::class)->clear();
@@ -214,7 +214,7 @@ describe('the record page buttons', function () {
     });
 
     it('downloads the stored PDF for a holder of Export:Invoice and refuses it for everyone else', function () {
-        $params = ['contract' => $this->aContract->id, 'invoice' => $this->aSent->id];
+        $params = ['contract' => $this->aContract->slug, 'invoice' => $this->aSent->id];
         signedIn(staffWith([InvoicesPage::PERMISSION]));
         Livewire::withQueryParams($params)->test(InvoiceRecord::class)->assertActionHidden('download');
 

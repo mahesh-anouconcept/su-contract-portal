@@ -85,11 +85,11 @@ describe('staff screens', function () {
 
     it('opens each allowance screen only with its permission', function (string $path, string $permission, string $other) {
         signedIn(staffWith([$permission]));
-        $this->get("{$path}?contract={$this->contract->id}")->assertOk();
+        $this->get("{$path}?contract={$this->contract->slug}")->assertOk();
 
         $this->flushSession();
         signedIn(staffWith([$other]));
-        $this->get("{$path}?contract={$this->contract->id}")->assertForbidden();
+        $this->get("{$path}?contract={$this->contract->slug}")->assertForbidden();
     })->with([
         'set-up' => ['/admin/allowances/setup', 'Update:Contract', 'Adjust:Allowance'],
         'people' => ['/admin/allowances/people', 'Adjust:Allowance', 'Update:Contract'],
@@ -101,13 +101,13 @@ describe('staff screens', function () {
         $this->get('/admin/allowances/people')->assertOk()->assertSee('Choose a contract to start.');
 
         $this->contract->forceFill(['status' => ContractStatus::Archived])->save();
-        $this->get("/admin/allowances/people?contract={$this->contract->id}")->assertOk()->assertSee('Choose a contract to start.')
+        $this->get("/admin/allowances/people?contract={$this->contract->slug}")->assertOk()->assertSee('Choose a contract to start.')
             ->assertDontSee($this->w['eastUser']->user->name);
     });
 
     it('sets up a group and publishes its rules, and refuses an ambiguous set', function () {
         signedIn(staffWith(['Update:Contract']));
-        $page = Livewire::withQueryParams(['contract' => $this->contract->id])->test(AllowanceSetup::class)
+        $page = Livewire::withQueryParams(['contract' => $this->contract->slug])->test(AllowanceSetup::class)
             ->callAction('newGroup', data: ['name' => 'Pants', 'products' => []]);
         $pants = AllowanceGroup::query()->where('name', 'Pants')->sole();
 
@@ -125,14 +125,14 @@ describe('staff screens', function () {
         signedIn(staffWith(['Update:Contract']));
         $other = clientWorld()['contract'];
 
-        expect(fn () => Livewire::withQueryParams(['contract' => $this->contract->id])->test(AllowanceSetup::class)->set('contractId', $other->id))
+        expect(fn () => Livewire::withQueryParams(['contract' => $this->contract->slug])->test(AllowanceSetup::class)->set('contractId', $other->id))
             ->toThrow(CannotUpdateLockedPropertyException::class);
     });
 
     it('adjusts a person’s allowance from the people screen', function () {
         $staff = signedIn(staffWith(['Adjust:Allowance']));
 
-        Livewire::withQueryParams(['contract' => $this->contract->id])->test(PeopleAllowances::class)
+        Livewire::withQueryParams(['contract' => $this->contract->slug])->test(PeopleAllowances::class)
             ->assertSee($this->w['eastUser']->user->name)
             ->callTableAction('adjust', $this->w['eastUser'], data: ['group_id' => $this->tops->id, 'quantity' => 2, 'reason' => 'Extra shifts', 'requested_by' => 'Site manager'])
             ->assertNotified('Allowance adjusted');

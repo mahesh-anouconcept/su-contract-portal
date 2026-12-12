@@ -63,6 +63,7 @@ function screenRecords(Contract $contract, ?Membership $person = null): array
 {
     return inContract($contract, fn (): array => [
         'contract' => $contract->id,
+        'slug' => $contract->slug,
         'order' => (int) OrderDetail::query()->when($person, fn ($q) => $q->where(fn ($q) => $q->where('buyer_membership_id', $person->id)->orWhere('wearer_membership_id', $person->id)))->orderBy('order_id')->value('order_id'),
         'invoice' => (int) Invoice::query()->orderBy('id')->value('id'),
         'return' => (int) OrderReturn::query()->when($person, fn ($q) => $q->whereIn('order_id', OrderDetail::query()->where(fn ($q) => $q->where('buyer_membership_id', $person->id)->orWhere('wearer_membership_id', $person->id))->select('order_id')))->orderBy('id')->value('id'),
@@ -76,20 +77,21 @@ function screenRoutes(string $panel): array
 {
     $manifests = app(FeatureManifests::class);
 
-    return array_values(array_unique($panel === 'staff' ? $manifests->staffRoutes() : $manifests->clientRoutes()));
+    // pages.contract-hub-old only redirects to the hub (CleanContractUrlsTest), so the walk leaves it out.
+    return array_values(array_diff(array_unique($panel === 'staff' ? $manifests->staffRoutes() : $manifests->clientRoutes()), ['pages.contract-hub-old']));
 }
 
 /**
  * The address of a declared route, with its record parameters filled from $records.
  *
- * @param  array<string, int>  $records
+ * @param  array<string, int|string>  $records
  */
 function screenUrl(string $prefix, string $name, array $records): string
 {
     $route = Route::getRoutes()->getByName($prefix.$name);
     expect($route)->not->toBeNull("$prefix$name is declared but not served");
 
-    $paths = ['contract' => $records['contract'], 'orderId' => $records['order'], 'productId' => $records['product']];
+    $paths = ['contract' => $prefix === SCREENS_STAFF_PREFIX ? $records['slug'] : $records['contract'], 'orderId' => $records['order'], 'productId' => $records['product']];
     $parameters = [];
 
     foreach ($route->parameterNames() as $parameter) {
@@ -102,7 +104,7 @@ function screenUrl(string $prefix, string $name, array $records): string
         $query[SCREENS_QUERY_RECORDS[$name]] = $records[SCREENS_QUERY_RECORDS[$name]];
     }
     if ($prefix === SCREENS_STAFF_PREFIX) {
-        $query['contract'] ??= $records['contract'];
+        $query['contract'] ??= $records['slug'];
     }
 
     return route($prefix.$name, $parameters + $query);
@@ -253,9 +255,11 @@ it('opens every declared screen for each demo role, and refuses the ones a role 
             }
 
             // Nobody on the client panel reaches the staff panel.
-            screenGet(route(SCREENS_STAFF_PREFIX.'pages.dashboard'))->assertRedirect()->assertRedirectContains('login');
+            // /admin shows the staff sign-in form to anyone who is not signed in on the staff guard, never the dashboard.
+            screenGet(route(SCREENS_STAFF_PREFIX.'pages.dashboard'))->assertRedirect();
+            screenGet('/admin')->assertOk()->assertSee('Use your Southern Uniforms work account.');
             screenGet(route(SCREENS_STAFF_PREFIX.'resources.roles.index'))->assertRedirect();
-            screenGet('/admin/contracts?contract='.$records[$contract->id]['contract'])->assertRedirect();
+            screenGet('/admin/contracts?contract='.$records[$contract->id]['slug'])->assertRedirect();
         }
     }
 

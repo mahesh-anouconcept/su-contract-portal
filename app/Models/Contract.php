@@ -5,11 +5,14 @@ namespace App\Models;
 use App\Enums\ContractStatus;
 use App\Models\Concerns\AuditedWrites;
 use App\Models\Concerns\RefusesDeletion;
+use App\Support\ContractSlug;
 use Database\Factories\ContractFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Schema;
 use OwenIt\Auditing\Auditable;
 use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 
@@ -18,6 +21,7 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  *
  * @property int $id
  * @property string $name
+ * @property string $slug The readable key in staff web addresses; set once on create, stable on rename
  * @property string|null $client_name The client's name, kept from the Client details block (never mass-assigned)
  * @property ContractStatus $status
  * @property Carbon|null $ends_on
@@ -35,7 +39,9 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
 class Contract extends Model implements AuditableContract
 {
     use Auditable;
-    use AuditedWrites;
+    use AuditedWrites {
+        save as private saveAudited;
+    }
 
     /** @use HasFactory<ContractFactory> */
     use HasFactory;
@@ -44,6 +50,38 @@ class Contract extends Model implements AuditableContract
 
     /** @var list<string> */
     protected $fillable = ['name', 'status', 'ends_on'];
+
+    protected static function booted(): void
+    {
+        static::creating(function (Contract $contract): void {
+            // A database mid-upgrade (older migrations) has no slug column yet; the migration back-fills it.
+            if (blank($contract->getAttribute('slug')) && Schema::hasColumn($contract->getTable(), 'slug')) {
+                $contract->setAttribute('slug', ContractSlug::make((string) $contract->name, fn (string $slug): bool => static::query()->where('slug', $slug)->exists()));
+            }
+        });
+    }
+
+    /**
+     * Two contracts made at the same moment can pick the same slug; the unique index refuses the second.
+     * It is retried once with the next free suffix, instead of failing the request.
+     *
+     * @param  array<string, mixed>  $options
+     */
+    public function save(array $options = []): bool
+    {
+        try {
+            return $this->saveAudited($options);
+        } catch (UniqueConstraintViolationException $e) {
+            if ($this->exists || ! str_contains($e->getMessage(), 'contracts_slug_unique')) {
+                throw $e;
+            }
+
+            $lost = (string) $this->getAttribute('slug');
+            $this->setAttribute('slug', ContractSlug::make((string) $this->name, fn (string $slug): bool => $slug === $lost || static::query()->where('slug', $slug)->exists()));
+
+            return $this->saveAudited($options);
+        }
+    }
 
     /** @return array<string, string> */
     protected function casts(): array

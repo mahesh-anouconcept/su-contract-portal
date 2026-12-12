@@ -58,7 +58,7 @@ describe('the dashboard', function () {
         ]);
 
         signedIn(superAdmin());
-        $this->get('/admin')->assertOk()->assertSee('Needs attention')->assertSee('Waiting for our approval')->assertDontSee('New vs returning');
+        $this->get('/admin/dashboard')->assertOk()->assertSee('Needs attention')->assertSee('Waiting for our approval')->assertDontSee('New vs returning');
     });
 
     it('shows each tile only to someone who may open its page (both directions)', function () {
@@ -81,7 +81,7 @@ describe('the dashboard', function () {
     it('is not shown to a client user', function () {
         actAs($this->w['a']['owner']);
 
-        expect($this->get('/admin')->status())->not->toBe(200);
+        $this->get('/admin')->assertOk()->assertSee('Use your Southern Uniforms work account.')->assertDontSee('Good morning')->assertDontSee('Good afternoon')->assertDontSee('Good evening');
     });
 });
 
@@ -127,10 +127,10 @@ describe('two clients: staff limited to contract A', function () {
     it('drops a contract filter the person may not see instead of widening or leaking', function () {
         signedIn(limitedStaff(dashboardPerms(), [$this->a]));
 
-        expect(DashboardPeriod::from('30d', null, null, (string) $this->b->id)->contractId)->toBeNull()
-            ->and(DashboardPeriod::from('30d', null, null, (string) $this->a->id)->contractId)->toBe($this->a->id);
+        expect(DashboardPeriod::from('30d', null, null, $this->b->slug)->contractId)->toBeNull()
+            ->and(DashboardPeriod::from('30d', null, null, $this->a->slug)->contractId)->toBe($this->a->id);
 
-        Livewire::withQueryParams(['contract' => (string) $this->b->id])->test(LatestOrders::class)->assertDontSee('#'.$this->w['orderB']);
+        Livewire::withQueryParams(['contract' => $this->b->slug])->test(LatestOrders::class)->assertDontSee('#'.$this->w['orderB']);
     });
 
     it('keeps cached counts apart for each person', function () {
@@ -147,7 +147,7 @@ describe('two clients: staff limited to contract A', function () {
 describe('tiles and the lists they open', function () {
     it('links each tile to its page and saved view, with the contract carried over', function () {
         signedIn(superAdmin());
-        $html = Livewire::withQueryParams(['contract' => (string) $this->a->id])->test(NeedsAttention::class)->html();
+        $html = Livewire::withQueryParams(['contract' => $this->a->slug])->test(NeedsAttention::class)->html();
 
         expect($html)->toContain(urlencode('tab').'=us')
             ->and($html)->toContain(str_replace('&', '&amp;', OrderApprovalsPage::getUrl().'?tab=client'))
@@ -376,7 +376,7 @@ describe('the trend behind the sparklines and the sales chart', function () {
             ->and(abs(array_sum($a['sales']) - $kpisA['sales']['cents']))->toBeLessThanOrEqual(30)
             ->and(array_sum($a['sales']))->toBeGreaterThan(0);
 
-        expect(array_sum(app(StaffDashboardFigures::class)->trend(DashboardPeriod::from('30d', null, null, (string) $this->b->id))['orders']))->toBe(1);
+        expect(array_sum(app(StaffDashboardFigures::class)->trend(DashboardPeriod::from('30d', null, null, $this->b->slug))['orders']))->toBe(1);
 
         $this->flushSession();
         signedIn(superAdmin());
@@ -427,7 +427,7 @@ describe('the shell', function () {
     it('shows the brand block and an initials avatar, never an outside avatar service', function () {
         signedIn(superAdmin(['first_name' => 'Priya', 'last_name' => 'Nair']));
 
-        $this->get('/admin')->assertOk()
+        $this->get('/admin/dashboard')->assertOk()
             ->assertSee('Contract portal · Staff')
             ->assertSee('data:image/svg+xml;base64,', false)
             ->assertDontSee('gravatar.com', false);

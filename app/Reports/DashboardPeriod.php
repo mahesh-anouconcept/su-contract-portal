@@ -59,7 +59,11 @@ final readonly class DashboardPeriod
             $range = self::DEFAULT;
         }
 
-        $contractId = is_numeric($contract) && StaffContracts::allows(StaffContracts::signedIn(), (int) $contract) ? (int) $contract : null;
+        // The address holds the contract's slug; a code path may pass the id. Either way only a contract the person may see counts.
+        $contractId = match (true) {
+            is_int($contract) => StaffContracts::allows(StaffContracts::signedIn(), $contract) ? $contract : null,
+            default => StaffContracts::findBySlug($contract)?->id,
+        };
 
         return new self($range, $start, $end, $contractId);
     }

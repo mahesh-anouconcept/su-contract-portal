@@ -181,7 +181,7 @@ describe('permissions', function () {
     });
 
     it('saves from the screen for the chosen contract, including an upload', function () {
-        Livewire::withQueryParams(['contract' => $this->b->id])->test(ContractBrandPage::class)
+        Livewire::withQueryParams(['contract' => $this->b->slug])->test(ContractBrandPage::class)
             ->callAction('editBrand', [...brandInput(['brand_name' => 'Bravo Uniforms']), 'logo' => UploadedFile::fake()->image('logo.png', 80, 40)])
             ->assertHasNoActionErrors();
 
@@ -190,7 +190,7 @@ describe('permissions', function () {
     });
 
     it('refuses a bad colour from the screen and changes nothing', function () {
-        Livewire::withQueryParams(['contract' => $this->a->id])->test(ContractBrandPage::class)
+        Livewire::withQueryParams(['contract' => $this->a->slug])->test(ContractBrandPage::class)
             ->callAction('editBrand', brandInput(['brand_primary' => 'red;}']));
 
         expect($this->a->fresh()->brand_primary)->toBeNull();
@@ -222,7 +222,7 @@ describe('temporary uploads', function () {
     });
 
     it('refuses an SVG sent through Livewire’s own upload on the branding form', function () {
-        Livewire::withQueryParams(['contract' => $this->a->id])->test(ContractBrandPage::class)
+        Livewire::withQueryParams(['contract' => $this->a->slug])->test(ContractBrandPage::class)
             ->mountAction('editBrand')
             ->set('mountedActions.0.data.logo', [UploadedFile::fake()->createWithContent('x.svg', '<svg xmlns="http://www.w3.org/2000/svg"></svg>')])
             ->assertHasErrors();
@@ -295,7 +295,7 @@ describe('the client panel', function () {
 
         openPortalAs($bravoMember);
         $this->get('/brand/logo')->assertNotFound();
-        $this->get('/brand/logo?contract='.$this->a->id)->assertNotFound();
+        $this->get('/brand/logo?contract='.$this->a->slug)->assertNotFound();
     });
 
     it('does not serve a logo to guests or to staff', function () {

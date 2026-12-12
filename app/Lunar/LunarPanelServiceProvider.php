@@ -10,6 +10,9 @@ use App\Filament\Auth\AuditedAppAuthentication;
 use App\Filament\Auth\Login;
 use App\Filament\Auth\RequestPasswordReset;
 use App\Filament\Auth\ResetPassword;
+use App\Filament\Staff\Pages\ContractHub;
+use App\Http\Controllers\OldSignInAddressController;
+use App\Http\Middleware\RedirectOldContractIds;
 use App\Http\Middleware\UsePanelGuard;
 use App\Lunar\Console\MakePanelUser;
 use App\Lunar\Http\StaffPanelAccess;
@@ -43,6 +46,7 @@ use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Foundation\Http\Kernel;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
 use LogicException;
 use Lunar\Admin\Filament\Pages\Dashboard;
 use Lunar\Admin\LunarPanelProvider;
@@ -99,7 +103,7 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
 
         $this->app->bind(MakeUserCommand::class, MakePanelUser::class);
 
-        LunarPanel::extensions([Dashboard::class => LockedDashboard::class]);
+        LunarPanel::extensions([Dashboard::class => LockedDashboard::class, StaffDashboard::class => LockedDashboard::class]);
 
         LunarPanel::panel(fn (Panel $panel): Panel => $panel
             ->path('admin') // readable URLs; the panel id and route names stay `lunar`
@@ -115,6 +119,9 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
             ->sidebarWidth('15.5rem')
             ->sidebarCollapsibleOnDesktop(false)
             ->collapsibleNavigationGroups(false)
+            // Figma 26:8: the brand sits above the one-card pages (sign-in, password reset, authenticator), and sign-in names the next step.
+            ->renderHook(PanelsRenderHook::SIMPLE_LAYOUT_START, fn (): string => view('filament.staff.auth-brand')->render())
+            ->renderHook(PanelsRenderHook::AUTH_LOGIN_FORM_AFTER, fn (): string => view('filament.staff.auth-next-step')->render())
             ->renderHook(PanelsRenderHook::SIDEBAR_START, fn (): string => view('filament.staff.sidebar-brand')->render())
             ->defaultAvatarProvider(InitialsAvatarProvider::class)
             // Lunar turns the top bar off; the Figma shell has one (breadcrumb, bell and profile) beside the sidebar.
@@ -129,7 +136,13 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
             // Global search reads every resource the stored permissions allow, from any page.
             // It stays off until every searchable resource is limited to the person's contracts.
             ->globalSearch(false)
+            // Sign-in is Filament's login page at the panel root, /admin; the dashboard is /admin/dashboard.
+            // /admin/login (the old address) permanently redirects to /admin.
             ->login(Login::class)
+            ->loginRouteSlug('/')
+            ->routes(fn () => Route::get('/login', OldSignInAddressController::class)->name('auth.login-old'))
+            ->homeUrl(fn (): string => route('filament.'.PanelAccess::STAFF_PANEL.'.pages.dashboard'))
+            ->authenticatedRoutes(fn () => ContractHub::registerOldAddress())
             ->passwordReset(RequestPasswordReset::class, ResetPassword::class)
             ->authPasswordBroker('staff')
             ->registration(null)
@@ -149,7 +162,7 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
                 ->pluralModelLabel('roles')
                 ->globallySearchable(false))
             ->middleware([UsePanelGuard::class], isPersistent: true)
-            ->authMiddleware([StaffPanelAccess::class, 'can:access-lunar-staff-panel'], isPersistent: true))
+            ->authMiddleware([StaffPanelAccess::class, 'can:access-lunar-staff-panel', RedirectOldContractIds::class], isPersistent: true))
             ->register();
     }
 

@@ -44,7 +44,7 @@ it('shows only the three headings, in order, with the dashboard above them', fun
     $groups = sidebar();
 
     expect(array_keys($groups))->toBe(['', ...ShellTheme::STAFF_GROUPS])
-        ->and($groups[''])->toBe(['/admin']);
+        ->and($groups[''])->toBe(['/admin/dashboard']);
 });
 
 it('puts the work screens under Work, contracts and products under Manage, and settings under Admin', function () {
@@ -70,7 +70,7 @@ it('hides what a role may not use and keeps no empty heading', function () {
 it('puts a notification bell in the staff top bar and loads the theme on both panels', function () {
     signedIn(superAdmin());
 
-    $this->get('/admin')->assertOk()
+    $this->get('/admin/dashboard')->assertOk()
         ->assertSee('filament.livewire.database-notifications', false)
         ->assertSee('/build/assets/theme-', false);
 

@@ -98,7 +98,7 @@ class ContractList extends Page implements HasTable
                         return $contract;
                     });
 
-                    return $this->redirect(ContractBuilder::getUrl(['contract' => $contract->id]));
+                    return $this->redirect(ContractBuilder::getUrl(['contract' => $contract->slug]));
                 }),
         ];
     }
@@ -126,10 +126,10 @@ class ContractList extends Page implements HasTable
                     ContractStatus::Ended->value => 'Ended',
                 ]),
             ])
-            ->recordUrl(fn (Contract $record): string => ContractHub::getUrl(['contract' => $record->id]))
+            ->recordUrl(fn (Contract $record): string => ContractHub::getUrl(['contract' => $record->slug]))
             ->recordActions([
                 Action::make('open')->label('Open')->icon('heroicon-m-arrow-right')->color('gray')
-                    ->url(fn (Contract $record): string => ContractHub::getUrl(['contract' => $record->id])),
+                    ->url(fn (Contract $record): string => ContractHub::getUrl(['contract' => $record->slug])),
             ])
             ->emptyStateHeading('No contracts yet')
             ->emptyStateDescription('Create the first one.')

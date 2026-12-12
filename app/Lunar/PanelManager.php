@@ -2,6 +2,7 @@
 
 namespace App\Lunar;
 
+use Lunar\Admin\Filament\Pages\Dashboard;
 use Lunar\Admin\Filament\Resources\StaffResource;
 use Lunar\Admin\LunarPanelManager;
 
@@ -11,6 +12,12 @@ use Lunar\Admin\LunarPanelManager;
  */
 final class PanelManager extends LunarPanelManager
 {
+    /** @return array<class-string> */
+    public static function getPages(): array
+    {
+        return array_map(fn (string $page): string => $page === Dashboard::class ? StaffDashboard::class : $page, parent::getPages());
+    }
+
     /** @return array<class-string> */
     public static function getResources(): array
     {

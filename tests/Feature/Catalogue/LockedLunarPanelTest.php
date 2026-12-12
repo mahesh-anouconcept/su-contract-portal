@@ -3,6 +3,7 @@
 use App\Lunar\Http\StaffPanelAccess;
 use App\Lunar\LockedDashboard;
 use App\Lunar\LunarPanelServiceProvider;
+use App\Lunar\StaffDashboard;
 use App\Models\Permission;
 use App\Models\User;
 use Filament\Facades\Filament;
@@ -70,9 +71,10 @@ it('sends guests and client users to the staff sign-in, and refuses their Livewi
         $this->actingAs(User::factory()->create(), 'web');
     }
 
-    $this->get('/admin')->assertRedirect('/admin/login');
-    $this->get('/admin/products')->assertRedirect('/admin/login');
-    $this->get('/admin/products/100/edit')->assertRedirect('/admin/login');
+    // The sign-in form is shown at /admin itself, never the dashboard.
+    $this->get('/admin')->assertOk()->assertSee('Use your Southern Uniforms work account.');
+    $this->get('/admin/products')->assertRedirect('/admin');
+    $this->get('/admin/products/100/edit')->assertRedirect('/admin');
     lunarLivewireUpdate(ListProducts::class, '/admin/products')->assertUnauthorized();
 })->with(['guest', 'client']);
 
@@ -80,7 +82,7 @@ it('refuses staff who are not active or hold no role, even a super admin', funct
     $staff = staffMember($attributes, roles: $roles);
     $this->actingAs($staff, 'staff');
 
-    $this->get('/admin')->assertForbidden();
+    $this->get('/admin/dashboard')->assertForbidden();
     $this->get('/admin/products')->assertForbidden();
     $this->get('/admin/multi-factor-authentication/set-up')->assertForbidden();
     lunarLivewireUpdate(ListProducts::class, '/admin/products')->assertForbidden();
@@ -93,18 +95,18 @@ it('refuses staff who are not active or hold no role, even a super admin', funct
 it('sends an admin without MFA to set it up before anything else', function () {
     $this->actingAs(staffMember(mfa: false), 'staff');
 
-    $this->get('/admin')->assertRedirect('/admin/multi-factor-authentication/set-up');
+    $this->get('/admin/dashboard')->assertRedirect('/admin/multi-factor-authentication/set-up');
     $this->get('/admin/products')->assertRedirect('/admin/multi-factor-authentication/set-up');
     $this->get('/admin/multi-factor-authentication/set-up')->assertOk();
     lunarLivewireUpdate(ListProducts::class, '/admin/products')->assertForbidden();
-    lunarLivewireUpdate(Dashboard::class, '/admin')->assertForbidden();
+    lunarLivewireUpdate(StaffDashboard::class, '/admin/dashboard')->assertForbidden();
 });
 
 it('keeps every Lunar resource route locked and hidden, even for a super admin holding every permission', function () {
     $staff = staffMember(roles: ['super_admin']);
     $this->actingAs($staff, 'staff');
 
-    $html = $this->get('/admin')->assertOk()->getContent();
+    $html = $this->get('/admin/dashboard')->assertOk()->getContent();
     expect($html)->not->toContain('/admin/products')->not->toContain('/admin/orders');
     $this->get('/admin/products')->assertForbidden();
     $this->get('/admin/products/100/edit')->assertForbidden();
@@ -145,7 +147,7 @@ it('offers no global search, and only the signed-in person\'s own notification b
     expect($panel->getGlobalSearchProvider())->toBeNull()
         ->and($panel->hasDatabaseNotifications())->toBeTrue(); // the bell reads only the signed-in person's own notices
 
-    foreach (['/admin' => $staff, '/admin/multi-factor-authentication/set-up' => staffMember(mfa: false)] as $path => $viewer) {
+    foreach (['/admin/dashboard' => $staff, '/admin/multi-factor-authentication/set-up' => staffMember(mfa: false)] as $path => $viewer) {
         $this->flushSession();
         $this->actingAs($viewer, 'staff');
         $html = $this->get($path)->assertOk()->assertDontSee('Zebedee')->getContent();
@@ -154,6 +156,6 @@ it('offers no global search, and only the signed-in person\'s own notification b
         $components = array_map(fn (string $snapshot): string => json_decode(html_entity_decode($snapshot), true)['memo']['name'], $matches[1]);
 
         // Flash notifications, the sidebar (menu labels only), the user menu (sign-out) and the page itself; nothing that searches records.
-        expect(array_diff($components, ['filament.livewire.notifications', 'filament.livewire.database-notifications', 'filament.livewire.topbar', 'filament.livewire.sidebar', 'filament.livewire.simple-user-menu', 'lunar.admin.filament.pages.dashboard', 'app.filament.staff.widgets.staff-dashboard-header', 'app.filament.staff.widgets.kpi-cards', 'app.filament.staff.widgets.needs-attention', 'app.filament.staff.widgets.sales-by-contract-chart', 'app.filament.staff.widgets.contract-health', 'app.filament.staff.widgets.latest-orders', 'app.filament.staff.widgets.who-paid', 'app.filament.staff.widgets.top-products', 'app.filament.staff.widgets.recent-activity', 'app.filament.auth.set-up-required-multi-factor-authentication', 'filament.auth.multi-factor.pages.set-up-required-multi-factor-authentication']))->toBe([]);
+        expect(array_diff($components, ['filament.livewire.notifications', 'filament.livewire.database-notifications', 'filament.livewire.topbar', 'filament.livewire.sidebar', 'filament.livewire.simple-user-menu', 'lunar.admin.filament.pages.dashboard', 'app.lunar.staff-dashboard', 'app.filament.staff.widgets.staff-dashboard-header', 'app.filament.staff.widgets.kpi-cards', 'app.filament.staff.widgets.needs-attention', 'app.filament.staff.widgets.sales-by-contract-chart', 'app.filament.staff.widgets.contract-health', 'app.filament.staff.widgets.latest-orders', 'app.filament.staff.widgets.who-paid', 'app.filament.staff.widgets.top-products', 'app.filament.staff.widgets.recent-activity', 'app.filament.auth.set-up-required-multi-factor-authentication', 'filament.auth.multi-factor.pages.set-up-required-multi-factor-authentication']))->toBe([]);
     }
 });

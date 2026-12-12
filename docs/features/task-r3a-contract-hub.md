@@ -1,6 +1,6 @@
 # Task R3a: contract hub
 
-One hub per contract at `/admin/contracts/{contract}/hub` (page `ContractHub`). A row in the contract list opens it. Figma: hub `16:3`, accounts `14:468`.
+One hub per contract at `/admin/contracts/{slug}` (page `ContractHub`). A row in the contract list opens it. Figma: hub `16:3`, accounts `14:468`.
 
 The header shows the name, status and live version. "Invite people" is on every tab for staff who hold `Create:Membership`. "Preview portal" shows once the contract has a branded sign-in link. "Edit rules" opens the builder.
 

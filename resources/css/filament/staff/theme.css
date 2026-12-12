@@ -2,6 +2,7 @@
 @import '../../tokens.css';
 @import '../shell.css';
 @import './shell.css';
+@import './auth.css';
 
 @source '../../../../app/Filament/**/*';
 @source '../../../../app/Lunar/**/*';
