@@ -11,7 +11,9 @@ use App\Filament\Auth\Login;
 use App\Filament\Auth\RequestPasswordReset;
 use App\Filament\Auth\ResetPassword;
 use App\Filament\Auth\SetUpAuthenticator;
+use App\Filament\Staff\Navigation\StaffNavigation;
 use App\Filament\Staff\Pages\ContractHub;
+use App\Filament\Staff\Search\StaffSearchProvider;
 use App\Http\Controllers\OldSignInAddressController;
 use App\Http\Controllers\SignedOutController;
 use App\Http\Middleware\RedirectOldContractIds;
@@ -41,6 +43,7 @@ use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
 use Filament\Commands\MakeUserCommand;
 use Filament\Enums\ThemeMode;
 use Filament\FontProviders\LocalFontProvider;
+use Filament\Navigation\NavigationBuilder;
 use Filament\Panel;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Auth\Events\Login as SignedIn;
@@ -126,19 +129,27 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
             ->renderHook(PanelsRenderHook::AUTH_LOGIN_FORM_AFTER, fn (): string => view('filament.staff.auth-next-step')->render())
             ->renderHook(PanelsRenderHook::AUTH_PASSWORD_RESET_REQUEST_FORM_AFTER, fn (): string => view('filament.auth.reset-note')->render())
             ->renderHook(PanelsRenderHook::SIDEBAR_START, fn (): string => view('filament.staff.sidebar-brand')->render())
+            ->renderHook(PanelsRenderHook::SIDEBAR_NAV_END, fn (): string => view('filament.staff.sidebar-pins')->render())
+            ->renderHook(PanelsRenderHook::SIDEBAR_FOOTER, fn (): string => view('filament.staff.sidebar-preview')->render())
             ->defaultAvatarProvider(InitialsAvatarProvider::class)
             // Lunar turns the top bar off; the Figma shell has one (breadcrumb, bell and profile) beside the sidebar.
             ->topbar()
+            ->renderHook(PanelsRenderHook::GLOBAL_SEARCH_AFTER, fn (): string => view('filament.staff.topbar-help')->render())
             ->renderHook(PanelsRenderHook::TOPBAR_LOGO_AFTER, fn (): string => view('filament.staff.breadcrumb')->render())
             ->defaultThemeMode(ThemeMode::Light)
             // The sidebar headings, in order (Figma 21:2). The dashboard sits above them.
             ->navigationGroups(ShellTheme::STAFF_GROUPS)
+            // The sidebar itself is built in one place, to the Figma list (App\Filament\Staff\Navigation).
+            ->navigation(fn (NavigationBuilder $builder): NavigationBuilder => StaffNavigation::build($builder))
             // The bell. Notices come through the cron-run queue, so a short poll is enough.
             ->databaseNotifications()
             ->databaseNotificationsPolling('30s')
-            // Global search reads every resource the stored permissions allow, from any page.
-            // It stays off until every searchable resource is limited to the person's contracts.
-            ->globalSearch(false)
+            // The top bar search (Figma "Search orders, people, products…", ⌘K). It reads through the staff readers,
+            // never a resource's own query, so results stay inside the person's contracts and permissions.
+            ->globalSearch(StaffSearchProvider::class)
+            ->globalSearchKeyBindings(['command+k', 'ctrl+k'])
+            ->globalSearchFieldSuffix(fn (): string => '⌘K')
+            ->globalSearchDebounce('400ms')
             // Sign-in is Filament's login page at the panel root, /admin; the dashboard is /admin/dashboard.
             // /admin/login (the old address) permanently redirects to /admin.
             ->login(Login::class)

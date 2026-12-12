@@ -1,8 +1,8 @@
 <x-filament-widgets::widget>
-    <div class="flex flex-wrap items-end justify-between gap-4" data-test="dashboard-header" x-init="$el.closest('.fi-page')?.querySelector('.fi-header')?.classList.add('hidden')">
+    <div class="flex flex-wrap items-end justify-between gap-4 xl:flex-nowrap" data-test="dashboard-header" x-init="$el.closest('.fi-page')?.querySelector('.fi-header')?.classList.add('hidden')">
         <div>
             <h1 class="su-h1">{{ $greeting }}</h1>
-            <p class="su-body mt-1">{{ $today }} &middot; Showing {{ $period->label() }}</p>
+            <p class="su-body mt-1">{{ $today }} &middot; {{ number_format($waiting) }} {{ $waiting === 1 ? 'thing needs' : 'things need' }} someone today. Every tile opens the matching list.</p>
         </div>
         {{-- A plain GET form: choosing a period or contract reloads the page, so every card reads the same values. --}}
         <form method="GET" class="flex flex-wrap items-center gap-2" x-data="{ range: @js($period->range) }">
@@ -36,6 +36,9 @@
                 <x-filament::icon icon="heroicon-m-chevron-down" aria-hidden="true" />
             </label>
             <button type="submit" class="su-control" x-cloak x-show="range === 'custom'">Apply</button>
+            @if ($exportUrl)
+                <a href="{{ $exportUrl }}" class="su-control" data-test="dashboard-export"><x-filament::icon icon="heroicon-o-arrow-down-tray" aria-hidden="true" />Export</a>
+            @endif
         </form>
     </div>
 </x-filament-widgets::widget>

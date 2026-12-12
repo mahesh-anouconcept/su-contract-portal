@@ -29,13 +29,16 @@ function sidebar(): array
  * allowance set-up and people, emails, contract access) left the sidebar and are reached through the
  * contract hub. The fixture no longer lists them; ContractHubTest proves each is still reachable.
  */
-it('keeps every staff page that is not reached through the contract hub', function () {
+it('lists the ten Figma items and keeps every other staff page one click away under Settings', function () {
     signedIn(superAdmin());
 
     $now = collect(sidebar())->flatten()->sort()->values()->all();
     $before = json_decode(file_get_contents(__DIR__.'/fixtures/staff-nav-routes.json'), true);
+    $moved = ['/admin/allowances/requests', '/admin/business-details', '/admin/contract-catalogue', '/admin/dispatch', '/admin/integrations', '/admin/people-directory', '/admin/recycle-bin', '/admin/roles', '/admin/sizes-and-options', '/admin/staff'];
+    $cards = collect(\App\Filament\Staff\Navigation\SettingsCards::visible())->map(fn (array $card): string => parse_url($card['url'], PHP_URL_PATH))->sort()->values()->all();
 
-    expect($now)->toBe($before);
+    expect($now)->toBe($before)
+        ->and($cards)->toBe($moved);
 });
 
 it('shows only the three headings, in order, with the dashboard above them', function () {
@@ -52,9 +55,9 @@ it('puts the work screens under Work, contracts and products under Manage, and s
 
     $groups = sidebar();
 
-    expect($groups['Work'])->toContain('/admin/order-desk', '/admin/order-approvals', '/admin/returns-desk', '/admin/invoices')
-        ->and($groups['Manage'])->toContain('/admin/contracts', '/admin/catalogue-products', '/admin/reports')
-        ->and($groups['Admin'])->toContain('/admin/activity', '/admin/recycle-bin', '/admin/business-details', '/admin/integrations');
+    expect($groups['Work'])->toBe(['/admin/order-desk', '/admin/order-approvals', '/admin/returns-desk', '/admin/invoices'])
+        ->and($groups['Manage'])->toBe(['/admin/contracts', '/admin/catalogue-products', '/admin/reports'])
+        ->and($groups['Admin'])->toBe(['/admin/activity', '/admin/settings']);
 });
 
 it('hides what a role may not use and keeps no empty heading', function () {
@@ -77,7 +80,7 @@ it('puts a notification bell in the staff top bar and loads the theme on both pa
     expect(Filament::getPanel('lunar')->hasDatabaseNotifications())->toBeTrue()
         ->and(Filament::getPanel('lunar')->getViteTheme())->toBe(ShellTheme::STAFF_THEME)
         ->and(Filament::getPanel('portal')->getViteTheme())->toBe(ShellTheme::PORTAL_THEME)
-        ->and(Filament::getPanel('lunar')->getGlobalSearchProvider())->toBeNull();
+        ->and(Filament::getPanel('lunar')->getGlobalSearchProvider())->toBeInstanceOf(\App\Filament\Staff\Search\StaffSearchProvider::class);
 });
 
 it('puts the breadcrumb, bell and profile in the staff top bar, with Southern Uniforms navy as the primary colour', function () {

@@ -7,7 +7,7 @@
                     <span class="su-avatar size-6" aria-hidden="true">{{ $row['initials'] }}</span>
                     <div class="min-w-0 flex-1">
                         <p class="su-small"><span class="font-medium text-(--text-primary)">{{ $row['actor'] }}</span>{{ $row['rest'] }}</p>
-                        <p class="su-caption mt-0.5">{{ $row['contract'] ? $row['contract'].' · ' : '' }}{{ $row['when']->diffForHumans() }}</p>
+                        <p class="su-caption mt-0.5">{{ $row['contract'] ? $row['contract'].' · ' : '' }}{{ $row['ago'] }}</p>
                     </div>
                 </li>
             @empty

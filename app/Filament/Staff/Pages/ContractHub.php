@@ -6,6 +6,7 @@ use App\Allowances\StaffActor as AllowanceStaffActor;
 use App\Auth\ClientInvitations;
 use App\Auth\PanelAccess;
 use App\Auth\StaffContracts;
+use App\Auth\StaffPins;
 use App\Branding\SignInBrand;
 use App\ContractEngine\AccountTree;
 use App\ContractEngine\ContractPublisher;
@@ -35,6 +36,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\View\View as ViewContract;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\RedirectResponse;
@@ -275,6 +277,21 @@ class ContractHub extends Page implements HasTable
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('togglePin')
+                ->label(fn (): string => $this->isPinned() ? 'Unpin' : 'Pin')
+                ->icon(fn (): string => $this->isPinned() ? 'heroicon-s-star' : 'heroicon-o-star')->color('gray')
+                ->tooltip(fn (): string => $this->isPinned() ? 'Remove this contract from your sidebar' : 'Pin this contract to your sidebar')
+                ->action(function (): void {
+                    $pinned = $this->isPinned();
+                    $done = Outcome::run(function () use ($pinned): void {
+                        $staff = StaffContracts::signedIn() ?? throw new AuthorizationException('You don’t have permission to do that.');
+                        $pinned ? app(StaffPins::class)->unpin($staff, $this->contract()) : app(StaffPins::class)->pin($staff, $this->contract());
+                    }, $pinned ? 'Contract unpinned' : 'Contract pinned');
+
+                    if ($done) {
+                        $this->redirect(static::getUrl(['contract' => $this->contract()->slug]));
+                    }
+                }),
             Action::make('previewPortal')
                 ->label('Preview portal')->icon('heroicon-m-eye')->color('gray')
                 ->visible(fn (): bool => $this->portalUrl() !== null)
@@ -487,6 +504,13 @@ class ContractHub extends Page implements HasTable
     }
 
     // ---- helpers ----
+
+    private function isPinned(): bool
+    {
+        $staff = StaffContracts::signedIn();
+
+        return $staff !== null && app(StaffPins::class)->isPinned($staff, $this->contract());
+    }
 
     private function portalUrl(): ?string
     {

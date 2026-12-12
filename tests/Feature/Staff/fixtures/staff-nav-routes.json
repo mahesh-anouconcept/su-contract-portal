@@ -1,21 +1,12 @@
 [
     "/admin/activity",
-    "/admin/allowances/requests",
-    "/admin/business-details",
     "/admin/catalogue-products",
-    "/admin/contract-catalogue",
     "/admin/contracts",
     "/admin/dashboard",
-    "/admin/dispatch",
-    "/admin/integrations",
     "/admin/invoices",
     "/admin/order-approvals",
     "/admin/order-desk",
-    "/admin/people-directory",
-    "/admin/recycle-bin",
     "/admin/reports",
     "/admin/returns-desk",
-    "/admin/roles",
-    "/admin/sizes-and-options",
-    "/admin/staff"
+    "/admin/settings"
 ]

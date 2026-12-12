@@ -1,10 +1,7 @@
 <x-filament-widgets::widget>
-    <div class="su-card flex flex-col gap-4 p-5" data-test="who-paid">
-        <div>
-            <h2 class="su-h3">Who paid</h2>
-            <p class="su-caption mt-0.5">Net of refunds, GST included</p>
-        </div>
-        <div class="flex flex-wrap items-center gap-6">
+    <div class="su-card" data-test="who-paid">
+        @include('filament.staff.dashboard.card-head', ['title' => 'Who paid', 'caption' => null])
+        <div class="flex flex-wrap items-center gap-6 px-5 pt-2 pb-5">
             <div class="relative size-[132px] shrink-0">
                 <svg class="size-full -rotate-90" viewBox="0 0 42 42" aria-hidden="true">
                     <circle cx="21" cy="21" r="15.9155" fill="none" stroke="var(--bg-muted)" stroke-width="5.5" />
