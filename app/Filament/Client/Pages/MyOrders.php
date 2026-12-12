@@ -7,6 +7,7 @@ use App\Enums\OrderState;
 use App\Filament\Concerns\RequestsReturns;
 use App\Filament\OrderScreens;
 use App\Filament\Outcome;
+use App\Lunar\Models\OrderLine;
 use App\Models\Membership;
 use App\Models\OrderApproval;
 use App\Models\OrderDetail;
@@ -71,6 +72,11 @@ class MyOrders extends Page implements HasTable
     #[Url(as: 'show', except: 'all')]
     public string $tab = 'all';
 
+    /** @var array{refunded: array<int, int>, tracking: array<int, string>, waiting: array<int, string>}|null */
+    protected ?array $subFacts = null;
+
+    protected ?Membership $member = null;
+
     public function showOnly(string $tab): void
     {
         $this->tab = in_array($tab, ['all', 'open', 'delivered', 'returns'], true) ? $tab : 'all';
@@ -123,7 +129,7 @@ class MyOrders extends Page implements HasTable
             ->defaultSort('id', 'desc')
             ->columns([
                 TextColumn::make('order_id')->label('Order')->formatStateUsing(fn (int $state): string => '#'.$state)
-                    ->description(fn (OrderDetail $record): ?string => self::sub($record)),
+                    ->description(fn (OrderDetail $record): ?string => $this->sub($record)),
                 TextColumn::make('created_at')->label('Placed')->dateTime('d/m/Y', 'Australia/Sydney'),
                 TextColumn::make('items')->label('Items')->state(fn (OrderDetail $record): string => $record->lines->where('type', 'physical')->groupBy(fn ($line): string => (string) preg_replace('/ \(.*\)$/', '', (string) $line->description))->map(fn ($group, $name): string => ($group->sum('quantity') > 1 ? $group->sum('quantity').' × ' : '').$name)->implode(', '))->limit(48),
                 TextColumn::make('total')->label('Total')->state(fn (OrderDetail $record): string => OrderSummary::dollars($record->employer_total_cents + $record->card_total_cents))->alignEnd(),
@@ -147,20 +153,28 @@ class MyOrders extends Page implements HasTable
             ]);
     }
 
+    /** The signed-in person, read once per request however many rows ask. */
+    private function signedInMember(): ?Membership
+    {
+        return $this->member ??= app(ClientAccess::class)->current();
+    }
+
     /**
      * The grey line under the order number (Figma 30:588): the refund, the tracking number, who an order
      * waits for, a bulk order, or who it was placed by or for. Each comes from the order's own records.
      */
-    private static function sub(OrderDetail $record): ?string
+    private function sub(OrderDetail $record): ?string
     {
-        $refunded = (int) OrderReturnLine::query()->where('order_id', $record->order_id)->sum('refunded_cents');
+        $this->subFacts ??= $this->loadSubFacts($this->getTableRecords()->pluck('order_id')->map(fn ($id): int => (int) $id)->all());
+        $facts = $this->subFacts;
+        $refunded = $facts['refunded'][$record->order_id] ?? 0;
 
         if ($refunded > 0) {
             return 'Refunded '.OrderSummary::dollars($refunded);
         }
 
         $tracking = in_array($record->state, [OrderState::PartiallyShipped, OrderState::Shipped, OrderState::Delivered], true)
-            ? Shipment::query()->where('order_id', $record->order_id)->where('status', 'applied')->whereNull('voided_at')->whereNotNull('tracking_number')->orderByDesc('id')->value('tracking_number')
+            ? ($facts['tracking'][$record->order_id] ?? null)
             : null;
 
         if (is_string($tracking) && $tracking !== '') {
@@ -168,12 +182,10 @@ class MyOrders extends Page implements HasTable
         }
 
         if ($record->state === OrderState::AwaitingApproval) {
-            $kind = OrderApproval::query()->where('order_id', $record->order_id)->where('decision', OrderApproval::PENDING)->orderBy('round')->orderBy('step')->value('kind');
-
-            return 'Waiting for '.($kind === OrderApproval::SU ? 'Southern Uniforms' : 'your admin');
+            return 'Waiting for '.(($facts['waiting'][$record->order_id] ?? null) === OrderApproval::SU ? 'Southern Uniforms' : 'your admin');
         }
 
-        $me = app(ClientAccess::class)->current();
+        $me = $this->signedInMember();
 
         if ($record->order_batch_id !== null) {
             return 'Bulk order by '.$record->buyer?->user?->name;
@@ -184,6 +196,34 @@ class MyOrders extends Page implements HasTable
         }
 
         return $record->buyer_membership_id === $me->getKey() ? 'For '.$record->wearer?->user?->name : 'Placed by '.$record->buyer?->user?->name;
+    }
+
+    /**
+     * Refunds, latest tracking number and the waiting approval kind for one page of orders, in three
+     * queries however many rows there are (all contract-scoped models).
+     *
+     * @param  list<int>  $orderIds
+     * @return array{refunded: array<int, int>, tracking: array<int, string>, waiting: array<int, string>}
+     */
+    private function loadSubFacts(array $orderIds): array
+    {
+        $refunded = [];
+        $tracking = [];
+        $waiting = [];
+
+        foreach (OrderReturnLine::query()->whereIn('order_id', $orderIds)->get(['order_id', 'refunded_cents']) as $row) {
+            $refunded[(int) $row->order_id] = ($refunded[(int) $row->order_id] ?? 0) + (int) $row->refunded_cents;
+        }
+
+        foreach (Shipment::query()->whereIn('order_id', $orderIds)->where('status', 'applied')->whereNull('voided_at')->whereNotNull('tracking_number')->orderBy('id')->get(['order_id', 'tracking_number']) as $shipment) {
+            $tracking[(int) $shipment->order_id] = (string) $shipment->tracking_number;
+        }
+
+        foreach (OrderApproval::query()->whereIn('order_id', $orderIds)->where('decision', OrderApproval::PENDING)->orderByDesc('round')->orderByDesc('step')->get(['order_id', 'kind']) as $approval) {
+            $waiting[(int) $approval->order_id] = (string) $approval->kind;
+        }
+
+        return ['refunded' => $refunded, 'tracking' => $tracking, 'waiting' => $waiting];
     }
 
     /** Shipments with their tracking numbers and links, and any cancelled units, of one of my orders. */
@@ -205,7 +245,8 @@ class MyOrders extends Page implements HasTable
         return $this->returnAction(
             fn (OrderDetail $record): int => $record->order_id,
             fn (): Membership => app(ClientAccess::class)->current() ?? throw new AuthorizationException,
-            fn (OrderDetail $record): bool => ($me = app(ClientAccess::class)->current()) !== null && app(ReturnRequests::class)->mayRequest($me, $record),
+            fn (OrderDetail $record): bool => $record->lines->contains(fn (OrderLine $line): bool => $line->line_type === 'product' && $line->shipped > $line->returned)
+                && ($me = $this->signedInMember()) !== null && app(ReturnRequests::class)->mayRequest($me, $record),
             false,
         );
     }

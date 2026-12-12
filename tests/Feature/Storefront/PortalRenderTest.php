@@ -17,6 +17,7 @@ use App\Models\OrderReturn;
 use App\Models\OrderReturnLine;
 use App\Models\OrderStateChange;
 use App\Models\Shipment;
+use App\Orders\Checkout;
 use App\Orders\OrderSummary;
 use App\Support\ContractContext;
 use Illuminate\Support\Facades\DB;
@@ -42,6 +43,14 @@ use Lunar\Models\TaxClass;
  *
  * @return array<string, mixed>
  */
+function placeBaysideOrder($buyer, $wearer, $variant, int $quantity = 1): OrderDetail
+{
+    stockCart($buyer, $variant, $quantity);
+    actAs($buyer);
+
+    return app(Checkout::class)->place($wearer->id, 'branch:'.$wearer->account_id, [fieldKey('cost_centre') => 'CC-1'], (string) Str::uuid());
+}
+
 function baysideWorld(): array
 {
     $w = shopWorld(allowance: 5, approvals: ['mode' => 'over_allocation_only']);
@@ -226,6 +235,13 @@ describe('the product page', function () {
             ->and($html)->toMatch('/aria-pressed="true"[^>]*>\s*<span class="pt-size__name">M</');
     });
 
+    it('ignores a colleague’s newer order of the same product when picking the size hint', function () {
+        placeBaysideOrder($this->w['eastAdmin'], $this->w['eastAdmin'], $this->w['variants']['Softshell jacket · Navy']['Navy L'], 1);
+        $html = ($this->visit)(ProductPage::getUrl(['productId' => $this->w['products']['Softshell jacket · Navy']->id]))->getContent();
+
+        expect($html)->toContain('you ordered M in your last softshell jacket (21/11/2026)')->not->toContain('you ordered L');
+    });
+
     it('does not find another contract’s product, and sees none of its orders', function () {
         $mine = $this->w;
         $other = shopWorld();
@@ -237,4 +253,37 @@ describe('the product page', function () {
         app(ContractContext::class)->set($mine['contract']);
         $this->get(ProductPage::getUrl(['productId' => $other['topsProduct']]))->assertNotFound();
     });
+});
+
+it('runs the same number of queries for the orders list however many orders there are', function () {
+    $count = function (): int {
+        app(ContractContext::class)->set($this->w['contract']);
+        actAs($this->w['eastUser']);
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        Livewire::test(MyOrders::class)->assertOk();
+        $queries = count(DB::getQueryLog());
+        DB::disableQueryLog();
+
+        return $queries;
+    };
+    $variant = $this->w['variants']['Staff polo · Navy']['Navy M'];
+    placeBaysideOrder($this->w['eastUser'], $this->w['eastUser'], $variant, 1);
+    $few = $count();
+
+    foreach (range(1, 15) as $ignored) {
+        placeBaysideOrder($this->w['eastUser'], $this->w['eastUser'], $variant, 1);
+    }
+
+    expect(OrderDetail::query()->count())->toBeGreaterThanOrEqual(17)->and($count())->toBe($few);
+});
+
+it('counts the products once on the shop page and sorts the most ordered first from one grouped query', function () {
+    actAs($this->w['eastUser']);
+    DB::enableQueryLog();
+    $this->get(Shop::getUrl())->assertOk();
+    $sums = collect(DB::getQueryLog())->filter(fn (array $q): bool => str_contains($q['query'], 'sum("lunar_order_lines"."quantity")'));
+    DB::disableQueryLog();
+
+    expect($sums)->toHaveCount(1);
 });

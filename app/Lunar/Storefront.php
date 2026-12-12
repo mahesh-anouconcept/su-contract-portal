@@ -9,6 +9,7 @@ use App\Enums\Payer;
 use App\Lunar\Models\CustomerGroup;
 use App\Lunar\Models\OrderLine;
 use App\Lunar\Models\Price;
+use App\Lunar\Models\Product as ProductModel;
 use App\Models\AllowanceAccount;
 use App\Models\Membership;
 use App\Orders\OrderRefused;
@@ -78,6 +79,12 @@ final class Storefront
         return $categories;
     }
 
+    /** How many products this contract's shop has in all, before any search or category. */
+    public function productCount(): int
+    {
+        return $this->catalogue->browse('')->count();
+    }
+
     /**
      * One page of products: most ordered first by default (units on this contract's orders), or by age.
      *
@@ -124,11 +131,9 @@ final class Storefront
         $ids = $query->orderBy('id', $sort === 'newest' ? 'desc' : 'asc')->pluck('id')->map(fn ($id): int => (int) $id)->all();
 
         if ($sort === 'popular') {
-            $units = [];
-
-            foreach (OrderLine::query()->where('line_type', 'product')->whereIn('product_id', $ids)->get(['product_id', 'quantity']) as $line) {
-                $units[(int) $line->product_id] = ($units[(int) $line->product_id] ?? 0) + (int) $line->quantity;
-            }
+            $units = ProductModel::query()->whereIn('id', $ids)
+                ->withSum(['orderLines as units' => fn ($lines) => $lines->where('line_type', 'product')], 'quantity')
+                ->pluck('units', 'id')->map(fn ($sum): int => (int) $sum)->all();
 
             usort($ids, fn (int $a, int $b): int => [$units[$b] ?? 0, $a] <=> [$units[$a] ?? 0, $b]);
         }

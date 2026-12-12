@@ -265,7 +265,7 @@ describe('the client panel', function () {
         saveBrand($this->a, ['help_name' => '<script>alert(1)</script>']);
 
         openPortalAs($this->world['eastUser']);
-        $this->get('/my-details')->assertOk()->assertDontSee('<script>alert(1)</script>', false)->assertSee('pat@alpha.test');
+        $this->get('/my-details')->assertOk()->assertSee('Ask &lt;script&gt;alert(1)&lt;/script&gt;', false)->assertDontSee('<script>alert(1)</script>', false)->assertSee('pat@alpha.test')->assertSee('Phone 02 9000 0000');
 
         $bare = inContract($this->b, fn () => clientMember(Account::factory()->create(), ClientRole::factory()->create(['level' => 10])));
         openPortalAs($bare);

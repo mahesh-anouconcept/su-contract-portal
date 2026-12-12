@@ -118,6 +118,24 @@ class ClientPanelProvider extends PanelProvider
         return is_string($email) && filter_var($email, FILTER_VALIDATE_EMAIL) !== false ? $email : null;
     }
 
+    /**
+     * The rest of the help contact for the account menu: who to ask, the phone and the hours. The brand's
+     * own help comes first, the live version's help block fills the gaps. Plain text; the menu escapes it.
+     *
+     * @return array{name: string|null, phone: string|null, hours: string|null}
+     */
+    private function helpDetails(): array
+    {
+        if (! app(ContractContext::class)->has()) {
+            return ['name' => null, 'phone' => null, 'hours' => null];
+        }
+
+        $version = app(ContractVersions::class)->live();
+        $block = $version === null ? null : ContractSnapshot::helpContact($version->snapshot);
+
+        return ['name' => $this->brand()->helpName, 'phone' => $this->brand()->helpPhone ?? ($block['phone'] ?? null), 'hours' => $block['hours'] ?? null];
+    }
+
     /** The acting-as banner, or nothing when the person is signed in on their own. */
     private function actingBanner(): string
     {
@@ -186,6 +204,10 @@ class ClientPanelProvider extends PanelProvider
                 'privacy' => MenuItem::make()->label('Privacy notice')->icon('heroicon-o-lock-closed')->url(fn (): string => PrivacyNotice::getUrl()),
                 'help' => MenuItem::make()->label(fn (): string => 'Help: '.($this->helpEmail() ?? ''))->icon('heroicon-o-lifebuoy')
                     ->url(fn (): string => 'mailto:'.str_replace('%40', '@', rawurlencode((string) $this->helpEmail())))->visible(fn (): bool => $this->helpEmail() !== null),
+                'helpName' => MenuItem::make()->label(fn (): string => 'Ask '.($this->helpDetails()['name'] ?? ''))->icon('heroicon-o-user')->visible(fn (): bool => $this->helpDetails()['name'] !== null),
+                'helpPhone' => MenuItem::make()->label(fn (): string => 'Phone '.($this->helpDetails()['phone'] ?? ''))->icon('heroicon-o-phone')
+                    ->url(fn (): string => 'tel:'.preg_replace('/[^0-9+]/', '', (string) $this->helpDetails()['phone']))->visible(fn (): bool => $this->helpDetails()['phone'] !== null),
+                'helpHours' => MenuItem::make()->label(fn (): string => 'Hours: '.($this->helpDetails()['hours'] ?? ''))->icon('heroicon-o-clock')->visible(fn (): bool => $this->helpDetails()['hours'] !== null),
             ])
             ->resources(array_keys($features->clientResources()))
             ->databaseNotifications()

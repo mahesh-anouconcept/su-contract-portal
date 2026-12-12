@@ -115,7 +115,7 @@ class Shop extends Page
             'place' => $me?->account?->name,
             'covers' => $products === null || $allowanceProblem !== null ? [] : collect($products->items())->mapWithKeys(fn (array $card): array => [$card['id'] => $card['variant'] === null ? null : $shop->cover($card['variant'], 1)])->all(),
             'sort' => $this->sort,
-            'total' => $open ? $shop->page('', null, 1)->total() : 0,
+            'total' => $products === null ? 0 : ($this->search === '' && $this->category === null ? $products->total() : $shop->productCount()),
             'open' => $open,
             'allowance' => $allowance,
             'allowanceProblem' => $allowanceProblem,
