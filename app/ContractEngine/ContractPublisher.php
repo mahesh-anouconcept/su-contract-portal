@@ -2,6 +2,7 @@
 
 namespace App\ContractEngine;
 
+use App\Auth\ClientInvitations;
 use App\ContractEngine\Blocks\ApprovalBlock;
 use App\ContractEngine\Blocks\BlockRegistry;
 use App\Enums\AllowanceMode;
@@ -22,7 +23,8 @@ use Lunar\Admin\Models\Staff;
  * first publish also moves the contract from Draft to Live, in the same transaction: the contract
  * row is locked and the change is audited. The client permission ceiling travels inside the
  * version and applies when the version starts (ClientAccess reads it from ContractVersions::live).
- * Later publishes add a version and leave the status alone.
+ * Later publishes add a version and leave the status alone. The first publish also releases the
+ * invitations held since set-up began (ClientInvitations::releaseHeld): one email per person, after commit.
  *
  * @phpstan-import-type Blocks from ContractSettings
  */
@@ -89,6 +91,9 @@ final class ContractPublisher
             }
 
             $contract->save();
+
+            // Last step, in the same transaction: a refusal above (or a rollback) leaves every invitation held. Emails go out after commit.
+            app(ClientInvitations::class)->releaseHeld();
 
             return $version;
         });

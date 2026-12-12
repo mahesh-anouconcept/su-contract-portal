@@ -23,6 +23,7 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property Carbon $expires_at
  * @property Carbon|null $used_at
  * @property Carbon|null $revoked_at
+ * @property bool $held_until_publish
  */
 class UserInvitation extends Model implements AuditableContract, ContractOwned, Recoverable
 {
@@ -45,6 +46,7 @@ class UserInvitation extends Model implements AuditableContract, ContractOwned, 
             'expires_at' => 'datetime',
             'used_at' => 'datetime',
             'revoked_at' => 'datetime',
+            'held_until_publish' => 'boolean',
         ];
     }
 
@@ -82,6 +84,22 @@ class UserInvitation extends Model implements AuditableContract, ContractOwned, 
     public function scopeActive(Builder $query): void
     {
         $query->whereNull('used_at')->whereNull('revoked_at');
+    }
+
+    /**
+     * Open and released: the only invitations whose link works. A held one has no link yet.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeUsable(Builder $query): void
+    {
+        $query->whereNull('used_at')->whereNull('revoked_at')->where('held_until_publish', false);
+    }
+
+    /** @param  Builder<self>  $query */
+    public function scopeHeld(Builder $query): void
+    {
+        $query->whereNull('used_at')->whereNull('revoked_at')->where('held_until_publish', true);
     }
 
     public function hasExpired(): bool

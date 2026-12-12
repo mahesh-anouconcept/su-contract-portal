@@ -16,7 +16,7 @@ use Throwable;
  * Bulk import of a contract's people from a CSV (columns: name, email, account, role). Southern
  * Uniforms staff only, and only into a contract they may see. Every row is checked on its own and
  * shows its own error; a good row adds one person through ClientInvitations (the same rules and the
- * same audited models as adding one person), a bad row adds nobody. Limits: 256 KB and 200 rows. An
+ * same audited models as adding one person; while the contract has no published version the invitation is held and no email goes out), a bad row adds nobody. Limits: 256 KB and 200 rows. An
  * account is matched by its name or its full path inside this contract only, so another contract's
  * accounts are never found. A name that starts like a spreadsheet formula is refused.
  */
@@ -31,7 +31,7 @@ final class PeopleCsvImport
     public function __construct(private readonly ClientInvitations $invitations, private readonly ContractContext $context) {}
 
     /**
-     * @return array{created: int, invited: int, errors: list<array{row: int, message: string}>}
+     * @return array{created: int, invited: int, held: int, errors: list<array{row: int, message: string}>}
      *
      * @throws ClientAccessRefused when the file itself is not usable
      */
@@ -55,7 +55,7 @@ final class PeopleCsvImport
             $accounts = $this->accountsByKey();
             $roles = ClientRole::query()->where('level', '<', ClientRole::MAIN_ADMIN_LEVEL)->orderBy('level')->orderBy('id')->get();
             $seen = [];
-            $result = ['created' => 0, 'invited' => 0, 'errors' => []];
+            $result = ['created' => 0, 'invited' => 0, 'held' => 0, 'errors' => []];
 
             foreach ($rows as $number => $row) {
                 $checked = $this->check($row, $accounts, $roles, $seen);
@@ -72,7 +72,9 @@ final class PeopleCsvImport
                 try {
                     $this->invitations->inviteNewByStaff($contract, $name, $email, $accountId, $roleId, $by, $sendInvitations);
                     $result['created']++;
-                    $result['invited'] += $sendInvitations ? 1 : 0;
+                    $held = $sendInvitations && $this->invitations->holdsInvitations();
+                    $result['invited'] += $sendInvitations && ! $held ? 1 : 0;
+                    $result['held'] += $held ? 1 : 0;
                 } catch (ClientAccessRefused $refused) {
                     $result['errors'][] = ['row' => $number, 'message' => $refused->getMessage()];
                 } catch (AuthorizationException $refused) {

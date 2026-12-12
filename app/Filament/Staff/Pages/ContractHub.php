@@ -5,32 +5,24 @@ namespace App\Filament\Staff\Pages;
 use App\Allowances\StaffActor as AllowanceStaffActor;
 use App\Auth\ClientInvitations;
 use App\Auth\PanelAccess;
-use App\Auth\PeopleCsvImport;
 use App\Auth\StaffContracts;
 use App\Branding\SignInBrand;
-use App\ContractEngine\AccountAddresses as AccountAddressesEngine;
 use App\ContractEngine\AccountTree;
 use App\ContractEngine\ContractSetupProgress;
 use App\ContractEngine\ContractVersions;
 use App\ContractEngine\TimeWindows;
-use App\Enums\ContractStatus;
 use App\Filament\Outcome;
 use App\Filament\Staff\Hub\OverviewCards;
+use App\Filament\Staff\Pages\Concerns\ManagesContractAccounts;
 use App\Lunar\Models\ContractProduct;
 use App\Models\Account;
-use App\Models\ClientRole;
 use App\Models\Contract;
 use App\Models\ContractVersion;
 use App\Models\Membership;
 use App\Models\OrderDetail;
-use App\Support\ContractContext;
+use App\Models\UserInvitation;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
-use Filament\Forms\Components\FileUpload;
-use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\Toggle;
-use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Panel;
 use Filament\Schemas\Components\EmbeddedTable;
@@ -46,7 +38,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Route;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
-use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Lunar\Admin\Models\Staff;
 use Override;
 
@@ -66,6 +57,7 @@ use Override;
 class ContractHub extends Page implements HasTable
 {
     use InteractsWithTable;
+    use ManagesContractAccounts;
 
     #[Locked]
     public int $contractId = 0;
@@ -289,77 +281,13 @@ class ContractHub extends Page implements HasTable
                 ->visible(fn (): bool => ContractBuilder::canAccess())
                 ->url(fn (): string => ContractBuilder::getUrl(['contract' => $this->contract()->slug])),
             $this->importAction(),
-            Action::make('invitePeople')
-                ->label('Invite people')->icon('heroicon-m-user-plus')
-                ->visible(fn (): bool => self::permits(ClientInvitations::STAFF_PERMISSION))
-                ->modalHeading('Invite a person')
-                ->modalDescription('They get an email to set a password. To invite many people at once, use “Import people”.')
-                ->schema([
-                    TextInput::make('name')->label('Their name')->required()->maxLength(255),
-                    TextInput::make('email')->label('Their email')->email()->required()->maxLength(255),
-                    Select::make('account_id')->label('Their account')->options(fn (): array => $this->signInAccounts())
-                        ->default(fn (): ?int => app(AccountTree::class)->headOffice()?->getKey())->required()->searchable(),
-                    Select::make('role')->label('Their role')->options(fn (): array => $this->roleOptions())->required()
-                        ->helperText('A contract has one main admin. The main admin then invites their own people.'),
-                ])
-                ->action(function (array $data): void {
-                    $contract = $this->openContract();
-                    $name = trim((string) preg_replace('/\p{Cc}/u', '', (string) $data['name']));
-                    $email = mb_strtolower(trim((string) $data['email']));
-
-                    Outcome::run(fn () => $data['role'] === 'main'
-                        ? app(ClientInvitations::class)->inviteMainAdmin($contract, $name, $email, (int) $data['account_id'], $this->staff())
-                        : app(ClientInvitations::class)->inviteNewByStaff($contract, $name, $email, (int) $data['account_id'], (int) $data['role'], $this->staff(), true),
-                        'Invitation sent');
-                }),
+            $this->invitePeopleAction(),
         ];
     }
 
-    private function importAction(): Action
+    private function hasHeldInvitation(Membership $record): bool
     {
-        return Action::make('importPeople')
-            ->label('Import people')->icon('heroicon-m-arrow-up-tray')->color('gray')
-            ->visible(fn (): bool => self::permits(ClientInvitations::STAFF_PERMISSION))
-            ->modalHeading('Import people from a CSV file')
-            ->modalDescription('Columns: name, email, account and (optional) role. “account” is a name from this contract, such as East or Head office › East. Up to '.PeopleCsvImport::MAX_ROWS.' people, 256 KB. Each row is checked on its own.')
-            ->schema([
-                FileUpload::make('file')->label('CSV file')->required()->storeFiles(false)
-                    ->acceptedFileTypes(['text/csv', 'text/plain', 'application/csv', 'application/vnd.ms-excel'])
-                    ->maxSize((int) (PeopleCsvImport::MAX_BYTES / 1024)),
-                Toggle::make('send')->label('Send invitations now')->default(fn (): bool => $this->contract()->status === ContractStatus::Live)
-                    ->helperText('Off: people are added and wait. Send each invitation later from the People list.'),
-            ])
-            ->action(function (array $data): void {
-                $file = $data['file'] ?? null;
-                $file = is_array($file) ? (array_values($file)[0] ?? null) : $file;
-                abort_unless($file instanceof TemporaryUploadedFile, 422);
-
-                $report = null;
-                $ran = Outcome::run(function () use ($file, $data, &$report): void {
-                    $report = app(PeopleCsvImport::class)->import($this->openContract(), (string) file_get_contents($file->getRealPath()), (bool) ($data['send'] ?? false), $this->staff());
-                }, 'Import finished');
-
-                if ($ran && $report !== null) {
-                    $this->reportImport($report);
-                }
-            });
-    }
-
-    /** @param array{created: int, invited: int, errors: list<array{row: int, message: string}>} $report */
-    private function reportImport(array $report): void
-    {
-        $lines = array_map(fn (array $error): string => 'Row '.$error['row'].': '.$error['message'], array_slice($report['errors'], 0, 20));
-
-        if (count($report['errors']) > 20) {
-            $lines[] = '… and '.(count($report['errors']) - 20).' more.';
-        }
-
-        $note = Notification::make()
-            ->title($report['created'].' '.($report['created'] === 1 ? 'person' : 'people').' added'.($report['invited'] > 0 ? ', '.$report['invited'].' invited' : ''))
-            ->body($lines === [] ? null : implode("\n", $lines))
-            ->persistent();
-
-        ($report['errors'] === [] ? $note->success() : $note->warning())->send();
+        return UserInvitation::query()->held()->where('membership_id', $record->getKey())->exists();
     }
 
     public function table(Table $table): Table
@@ -380,12 +308,13 @@ class ContractHub extends Page implements HasTable
                     ->state(fn (Membership $record): string => match (true) {
                         $record->left_on !== null => 'Left '.$record->left_on->format('d/m/Y'),
                         ! $record->isActive() => 'Deactivated',
+                        $record->user?->getAttribute('activated_at') === null && $this->hasHeldInvitation($record) => 'Invite held until you publish',
                         $record->user?->getAttribute('activated_at') === null => 'Invitation pending',
                         default => 'Active',
                     })
                     ->color(fn (string $state): string => match (true) {
                         $state === 'Active' => 'success',
-                        $state === 'Invitation pending' => 'warning',
+                        $state === 'Invitation pending', str_starts_with($state, 'Invite held') => 'warning',
                         default => 'gray',
                     }),
             ])
@@ -395,8 +324,15 @@ class ContractHub extends Page implements HasTable
                     ->authorize(fn (): bool => self::permits(ClientInvitations::STAFF_PERMISSION))
                     ->visible(fn (Membership $record): bool => $record->isActive() && $record->left_on === null && $record->user?->getAttribute('activated_at') === null)
                     ->requiresConfirmation()
-                    ->modalDescription('This sends a new link. Any earlier link stops working.')
-                    ->action(fn (Membership $record) => Outcome::run(fn () => app(ClientInvitations::class)->sendByStaff($this->openContract(), (int) $record->getKey(), $this->staff()), 'Invitation sent')),
+                    ->modalDescription(fn (): string => app(ClientInvitations::class)->holdsInvitations() ? 'The contract is not published yet, so the invitation stays held and is sent when you publish.' : 'This sends a new link. Any earlier link stops working.')
+                    ->action(fn (Membership $record) => Outcome::run(fn () => app(ClientInvitations::class)->sendByStaff($this->openContract(), (int) $record->getKey(), $this->staff()), $this->heldOrSent())),
+                Action::make('cancelHeldInvitation')
+                    ->label('Cancel invite')->icon('heroicon-m-x-mark')->color('gray')
+                    ->authorize(fn (): bool => self::permits(ClientInvitations::STAFF_PERMISSION))
+                    ->visible(fn (Membership $record): bool => $this->hasHeldInvitation($record))
+                    ->requiresConfirmation()
+                    ->modalDescription('The held invitation is cancelled and never sent. The person stays in the contract. You can invite them again.')
+                    ->action(fn (Membership $record) => Outcome::run(fn () => app(ClientInvitations::class)->cancelHeld($this->openContract(), (int) $record->getKey(), $this->staff()), 'Held invitation cancelled')),
                 Action::make('openPerson')->label('Open')->icon('heroicon-m-arrow-right')->color('gray')
                     ->visible(fn (): bool => PersonRecord::canAccess())
                     ->url(fn (Membership $record): string => PersonRecord::getUrl(['membership' => $record->id])),
@@ -404,74 +340,6 @@ class ContractHub extends Page implements HasTable
             ->emptyStateHeading('Nobody here yet')
             ->emptyStateDescription('Invite the main admin, or import a list of people.')
             ->emptyStateIcon('heroicon-o-users');
-    }
-
-    // ---- accounts tree: row actions, mounted from the tree with the account id as an argument ----
-
-    public function addBranchAction(): Action
-    {
-        return Action::make('addBranch')
-            ->label('Add branch')->icon('heroicon-m-plus')
-            ->authorize(fn (): bool => self::permits(AccountTree::CREATE_PERMISSION))
-            ->modalHeading('Add a branch')
-            ->fillForm(fn (array $arguments): array => ['parent_id' => $arguments['account'] ?? app(AccountTree::class)->headOffice()?->getKey()])
-            ->schema([
-                TextInput::make('name')->label('Branch name')->required()->maxLength(100),
-                Select::make('parent_id')->label('Under')->options(fn (): array => app(AccountTree::class)->paths())->required()->searchable(),
-            ])
-            ->action(fn (array $data) => Outcome::run(fn () => app(AccountTree::class)->addBranch((int) $data['parent_id'], (string) $data['name'], $this->staff()), 'Branch added'));
-    }
-
-    public function renameAccountAction(): Action
-    {
-        return Action::make('renameAccount')
-            ->label('Rename')->icon('heroicon-m-pencil-square')
-            ->authorize(fn (): bool => self::permits(AccountTree::UPDATE_PERMISSION))
-            ->fillForm(fn (array $arguments): array => ['name' => $this->account($arguments)->name])
-            ->schema([TextInput::make('name')->label('Name')->required()->maxLength(100)])
-            ->action(fn (array $arguments, array $data) => Outcome::run(fn () => app(AccountTree::class)->rename($this->account($arguments)->id, (string) $data['name'], $this->staff()), 'Account renamed'));
-    }
-
-    public function moveAccountAction(): Action
-    {
-        return Action::make('moveAccount')
-            ->label('Move to')->icon('heroicon-m-arrows-pointing-out')
-            ->authorize(fn (): bool => self::permits(AccountTree::UPDATE_PERMISSION))
-            ->fillForm(fn (array $arguments): array => ['parent_id' => $this->account($arguments)->parent_id])
-            ->schema(fn (array $arguments): array => [
-                Select::make('parent_id')->label('Move under')->options(fn (): array => app(AccountTree::class)->moveTargets($this->account($arguments)->id))->required()->searchable(),
-            ])
-            ->action(fn (array $arguments, array $data) => Outcome::run(fn () => app(AccountTree::class)->move($this->account($arguments)->id, (int) $data['parent_id'], $this->staff()), 'Account moved'));
-    }
-
-    public function deactivateAccountAction(): Action
-    {
-        return Action::make('deactivateAccount')
-            ->label('Deactivate')->icon('heroicon-m-archive-box')->color('danger')
-            ->authorize(fn (): bool => self::permits(AccountTree::UPDATE_PERMISSION))
-            ->requiresConfirmation()
-            ->modalDescription('The branch stops appearing for ordering. It must have no branches or people under it. It can be restored from the recycle bin.')
-            ->action(fn (array $arguments) => Outcome::run(fn () => app(AccountTree::class)->deactivate($this->account($arguments)->id, $this->staff()), 'Account deactivated'));
-    }
-
-    public function selectAccount(int $accountId): void
-    {
-        abort_unless(self::permits(AccountsPage::VIEW_PERMISSION), 403);
-        $this->enterContract();
-        abort_if(Account::query()->whereKey($accountId)->doesntExist(), 404);
-        $this->selected = $accountId;
-    }
-
-    /** The "People can sign in under it" switch on one account of the tree. */
-    public function setSignIn(int $accountId, bool $allowed): void
-    {
-        abort_unless(self::permits(AccountAddressesEngine::PERMISSION), 403);
-        $this->enterContract();
-
-        $account = Account::query()->find($accountId); // this contract only: another contract's id finds nothing
-        abort_if($account === null, 404);
-
-        Outcome::run(fn () => app(AccountAddressesEngine::class)->setSubAgent($account, ! $allowed, $this->staff()), $allowed ? 'People can now sign in under this account' : 'This account is now a sub-agent');
     }
 
     // ---- views ----
@@ -548,38 +416,6 @@ class ContractHub extends Page implements HasTable
     }
 
     /** @return array<string, mixed> */
-    private function accountsView(): array
-    {
-        $accounts = Account::query()->orderBy('name')->get();
-        $byParent = $accounts->groupBy(fn (Account $account): int => (int) $account->parent_id);
-        $people = Membership::query()->where('is_recipient', false)->whereNull('left_on')->whereNull('deactivated_at')->pluck('account_id')->countBy();
-        $rows = [];
-        $walk = function (int $parent, int $depth) use (&$walk, $byParent, $people, &$rows): void {
-            foreach ($byParent->get($parent, collect()) as $account) {
-                $rows[] = ['account' => $account, 'depth' => $depth, 'people' => (int) ($people[$account->id] ?? 0)];
-                $walk($account->id, $depth + 1);
-            }
-        };
-        $walk(0, 0);
-
-        $admins = self::canSeePeople() ? Membership::query()->with('user')->where('is_main_admin', true)->whereNull('deactivated_at')->get() : collect();
-        $selected = $accounts->firstWhere('id', $this->selected) ?? $accounts->firstWhere('parent_id', null);
-
-        return [
-            'rows' => $rows,
-            'mainAdmins' => $admins->mapWithKeys(fn (Membership $admin): array => [$admin->account_id => (string) $admin->user?->name])->all(),
-            'showAdmin' => self::canSeePeople(),
-            'admin' => $admins->first(),
-            'selected' => $selected,
-            'selectedPeople' => $selected === null ? 0 : (int) ($people[$selected->id] ?? 0),
-            'canInvite' => self::permits(ClientInvitations::STAFF_PERMISSION),
-            'canEdit' => self::permits(AccountTree::UPDATE_PERMISSION),
-            'canAdd' => self::permits(AccountTree::CREATE_PERMISSION),
-            'addressUrl' => AccountAddresses::canAccess() ? AccountAddresses::getUrl(['contract' => $this->contract()->slug]) : null,
-        ];
-    }
-
-    /** @return array<string, mixed> */
     private function linksView(string $tab): array
     {
         $id = $this->contract()->slug;
@@ -616,58 +452,8 @@ class ContractHub extends Page implements HasTable
 
     // ---- helpers ----
 
-    /** @return array<int, string> */
-    private function signInAccounts(): array
-    {
-        $tree = app(AccountTree::class);
-
-        return array_filter($tree->paths(), fn (int $id): bool => $tree->allowsSignIn($id), ARRAY_FILTER_USE_KEY);
-    }
-
-    /** @return array<int|string, string> */
-    private function roleOptions(): array
-    {
-        $roles = ClientRole::query()->where('level', '<', ClientRole::MAIN_ADMIN_LEVEL)->orderBy('level')->pluck('name', 'id')->all();
-        $hasMain = Membership::query()->where('is_main_admin', true)->whereNull('deactivated_at')->exists();
-
-        return $hasMain ? $roles : ['main' => 'Main admin (the contract has none yet)'] + $roles;
-    }
-
     private function portalUrl(): ?string
     {
         return SignInBrand::signInUrl($this->openContract());
-    }
-
-    /** @param array<string, mixed> $arguments */
-    private function account(array $arguments): Account
-    {
-        $id = $arguments['account'] ?? null;
-        abort_unless(is_numeric($id), 404);
-
-        return Account::query()->find((int) $id) ?? abort(404);
-    }
-
-    private function openContract(): Contract
-    {
-        return StaffContracts::query()->find($this->contractId) ?? abort(404);
-    }
-
-    private function contract(): Contract
-    {
-        return app(ContractContext::class)->contract();
-    }
-
-    private function enterContract(): void
-    {
-        // Checked on every request: a contract the person may no longer see is a 404.
-        app(ContractContext::class)->set($this->openContract());
-    }
-
-    private function staff(): Staff
-    {
-        $by = Filament::auth()->user();
-        abort_unless($by instanceof Staff, 403);
-
-        return $by;
     }
 }

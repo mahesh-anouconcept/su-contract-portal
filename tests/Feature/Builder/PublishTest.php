@@ -71,7 +71,7 @@ it('re-runs each block’s own checks at publish, so a product removed since the
 
 it('refuses a part that has blocks but not its required one', function () {
     completeContract($this->by);
-    saveBuilderPart('payments', [], $this->by);
+    DB::table('contract_parts')->where('part', 'payments')->update(['blocks' => '[]']);
 
     expect(fn () => publishContract())->toThrow(ContractRulesRefused::class);
 });

@@ -78,6 +78,7 @@ final class BlockRegistry
             throw new ContractRulesRefused('A part can hold at most '.self::MAX_BLOCKS_PER_PART.' blocks.');
         }
 
+        $this->refuseRemovedRequired($part, $given, $existing);
         [$blockKeys, $rowKeys] = $this->knownKeys($existing);
         $used = [];
         $types = [];
@@ -117,6 +118,27 @@ final class BlockRegistry
         }
 
         return $tidy;
+    }
+
+    /**
+     * A required block that is already saved stays: a save that leaves it out is refused.
+     *
+     * @param  list<mixed>  $given
+     * @param  list<array{type: string, key: string, data: array<string, mixed>}>  $existing
+     *
+     * @throws ContractRulesRefused
+     */
+    private function refuseRemovedRequired(ContractPartName $part, array $given, array $existing): void
+    {
+        $kept = array_column(array_filter($given, 'is_array'), 'type');
+
+        foreach (array_unique(array_column($existing, 'type')) as $type) {
+            $definition = $this->forPart($part)[$type] ?? null;
+
+            if ($definition?->isRequired() === true && ! in_array($type, $kept, true)) {
+                throw new ContractRulesRefused("The “{$definition->label()}” block is required, so it can’t be removed.");
+            }
+        }
     }
 
     /**
