@@ -45,13 +45,22 @@ final class StructureLimits
         $blocks = $version !== null ? ($version->snapshot['parts'][ContractPartName::PeopleAccounts->value] ?? [])
             : (ContractPart::query()->where('part', ContractPartName::PeopleAccounts->value)->first()->blocks ?? []);
 
-        foreach ((array) $blocks as $block) {
-            if (($block['type'] ?? null) === StructureLimitsBlock::TYPE) {
-                return self::from((array) ($block['data'] ?? []));
+        return self::from($this->blockData($blocks));
+    }
+
+    /**
+     * @param  array<mixed>  $blocks
+     * @return array<string, mixed>|null
+     */
+    private function blockData(array $blocks): ?array
+    {
+        foreach ($blocks as $block) {
+            if (is_array($block) && ($block['type'] ?? null) === StructureLimitsBlock::TYPE) {
+                return (array) ($block['data'] ?? []);
             }
         }
 
-        return self::from(null);
+        return null;
     }
 
     /**

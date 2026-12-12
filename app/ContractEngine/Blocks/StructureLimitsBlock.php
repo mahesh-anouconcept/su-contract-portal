@@ -6,6 +6,7 @@ use App\Enums\ContractPartName;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Text;
 use Illuminate\Validation\ValidationException;
 
@@ -99,12 +100,14 @@ final class StructureLimitsBlock extends Block
             Select::make('levels')->label('Number of levels')->options(array_combine(range(1, self::MAX_LEVELS), array_map(fn (int $n): string => "{$n} levels (1–5)", range(1, self::MAX_LEVELS))))
                 ->default(self::MAX_LEVELS)->required()->live()->selectablePlaceholder(false)
                 ->helperText('How many layers of accounts the client can build, from head office down. Level 1 is the top.'),
-            ...array_map(fn (int $n): TextInput => TextInput::make('level_names.'.($n - 1))->label("Level {$n} name")->default(self::DEFAULT_NAMES[$n - 1])->maxLength(30)
-                ->visible(fn (callable $get): bool => (int) $get('levels') >= $n), range(1, self::MAX_LEVELS)),
+            Grid::make(['default' => 2, 'md' => self::MAX_LEVELS])->schema(array_map(fn (int $n): TextInput => TextInput::make('level_names.'.($n - 1))->label("Level {$n} name")->default(self::DEFAULT_NAMES[$n - 1])->maxLength(30)
+                ->visible(fn (callable $get): bool => (int) $get('levels') >= $n), range(1, self::MAX_LEVELS))),
             Toggle::make('clients_add_branches')->label('Client admins may add branches')->default(true)->helperText('Off means only Southern Uniforms can add a branch.'),
             TextInput::make('max_branches')->label('Maximum branches')->integer()->minValue(1)->maxValue(10000)->suffix('branches')->helperText('Nobody can go past this. Leave empty for no limit.'),
-            TextInput::make('max_users')->label('Maximum users (whole contract)')->integer()->minValue(1)->maxValue(100000)->suffix('users')->helperText('Everyone with a sign-in, in every branch.'),
-            TextInput::make('max_users_per_branch')->label('Maximum users per branch (optional)')->integer()->minValue(1)->maxValue(100000)->suffix('per branch')->helperText('Stops one branch using up the whole limit.'),
+            Grid::make(['default' => 1, 'md' => 2])->schema([
+                TextInput::make('max_users')->label('Maximum users (whole contract)')->integer()->minValue(1)->maxValue(100000)->suffix('users')->helperText('Everyone with a sign-in, in every branch.'),
+                TextInput::make('max_users_per_branch')->label('Maximum users per branch (optional)')->integer()->minValue(1)->maxValue(100000)->suffix('per branch')->helperText('Stops one branch using up the whole limit.'),
+            ]),
             Text::make('Lowering a limit never removes anyone. People already added keep working, but nobody can add more until the count drops.')->color('info'),
         ];
     }
