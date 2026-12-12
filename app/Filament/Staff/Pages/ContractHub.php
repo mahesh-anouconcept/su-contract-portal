@@ -94,6 +94,12 @@ class ContractHub extends Page implements HasTable
         return PanelAccess::staffCan(ContractList::VIEW_PERMISSION);
     }
 
+    /** Names and emails of people need the same permission as the People directory */
+    public static function canSeePeople(): bool
+    {
+        return PeopleDirectory::canAccess();
+    }
+
     public static function permits(string $permission): bool
     {
         return PanelAccess::staffCan($permission);
@@ -229,7 +235,7 @@ class ContractHub extends Page implements HasTable
                 'overview' => View::make('filament.staff.hub.overview')->viewData(fn (): array => $this->overviewView()),
                 default => View::make('filament.staff.hub.links')->viewData(fn (): array => $this->linksView($tab)),
             },
-            $tab === 'people' ? EmbeddedTable::make() : View::make('filament.staff.choose-contract-modals'),
+            $tab === 'people' && self::canSeePeople() ? EmbeddedTable::make() : View::make('filament.staff.choose-contract-modals'),
         ]);
     }
 
@@ -322,7 +328,8 @@ class ContractHub extends Page implements HasTable
     public function table(Table $table): Table
     {
         return $table
-            ->query(fn () => Membership::query()->with(['user', 'account', 'role'])->where('is_recipient', false))
+            ->query(fn () => Membership::query()->with(['user', 'account', 'role'])->where('is_recipient', false)
+                ->when(! self::canSeePeople(), fn ($query) => $query->whereIn('id', [])))
             ->heading('People')
             ->defaultSort('id', 'desc')
             ->paginated([25, 50])
@@ -439,7 +446,7 @@ class ContractHub extends Page implements HasTable
         $staff = Filament::auth()->user();
         $staff = $staff instanceof Staff ? $staff : null;
         $cards = app(OverviewCards::class);
-        $admins = Membership::query()->with('user')->where('is_main_admin', true)->whereNull('deactivated_at')->get();
+        $admins = self::canSeePeople() ? Membership::query()->with('user')->where('is_main_admin', true)->whereNull('deactivated_at')->get() : collect();
         $canReports = AllowanceStaffActor::allows($staff, StaffReports::PERMISSION);
         $canInvoices = InvoicesPage::canAccess();
         $canOrders = OrdersDesk::canAccess();
@@ -460,6 +467,7 @@ class ContractHub extends Page implements HasTable
             'rules' => $cards->rules(),
             'rulesUrl' => ContractBuilder::canAccess() ? ContractBuilder::getUrl(['contract' => $this->contractId]) : null,
             'billing' => $canInvoices ? $cards->billing() : [],
+            'showAdmins' => self::canSeePeople(),
             'admins' => $admins->map(fn (Membership $admin): array => [
                 'name' => (string) $admin->user?->name,
                 'pending' => $admin->user?->getAttribute('activated_at') === null,
@@ -517,12 +525,13 @@ class ContractHub extends Page implements HasTable
         };
         $walk(0, 0);
 
-        $admins = Membership::query()->with('user')->where('is_main_admin', true)->whereNull('deactivated_at')->get();
+        $admins = self::canSeePeople() ? Membership::query()->with('user')->where('is_main_admin', true)->whereNull('deactivated_at')->get() : collect();
         $selected = $accounts->firstWhere('id', $this->selected) ?? $accounts->firstWhere('parent_id', null);
 
         return [
             'rows' => $rows,
             'mainAdmins' => $admins->mapWithKeys(fn (Membership $admin): array => [$admin->account_id => (string) $admin->user?->name])->all(),
+            'showAdmin' => self::canSeePeople(),
             'admin' => $admins->first(),
             'selected' => $selected,
             'selectedPeople' => $selected === null ? 0 : (int) ($people[$selected->id] ?? 0),

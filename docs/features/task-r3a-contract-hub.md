@@ -4,10 +4,13 @@ One hub per contract at `/admin/contracts/{contract}/hub` (page `ContractHub`). 
 
 The header shows the name, status and live version. "Invite people" is on every tab for staff who hold `Create:Membership`. "Preview portal" shows once the contract has a branded sign-in link. "Edit rules" opens the builder.
 
+People's names and emails (the People table, the main admin card, the client admins card, "Main admin:" on a branch row) show only to a person who holds `ViewAny:Membership`, the same permission as the People directory. Without it the card or table is not drawn and its data is not read. Counts of people stay visible. Tested in `ContractHubTest` (names and emails).
+
 Tabs show only to a person who may open the page they lead to. A staff member limited to some contracts gets a 404 for any other contract's hub, by id.
 
 | Button | What | Why | Who | How to reverse | Tested in |
 | --- | --- | --- | --- | --- | --- |
+| People table, main admin and client admins cards | Names, emails, account, role, status of the contract's people | See who is in the contract | `ViewAny:Membership` (plus the tab permission) | Read only | `ContractHubTest` (names and emails) |
 | Overview checklist | Seven steps counted from real data (client, main admin, address, products, rules, branding, live version) | Shows how far set-up has got | `ViewAny:Contract` | Read only | `ContractHubTest` (set-up checklist) |
 | Add branch, Rename, Move to, Deactivate | The same `AccountTree` calls as the Accounts page | Build the accounts tree inside the hub | `Create:Account` / `Update:Account` | Move back, rename back, restore from the recycle bin | `ContractHubTest` (accounts tree) |
 | People can sign in (switch) | Off makes the account a sub-agent (`is_sub_agent`); the address is kept | Decide whether people can have logins under an account | `Update:Account` | Switch back on | `ContractHubTest` |

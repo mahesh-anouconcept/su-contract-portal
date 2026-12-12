@@ -21,7 +21,7 @@ use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
 const HUB_VIEW = ['ViewAny:Contract'];
-const HUB_PEOPLE = ['ViewAny:Contract', 'ViewAny:Account', 'Update:Account', 'Create:Account', 'Create:Membership'];
+const HUB_PEOPLE = ['ViewAny:Contract', 'ViewAny:Account', 'Update:Account', 'Create:Account', 'Create:Membership', 'ViewAny:Membership'];
 
 beforeEach(function () {
     Notification::fake();
@@ -414,5 +414,40 @@ describe('importing people from a CSV', function () {
         signedIn(staffWith(['ViewAny:Contract', 'ViewAny:Account']));
         hub($this->a)->assertActionHidden('importPeople');
         expect(hub($this->a)->call('mountAction', 'importPeople')->instance()->mountedActions)->toBe([]);
+    });
+});
+
+describe('names and emails need the People directory permission', function () {
+    beforeEach(function () {
+        inContract($this->a, fn () => Membership::factory()->mainAdmin()->create([
+            'user_id' => User::factory()->create(['name' => 'Zelda Secretname', 'email' => 'zelda.secret@example.test', 'activated_at' => now()])->id,
+            'account_id' => $this->headA->id,
+        ]));
+    });
+
+    it('shows no name or email on the overview or accounts tabs without ViewAny:Membership', function (array $permissions) {
+        signedIn(staffWith($permissions));
+
+        foreach ([[], ['tab' => 'people']] as $query) {
+            hub($this->a, $query)->assertDontSee('Zelda Secretname')->assertDontSee('zelda.secret@example.test')
+                ->assertDontSeeHtml('data-test="hub-admins"')->assertDontSeeHtml('data-test="hub-main-admin"');
+        }
+    })->with([
+        'account viewer' => [['ViewAny:Contract', 'ViewAny:Account']],
+        'contract viewer' => [['ViewAny:Contract']],
+    ]);
+
+    it('shows them with ViewAny:Membership, in the admins cards and the People table', function () {
+        signedIn(staffWith(['ViewAny:Contract', 'ViewAny:Account', 'ViewAny:Membership']));
+
+        hub($this->a)->assertSee('Zelda Secretname');
+        hub($this->a, ['tab' => 'people'])->assertSee('Zelda Secretname')->assertSee('zelda.secret@example.test');
+    });
+
+    it('never lists the people table to a person without the permission, even when asked by id', function () {
+        signedIn(staffWith(['ViewAny:Contract', 'ViewAny:Account']));
+        $id = inContract($this->a, fn () => Membership::query()->where('is_main_admin', true)->value('id'));
+
+        hub($this->a, ['tab' => 'people'])->assertCanNotSeeTableRecords([Membership::withoutGlobalScopes()->find($id)]);
     });
 });

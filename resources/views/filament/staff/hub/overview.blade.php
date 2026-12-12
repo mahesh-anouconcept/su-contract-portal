@@ -121,6 +121,7 @@
             </ul>
         </div>
 
+        @if ($showAdmins)
         <div class="{{ $card }} flex flex-col gap-3 p-5" data-test="hub-admins">
             <div class="flex items-center">
                 <h2 class="flex-1 text-[15px] font-semibold leading-[22px] tracking-[-0.1px] text-[#0e1726] dark:text-white">Client admins</h2>
@@ -143,6 +144,7 @@
                 </button>
             @endif
         </div>
+        @endif
 
         @if ($rules !== [])
             <div class="{{ $card }} flex flex-col gap-3 p-5" data-test="hub-rules">

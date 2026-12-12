@@ -36,7 +36,7 @@
                             <span class="flex min-w-0 flex-1 flex-col gap-0.5">
                                 <span class="truncate text-[13px] font-medium leading-[18px] text-[#0e1726] dark:text-white">{{ $account->name }}</span>
                                 <span class="truncate text-xs font-medium leading-4 text-[#667085]">
-                                    {{ $account->parent_id === null ? 'Head office' : ($account->is_sub_agent ? 'Sub-agent' : 'Branch') }}@if (isset($mainAdmins[$account->id])) · Main admin: {{ $mainAdmins[$account->id] }}@endif · {{ $row['people'] }} {{ $row['people'] === 1 ? 'person' : 'people' }}
+                                    {{ $account->parent_id === null ? 'Head office' : ($account->is_sub_agent ? 'Sub-agent' : 'Branch') }}@if ($showAdmin && isset($mainAdmins[$account->id])) · Main admin: {{ $mainAdmins[$account->id] }}@endif · {{ $row['people'] }} {{ $row['people'] === 1 ? 'person' : 'people' }}
                                 </span>
                             </span>
                         </button>
@@ -73,6 +73,7 @@
     </div>
 
     <div class="flex flex-col gap-4">
+        @if ($showAdmin)
         <div class="{{ $card }} flex flex-col gap-3 p-5" data-test="hub-main-admin">
             <h2 class="text-[15px] font-semibold leading-[22px] tracking-[-0.1px] text-[#0e1726] dark:text-white">Main admin</h2>
             <p class="text-xs font-medium leading-4 text-[#667085]">Runs the contract for the client. They invite their own people, within what the contract allows.</p>
@@ -90,6 +91,7 @@
                 <p class="text-[13px] leading-[18px] text-[#667085]">No main admin yet.</p>
             @endif
         </div>
+        @endif
 
         @if ($selected)
             <div class="{{ $card }} flex flex-col" data-test="hub-selected">
