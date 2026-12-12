@@ -9,10 +9,10 @@
     <a href="{{ filament()->getUrl() }}">Home</a>
     @if ($label && $label !== 'Dashboard')
         @if (is_string($group) && $group !== '')
-            <span aria-hidden="true">/</span><span>{{ $group }}</span>
+            <x-filament::icon icon="heroicon-m-chevron-right" aria-hidden="true" /><span>{{ $group }}</span>
         @endif
-        <span aria-hidden="true">/</span><span class="su-breadcrumb-current">{{ $label }}</span>
+        <x-filament::icon icon="heroicon-m-chevron-right" aria-hidden="true" /><span class="su-breadcrumb-current">{{ $label }}</span>
     @else
-        <span aria-hidden="true">/</span><span class="su-breadcrumb-current">Dashboard</span>
+        <x-filament::icon icon="heroicon-m-chevron-right" aria-hidden="true" /><span class="su-breadcrumb-current">Dashboard</span>
     @endif
 </nav>

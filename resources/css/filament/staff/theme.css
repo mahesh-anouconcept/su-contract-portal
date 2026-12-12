@@ -1,6 +1,7 @@
 @import '../../../../vendor/filament/filament/resources/css/theme.css';
 @import '../../tokens.css';
 @import '../shell.css';
+@import './shell.css';
 
 @source '../../../../app/Filament/**/*';
 @source '../../../../app/Lunar/**/*';
