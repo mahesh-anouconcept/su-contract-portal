@@ -255,7 +255,7 @@ describe('checkout and confirmation', function () {
 
         $order = OrderDetail::query()->sole();
         Livewire::test(OrderConfirmationPage::class, ['orderId' => $order->order_id])
-            ->assertSee('Thank you, your order is in')->assertSee('#'.$order->order_id)->assertSee('Waiting for payment')
+            ->assertSee('Order #'.$order->order_id)->assertSee('Waiting for payment')
             ->assertSee('You still need to pay $11.00 by card')->assertSee('Card payment isn’t open yet')->assertSee('1 East Street');
     });
 
@@ -348,12 +348,13 @@ describe('checkout and confirmation', function () {
         $theirs = shopWorld();
         app(ContractContext::class)->set($this->w['contract']);
 
-        foreach ([$this->w['eastAdmin'], $this->person] as $allowed) {
+        // The main admin may see every team order (orders.view-team), so since R5 the order opens for them too.
+        foreach ([$this->w['eastAdmin'], $this->person, $this->w['owner']] as $allowed) {
             ($this->openAs)($allowed);
             Livewire::test(OrderConfirmationPage::class, ['orderId' => $order->order_id])->assertSee('#'.$order->order_id);
         }
 
-        foreach ([$this->w['westUser'], $this->w['westAdmin'], $this->w['owner'], $theirs['eastUser']] as $stranger) {
+        foreach ([$this->w['westUser'], $this->w['westAdmin'], $theirs['eastUser']] as $stranger) {
             ($this->openAs)($stranger, http: true);
             $this->get(OrderConfirmationPage::getUrl(['orderId' => $order->order_id]))->assertNotFound();
         }

@@ -4,7 +4,9 @@ namespace App\Filament\Staff\Pages;
 
 use App\Allowances\Allowances;
 use App\Allowances\StaffActor;
+use App\Enums\Payer;
 use App\Filament\Outcome;
+use App\Lunar\Models\OrderLine;
 use App\Models\AllowanceAccount;
 use App\Models\AllowanceAdjustmentRequest;
 use App\Models\AllowanceEntry;
@@ -143,7 +145,10 @@ class PeopleAllowances extends Page implements HasTable
             ->modalSubmitActionLabel('Cover and refund')
             ->modalWidth(Width::Large)
             ->schema([
-                TextInput::make('order_line_id')->label('Order item number')->required()->integer()->minValue(1),
+                Select::make('order_line_id')->label('Item the person paid for')->required()->searchable()
+                    ->options(fn (Membership $record): array => OrderLine::query()->where('membership_id', $record->getKey())
+                        ->where('payer', Payer::Employee->value)->where('line_type', 'product')->orderByDesc('id')->limit(100)->get()
+                        ->mapWithKeys(fn (OrderLine $line): array => [$line->id => "Order #{$line->order_id}: {$line->description} × {$line->quantity}"])->all()),
                 TextInput::make('units')->label('Units to cover')->required()->integer()->minValue(1)->maxValue(999),
                 Select::make('request_id')->label('Client’s approved request (if any)')
                     ->options(fn (Membership $record): array => AllowanceAdjustmentRequest::query()->where('membership_id', $record->getKey())

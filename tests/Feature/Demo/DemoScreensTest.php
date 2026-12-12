@@ -31,6 +31,8 @@ const SCREENS_CLIENT_PREFIX = 'filament.portal.';
 /** Record parameters that pages read from the query string, by route name after the panel prefix. */
 const SCREENS_QUERY_RECORDS = [
     'pages.order-desk.order' => 'order',
+    'pages.order-desk.packing-slip' => 'order',
+    'pages.order-desk.bulk' => 'batch',
     'pages.invoices.record' => 'invoice',
     'pages.returns-desk.return' => 'return',
     'pages.people-directory.person' => 'membership',
@@ -65,6 +67,7 @@ function screenRecords(Contract $contract, ?Membership $person = null): array
         'contract' => $contract->id,
         'slug' => $contract->slug,
         'order' => (int) OrderDetail::query()->when($person, fn ($q) => $q->where(fn ($q) => $q->where('buyer_membership_id', $person->id)->orWhere('wearer_membership_id', $person->id)))->orderBy('order_id')->value('order_id'),
+        'batch' => (int) OrderDetail::query()->whereNotNull('order_batch_id')->orderBy('order_id')->value('order_batch_id'),
         'invoice' => (int) Invoice::query()->orderBy('id')->value('id'),
         'return' => (int) OrderReturn::query()->when($person, fn ($q) => $q->whereIn('order_id', OrderDetail::query()->where(fn ($q) => $q->where('buyer_membership_id', $person->id)->orWhere('wearer_membership_id', $person->id))->select('order_id')))->orderBy('id')->value('id'),
         'membership' => (int) Membership::query()->orderBy('id')->value('id'),
@@ -211,8 +214,8 @@ it('opens every declared screen for each demo role, and refuses the ones a role 
     screenSignIn($admin, 'staff');
     $staffRoutes = screenRoutes('staff');
     $result = screenOpenAll(SCREENS_STAFF_PREFIX, ['pages.dashboard', ...$staffRoutes], array_values($records));
-    screenAssertRefused('super admin', $result, [], ['pages.invoices.record']);
-    expect($result['opened'])->toContain('pages.dashboard')->and(count($result['opened']))->toBe(count($staffRoutes) + 1);
+    screenAssertRefused('super admin', $result, [], ['pages.invoices.record', 'pages.order-desk.bulk']);
+    expect($result['opened'])->toContain('pages.dashboard')->and(count($result['opened']))->toBe(count($staffRoutes)); // every page, the dashboard, less the bulk order page: the demo has no bulk order
 
     // Client people: each contract's main admin and its first employee.
     $clientRoutes = screenRoutes('client');

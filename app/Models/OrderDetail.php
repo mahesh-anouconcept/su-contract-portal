@@ -32,6 +32,7 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property string|null $payment_intent_id Stripe's intent for the card total, set when the card form is opened
  * @property list<array{key: string, label: string, type: string, value: string, shows_on: list<string>}> $checkout_fields
  * @property OrderState $state
+ * @property int|null $order_batch_id the bulk order this order was placed in, if any (one comment thread for the batch)
  * @property int|null $buyer_membership_id the person who placed the order
  * @property int|null $wearer_membership_id the person the uniform is for
  * @property int $employer_total_cents what the employer pays, GST included
@@ -96,6 +97,12 @@ class OrderDetail extends Model implements AuditableContract, ContractOwned
     public function wearer(): BelongsTo
     {
         return $this->belongsTo(Membership::class, 'wearer_membership_id');
+    }
+
+    /** @return BelongsTo<OrderBatch, $this> */
+    public function batch(): BelongsTo
+    {
+        return $this->belongsTo(OrderBatch::class, 'order_batch_id');
     }
 
     /** @return HasMany<OrderApproval, $this> */
