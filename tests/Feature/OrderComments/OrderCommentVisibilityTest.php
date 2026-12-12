@@ -76,3 +76,25 @@ it('refuses a client person who cannot open the order', function () {
     expect(fn () => app(OrderComments::class)->postAsClient($this->w['order'], $this->w['westAdmin'], 'Hello'))->toThrow(AuthorizationException::class)
         ->and(OrderComment::query()->where('body', 'Hello')->count())->toBe(0);
 });
+
+it('never shows "Client admins only" to the order\'s own person, even a branch manager, but shows it to the admin above', function () {
+    $w = $this->w;
+    app(ContractContext::class)->set($w['contract']);
+    $orderId = submitOrder($w['eastAdmin'], $w['eastAdmin'], [plannedLine($w['product'], 1, group: $w['tops']->id)]);
+    $order = \App\Models\OrderDetail::query()->where('order_id', $orderId)->firstOrFail();
+    \Illuminate\Support\Facades\Notification::fake();
+    app(OrderComments::class)->postAsStaff($order, $this->staff, CommentAudience::ClientAdmins, 'Admins above only');
+    app(OrderComments::class)->postAsStaff($order, $this->staff, CommentAudience::PersonAndAdmins, 'For the manager');
+
+    $read = function ($who) use ($w, $order): array {
+        actAs($w[$who]);
+
+        return app(OrderComments::class)->forClient($order, $w[$who])->pluck('body')->all();
+    };
+
+    expect($read('eastAdmin'))->toBe(['For the manager'])
+        ->and($read('owner'))->toBe(['Admins above only', 'For the manager']);
+
+    \Illuminate\Support\Facades\Notification::assertNotSentTo($w['eastAdmin']->user, \App\Notifications\OrderCommentPosted::class, fn ($n) => str_contains(serialize($n), 'Admins above only'));
+    \Illuminate\Support\Facades\Notification::assertSentTo($w['owner']->user, \App\Notifications\OrderCommentPosted::class);
+});

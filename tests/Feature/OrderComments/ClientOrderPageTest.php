@@ -68,3 +68,19 @@ it('never puts internal text in the page HTML, the Livewire payload or an email'
     Notification::assertNotSentTo($this->w['eastUser']->user, OrderCommentPosted::class);
     Notification::assertNothingSentTo($this->w['eastAdmin']->user);
 });
+
+it('gives a same-branch colleague without view-team a 404 on another person\'s order, and refuses their comment', function () {
+    $colleague = clientMember($this->w['east'], $this->w['userRole']);
+    app(\App\Allowances\Allowances::class)->start($colleague);
+    app(ContractContext::class)->set($this->w['contract']);
+    actAs($colleague);
+
+    expect(app(OrderComments::class)->mayOpen($colleague, $this->w['order']))->toBeFalse()
+        ->and(app(OrderComments::class)->forClient($this->w['order'], $colleague)->all())->toBe([]);
+
+    Livewire::test(OrderConfirmationPage::class, ['orderId' => $this->w['orderId']])->assertStatus(404);
+
+    expect(fn () => app(OrderComments::class)->postAsClient($this->w['order'], $colleague, 'Let me in'))
+        ->toThrow(\Illuminate\Auth\Access\AuthorizationException::class)
+        ->and(OrderComment::query()->where('body', 'Let me in')->exists())->toBeFalse();
+});

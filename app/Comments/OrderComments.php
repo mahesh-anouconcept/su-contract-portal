@@ -34,8 +34,8 @@ use Lunar\Admin\Models\Staff;
  * Audiences (CommentAudience), fixed when the comment is posted:
  * - Internal: staff only. A client query never loads one (it is filtered in SQL), so an internal
  *   comment cannot reach a client page, Livewire call, email or export.
- * - Client admins only: the admins above the order's people. Not the person (unless they are
- *   themselves an admin), and not a branch manager of another branch (see down, never sideways).
+ * - Client admins only: the admins above the order's people. Never the order's own person, even
+ *   when they are an admin themselves, and not a branch manager of another branch (see down, never sideways).
  * - Person and their admins: the order's buyer and wearer, plus those admins.
  * A comment on a bulk order's thread has one "person": the person who placed the batch. Its other
  * wearers do not read it (it can name the whole batch).
@@ -259,7 +259,7 @@ final class OrderComments
         $isAdmin = $this->isAdmin($me, $subjects, $visible);
 
         return match ($comment->visibility) {
-            CommentAudience::ClientAdmins => $isAdmin,
+            CommentAudience::ClientAdmins => $isAdmin && ! $isPerson,
             default => $isPerson || $isAdmin,
         };
     }
@@ -308,7 +308,7 @@ final class OrderComments
 
         $holds = $this->access->can($me, ClientPermissions::VIEW_ORDERS) || $this->access->can($me, ClientPermissions::APPROVE_ORDERS);
 
-        return $holds && (in_array($me->getKey(), $subjects, true) || array_intersect($subjects, $visible) !== []);
+        return $holds && array_intersect($subjects, $visible) !== [];
     }
 
     /** @return list<int> */

@@ -171,8 +171,9 @@ describe('bulk orders', function () {
         expect($orders->pluck('order_batch_id')->unique()->count())->toBe(1)->and($orders->first()->order_batch_id)->not->toBeNull();
 
         $staff = commentStaff();
-        $batchComment = app(OrderComments::class)->postAsStaff($orders[0], $staff, CommentAudience::PersonAndAdmins, 'Deliver all bags to the front office', onBatch: true);
-        app(OrderComments::class)->postAsStaff($orders[1], $staff, CommentAudience::PersonAndAdmins, 'Only this order');
+        $second = $orders->firstWhere('wearer_membership_id', $two->id);
+        $batchComment = app(OrderComments::class)->postAsStaff($orders->first(), $staff, CommentAudience::PersonAndAdmins, 'Deliver all bags to the front office', onBatch: true);
+        app(OrderComments::class)->postAsStaff($second, $staff, CommentAudience::PersonAndAdmins, 'Only this order');
 
         expect($batchComment->order_id)->toBeNull();
 
@@ -183,7 +184,6 @@ describe('bulk orders', function () {
             expect(app(OrderComments::class)->forClient($order, $w['eastAdmin'])->pluck('body')->contains('Deliver all bags to the front office'))->toBeTrue();
         }
 
-        $second = $orders->firstWhere('wearer_membership_id', $two->id);
         actAs($two);
         expect(app(OrderComments::class)->forClient($second, $two)->pluck('body')->all())->toBe(['Only this order']);
 
