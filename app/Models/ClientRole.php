@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Auth\ActingOnBehalf;
 use App\Models\Concerns\BelongsToContract;
 use App\Models\Contracts\ContractOwned;
 use App\Restore\Recoverable;
@@ -38,6 +39,14 @@ class ClientRole extends Model implements AuditableContract, ContractOwned, Reco
 
     /** @var list<string> */
     protected $fillable = ['name', 'level', 'permissions'];
+
+    protected static function booted(): void
+    {
+        // Roles and permissions are not changed on a person's behalf (R7).
+        foreach (['saving', 'deleting'] as $event) {
+            static::registerModelEvent($event, fn () => ActingOnBehalf::refuseWhileActing('Changing or deleting roles and permissions'));
+        }
+    }
 
     /** @return array<string, string> */
     protected function casts(): array

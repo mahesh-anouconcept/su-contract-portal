@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Audit\AuditChain;
+use App\Auth\ActingOnBehalf;
 use App\Models\Concerns\ChecksContractOnReload;
 use App\Models\Contracts\ContractOwned;
 use App\Models\Scopes\ContractScope;
@@ -23,6 +24,12 @@ class Audit extends BaseAudit implements ContractOwned
         static::addGlobalScope(new ContractScope);
 
         static::creating(function (Audit $audit): void {
+            // While a staff member acts for a person, the person is the actor and the staff member is named here (R7).
+            $acting = $audit->getAttribute('acting_staff_id') ?? ActingOnBehalf::staffIdFor($audit->getAttribute('user_type'), $audit->getAttribute('user_id'));
+
+            if ($acting !== null) {
+                $audit->setAttribute('acting_staff_id', $acting);
+            }
             RestoreAuditValues::apply($audit);
             app(AuditChain::class)->link($audit);
         });

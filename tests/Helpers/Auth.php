@@ -1,5 +1,6 @@
 <?php
 
+use App\Auth\ActingOnBehalf;
 use App\Auth\ClientPermissions as P;
 use App\Auth\StaffRoles;
 use App\Auth\StepUp;
@@ -72,6 +73,11 @@ function roleWith(array $permissions, ?string $name = null): Role
     $admin = signedIn(superAdmin());
 
     try {
+        // Granting act-on-behalf needs a fresh code (a new admin each time, so no code is replayed).
+        if (in_array(ActingOnBehalf::PERMISSION, $permissions, true)) {
+            expect(app(StepUp::class)->confirm('staff', StaffRoles::STEP_UP_ACT_ON_BEHALF, StaffRoles::NEW_ROLE, totp($admin)))->toBeTrue();
+        }
+
         return app(StaffRoles::class)->saveRole(null, $name ?? 'Role '.Str::random(8), null, $permissions, $admin);
     } finally {
         $previous === null ? $guard->forgetUser() : $guard->setUser($previous);

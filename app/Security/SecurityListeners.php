@@ -2,6 +2,7 @@
 
 namespace App\Security;
 
+use App\Auth\ActingOnBehalf;
 use App\Auth\SessionLimits;
 use App\Models\User;
 use App\Notifications\AccountChanged;
@@ -27,6 +28,10 @@ final class SecurityListeners
         Event::listen(Login::class, static fn (Login $login) => SessionLimits::start());
 
         Event::listen(Logout::class, static function (Logout $logout): void {
+            if ($logout->guard === 'staff' && ActingOnBehalf::inSession()) {
+                app(ActingOnBehalf::class)->endForStaffSignOut();
+            }
+
             try {
                 SecurityEvents::record('logout', $logout->guard, null, $logout->user);
             } catch (Throwable $failed) {

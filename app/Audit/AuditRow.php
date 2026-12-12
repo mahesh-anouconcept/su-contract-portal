@@ -20,7 +20,7 @@ final class AuditRow
      * @param  array<string, mixed>  $old
      * @param  array<string, mixed>  $new
      */
-    public static function write(Model $subject, string $event, ?Authenticatable $actor, array $old, array $new, ?int $contractId = null): void
+    public static function write(Model $subject, string $event, ?Authenticatable $actor, array $old, array $new, ?int $contractId = null, ?int $actingStaffId = null): void
     {
         if (DB::transactionLevel() === 0) {
             throw new LogicException('Write the change and its audit row in one transaction.');
@@ -38,6 +38,7 @@ final class AuditRow
             'url' => SafeUrlResolver::current(),
             'ip_address' => Request::ip(),
             'user_agent' => Request::userAgent(),
+            ...($actingStaffId === null ? [] : ['acting_staff_id' => $actingStaffId]),
         ]);
     }
 }

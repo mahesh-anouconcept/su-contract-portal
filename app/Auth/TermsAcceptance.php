@@ -22,6 +22,8 @@ final class TermsAcceptance
 
     public function accept(User $user): void
     {
+        ActingOnBehalf::refuseWhileActing('Accepting the terms for a person');
+
         $user->forceFill(['terms_accepted_at' => now(), 'terms_version' => self::VERSION])->save();
     }
 }

@@ -58,6 +58,11 @@ final class StepUp
             return false;
         }
 
+        // Restore, delete and the other serious actions are never done for a person (R7).
+        if ($guard === 'web' && ActingOnBehalf::active()) {
+            return false;
+        }
+
         $who = hash('sha256', $guard.'|'.$principal->getAuthIdentifier());
 
         $this->throttle($who);
@@ -90,7 +95,7 @@ final class StepUp
     {
         $principal = Auth::guard($guard)->user();
 
-        if ($principal === null) {
+        if ($principal === null || ($guard === 'web' && ActingOnBehalf::active())) {
             return false;
         }
 

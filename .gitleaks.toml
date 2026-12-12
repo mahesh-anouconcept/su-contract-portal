@@ -2,3 +2,13 @@ title = "SU contract portal secret scan"
 
 [extend]
 useDefault = true
+
+# Exact non-secret values checked by hand (R7, 12/12/2026). Each is listed in full, never a pattern,
+# so a real secret elsewhere is still found.
+[[allowlists]]
+description = "Checked false positives: a session array key name and a made-up test authenticator seed"
+regexTarget = "match"
+regexes = [
+  '''acting_on_behalf_session''',
+  '''KRSXG5CTMVRXEZLU''',
+]

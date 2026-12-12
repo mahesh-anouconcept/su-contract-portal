@@ -2,6 +2,7 @@
 
 namespace App\Filament\Client\Pages;
 
+use App\Auth\ActingOnBehalf;
 use App\Auth\ClientAccess;
 use App\Filament\Concerns\ListsRecycleBin;
 use App\Models\Membership;
@@ -38,7 +39,7 @@ class RecycleBinPage extends Page implements HasTable
     {
         $actor = app(ClientAccess::class)->current();
 
-        return $actor !== null && $actor->isActive() && $actor->is_main_admin && $actor->can_restore;
+        return ! ActingOnBehalf::active() && $actor !== null && $actor->isActive() && $actor->is_main_admin && $actor->can_restore;
     }
 
     public function table(Table $table): Table

@@ -7,6 +7,7 @@ use App\ContractEngine\DeliveryChoice;
 use App\ContractEngine\PersonAddresses;
 use App\Enums\FieldShowsOn;
 use App\Enums\OrderState;
+use App\Exceptions\ActingRefused;
 use App\Filament\Client\Pages\Concerns\ChecksShopAccess;
 use App\Filament\Concerns\HasOrderComments;
 use App\Lunar\Models\OrderAddress;
@@ -96,6 +97,8 @@ class OrderConfirmationPage extends Page
         try {
             $this->clientSecret = app(PaymentIntentService::class)->forOrder($detail->order_id)->clientSecret;
             $this->dispatch('card-form-ready', secret: $this->clientSecret);
+        } catch (ActingRefused $refused) {
+            Notification::make()->warning()->title('Card payments are turned off while you act for this person')->body($refused->getMessage())->send();
         } catch (PaymentAlreadyMade) {
             $this->paymentReceived = true;
         } catch (Throwable $failure) {

@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Auth\ActingOnBehalf;
 use App\Auth\ClientMembership;
 use App\Auth\PanelAccess;
 use App\Auth\SessionLimits;
@@ -28,6 +29,16 @@ final class ClientPanelAccess
     {
         $user = Auth::guard('web')->user();
 
+        if (ActingOnBehalf::inSession()) {
+            $response = $this->actingChecks($request);
+
+            if ($response !== null) {
+                return $response;
+            }
+
+            $user = Auth::guard('web')->user();
+        }
+
         if ($user instanceof User
             && ((int) $request->session()->get(self::SESSION_VERSION, 0) !== (int) $user->getAttribute('session_version') || SessionLimits::expired($request))) {
             Auth::guard('web')->logout();
@@ -46,10 +57,63 @@ final class ClientPanelAccess
         $context->set($contract);
         app(ClientTheme::class)->apply($contract);
 
+        // A Livewire update runs this middleware first, as a "persistent middleware", and the component
+        // runs only after it returns. Clearing the context here would leave the component without one,
+        // so for a Livewire update the context is cleared when the request ends instead.
+        if ($request->hasHeader('X-Livewire')) {
+            app()->terminating(fn () => $context->clear());
+
+            return $next($request);
+        }
+
         try {
             return $next($request);
         } finally {
             $context->clear();
         }
+    }
+
+    /**
+     * While acting: the session is checked again on every request (limit, permission, contract
+     * access, staff sign-out). An ended session sends the staff member back to the person's record.
+     * Sign-in, password, authenticator and set-up pages are refused; signing out ends the session.
+     */
+    private function actingChecks(Request $request): ?Response
+    {
+        $acting = app(ActingOnBehalf::class);
+        $session = $acting->current();
+
+        if ($session === null) {
+            abort_if($request->hasHeader('X-Livewire'), 403);
+            $ended = $acting->endedHere();
+
+            return redirect()->to($ended === null ? (string) Filament::getPanel(PanelAccess::STAFF_PANEL)->getUrl() : ActingOnBehalf::returnUrl($ended));
+        }
+
+        // The staff member's own idle or 12-hour limit. The person is never signed out or touched
+        // here (their remember token and security log are not ours to change): the acting session
+        // ends, the whole browser session is dropped and the staff member signs in again.
+        if (SessionLimits::expired($request)) {
+            $acting->end($session, 'expired');
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            abort_if($request->hasHeader('X-Livewire'), 403);
+
+            return redirect()->guest((string) Filament::getPanel(PanelAccess::STAFF_PANEL)->getLoginUrl());
+        }
+
+        if ($request->routeIs('filament.portal.auth.logout')) {
+            $acting->end($session, 'staff_ended');
+
+            return redirect()->to(ActingOnBehalf::returnUrl($session));
+        }
+
+        if ($request->routeIs('filament.portal.auth.*')) {
+            ActingOnBehalf::recordBlocked('Opened a sign-in, password or authenticator page');
+            abort(403, 'This page is not available while you act on behalf of someone.');
+        }
+
+        return null;
     }
 }

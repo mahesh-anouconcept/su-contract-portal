@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Auth\ActingOnBehalf;
 use App\Auth\PanelAccess;
 use App\Models\Concerns\AuditedWrites;
 use Database\Factories\UserFactory;
@@ -53,6 +54,16 @@ class User extends Authenticatable implements AuditableContract, FilamentUser, H
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        // Credentials and the person's own agreement are theirs alone (R7): refused while a staff member acts for them.
+        static::saving(function (User $person): void {
+            if ($person->exists && $person->isDirty(['password', 'email', 'app_authentication_secret', 'app_authentication_recovery_codes', 'terms_accepted_at', 'terms_version', 'remember_token'])) {
+                ActingOnBehalf::refuseWhileActing('Changing a person’s password, email, authenticator, recovery codes or terms acceptance');
+            }
+        });
     }
 
     /** Deny by default: PanelAccess decides (activated, active membership, open contract). */

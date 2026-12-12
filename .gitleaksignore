@@ -3,3 +3,6 @@
 # Fake Stripe-style key in a masking test fixture, replaced by fakeKey() in a later commit (Task 11B, 11/12/2026):
 d91210a6e225f6ea4216b7cc8e657741a89082c6:tests/Feature/Reports/ActivityLogTest.php:stripe-access-token:116
 d91210a6e225f6ea4216b7cc8e657741a89082c6:tests/Feature/Reports/ActivityLogTest.php:stripe-access-token:124
+# Not secrets, checked by hand (R7, 12/12/2026): a session array key name, and a made-up base32 TOTP seed in a test.
+62e0efdfcbb8560e2011d813d0083525be7d995f:app/Auth/ActingOnBehalf.php:generic-api-key:51
+62e0efdfcbb8560e2011d813d0083525be7d995f:tests/Feature/Acting/ActingOnBehalfTest.php:generic-api-key:271

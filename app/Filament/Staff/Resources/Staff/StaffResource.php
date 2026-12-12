@@ -2,6 +2,7 @@
 
 namespace App\Filament\Staff\Resources\Staff;
 
+use App\Auth\ActingOnBehalf;
 use App\Auth\PanelAccess;
 use App\Auth\RestoreGrants;
 use App\Auth\StaffAccounts;
@@ -168,13 +169,19 @@ class StaffResource extends Resource
             ->fillForm(fn (Staff $record): array => ['roles' => $record->roles->pluck('id')->all()])
             ->schema(fn (Staff $record): array => [
                 self::rolesField($record),
-                Outcome::codeField(fn (Get $get): bool => self::superAdminChanged($record, (array) $get('roles'))),
+                Outcome::codeField(fn (Get $get): bool => self::superAdminChanged($record, (array) $get('roles')) || self::actOnBehalfAdded($record, (array) $get('roles'))),
             ])
             ->action(function (Staff $record, array $data): void {
                 $roleIds = array_map('intval', (array) $data['roles']);
 
                 if (self::superAdminChanged($record, $roleIds)
                     && ! Outcome::confirmCode(StaffRoles::STEP_UP_SUPER_ADMIN, $record->getKey(), $data['code'] ?? null)) {
+                    return;
+                }
+
+                if (! self::superAdminChanged($record, $roleIds)
+                    && self::actOnBehalfAdded($record, $roleIds)
+                    && ! Outcome::confirmCode(StaffRoles::STEP_UP_ACT_ON_BEHALF, $record->getKey(), $data['code'] ?? null)) {
                     return;
                 }
 
@@ -300,6 +307,19 @@ class StaffResource extends Resource
         $id = self::superAdminRoleId();
 
         return in_array($id, array_map('intval', $roleIds), true) !== $record->roles->contains('id', $id);
+    }
+
+    /**
+     * Does this change add a role that holds the permission to act on behalf of a client person?
+     *
+     * @param  array<int|string, mixed>  $roleIds
+     */
+    private static function actOnBehalfAdded(Staff $record, array $roleIds): bool
+    {
+        $added = array_diff(array_map('intval', $roleIds), $record->roles->pluck('id')->map(fn ($id): int => (int) $id)->all());
+
+        return $added !== [] && Role::query()->whereKey($added)->where('name', '!=', Role::SUPER_ADMIN)
+            ->whereHas('permissions', fn ($query) => $query->where('name', ActingOnBehalf::PERMISSION))->exists();
     }
 
     private static function superAdminRoleId(): ?int

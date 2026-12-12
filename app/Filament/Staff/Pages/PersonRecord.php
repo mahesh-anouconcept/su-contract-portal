@@ -3,8 +3,12 @@
 namespace App\Filament\Staff\Pages;
 
 use App\Allowances\StaffActor;
+use App\Auth\ActingOnBehalf;
+use App\Auth\ActingSessions;
+use App\Auth\PanelAccess;
 use App\Auth\StaffContracts;
 use App\Enums\OrderState;
+use App\Filament\Client\Pages\Shop;
 use App\Filament\Outcome;
 use App\Models\Membership;
 use App\Models\OrderDetail;
@@ -15,7 +19,9 @@ use App\People\PersonalData;
 use App\Support\ContractContext;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\TextInput;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\View;
 use Livewire\Attributes\Locked;
 use Lunar\Admin\Models\Staff;
 use UnitEnum;
@@ -78,6 +84,8 @@ class PersonRecord extends Page
             'addressesUrl' => PeopleAddresses::canAccess() ? PeopleAddresses::getUrl(['contract' => StaffContracts::slugs()[$person->contract_id] ?? abort(404)]) : null,
             'allowancesUrl' => PeopleAllowances::canAccess() ? PeopleAllowances::getUrl(['contract' => StaffContracts::slugs()[$person->contract_id] ?? abort(404)]) : null,
             'status' => $this->status($person),
+            'actingSessions' => app(ActingSessions::class)->recentFor($person),
+            'sessionUrl' => fn (int $id): string => ActingSessionRecord::getUrl(['session' => $id]),
             'warehouseOrders' => $person->left_on === null ? collect() : OrderDetail::query()->where('wearer_membership_id', $person->id)
                 ->whereIn('state', [OrderState::SentToShipstation->value, OrderState::PartiallyShipped->value])->orderBy('order_id')->get(),
             'orderUrl' => fn (int $orderId): ?string => OrdersDesk::canAccess() ? OrderDeskRecord::getUrl(['order' => $orderId]) : null,
@@ -87,7 +95,36 @@ class PersonRecord extends Page
     /** @return list<Action> */
     protected function getHeaderActions(): array
     {
-        return [$this->markLeaverAction(), $this->undoLeavingAction(), $this->removeDataAction()];
+        return [$this->actOnBehalfAction(), $this->markLeaverAction(), $this->undoLeavingAction(), $this->removeDataAction()];
+    }
+
+    /** "Sign in as this person" (R7): a reason and a fresh code, then the client portal with the banner. */
+    private function actOnBehalfAction(): Action
+    {
+        return Action::make('actOnBehalf')
+            ->label('Sign in as this person')
+            ->icon('heroicon-m-eye')
+            ->visible(fn (): bool => ($person = $this->person()) !== null && ActingOnBehalf::refusalFor(Filament::auth()->user(), $person) === null)
+            ->modalHeading(fn (): string => 'Sign in as '.($this->person()?->user->name ?? 'this person').'?')
+            ->modalDescription(fn (): string => ($person = $this->person()) === null ? '' : 'You will see the '.$person->contract->name.' portal exactly as '.strtok((string) $person->user->name, ' ').' sees it and can act for them. Every action is recorded as “'.$this->staff()->first_name.' '.$this->staff()->last_name.' on behalf of '.$person->user->name.'”. Nobody is emailed.')
+            ->modalSubmitActionLabel(fn (): string => 'Start acting as '.strtok((string) ($this->person()?->user->name ?? 'this person'), ' '))
+            ->schema(fn (): array => [
+                TextInput::make('reason')->label('Reason (required)')->helperText('10 to 500 characters. It is saved in the activity log.')
+                    ->required()->minLength(10)->maxLength(500),
+                View::make('filament.staff.acting-start-notes')->viewData(['name' => strtok((string) ($this->person()?->user->name ?? 'them'), ' ')]),
+                Outcome::codeField(fn (): bool => true),
+            ])
+            ->action(function (array $data): void {
+                $person = $this->person() ?? abort(404);
+
+                if (! Outcome::confirmCode(ActingOnBehalf::STEP_UP, ActingOnBehalf::target($person), $data['code'] ?? null)) {
+                    return;
+                }
+
+                if (Outcome::run(fn () => app(ActingOnBehalf::class)->start($this->staff(), $person, (string) $data['reason']), 'You are now acting as '.$person->user->name)) {
+                    $this->redirect(Shop::getUrl(panel: PanelAccess::CLIENT_PANEL));
+                }
+            });
     }
 
     private function markLeaverAction(): Action
