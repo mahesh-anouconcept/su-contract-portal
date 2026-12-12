@@ -455,7 +455,7 @@ describe('every block', function () {
 
         $page = builderPage($this->a);
 
-        foreach (['Client details', 'Contract dates', 'Staff details to collect', 'Branches', 'Access ceiling', 'Product selection and prices', 'Embroidery and decoration', 'Who can order', 'Yearly allowance per person', 'Approval', 'Add your own fields: PO number', 'Who pays', 'Delivery', 'Freight', 'Returns window and reasons', 'Invoice schedule and recipient'] as $label) {
+        foreach (['Client details', 'Contract dates', 'Staff details to collect', 'Branches', 'Access ceiling', 'Product selection and prices', 'Embroidery and decoration', 'Who can order', 'Yearly allowance per person', 'Approval', 'Add your own fields', 'PO number (List of choices)', 'Who pays', 'Delivery', 'Freight', 'Returns window and reasons', 'Invoice schedule and recipient'] as $label) {
             $page->assertSee($label);
         }
 

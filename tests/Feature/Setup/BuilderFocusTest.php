@@ -72,3 +72,21 @@ it('saves the open part and moves on to the next one', function () {
     focusBuilder($this->a)->call('saveAndContinue', 'basic_info')->assertRedirect(ContractBuilder::getUrl(['contract' => $this->a->slug, 'tab' => 'people_accounts']));
     focusBuilder($this->a)->call('saveAndContinue', 'invoices')->assertRedirect(ContractSetup::getUrl(['contract' => $this->a->slug, 'step' => 'publish']));
 });
+
+it('adds a typed field from the palette, refuses an unknown field type, and shows the part chips', function () {
+    signedIn($this->staff);
+
+    $page = focusBuilder($this->a)->assertSee('Pick list')->assertSee('Drag a block here, or click to choose')->call('addBlock', 'ordering', 'custom_fields', 'choice');
+    $row = collect($page->get('data.ordering'))->first();
+    expect($row['type'])->toBe('custom_fields')->and(array_values($row['data']['fields'])[0]['type'])->toBe('choice');
+    focusBuilder($this->a)->call('addBlock', 'ordering', 'custom_fields', 'nope')->assertNotFound();
+});
+
+it('saves only the parts with unsaved edits, then goes to Publish, and can discard edits', function () {
+    signedIn($this->staff);
+    completeContract($this->staff);
+
+    $page = focusBuilder($this->a)->call('addBlock', 'returns', 'custom_fields', 'text')->assertSet('editing.returns', true);
+    $page->call('discardChanges')->assertSet('editing', []);
+    focusBuilder($this->a)->call('saveAndContinue')->assertRedirect(ContractSetup::getUrl(['contract' => $this->a->slug, 'step' => 'publish']));
+});

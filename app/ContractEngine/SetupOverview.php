@@ -30,12 +30,25 @@ final class SetupOverview
         'publish' => 'Publish',
     ];
 
+    /** Short task names for the checklist; the long reason is the row's hint. */
+    private const TASKS = [
+        'basic_info' => 'Client name, ABN and contact',
+        'people_accounts' => 'What we collect about people',
+        'client_access' => 'What clients can do',
+        'products_prices' => 'Products and prices',
+        'ordering' => 'Who can order and approvals',
+        'payments' => 'Who pays',
+        'delivery' => 'Delivery',
+        'returns' => 'Returns',
+        'invoices' => 'Invoices',
+    ];
+
     public function __construct(private readonly ContractContext $context, private readonly ContractPublisher $publisher) {}
 
     /**
      * @return array{
      *     steps: array<string, array{label: string, state: string, status: string}>,
-     *     groups: list<array{title: string, rows: list<array{label: string, done: bool, required: bool, step: string, action: string|null}>}>,
+     *     groups: list<array{title: string, rows: list<array{label: string, hint?: string|null, done: bool, required: bool, step: string, action: string|null}>}>,
      *     problems: list<array{label: string, step: string}>,
      *     done: int, total: int, percent: int,
      *     held: list<array{membership: int, name: string, role: string, account: string, initials: string}>,
@@ -59,7 +72,7 @@ final class SetupOverview
         $rulesMissing = array_diff_key($missing, [ContractPartName::BasicInfo->value => true]);
 
         $rows = fn (array $names): array => array_map(
-            fn (ContractPartName $part): array => ['label' => $part->label().': '.(isset($missing[$part->value]) ? $missing[$part->value][0] : 'complete'), 'done' => ! isset($missing[$part->value]), 'required' => true, 'step' => 'rules', 'action' => isset($missing[$part->value]) ? 'Fix' : null],
+            fn (ContractPartName $part): array => ['label' => self::TASKS[$part->value], 'hint' => isset($missing[$part->value]) ? $missing[$part->value][0] : null, 'done' => ! isset($missing[$part->value]), 'required' => true, 'step' => 'rules', 'action' => isset($missing[$part->value]) ? 'Fix' : null],
             $names,
         );
 

@@ -21,7 +21,7 @@
                     @else
                         <span class="size-5 shrink-0 rounded-full border border-[#d0d5dd]"></span>
                     @endif
-                    <span @class(['min-w-0 flex-1 text-[13px] leading-[18px]', 'text-[#667085]' => $row['done'], 'text-[#0e1726] dark:text-white' => ! $row['done']])>{{ $row['label'] }}</span>
+                    <span @if (! empty($row['hint'])) title="{{ $row['hint'] }}" @endif @class(['min-w-0 flex-1 text-[13px] leading-[18px]', 'text-[#667085]' => $row['done'], 'text-[#0e1726] dark:text-white' => ! $row['done']])>{{ $row['label'] }}</span>
                     @if ($row['required'] && ($row['done'] || $row['action'] === null))
                         <span class="text-xs font-medium leading-4 text-[#667085]">Required</span>
                     @endif

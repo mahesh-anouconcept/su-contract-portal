@@ -115,9 +115,21 @@ class ContractSetup extends Page
         return 'Set up '.$this->contract()->name;
     }
 
+    /**
+     * The breadcrumb (Figma 14:2): Contracts, then this contract's name.
+     *
+     * @return array{label: string, url: string, current: string}|null
+     */
+    public static function trail(?string $contract): ?array
+    {
+        $found = $contract === null ? null : StaffContracts::findBySlug($contract);
+
+        return $found === null ? null : ['label' => 'Contracts', 'url' => ContractList::getUrl(), 'current' => $found->name];
+    }
+
     public function getBreadcrumbs(): array
     {
-        return [ContractList::getUrl() => 'Contracts', 'New contract'];
+        return [ContractList::getUrl() => 'Contracts', $this->contract()->name];
     }
 
     /** Figma 14:2: tile, "Set up {name}", status pill, the reassurance line, and the two actions. */

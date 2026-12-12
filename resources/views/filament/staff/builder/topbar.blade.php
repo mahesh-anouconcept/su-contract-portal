@@ -6,6 +6,9 @@
         <h1 class="truncate text-sm font-medium leading-5 text-[#0e1726] dark:text-white">{{ $contract->name }} · Contract rules</h1>
         <p class="truncate text-xs font-medium leading-4 text-[#667085]">{{ $subline }}</p>
     </div>
+    @if ($canSave)
+        <button type="button" wire:click="discardChanges" wire:confirm="Throw away every unsaved change?" title="Undo unsaved changes" aria-label="Undo unsaved changes" class="flex size-9 items-center justify-center rounded-lg border border-[#e4e7ec] text-[#475467] hover:bg-[#f6f7f9]"><x-filament::icon icon="heroicon-m-arrow-uturn-left" class="size-4" /></button>
+    @endif
     @if ($versionsUrl)
         <a href="{{ $versionsUrl }}" class="flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-sm font-medium leading-5 text-[#0e1726] hover:bg-[#f6f7f9] dark:text-white"><x-filament::icon icon="heroicon-m-clock" class="size-4" />Versions</a>
     @endif

@@ -12,11 +12,13 @@ use App\ContractEngine\Blocks\CustomFieldsBlock;
 use App\ContractEngine\ContractFlowSummary;
 use App\ContractEngine\ContractParts;
 use App\ContractEngine\ContractSnapshot;
+use App\Enums\CheckoutFieldType;
 use App\Enums\ContractPartName;
 use App\Enums\ContractStatus;
 use App\Enums\DeliveryDestination;
 use App\Filament\Outcome;
 use App\Filament\Staff\Pages\Concerns\PublishesContract;
+use App\Filament\Staff\Support\BlockSummary;
 use App\Models\Contract;
 use App\Models\ContractPart;
 use App\Models\ContractVersion;
@@ -34,12 +36,13 @@ use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\Flex;
 use Filament\Schemas\Components\Group;
-use Filament\Schemas\Components\Tabs;
-use Filament\Schemas\Components\Tabs\Tab;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\View\View as ViewContract;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
@@ -78,6 +81,14 @@ class ContractBuilder extends Page
      */
     #[Locked]
     public array $loaded = [];
+
+    /**
+     * The parts with edits that are not saved yet (shown as "Editing"). Only a hint for the badge:
+     * every save still reads the form and checks it on the server.
+     *
+     * @var array<string, bool>
+     */
+    public array $editing = [];
 
     protected static string $layout = 'filament.staff.layouts.focus';
 
@@ -163,11 +174,18 @@ class ContractBuilder extends Page
             'exitUrl' => $contract->status === ContractStatus::Draft && ContractSetup::canAccess() ? ContractSetup::getUrl(['contract' => $contract->slug, 'step' => 'rules']) : (ContractHub::canAccess() ? ContractHub::getUrl(['contract' => $contract->slug]) : ContractList::getUrl()),
             'tile' => $contract->brand_primary ?? '#5b3cc4',
             'initials' => $this->initials($contract->name),
-            'subline' => ($contract->status === ContractStatus::Draft ? 'Step 4 of 6 · ' : '').($number === 0 ? 'No version published yet' : "Version {$number} live").' · saved as you go',
+            'subline' => ($contract->status === ContractStatus::Draft ? 'Step 4 of 6 · ' : '').($number === 0 ? 'Version 1 (draft)' : ($contract->status === ContractStatus::Draft ? 'Version '.($number + 1).' (draft)' : "Version {$number} live")).' · '.$this->savedAgo(),
             'versionsUrl' => ContractVersionHistory::canAccess() ? ContractVersionHistory::getUrl(['contract' => $contract->slug]) : null,
-            'actions' => $this->getCachedHeaderActions(),
+            'actions' => array_filter($this->getCachedHeaderActions(), fn (mixed $action): bool => $action instanceof Action && $action->getName() === 'previewPortal'),
             'canSave' => self::permits(ContractParts::UPDATE_PERMISSION),
         ]);
+    }
+
+    private function savedAgo(): string
+    {
+        $latest = ContractPart::query()->max('updated_at');
+
+        return $latest === null ? 'nothing saved yet' : 'saved '.Carbon::parse($latest)->diffForHumans();
     }
 
     private function initials(string $name): string
@@ -179,7 +197,7 @@ class ContractBuilder extends Page
      * Adds an empty block of a known type to a part's form. Nothing is saved until the part is saved,
      * and the server checks the type, the part and every value again then.
      */
-    public function addBlock(string $part, string $type): void
+    public function addBlock(string $part, string $type, ?string $fieldType = null): void
     {
         $name = ContractPartName::tryFrom($part) ?? abort(404);
         abort_unless(self::permits(ContractParts::UPDATE_PERMISSION), 403);
@@ -193,19 +211,63 @@ class ContractBuilder extends Page
             return;
         }
 
-        $this->data[$part][(string) Str::uuid()] = ['type' => $type, 'data' => [self::KEY_FIELD => null]];
+        $fieldType = $fieldType === null ? null : (CheckoutFieldType::tryFrom($fieldType) ?? abort(404))->value;
+        $values = [self::KEY_FIELD => null];
+
+        if ($block instanceof CustomFieldsBlock && $fieldType !== null) {
+            $values['fields'] = [['type' => $fieldType]];
+        }
+
+        $this->data[$part][(string) Str::uuid()] = ['type' => $type, 'data' => $values];
+        $this->editing[$part] = true;
         $this->formSchema()->fill($this->data);
-        Notification::make()->success()->title("Added to {$name->label()}")->body('Fill it in, then save the tab.')->send();
+        Notification::make()->success()->title("Added to {$name->label()}")->body('Fill it in, then save the part.')->send();
     }
 
-    /** Saves the open part, then moves to the next one; after the last part, on to the Publish step. */
+    /** Remembers which parts have unsaved edits, for the "Editing" badge. */
+    public function updatedData(mixed $value, ?string $key = null): void
+    {
+        $part = explode('.', (string) $key)[0];
+
+        if (ContractPartName::tryFrom($part) !== null) {
+            $this->editing[$part] = true;
+        }
+    }
+
+    /** Throws the unsaved edits away: the form goes back to what is saved. */
+    public function discardChanges(): void
+    {
+        $this->enterContract();
+        $this->formSchema()->fill($this->stateFrom(app(ContractParts::class)->all()));
+        $this->loaded = $this->tokens();
+        $this->editing = [];
+        Notification::make()->success()->title('Unsaved changes discarded')->send();
+    }
+
+    /**
+     * Saves a part, then moves to the next one; after the last part, on to the Publish step. With
+     * no part named, it saves every part with unsaved edits and goes on to the Publish step.
+     */
     public function saveAndContinue(string $part = ''): void
     {
-        $open = ContractPartName::tryFrom($part) ?? ContractPartName::tryFrom((string) request()->query('tab')) ?? ContractPartName::BasicInfo;
+        $slug = $this->contract()->slug;
+
+        if ($part === '') {
+            foreach (ContractPartName::cases() as $name) {
+                if ($this->editing[$name->value] ?? false) {
+                    $this->savePart($name->value);
+                }
+            }
+
+            $this->redirect(ContractSetup::getUrl(['contract' => $slug, 'step' => 'publish']));
+
+            return;
+        }
+
+        $open = ContractPartName::tryFrom($part) ?? ContractPartName::BasicInfo;
         $this->savePart($open->value);
         $cases = ContractPartName::cases();
         $next = $cases[(int) array_search($open, $cases, true) + 1] ?? null;
-        $slug = $this->contract()->slug;
 
         $this->redirect($next === null ? ContractSetup::getUrl(['contract' => $slug, 'step' => 'publish']) : static::getUrl(['contract' => $slug, 'tab' => $next->value]));
     }
@@ -215,16 +277,25 @@ class ContractBuilder extends Page
     {
         $registry = app(BlockRegistry::class);
         $ready = [];
-        $custom = [];
 
         foreach (ContractPartName::cases() as $part) {
             foreach ($registry->forPart($part) as $block) {
-                $entry = ['part' => $part->value, 'partLabel' => $part->label(), 'type' => $block->type(), 'label' => $block->label(), 'description' => $block->description()];
-                $block instanceof CustomFieldsBlock ? $custom[] = $entry : $ready[] = $entry;
+                if (! $block instanceof CustomFieldsBlock) {
+                    $ready[] = ['part' => $part->value, 'type' => $block->type(), 'label' => $block->label(), 'description' => $block->description()];
+                }
             }
         }
 
-        return ['ready' => $ready, 'custom' => $custom, 'canEdit' => self::permits(ContractParts::UPDATE_PERMISSION)];
+        $kinds = [
+            'text' => ['Text', 'Any short answer'],
+            'choice' => ['Pick list', 'Choose from options'],
+            'yes_no' => ['Yes or no', 'A tick box'],
+            'number' => ['Number', 'A figure or amount'],
+            'date' => ['Date', 'A calendar date'],
+        ];
+        $custom = array_map(fn (string $kind, array $text): array => ['kind' => $kind, 'label' => $text[0], 'description' => $text[1]], array_keys($kinds), $kinds);
+
+        return ['ready' => $ready, 'custom' => $custom, 'customPart' => ContractPartName::Ordering->value, 'canEdit' => self::permits(ContractParts::UPDATE_PERMISSION)];
     }
 
     /** @return array<string, mixed> */
@@ -250,12 +321,16 @@ class ContractBuilder extends Page
             }
         }
 
-        $payer = match ($data['who_pays']['payer_model'] ?? null) {
-            'allowance' => [['Paid from allowance', '$40.00'], ['You pay by card', '$0.00']],
-            'employer' => [['Paid by the company', '$40.00']],
-            'person' => [['You pay by card', '$40.00']],
+        $total = 15300;
+        $money = fn (int $cents): string => '$'.number_format($cents / 100, 2);
+        $model = $data['who_pays']['payer_model'] ?? null;
+        $payer = match ($model) {
+            'allowance' => [['Paid from allowance', $money($total)], ['You pay by card', $money(0)]],
+            'employer' => [['Paid by the company', $money($total)]],
+            'person' => [['You pay by card', $money($total)]],
             default => [['Who pays isn’t chosen yet', '']],
         };
+        $toPay = $model === null ? null : ($model === 'person' ? $total : 0);
         $destinations = array_map(fn (string $destination): string => DeliveryDestination::options()[$destination] ?? $destination, (array) ($data['delivery']['destinations'] ?? []));
         $approval = ($data['approval']['mode'] ?? null) === null ? 'Approval isn’t chosen yet' : (($data['approval']['mode'] === 'none') ? 'No approval needed' : (ApprovalBlock::MODES[$data['approval']['mode']] ?? 'Approval needed'));
 
@@ -263,7 +338,9 @@ class ContractBuilder extends Page
             'client' => $contract->client_name ?? $contract->name,
             'initials' => $this->initials((string) ($contract->client_name ?? $contract->name)),
             'brand' => preg_match('/^#[0-9a-f]{6}$/i', (string) $contract->brand_primary) === 1 ? $contract->brand_primary : '#5b3cc4',
-            'lines' => [['name' => 'Sample item', 'meta' => 'Size M · qty 2 (sample)', 'price' => '$40.00']],
+            'lines' => [['name' => 'Sample polo shirt', 'meta' => 'Size M · qty 2 (sample)', 'price' => $money(6400)], ['name' => 'Sample jacket', 'meta' => 'Size L · qty 1 (sample)', 'price' => $money(8900)]],
+            'toPay' => $toPay === null ? null : $money($toPay),
+            'todo' => array_map(fn (string $part): string => ContractPartName::from($part)->label(), array_keys($this->missing())),
             'payer' => $payer,
             'fields' => $fields,
             'delivery' => $destinations === [] ? 'Delivery isn’t chosen yet' : 'Can be delivered to: '.implode(', ', $destinations),
@@ -278,11 +355,24 @@ class ContractBuilder extends Page
             ->statePath('data')
             ->disabled(fn (): bool => ! self::permits(ContractParts::UPDATE_PERMISSION))
             ->components([
-                Tabs::make('parts')
-                    ->extraAttributes(['class' => '[&_.fi-tabs]:mb-4 [&_.fi-tabs]:flex-wrap [&_.fi-tabs]:gap-1.5 [&_.fi-tabs]:border-0 [&_.fi-tabs]:bg-transparent [&_.fi-tabs]:p-0 [&_.fi-tabs]:shadow-none [&_.fi-tabs]:ring-0 [&_.fi-tabs-item]:h-7 [&_.fi-tabs-item]:rounded-full [&_.fi-tabs-item]:border [&_.fi-tabs-item]:border-[#e4e7ec] [&_.fi-tabs-item]:bg-white [&_.fi-tabs-item]:px-2.5 [&_.fi-tabs-item.fi-active]:bg-[#0e1726] [&_.fi-tabs-item.fi-active]:text-white [&_.fi-tabs-item.fi-active_*]:text-white'])
-                    ->persistTabInQueryString()
-                    ->tabs(array_map(fn (ContractPartName $part): Tab => $this->tab($part), ContractPartName::cases())),
+                View::make('filament.staff.builder.chips')->viewData(fn (): array => ['chips' => $this->chips(), 'scrollTo' => ContractPartName::tryFrom((string) request()->query('tab'))?->value]),
+                ...array_map(fn (ContractPartName $part): Section => $this->partCard($part), ContractPartName::cases()),
             ]);
+    }
+
+    /**
+     * Each part's status for the chips and card badges: done, warning (saved but unfinished) or empty.
+     *
+     * @return list<array{part: string, label: string, status: string}>
+     */
+    private function chips(): array
+    {
+        return array_map(function (ContractPartName $part): array {
+            $complete = ! isset($this->missing()[$part->value]);
+            $started = ((array) ($this->data[$part->value] ?? [])) !== [];
+
+            return ['part' => $part->value, 'label' => $part->label(), 'status' => $complete ? 'done' : ($started ? 'warning' : 'empty')];
+        }, ContractPartName::cases());
     }
 
     protected function getHeaderActions(): array
@@ -331,6 +421,7 @@ class ContractBuilder extends Page
             $this->enterContract();
             $this->formSchema()->fill([...(array) $this->data, ...$this->stateFrom($parts->all(), $name)]);
             $this->loaded[$name->value] = $parts->token($name);
+            unset($this->editing[$name->value]);
         }
     }
 
@@ -369,16 +460,25 @@ class ContractBuilder extends Page
         return array_map(fn (mixed $value): mixed => is_array($value) && ! array_is_list($value) && array_filter($value, 'is_array') === $value ? array_values($value) : $value, $data);
     }
 
-    private function tab(ContractPartName $part): Tab
+    /** One part as a card (Figma 15:777): icon, name, what it is for, a status badge, and its blocks. */
+    private function partCard(ContractPartName $part): Section
     {
         $complete = fn (): bool => ! isset($this->missing()[$part->value]);
+        $required = collect(app(BlockRegistry::class)->forPart($part))->contains(fn (Block $block): bool => $block->isRequired());
+        $drop = "const d = JSON.parse(\$event.dataTransfer.getData('text/plain') || '{}'); if (d.type && (d.part === null || d.part === '{$part->value}')) { \$wire.addBlock('{$part->value}', d.type, d.fieldType ?? null) }";
 
-        return Tab::make($part->label())
-            ->key($part->value)
-            ->id($part->value)
-            ->icon(fn (): string => $complete() ? 'heroicon-o-check-circle' : 'heroicon-o-exclamation-triangle')
+        return Section::make($part->label())
+            ->id('part-'.$part->value)
+            ->description($part->description().($required ? ' Required.' : ''))
+            ->icon('heroicon-o-squares-2x2')
+            ->collapsible()
+            ->afterHeader([
+                Text::make(fn (): string => $complete() ? 'Complete' : (($this->editing[$part->value] ?? false) ? 'Editing' : 'Needs work'))
+                    ->badge()
+                    ->color(fn (): string => $complete() ? 'success' : (($this->editing[$part->value] ?? false) ? 'info' : 'warning')),
+            ])
+            ->extraAttributes(['x-data' => '{}', 'x-on:dragover.prevent' => '', 'x-on:drop.prevent' => $drop, 'class' => 'scroll-mt-4'])
             ->schema([
-                Text::make($part->description())->color('gray'),
                 Callout::make("{$part->label()} isn’t finished")
                     ->description(fn (): string => implode(' ', $this->missing()[$part->value] ?? []))
                     ->color('warning')
@@ -408,7 +508,8 @@ class ContractBuilder extends Page
             ->blockPickerColumns(2)
             ->searchable()
             ->cloneable(false)
-            ->addActionLabel('Add a block')
+            ->addActionLabel('Drag a block here, or click to choose')
+            ->extraAttributes(['class' => '[&_.fi-fo-builder-add-action]:w-full'])
             ->deleteAction(fn (Action $action): Action => $action
                 ->hidden(fn (array $arguments): bool => $this->isLocked($part, $arguments['item'] ?? null))
                 ->requiresConfirmation()
@@ -427,25 +528,16 @@ class ContractBuilder extends Page
 
     private function builderBlock(Block $block): BuilderBlock
     {
+        $badge = $block->isRequired() ? ['Required', 'bg-[#f2f4f7] text-[#475467]'] : ($block instanceof CustomFieldsBlock ? ['Your field', 'bg-[#f4f0ff] text-[#5b3cc4]'] : ['Ready-made', 'bg-[#eef4ff] text-[#2451c2]']);
+
         return BuilderBlock::make($block->type())
-            ->icon($block->isRequired() ? 'heroicon-m-lock-closed' : 'heroicon-m-bolt')
-            ->label($block instanceof CustomFieldsBlock
-                ? fn (?array $state): string => $block->label().self::fieldLabels($state)
-                : $block->label())
+            ->icon($block->isRequired() ? 'heroicon-m-lock-closed' : ($block instanceof CustomFieldsBlock ? 'heroicon-m-pencil' : 'heroicon-m-bolt'))
+            ->label(fn (?array $state): HtmlString => new HtmlString(
+                '<span class="flex min-w-0 flex-col gap-0.5 whitespace-normal py-0.5"><span class="flex items-center gap-2"><span>'.e($block->label()).'</span><span class="rounded-md px-1.5 text-[11px] font-medium leading-4 '.$badge[1].'">'.$badge[0].'</span></span>'
+                .'<span class="text-xs font-normal leading-4 text-[#667085]">'.e(BlockSummary::of($block, $state)).'</span></span>',
+            ))
             ->schema([Hidden::make(self::KEY_FIELD), ...$block->schema()])
             ->maxItems($block->singleton() ? 1 : null);
-    }
-
-    /**
-     * The labels of the fields in a custom fields block, as plain text for its header.
-     *
-     * @param  array<string, mixed>|null  $state
-     */
-    private static function fieldLabels(?array $state): string
-    {
-        $labels = array_filter(array_map(fn (mixed $field): string => is_array($field) && is_string($field['label'] ?? null) ? $field['label'] : '', (array) ($state['fields'] ?? [])));
-
-        return $labels === [] ? '' : ': '.implode(', ', $labels);
     }
 
     /**
