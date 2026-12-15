@@ -5,6 +5,7 @@ namespace App\Audit;
 use App\Models\Audit;
 use App\Models\Scopes\ContractScope;
 use Generator;
+use Illuminate\Support\Facades\DB;
 use LogicException;
 
 /**
@@ -31,13 +32,11 @@ class AuditChain
      */
     public function lockHead(): void
     {
-        $connection = (new Audit)->getConnection();
-
-        if ($connection->transactionLevel() === 0) {
+        if (DB::transactionLevel() === 0) {
             throw new LogicException('The audit chain head can only be locked inside a transaction.');
         }
 
-        $connection->table('audit_chain_head')->where('id', 1)->lockForWrite()->value('hash');
+        DB::table('audit_chain_head')->where('id', 1)->lockForWrite()->value('hash');
     }
 
     public function link(Audit $audit): void

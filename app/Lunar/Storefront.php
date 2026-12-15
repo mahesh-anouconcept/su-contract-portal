@@ -10,6 +10,7 @@ use App\Lunar\Models\CustomerGroup;
 use App\Lunar\Models\OrderLine;
 use App\Lunar\Models\Price;
 use App\Lunar\Models\Product as ProductModel;
+use App\Lunar\Models\ProductVariant;
 use App\Models\AllowanceAccount;
 use App\Models\Membership;
 use App\Orders\OrderRefused;
@@ -26,7 +27,6 @@ use Lunar\Models\Currency;
 use Lunar\Models\Product;
 use Lunar\Models\ProductOption;
 use Lunar\Models\ProductOptionValue;
-use Lunar\Models\ProductVariant;
 
 /**
  * What the shop screens read: the contract's products, their pictures, sizes, prices and stock,

@@ -162,7 +162,7 @@ describe('what the browser can not decide', function () {
     it('does not let the browser name a payer, a price or a quantity: place() has no such input', function () {
         $signature = (new ReflectionMethod(Checkout::class, 'place'))->getParameters();
 
-        expect(array_map(fn ($parameter): string => $parameter->getName(), $signature))->toBe(['wearerId', 'deliveryKey', 'fields', 'checkoutKey']);
+        expect(array_map(fn ($parameter): string => $parameter->getName(), $signature))->toBe(['wearerId', 'deliveryKey', 'fields', 'checkoutKey', 'previewFingerprint']); // the fingerprint is a hash of what was shown, never an amount
     });
 });
 

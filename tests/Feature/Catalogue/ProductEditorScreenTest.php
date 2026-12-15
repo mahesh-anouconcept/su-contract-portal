@@ -44,6 +44,7 @@ $catalogueRole = ['ViewAny:Product', 'Update:Product', 'ViewAny:ProductVariant',
 it('shows the one-page editor with the size by colour grid, options, base price and recent changes', function () {
     signedIn(superAdmin());
     ['product' => $product, 'variants' => $variants] = editorProduct('Scrub top · Navy', ['XS', 'S'], ['Navy', 'Black']);
+    DB::table('lunar_product_variants')->where('product_id', $product->id)->update(['purchasable' => 'in_stock']); // only a tracked size warns when low
     app(StockWrites::class)->set($variants['Navy XS'], 3, 'Count');
     app(StockWrites::class)->set($variants['Black S'], 0, 'Count');
 

@@ -7,6 +7,7 @@ use App\Exceptions\ContractMismatch;
 use App\Lunar\Catalogue;
 use App\Lunar\Models\Cart;
 use App\Lunar\Models\CartLine;
+use App\Lunar\Models\ProductVariant;
 use App\Models\Membership;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Auth;
@@ -15,7 +16,6 @@ use Illuminate\Support\Facades\Gate;
 use Lunar\Models\Channel;
 use Lunar\Models\Currency;
 use Lunar\Models\Product;
-use Lunar\Models\ProductVariant;
 use Lunar\Models\TaxZone;
 
 /**
