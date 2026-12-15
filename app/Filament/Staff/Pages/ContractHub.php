@@ -36,6 +36,8 @@ use Filament\Forms\Components\Textarea;
 use Filament\Pages\Page;
 use Filament\Panel;
 use Filament\Schemas\Components\EmbeddedTable;
+use Filament\Schemas\Components\Group;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
@@ -276,7 +278,11 @@ class ContractHub extends Page implements HasTable
 
         return $schema->components([
             match ($tab) {
-                'people' => View::make('filament.staff.hub.accounts')->viewData(fn (): array => $this->accountsView()),
+                'people' => Group::make([
+                    View::make('filament.staff.hub.accounts')->viewData(fn (): array => $this->accountsView()),
+                    Section::make('Invite or import people')->description('The same card as in the contract editor. Invites wait until the first publish.')->icon('heroicon-o-user-group')
+                        ->schema([View::make('filament.staff.people-invite')->viewData(fn (): array => [...$this->peopleView(), 'showList' => false])]),
+                ])->extraAttributes(['class' => 'flex flex-col gap-4']),
                 'overview' => View::make('filament.staff.hub.overview')->viewData(fn (): array => $this->overviewView()),
                 default => View::make('filament.staff.hub.links')->viewData(fn (): array => $this->linksView($tab)),
             },

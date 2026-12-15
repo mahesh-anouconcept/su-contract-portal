@@ -12,10 +12,12 @@ use App\Filament\Outcome;
 use App\Filament\Staff\Pages\AccountAddresses;
 use App\Filament\Staff\Pages\AccountsPage;
 use App\Filament\Staff\Pages\ContractBuilder;
+use App\Filament\Staff\Pages\PeopleDirectory;
 use App\Models\Account;
 use App\Models\ClientRole;
 use App\Models\Contract;
 use App\Models\Membership;
+use App\Models\UserInvitation;
 use App\Support\ContractContext;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
@@ -24,6 +26,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
+use Illuminate\Validation\Rule;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Lunar\Admin\Models\Staff;
 
@@ -41,6 +44,15 @@ trait ManagesContractAccounts
 
     /** The account the inline row adds under; the head office when empty. */
     public ?int $newAccountParent = null;
+
+    /** The inline "Add people" row of the People card. */
+    public string $newPersonName = '';
+
+    public string $newPersonEmail = '';
+
+    public ?int $newPersonAccount = null;
+
+    public string $newPersonRole = '';
 
     /** The inline "Add an account" row: a new branch, saved at once through AccountTree (permission and contract checked again there). */
     public function addAccountInline(): void
@@ -97,16 +109,73 @@ trait ManagesContractAccounts
                 Select::make('role')->label('Their role')->options(fn (): array => $this->roleOptions())->required()
                     ->helperText('A contract has one main admin. The main admin then invites their own people.'),
             ])
-            ->action(function (array $data): void {
-                $contract = $this->openContract();
-                $name = trim((string) preg_replace('/\p{Cc}/u', '', (string) $data['name']));
-                $email = mb_strtolower(trim((string) $data['email']));
+            ->action(fn (array $data) => $this->invitePerson((string) $data['name'], (string) $data['email'], (int) $data['account_id'], (string) $data['role']));
+    }
 
-                Outcome::run(fn () => $data['role'] === 'main'
-                    ? app(ClientInvitations::class)->inviteMainAdmin($contract, $name, $email, (int) $data['account_id'], $this->staff())
-                    : app(ClientInvitations::class)->inviteNewByStaff($contract, $name, $email, (int) $data['account_id'], (int) $data['role'], $this->staff(), true),
-                    $this->heldOrSent());
-            });
+    /** One person invited, from the modal or the inline row: the engine checks the permission and the contract. */
+    protected function invitePerson(string $rawName, string $rawEmail, int $accountId, string $role): bool
+    {
+        $contract = $this->openContract();
+        $name = trim((string) preg_replace('/\p{Cc}/u', '', $rawName));
+        $email = mb_strtolower(trim($rawEmail));
+
+        return Outcome::run(fn () => $role === 'main'
+            ? app(ClientInvitations::class)->inviteMainAdmin($contract, $name, $email, $accountId, $this->staff())
+            : app(ClientInvitations::class)->inviteNewByStaff($contract, $name, $email, $accountId, (int) $role, $this->staff(), true),
+            $this->heldOrSent());
+    }
+
+    /** The inline "Add people" row of the People card: validated here, then the same path as the modal. */
+    public function addPersonInline(): void
+    {
+        abort_unless(self::permits(ClientInvitations::STAFF_PERMISSION), 403);
+        $this->enterContract();
+
+        $data = $this->validate([
+            'newPersonName' => ['required', 'string', 'max:255'],
+            'newPersonEmail' => ['required', 'email', 'max:255'],
+            'newPersonAccount' => ['required', 'integer', Rule::in(array_keys($this->signInAccounts()))],
+            'newPersonRole' => ['required', 'string', Rule::in(array_map('strval', array_keys($this->roleOptions())))],
+        ]);
+
+        if ($this->invitePerson($data['newPersonName'], $data['newPersonEmail'], (int) $data['newPersonAccount'], $data['newPersonRole'])) {
+            $this->reset('newPersonName', 'newPersonEmail', 'newPersonRole');
+        }
+    }
+
+    /** @return array<string, mixed> what the People card shows: the latest people, the held invitations and the form's choices. */
+    protected function peopleView(): array
+    {
+        $see = self::canSeePeople();
+        $base = Membership::query()->where('is_recipient', false);
+        $held = UserInvitation::query()->held()->pluck('membership_id')->all();
+        $rows = $see ? (clone $base)->with(['user', 'account', 'role'])->orderByDesc('id')->limit(4)->get()->map(fn (Membership $person): array => [
+            'name' => (string) $person->user?->name,
+            'account' => (string) $person->account?->name,
+            'department' => $person->department,
+            'employment' => $person->employment_type,
+            'role' => $person->is_main_admin ? 'Main admin' : (string) $person->role?->name,
+            'invite' => match (true) {
+                $person->left_on !== null => 'Left',
+                ! $person->isActive() => 'Deactivated',
+                in_array($person->getKey(), $held, true) => 'Held',
+                $person->user?->getAttribute('activated_at') === null => 'Pending',
+                default => 'Active',
+            },
+        ])->all() : [];
+
+        return [
+            'rows' => $rows,
+            'total' => $see ? (clone $base)->whereNull('left_on')->whereNull('deactivated_at')->count() : 0,
+            'seePeople' => $see,
+            'canInvite' => self::permits(ClientInvitations::STAFF_PERMISSION),
+            'heldCount' => count($held),
+            'invitesHeld' => app(ClientInvitations::class)->holdsInvitations(),
+            'accounts' => $this->signInAccounts(),
+            'roles' => $this->roleOptions(),
+            'limits' => app(StructureLimits::class)->usage(),
+            'directoryUrl' => PeopleDirectory::canAccess() ? PeopleDirectory::getUrl() : null,
+        ];
     }
 
     protected function importAction(): Action

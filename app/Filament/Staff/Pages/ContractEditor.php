@@ -11,6 +11,7 @@ use App\Branding\ContractBranding;
 use App\Branding\SignInBrand;
 use App\ContractEngine\Blocks\BlockRegistry;
 use App\ContractEngine\Blocks\InvoiceScheduleBlock;
+use App\ContractEngine\Blocks\StaffDetailsBlock;
 use App\ContractEngine\Blocks\StructureLimitsBlock;
 use App\ContractEngine\ContractBlockChanged;
 use App\ContractEngine\ContractGroups;
@@ -20,6 +21,7 @@ use App\ContractEngine\ContractParts;
 use App\ContractEngine\ContractReview;
 use App\ContractEngine\ContractRulesRefused;
 use App\ContractEngine\ContractVersions;
+use App\ContractEngine\StructureLimits;
 use App\ContractEngine\TimeWindows;
 use App\Enums\AllowanceMode;
 use App\Enums\ContractGroup;
@@ -95,7 +97,7 @@ class ContractEditor extends Page
     public const REVIEW = 'review';
 
     /** The groups whose blocks are edited on this page. The others show a summary and a link to the current editor. */
-    private const EDITABLE = [ContractGroup::Client, ContractGroup::Accounts, ContractGroup::Invoicing];
+    private const EDITABLE = [ContractGroup::Client, ContractGroup::Accounts, ContractGroup::People, ContractGroup::Invoicing];
 
     #[Locked]
     public int $contractId = 0;
@@ -415,6 +417,10 @@ class ContractEditor extends Page
             return $this->accountsComponents();
         }
 
+        if ($group === ContractGroup::People) {
+            return $this->peopleComponents();
+        }
+
         if ($group === ContractGroup::Invoicing) {
             return $this->invoicingComponents();
         }
@@ -449,6 +455,60 @@ class ContractEditor extends Page
                 ->schema([View::make('filament.staff.editor.client-roles')->viewData(fn (): array => $this->rolesView())])
                 ->id('card-client-roles')->key('card-client-roles'),
         ];
+    }
+
+    /**
+     * Group 3, as Figma B-06: the staff-details lists (a rule block, saved to the draft), the people card and the user limits
+     * (live data, applies now; the limits are read only here). The leaver rule of the frame has no stored setting yet.
+     *
+     * @return list<Section|View>
+     */
+    private function peopleComponents(): array
+    {
+        $registry = app(BlockRegistry::class);
+        $fields = $this->makeLive($registry->find(ContractPartName::PeopleAccounts, 'staff_details')->fields(), 'staff_details', []);
+        $rows = [];
+
+        foreach (array_keys(StaffDetailsBlock::LISTS) as $i => $list) {
+            $rows[] = Group::make([
+                View::make('filament.staff.editor.staff-list')->viewData(fn (): array => [
+                    'list' => $list,
+                    'label' => StaffDetailsBlock::LISTS[$list],
+                    'values' => array_values(array_filter((array) ($this->data['staff_details'][$list] ?? []), 'is_string')),
+                ]),
+                Group::make([$fields[$i]])->extraAttributes(['x-show' => 'open', 'x-cloak' => true]),
+            ])->extraAttributes(['x-data' => '{ open: false }']);
+        }
+
+        return [
+            $this->blockCard('people_accounts', 'staff_details', 'heroicon-o-list-bullet', Group::make($rows)->statePath('staff_details')->columnSpanFull(), summary: fn (): string => $this->staffSummary(), openText: 'Shown on invites, imports and people lists, and used by allowance rules and reports.'),
+            Section::make('Invite or import people')
+                ->description('Add people one by one or from a spreadsheet. Invites wait until the first publish.')
+                ->icon('heroicon-o-user-group')
+                ->collapsible()
+                ->afterHeader([View::make('filament.staff.editor.people-actions')->viewData(fn (): array => ['canInvite' => self::permits(ClientInvitations::STAFF_PERMISSION)])])
+                ->schema([View::make('filament.staff.people-invite')->viewData(fn (): array => $this->peopleView())])
+                ->id('card-people')->key('card-people'),
+            Section::make('User limits')
+                ->description('Set in Accounts and access. Shown here so you can see room left.')
+                ->icon('heroicon-o-lock-closed')
+                ->collapsible()
+                ->afterHeader([View::make('filament.staff.editor.read-only')])
+                ->schema([View::make('filament.staff.editor.user-limits')->viewData(fn (): array => ['limits' => app(StructureLimits::class)->usage()])])
+                ->id('card-user-limits')->key('card-user-limits'),
+        ];
+    }
+
+    private function staffSummary(): string
+    {
+        $parts = [];
+
+        foreach (StaffDetailsBlock::LISTS as $list => $label) {
+            $count = count(array_filter((array) ($this->data['staff_details'][$list] ?? [])));
+            $parts[] = $count.' '.mb_strtolower($label);
+        }
+
+        return implode(' · ', $parts);
     }
 
     private function limitsSummary(): string
@@ -969,7 +1029,7 @@ class ContractEditor extends Page
 
         return match ($group) {
             ContractGroup::Accounts => [], // edited in this page now
-            ContractGroup::People => $rules(ContractPartName::PeopleAccounts),
+            ContractGroup::People => [], // edited in this page now
             ContractGroup::Catalogue => [...(ContractCatalogue::canAccess() ? [['label' => 'Open the catalogue', 'url' => ContractCatalogue::getUrl(['contract' => $slug])]] : []), ...$rules(ContractPartName::ProductsPrices)],
             ContractGroup::Ordering => [...$rules(ContractPartName::Ordering), ...(AllowanceSetup::canAccess() ? [['label' => 'Open allowances', 'url' => AllowanceSetup::getUrl(['contract' => $slug])]] : [])],
             ContractGroup::Payment => $rules(ContractPartName::Payments),
@@ -1106,6 +1166,7 @@ class ContractEditor extends Page
     {
         return match (true) {
             $type === 'structure_limits' && ! array_key_exists('clients_add_branches', $data) => ['levels' => 2, 'level_names' => ['Head office', 'Branch'], 'clients_add_branches' => false, ...$data],
+            $type === 'staff_details' => [...array_fill_keys(array_keys(StaffDetailsBlock::LISTS), []), ...$data],
             $type === 'help_contact' && ! array_key_exists('use_business_details', $data) => [...$data, 'use_business_details' => true],
             // The cycle shows 30 days on a new contract (as ContractDefaults seeds it); the recipient and the terms stay empty.
             $type === 'invoice_schedule' && ! array_key_exists('billing_cycle_days', $data) => [...$data, 'billing_cycle_days' => 30],
