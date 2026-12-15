@@ -12,8 +12,8 @@ use Illuminate\Support\Str;
  * pattern of AllowanceRaceTest): a throwaway database holds a whole shop (built here with the test
  * helpers, committed), and each buyer's Checkout::place runs in its own PHP process while this test holds
  * the variant's row lock. Both queue behind each other on the audit head and the variant; one wins, one is
- * refused, nothing deadlocks. That OrderStock really takes the variant row lock is proved by the DB::listen
- * test in CheckoutLockOrderTest. The order is employer-paid, so Stripe is never called.
+ * refused, nothing deadlocks. That OrderStock takes its own batch lock on the variants before writing stock is
+ * proved by the checkout test in CheckoutLockOrderTest. The order is employer-paid, so Stripe is never called.
  */
 
 beforeEach(function () {

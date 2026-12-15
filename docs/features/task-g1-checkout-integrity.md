@@ -30,7 +30,7 @@ As each path really takes it (all end with the variants, in ascending id):
 
 - **Checkout:** buyer and wearer rows together (ascending id, as Leavers locks them), the audit chain head (the order's own write is the first audited write), allowance accounts (ascending id), variants.
 - **Cancel, expiry, reject, return, cancel-the-rest:** the order row and the audit head (the head first on a staff cancel; first audited write; `cancelRest` calls `AuditChain::lockHead()` explicitly), allowance accounts, variants.
-- **Staff writes that lock a variant** (`StockWrites::set`, `VariantWrites::update` and `archive`, `PriceWrites::setBasePrice` and `setVariantPrice`): the audit head first (`AuditChain::lockHead`), then the variant.
+- **Staff writes that lock a variant** (`StockWrites::set`, `VariantWrites::update` and `archive`, `PriceWrites::setVariantPrice`): the audit head first (`AuditChain::lockHead`), then the variant. `PriceWrites::setBasePrice` locks the product first, then the audit head, then the variants.
 
 The global order is **product, audit head, variants** for staff writes and **people, audit head, accounts, variants** for orders. No checkout path locks a product, and every staff product writer locks the product first, so the two never invert. The audit head is always taken before any variant, and no two paths can wait on each other.
 

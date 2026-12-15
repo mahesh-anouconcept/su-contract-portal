@@ -92,19 +92,32 @@ it('locks the variants inside checkout, after the people, the audit head and the
     stockCart($this->person, $this->w['tops'], 1);
     actAs($this->person);
 
+    $statements = [];
+    DB::listen(function ($query) use (&$statements) {
+        $statements[] = strtolower($query->sql);
+    });
     $taken = locksTaken(fn () => app(Checkout::class)->place($this->person->id, 'branch:'.$this->w['east']->id, [], (string) Str::uuid()));
 
-    expect($taken)->toContain('variants');
     expectLockOrder($taken, ['people', 'head', 'accounts', 'variants']);
+
+    // OrderStock's own lock (a batch lock over the ordered ids) must come before the stock is written.
+    // An audited save also locks its own row, so a plain "variants were locked" check would not prove this.
+    $batchLock = collect($statements)->search(fn (string $sql) => str_contains($sql, 'from "lunar_product_variants"')
+        && str_contains($sql, '"id" in (') && (str_contains($sql, ' for no key update') || str_contains($sql, ' for update')));
+    $stockWrite = collect($statements)->search(fn (string $sql) => str_starts_with($sql, 'update "lunar_product_variants"') && str_contains($sql, '"stock"'));
+
+    expect($batchLock)->not->toBeFalse('OrderStock locks the ordered variants in one batch')
+        ->and($stockWrite)->not->toBeFalse()
+        ->and($batchLock)->toBeLessThan($stockWrite);
 });
 
 it('takes the audit head before the accounts and the variants when the rest of an order is cancelled', function () {
     $order = placeShopOrder($this->person, $this->person, $this->w['tops'], 2);
     forceState($order->order_id, 'partially_shipped');
     DB::table('lunar_order_lines')->where('order_id', $order->order_id)->update(['shipped' => 1]);
-    ($this->staff)();
+    $staff = ($this->staff)();
 
-    $taken = locksTaken(fn () => app(OrderExits::class)->cancelRest($order->order_id, signedIn(staffWith(['Cancel:Order'])), 'Rest not needed'));
+    $taken = locksTaken(fn () => app(OrderExits::class)->cancelRest($order->order_id, $staff, 'Rest not needed'));
 
     expect($taken)->toContain('order');
     expectLockOrder($taken, ['head', 'accounts', 'variants']);

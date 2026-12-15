@@ -22,7 +22,8 @@ use Lunar\Models\Product;
  *   write, the order itself), the allowance accounts (ascending id, OrderSubmission), then the variants (ascending id).
  * - A cancel, expiry or return: the order row and the audit head (the first audited write, or AuditChain::lockHead in
  *   cancelRest; the head is first on a staff cancel), the allowance accounts, then the variants.
- * - Staff stock, variant, price and archive writes: the audit head first (AuditChain::lockHead), then the variant.
+ * - Staff stock, variant, size-price and archive writes: the audit head first (AuditChain::lockHead), then the variant.
+ *   PriceWrites::setBasePrice locks the product first, then the audit head, then the variants.
  * The audit head always comes before any variant, and variants are always last, so no pair of these can wait on each other.
  * The global order is: product row, then audit head, then variants; and people, then audit head, then accounts, then variants.
  * (No checkout path locks a product; every staff product writer locks the product first, then audits.)
