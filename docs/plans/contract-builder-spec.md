@@ -90,7 +90,7 @@ Storage stays as it is (9 parts and their blocks). A group is the screen arrange
 | Allowance terms | 12 months, anniversary, 0 cover days. Used by the allowance model **and** the employer model |
 | Checkout fields | One optional "PO or reference" text field, shown on the order form, packing slip and invoice |
 | Who pays | **Empty and required.** The engine does not choose who pays |
-| Delivery | To the person's branch. The default is that branch. The builder never offers home delivery |
+| Delivery | To the person's branch, which is the default. Home delivery is off (a switch) |
 | Returns | 30 days. Reasons: wrong size, faulty, not as described |
 | Invoicing | Every 30 days, invoice grouping per contract. The recipient and the payment terms are **empty and required** |
 
@@ -105,7 +105,7 @@ A **client role template** is seeded on contract creation, with a "Standard staf
 | Catalogue and pricing | Shop shows only contract products at contract prices. Decoration notes and lead time on the product page | Price grid, with a reason on change | Checkout fingerprint. Decoration on the packing slip (position, artwork) |
 | Ordering | Who may order for whom. Approvals inbox. Allowance balance. Checkout fields | Approvals desk. Orders desk filters by field | Approval emails, expiry job, allowance reserve and release |
 | Payment | Payer split at checkout. Card step for extras | Order shows who paid | Stripe for card lines. Employer lines are invoiced |
-| Delivery | Choices at checkout, default preselected (wired here) | Packing slip, ShipStation address | Never a home address |
+| Delivery | Choices at checkout, with the default preselected (wired here). When home delivery is on: profile nudges, and add an address at checkout | Packing slip, ShipStation address | A home address only where the contract allows it |
 | Returns | Return window and reasons on the order | Returns desk | Refund, restock (G1), allowance release |
 | Invoicing | Invoices list and statement (G7) | Invoices page | Billing job per cycle, email to recipient, terms |
 
@@ -214,9 +214,10 @@ These decisions are binding and take precedence over earlier lines.
     - opening allowance accounts for existing people when a group is added to a live contract
 
 ## Owner answers (15/12/2026)
-1. **Home delivery: not for now.** This was already decided on 09/12/2026 ("never deliver to an employee's home address").
-   - The builder does not offer the home-address choice.
-   - The engine code stays, unused, for a possible future change.
+1. **Home delivery is a per-contract option** (owner, corrected 15/12/2026). It replaces the older "never home" rule from 09/12.
+   - The Delivery group has a switch, "Home delivery allowed", off by default.
+   - **On:** the person's profile shows soft nudges to add a home address. The existing address reminder email and `PersonAddresses` already do this. The person can also add or choose a home address at checkout.
+   - **Off:** orders go to the default address set in the contract: the person's office or branch, or a sub-agent's business address. A home address cannot be entered.
 2. **One client can hold two contracts: yes.**
    - Each contract keeps a unique internal label that only staff see.
    - Clients see their legal name.
