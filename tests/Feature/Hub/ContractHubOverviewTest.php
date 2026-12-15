@@ -1,8 +1,7 @@
 <?php
 
-use App\ContractEngine\ContractSetupProgress;
+use App\Filament\Staff\Pages\ContractEditor;
 use App\Filament\Staff\Pages\ContractHub;
-use App\Models\Account;
 use App\Models\Contract;
 use App\Support\ContractContext;
 use Illuminate\Support\Facades\Cache;
@@ -129,21 +128,12 @@ describe('how this contract works and billing', function () {
     });
 });
 
-describe('the set-up card', function () {
-    it('is open while set-up is incomplete', function () {
+describe('the contract set-up card', function () {
+    it('counts the editor groups and links the whole card to the editor', function () {
         signedIn(superAdmin());
 
-        overview($this->a)->assertSeeHtml('x-data="{ open: true }"')->assertDontSee('>View<', false);
-    });
-
-    it('collapses to one card with a View link once complete', function () {
-        $this->a->forceFill(['brand_primary' => '#242256', 'client_name' => 'Alpha Pty Ltd'])->save();
-        inContract($this->a, fn () => Account::query()->orderBy('id')->firstOrFail()->forceFill(['address_recipient' => 'Dock', 'address_line_one' => '1 Main St', 'address_suburb' => 'Sydney', 'address_state' => 'NSW', 'address_postcode' => '2000'])->save());
-        $progress = inContract($this->a, fn () => app(ContractSetupProgress::class)->forCurrentContract());
-        expect(collect($progress['steps'])->where('done', false)->pluck('key')->all())->toBe([], 'the order world is a finished set-up');
-        signedIn(superAdmin());
-
-        overview($this->a)->assertSeeHtml('x-data="{ open: false }"')->assertSee('Set-up complete')->assertSee('7 of 7 tasks')->assertSee('View');
+        overview($this->a)->assertSeeHtml('data-test="hub-progress"')->assertSee('Contract set-up')->assertSee('groups done')
+            ->assertSeeHtml('href="'.ContractEditor::getUrl(['contract' => $this->a->slug]).'"')->assertDontSee('>View<', false);
     });
 });
 

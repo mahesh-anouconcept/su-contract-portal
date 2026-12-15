@@ -7,17 +7,17 @@ use App\Auth\ClientInvitations;
 use App\Auth\PanelAccess;
 use App\Auth\StaffContracts;
 use App\Auth\StaffPins;
-use App\Branding\SignInBrand;
 use App\ContractEngine\AccountTree;
 use App\ContractEngine\ContractDates;
+use App\ContractEngine\ContractGroups;
 use App\ContractEngine\ContractLifecycle;
 use App\ContractEngine\ContractPublisher;
-use App\ContractEngine\ContractSetupProgress;
 use App\ContractEngine\ContractVersions;
 use App\ContractEngine\TimeWindows;
 use App\Enums\ContractStatus;
 use App\Filament\Outcome;
 use App\Filament\Staff\Hub\OverviewCards;
+use App\Filament\Staff\Navigation\SidebarExtras;
 use App\Filament\Staff\Pages\Concerns\ManagesContractAccounts;
 use App\Filament\Staff\Support\ContractArea;
 use App\Lunar\Models\ContractProduct;
@@ -305,8 +305,7 @@ class ContractHub extends Page implements HasTable
         return [
             Action::make('previewPortal')
                 ->label('Preview portal')->icon('heroicon-o-eye')->color('gray')
-                ->visible(fn (): bool => $this->portalUrl() !== null)
-                ->url(fn (): ?string => $this->portalUrl())->openUrlInNewTab(),
+                ->url(fn (): string => SidebarExtras::previewFor($this->contract()))->openUrlInNewTab(),
             Action::make('editContract')
                 ->label('Edit contract')->icon('heroicon-o-pencil-square')
                 ->visible(fn (): bool => ContractEditor::canAccess())
@@ -529,8 +528,7 @@ class ContractHub extends Page implements HasTable
         $recent = $canOrders ? $cards->recentOrders($contract->id, $staff) : null;
 
         return [
-            'progress' => app(ContractSetupProgress::class)->forCurrentContract(),
-            'publishedOn' => $cards->publishedOn(),
+            'setup' => $this->setupCard($cards),
             'kpis' => [
                 'thirty' => $thirty,
                 'allowance' => $canReports ? $cards->allowance($contract->id, $staff) : null,
@@ -552,6 +550,21 @@ class ContractHub extends Page implements HasTable
             'canInvite' => self::permits(ClientInvitations::STAFF_PERMISSION),
             'accessUrl' => StaffContractAccessPage::canAccess() ? StaffContractAccessPage::getUrl() : null,
         ];
+    }
+
+    /** @return array{url: string, done: int, complete: bool, text: string} the "Contract set-up" card: how many of the nine editor groups are done */
+    private function setupCard(OverviewCards $cards): array
+    {
+        $states = app(ContractGroups::class)->all();
+        $done = count(array_filter($states, fn (array $state): bool => $state['state'] === 'done'));
+        $total = count($states);
+        $live = app(ContractVersions::class)->live();
+        $since = $cards->publishedOn();
+        $text = $done === $total
+            ? "All {$total} groups done".($live === null ? '' : " · version {$live->number} live since {$since}")
+            : "{$done} of {$total} groups done";
+
+        return ['url' => ContractEditor::getUrl(['contract' => $this->contract()->slug]), 'done' => $done, 'complete' => $done === $total, 'text' => $text];
     }
 
     /** @return list<array{tone: string, icon: string, title: string, note: string, label: string, tab: string, url?: string}> what needs doing in this contract, from what really exists in it */
@@ -626,10 +639,5 @@ class ContractHub extends Page implements HasTable
         $staff = StaffContracts::signedIn();
 
         return $staff !== null && app(StaffPins::class)->isPinned($staff, $this->contract());
-    }
-
-    private function portalUrl(): ?string
-    {
-        return SignInBrand::signInUrl($this->openContract());
     }
 }

@@ -36,7 +36,7 @@ final class StaffNavigation
         $groups = [
             'Work' => [
                 self::item('Orders', OrdersDesk::class, 'orders', ['pages.order-desk', 'pages.order-desk-record', 'pages.order-batch-record', 'pages.order-packing-slip*', 'pages.old.order-desk-*']),
-                self::item('Approvals', OrderApprovalsPage::class, 'approvals', ['pages.order-approvals'], badge: fn (): int => self::counts()['us']),
+                self::item('Approvals', OrderApprovalsPage::class, 'approvals', ['pages.order-approvals'], badge: fn (): int => self::counts()['us'] + self::counts()['client']),
                 self::item('Returns', ReturnsDesk::class, 'returns', ['pages.returns-desk', 'pages.return-record', 'pages.old.returns-desk-*'], badge: fn (): int => self::counts()['returns_to_inspect']),
                 self::item('Invoices', InvoicesPage::class, 'invoices', ['pages.invoices', 'pages.invoice-record', 'pages.old.invoices-*']),
             ],
@@ -104,7 +104,7 @@ final class StaffNavigation
         return ['pages.dispatch', 'pages.people-directory', 'pages.person-record', 'pages.acting-session-record', 'pages.old.people-directory-*', 'pages.old.sizes-and-options', 'pages.allowances.requests', 'pages.sizes-and-options', 'pages.business-details', 'pages.integrations', 'resources.staff.*', 'resources.roles.*'];
     }
 
-    /** @return array{us: int, returns_to_inspect: int} */
+    /** @return array{us: int, client: int, returns_to_inspect: int} */
     private static function counts(): array
     {
         return app(StaffDashboardFigures::class)->attention(DashboardPeriod::from('30d'));
