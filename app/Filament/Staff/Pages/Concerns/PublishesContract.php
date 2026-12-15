@@ -43,7 +43,7 @@ trait PublishesContract
         return Action::make('publish')
             ->label('Check and publish')
             ->icon('heroicon-m-rocket-launch')
-            ->visible(fn (): bool => self::permits(ContractVersions::PUBLISH_PERMISSION) && ! in_array($this->contract()->status, [ContractStatus::Ended, ContractStatus::Archived], true))
+            ->visible(fn (): bool => self::permits(ContractVersions::PUBLISH_PERMISSION) && $this->contract()->status !== ContractStatus::Archived)
             ->authorize(fn (): bool => self::permits(ContractVersions::PUBLISH_PERMISSION))
             ->mountUsing(function (?Schema $schema = null): void {
                 $this->enterContract();

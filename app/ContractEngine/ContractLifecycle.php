@@ -4,11 +4,10 @@ namespace App\ContractEngine;
 
 use App\Auth\StaffRoles;
 use App\Auth\StepUp;
-use App\Enums\ContractPartName;
 use App\Enums\ContractStatus;
 use App\Enums\OrderState;
 use App\Models\Contract;
-use App\Models\ContractPart;
+use App\Models\ContractVersion;
 use App\Models\OrderDetail;
 use App\Orders\OrderActor;
 use App\Orders\OrderExits;
@@ -17,27 +16,28 @@ use App\Restore\RecycleBin;
 use App\Support\ContractContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 use Lunar\Admin\Models\Staff;
 use Throwable;
 
 /**
  * Task G2: how a contract moves through Live, Ending, Suspended and Ended.
  *
- * The status follows the dates, in Australia/Sydney calendar dates (target()):
+ * The status follows the dates of the LIVE version (ContractDates), in Australia/Sydney calendar dates (target()):
  * - `ends_on` is the last day orders are taken. After it the contract is Ended.
  * - Up to ENDING_DAYS before `ends_on` the contract is Ending: ordering goes on and people see a banner.
- * - Moving `ends_on` later, or clearing it, brings Ending and Ended back to Live.
+ * - An Ended contract comes back to Live (or Ending) only when a version newer than its ending is live with an end
+ *   date of today or later. Staff extend a contract by publishing such a version. A draft changes nothing, and a
+ *   version scheduled for later changes nothing before its day.
  * - Suspended is a staff pause. Dates never end a pause, but an end date that has passed still ends the contract.
+ * - "End now" is a staff action: Ended at once, with a fresh one-time code. It stays Ended until a newer version extends it.
  *
  * The daily command (`contracts:advance`) settles every contract, and re-sweeps the open orders of every
- * Ended contract: an order awaiting approval or payment is cancelled through OrderExits, so its allowance is
- * released and any card payment is refunded. An order committed at the same moment as the status change is
+ * Ended contract: an order awaiting approval or payment is cancelled through OrderExits, so its allowance and stock
+ * are released and any card payment is refunded. An order committed at the same moment as the status change is
  * caught by the next run, so no new lock is needed. Orders already approved, sent to the warehouse or
  * shipped carry on to delivery, invoicing and returns.
  *
- * Every status change is a save of the audited Contract model, never a bulk update. Staff actions (end,
- * suspend, resume) re-check the permission, and ending needs a fresh one-time code.
+ * Every status change is a save of the audited Contract model, never a bulk update.
  */
 final class ContractLifecycle
 {
@@ -66,21 +66,39 @@ final class ContractLifecycle
         return ($now ?? CarbonImmutable::now(TimeWindows::ZONE))->setTimezone(TimeWindows::ZONE)->toDateString();
     }
 
-    /** The status this contract should have on the Sydney date `$today` (Y-m-d). Statuses outside the life cycle are returned as they are. */
-    public function target(Contract $contract, string $today): ContractStatus
+    /** The status this contract should have on the Sydney date `$today` (Y-m-d), given its live version. Statuses outside the life cycle are returned as they are. */
+    public function target(Contract $contract, string $today, ?ContractVersion $live): ContractStatus
     {
         if (! in_array($contract->status, [ContractStatus::Live, ContractStatus::Ending, ContractStatus::Suspended, ContractStatus::Ended], true)) {
             return $contract->status;
         }
 
-        $ends = $contract->ends_on?->toDateString();
+        $ends = ContractDates::in($live)['ends_on'];
+        $soon = $ends !== null && $ends <= CarbonImmutable::parse($today)->addDays(self::ENDING_DAYS)->toDateString();
+
+        if ($contract->status === ContractStatus::Ended) {
+            $extended = $ends !== null && $ends >= $today && $this->startedAfter($live, $contract);
+
+            return match (true) {
+                ! $extended => ContractStatus::Ended,
+                $soon => ContractStatus::Ending,
+                default => ContractStatus::Live,
+            };
+        }
 
         return match (true) {
             $ends !== null && $today > $ends => ContractStatus::Ended,
             $contract->status === ContractStatus::Suspended => ContractStatus::Suspended,
-            $ends !== null && $ends <= CarbonImmutable::parse($today)->addDays(self::ENDING_DAYS)->toDateString() => ContractStatus::Ending,
+            $soon => ContractStatus::Ending,
             default => ContractStatus::Live,
         };
+    }
+
+    /** Was this version published, or did it start, after the contract's status last changed? */
+    private function startedAfter(?ContractVersion $live, Contract $contract): bool
+    {
+        return $live !== null && $contract->updated_at !== null
+            && max($live->created_at->getTimestamp(), $live->effective_from->getTimestamp()) > $contract->updated_at->getTimestamp();
     }
 
     /**
@@ -90,7 +108,7 @@ final class ContractLifecycle
      */
     public function apply(Contract $locked, ?CarbonImmutable $now = null): bool
     {
-        $target = $this->target($locked, self::today($now));
+        $target = $this->target($locked, self::today($now), ContractDates::liveVersion($locked, $now));
 
         if ($target === $locked->status) {
             return false;
@@ -196,64 +214,29 @@ final class ContractLifecycle
     }
 
     /**
-     * Staff set the last day of the current contract (today or later, Sydney date). Needs a fresh one-time
-     * code, confirmed by the screen for `END_STEP_UP` and this contract (RecycleBin::target).
+     * Staff end the current contract now. Needs a fresh one-time code, confirmed by the screen for `END_STEP_UP`
+     * and this contract (RecycleBin::target). The open orders are cancelled at once; the daily run catches any later one.
+     * To end on a later date, staff change the end date in the contract rules and publish.
      *
-     * @param  string  $endsOn  Y-m-d
+     * @return int orders cancelled
      *
      * @throws ContractRulesRefused
      */
-    public function end(string $endsOn, Staff $by): void
+    public function endNow(Staff $by): int
     {
-        if (! CarbonImmutable::hasFormat($endsOn, 'Y-m-d') || $endsOn < self::today()) {
-            throw new ContractRulesRefused('Choose today or a later date.');
-        }
-
-        $this->change($by, self::END_PERMISSION, function (Contract $locked) use ($endsOn): void {
+        $this->change($by, self::END_PERMISSION, function (Contract $locked): void {
             if (! in_array($locked->status, [ContractStatus::Live, ContractStatus::Ending, ContractStatus::Suspended], true)) {
                 throw new ContractRulesRefused('Only a live or suspended contract can be ended.');
-            }
-
-            if ($locked->starts_on !== null && $endsOn <= $locked->starts_on->toDateString()) {
-                throw new ContractRulesRefused('The end date must be after the start date.');
             }
 
             if (! $this->stepUp->consume(StaffRoles::GUARD, self::END_STEP_UP, RecycleBin::target($locked))) {
                 throw new ContractRulesRefused('Enter a fresh code from your authenticator app to end the contract. A code works once, for one contract.');
             }
 
-            // One save, so one audit entry holds the new date and the new status.
-            $locked->forceFill(['ends_on' => $endsOn]);
-            $this->apply($locked);
-            $locked->save();
-            $this->writeEndDateToParts($endsOn);
+            $locked->forceFill(['status' => ContractStatus::Ended])->save();
         });
-    }
 
-    /**
-     * Keeps the Contract dates block in step with the column, so the next save of Basic info does not undo the date.
-     */
-    private function writeEndDateToParts(string $endsOn): void
-    {
-        $part = ContractPart::query()->where('part', ContractPartName::BasicInfo->value)->lockForWrite()->first();
-
-        if ($part === null) {
-            return;
-        }
-
-        $blocks = $part->blocks;
-
-        foreach ($blocks as $index => $block) {
-            if ($block['type'] === 'contract_dates') {
-                $blocks[$index]['data']['ends_on'] = $endsOn;
-            }
-        }
-
-        try {
-            $part->forceFill(['blocks' => $blocks])->save();
-        } catch (ValidationException $invalid) {
-            throw new ContractRulesRefused((string) collect($invalid->errors())->flatten()->first());
-        }
+        return $this->sweepOpenOrders();
     }
 
     /**

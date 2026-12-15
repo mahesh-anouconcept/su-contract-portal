@@ -275,10 +275,13 @@ it('saves a part only for staff who may change contracts', function () {
         ->and(saveBuilderPart('returns', $blocks, $this->by)->blocks[0]['data']['return_days'])->toBe(30);
 });
 
-it('refuses to change an ended contract', function () {
-    $this->contract->forceFill(['status' => ContractStatus::Ended])->save();
-
+it('refuses to change an archived contract, and lets an ended one be drafted for an extension', function () {
+    $this->contract->forceFill(['status' => ContractStatus::Archived])->save();
     expect(fn () => saveBuilderPart('returns', builderBlocks()['returns'], $this->by))->toThrow(ContractRulesRefused::class);
+
+    $this->contract->forceFill(['status' => ContractStatus::Ended])->save();
+    saveBuilderPart('returns', builderBlocks()['returns'], $this->by);
+    expect(true)->toBeTrue();
 });
 
 describe('approval block', function () {

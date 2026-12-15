@@ -55,8 +55,9 @@ final class ContractVersions
             // The contract row lock makes publishes in one contract run one after the other, so numbers never clash.
             $contract = Contract::query()->whereKey($this->context->id())->lockForWrite()->firstOrFail();
 
-            if (in_array($contract->status, [ContractStatus::Ended, ContractStatus::Archived], true)) {
-                throw new ContractRulesRefused('This contract has ended, so it can’t get a new version.');
+            // An ended contract may get a new version: that is how staff extend it (G2).
+            if ($contract->status === ContractStatus::Archived) {
+                throw new ContractRulesRefused('This contract is archived, so it can’t get a new version.');
             }
 
             return $this->write(ContractSnapshot::make($parts, $windows), $this->startOfSydneyDay($effectiveOn), $allowanceMode, $actor);

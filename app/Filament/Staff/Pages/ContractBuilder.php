@@ -9,6 +9,7 @@ use App\ContractEngine\Blocks\ApprovalBlock;
 use App\ContractEngine\Blocks\Block;
 use App\ContractEngine\Blocks\BlockRegistry;
 use App\ContractEngine\Blocks\CustomFieldsBlock;
+use App\ContractEngine\ContractDates;
 use App\ContractEngine\ContractFlowSummary;
 use App\ContractEngine\ContractParts;
 use App\ContractEngine\ContractSnapshot;
@@ -25,6 +26,7 @@ use App\Models\Contract;
 use App\Models\ContractPart;
 use App\Models\ContractVersion;
 use App\Support\ContractContext;
+use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Builder;
@@ -145,7 +147,7 @@ class ContractBuilder extends Page
     {
         $contract = $this->contract();
 
-        return ($contract->client_name === null ? '' : $contract->client_name.' · ').ucfirst($contract->status->value).($contract->ends_on === null ? '' : ' · ends '.$contract->ends_on->format('j M Y'));
+        return ($contract->client_name === null ? '' : $contract->client_name.' · ').ucfirst($contract->status->value).(($ends = ContractDates::of($contract)['ends_on']) === null ? '' : ' · ends '.CarbonImmutable::parse($ends)->format('j M Y'));
     }
 
     public function getBreadcrumbs(): array

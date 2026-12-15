@@ -3,12 +3,10 @@
 use App\Auth\StepUp;
 use App\ContractEngine\ContractLifecycle;
 use App\ContractEngine\ContractRulesRefused;
-use App\Enums\ContractPartName;
 use App\Enums\ContractStatus;
 use App\Filament\Staff\Pages\ContractHub;
 use App\Models\Audit;
 use App\Models\Contract;
-use App\Models\ContractPart;
 use App\Restore\RecycleBin;
 use Filament\Facades\Filament;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -55,13 +53,15 @@ describe('suspend and resume', function () {
     });
 
     it('resumes straight to Ending when the end date is near, and to Ended when it has passed', function () {
-        Contract::query()->findOrFail($this->a->id)->forceFill(['status' => ContractStatus::Suspended, 'ends_on' => '2026-12-20'])->save();
+        lifecycleSetDates($this->a, null, '2026-12-20');
+        Contract::query()->findOrFail($this->a->id)->forceFill(['status' => ContractStatus::Suspended])->save();
         signedIn(staffWith([...LIFECYCLE_VIEW, 'Suspend:Contract']));
 
         lifecycleHub($this->a)->callAction('resumeContract');
         expect(lifecycleStatus($this->a))->toBe(ContractStatus::Ending);
 
-        Contract::query()->findOrFail($this->a->id)->forceFill(['status' => ContractStatus::Suspended, 'ends_on' => '2026-12-01'])->save();
+        lifecycleSetDates($this->a, null, '2026-12-01');
+        Contract::query()->findOrFail($this->a->id)->forceFill(['status' => ContractStatus::Suspended])->save();
         lifecycleHub($this->a)->callAction('resumeContract');
         expect(lifecycleStatus($this->a))->toBe(ContractStatus::Ended);
     });
@@ -109,78 +109,74 @@ describe('end contract', function () {
     it('needs the permission', function () {
         signedIn(staffWith([...LIFECYCLE_VIEW, 'Suspend:Contract']));
 
-        lifecycleHub($this->a)->assertActionHidden('endContract');
+        lifecycleHub($this->a)->assertActionHidden('endContract')->assertActionHidden('endContractLater');
         expect(lifecycleStatus($this->a))->toBe(ContractStatus::Live);
     });
 
     it('needs a fresh one-time code: none, or a wrong one, ends nothing', function () {
         signedIn(staffWith([...LIFECYCLE_VIEW, 'End:Contract']));
 
-        lifecycleHub($this->a)->callAction('endContract', ['ends_on' => '2026-12-20', 'code' => ''])->assertHasActionErrors(['code' => 'required']);
-        lifecycleHub($this->a)->callAction('endContract', ['ends_on' => '2026-12-20', 'code' => '000000'])->assertNotified('Code not accepted');
+        lifecycleHub($this->a)->callAction('endContract', ['code' => ''])->assertHasActionErrors(['code' => 'required']);
+        lifecycleHub($this->a)->callAction('endContract', ['code' => '000000'])->assertNotified('Code not accepted');
 
-        expect(Contract::query()->findOrFail($this->a->id)->ends_on)->toBeNull()->and(lifecycleStatus($this->a))->toBe(ContractStatus::Live);
+        expect(lifecycleStatus($this->a))->toBe(ContractStatus::Live);
     });
 
     it('refuses the service without a confirmed code, even for staff who hold the permission', function () {
         $staff = signedIn(staffWith(['End:Contract']));
 
-        inContract($this->a, fn () => expect(fn () => app(ContractLifecycle::class)->end('2026-12-20', $staff))->toThrow(ContractRulesRefused::class, 'fresh code'));
+        inContract($this->a, fn () => expect(fn () => app(ContractLifecycle::class)->endNow($staff))->toThrow(ContractRulesRefused::class, 'fresh code'));
 
-        // A code for another action or another contract is not enough.
+        // A code for another action is not enough.
         stepUp($staff, 'delete-contract', 0);
-        inContract($this->a, fn () => expect(fn () => app(ContractLifecycle::class)->end('2026-12-20', $staff))->toThrow(ContractRulesRefused::class, 'fresh code'));
-        expect(Contract::query()->findOrFail($this->a->id)->ends_on)->toBeNull();
+        inContract($this->a, fn () => expect(fn () => app(ContractLifecycle::class)->endNow($staff))->toThrow(ContractRulesRefused::class, 'fresh code'));
+        expect(lifecycleStatus($this->a))->toBe(ContractStatus::Live);
     });
 
-    it('sets the end date with a code, moves the status, keeps the Basic info block in step and audits it', function () {
+    it('ends the contract at once with a code, audits it, cancels open orders and leaves the other contract alone', function () {
         $staff = signedIn(staffWith([...LIFECYCLE_VIEW, 'End:Contract']));
-        inContract($this->a, fn () => saveBuilderPart('basic_info', [['type' => 'client_details', 'data' => ['client_name' => 'Alpha']], ['type' => 'contract_dates', 'data' => ['starts_on' => null, 'ends_on' => null]]], builderStaff()));
 
-        lifecycleHub($this->a)->assertActionVisible('endContract')
-            ->callAction('endContract', ['ends_on' => '2026-12-20', 'code' => totp($staff)])->assertNotified('Contract end date set');
+        lifecycleHub($this->a)->assertActionVisible('endContract')->callAction('endContract', ['code' => totp($staff)])->assertNotified('Contract ended');
 
-        $contract = Contract::query()->findOrFail($this->a->id);
-        $dates = collect(inContract($this->a, fn () => ContractPart::query()->where('part', ContractPartName::BasicInfo->value)->firstOrFail()->blocks))->firstWhere('type', 'contract_dates');
-        expect($contract->ends_on->toDateString())->toBe('2026-12-20')->and($contract->status)->toBe(ContractStatus::Ending)
-            ->and($dates['data']['ends_on'])->toBe('2026-12-20');
-
+        expect(lifecycleStatus($this->a))->toBe(ContractStatus::Ended)->and(lifecycleStatus($this->b))->toBe(ContractStatus::Live);
         $entry = Audit::query()->where('auditable_type', (new Contract)->getMorphClass())->where('auditable_id', $this->a->id)->latest('id')->firstOrFail();
-        expect($entry->new_values)->toMatchArray(['status' => 'ending'])->and($entry->new_values['ends_on'])->toContain('2026-12-20');
-        expect(lifecycleStatus($this->b))->toBe(ContractStatus::Live); // the other contract is untouched
+        expect($entry->old_values['status'])->toBe('live')->and($entry->new_values['status'])->toBe('ended')->and($entry->user_id)->not->toBeNull();
     });
 
-    it('refuses a date in the past, a date before the start, and a contract that is not running', function () {
+    it('cancels the orders waiting for approval when it ends the contract, and keeps the approved ones', function () {
+        $w = orderWorld(approvals: ['mode' => 'su']);
+        $waiting = submitOrder($w['eastUser'], $w['eastUser'], [plannedLine($w['product'], 1, group: $w['tops']->id)]);
+        $approved = submitOrder($w['eastUser'], $w['eastUser'], [plannedLine($w['product'], 1, group: $w['tops']->id)]);
+        forceState($approved, 'approved');
         $staff = signedIn(staffWith(['End:Contract']));
-        Contract::query()->findOrFail($this->a->id)->forceFill(['starts_on' => '2027-01-10'])->save();
+        expect(app(StepUp::class)->confirm('staff', ContractLifecycle::END_STEP_UP, RecycleBin::target($w['contract']), totp($staff)))->toBeTrue();
 
-        inContract($this->a, fn () => expect(fn () => app(ContractLifecycle::class)->end('2026-12-09', $staff))->toThrow(ContractRulesRefused::class, 'today or a later date'));
-        inContract($this->a, fn () => expect(fn () => app(ContractLifecycle::class)->end('2027-01-10', $staff))->toThrow(ContractRulesRefused::class, 'after the start date'));
+        $cancelled = inContract($w['contract'], fn () => app(ContractLifecycle::class)->endNow($staff));
 
+        expect($cancelled)->toBe(1)->and(stateOf($waiting))->toBe('cancelled')->and(stateOf($approved))->toBe('approved')->and(figures($w['eastUser'], $w['tops']))->toBe([1, 1, 0]);
+    });
+
+    it('refuses a contract that is not running', function () {
+        $staff = signedIn(staffWith(['End:Contract']));
         $draft = Contract::factory()->create(['status' => ContractStatus::Draft]);
-        inContract($draft, fn () => expect(fn () => app(ContractLifecycle::class)->end('2026-12-20', $staff))->toThrow(ContractRulesRefused::class, 'live or suspended'));
+        expect(app(StepUp::class)->confirm('staff', ContractLifecycle::END_STEP_UP, RecycleBin::target($draft), totp($staff)))->toBeTrue();
+
+        inContract($draft, fn () => expect(fn () => app(ContractLifecycle::class)->endNow($staff))->toThrow(ContractRulesRefused::class, 'live or suspended'));
     });
 
-    it('ends a contract the Sydney day after the last day, and a new end date brings it back', function () {
-        $staff = signedIn(staffWith(['End:Contract']));
-        expect(app(StepUp::class)->confirm('staff', ContractLifecycle::END_STEP_UP, RecycleBin::target($this->a), totp($staff)))->toBeTrue();
-        inContract($this->a, fn () => app(ContractLifecycle::class)->end('2026-12-10', $staff));
-        expect(lifecycleStatus($this->a))->toBe(ContractStatus::Ending);
+    it('offers "End on a later date", which points to the contract rules and changes nothing', function () {
+        signedIn(staffWith([...LIFECYCLE_VIEW, 'End:Contract', 'Update:Contract']));
 
-        $this->travelTo(now()->addDay());
-        app(ContractLifecycle::class)->run();
-        expect(lifecycleStatus($this->a))->toBe(ContractStatus::Ended);
+        lifecycleHub($this->a)->assertActionVisible('endContractLater')->callAction('endContractLater')->assertRedirect();
+        expect(lifecycleStatus($this->a))->toBe(ContractStatus::Live);
+    });
 
-        // Staff extend by changing the date in Basic info: an ended contract accepts that one part, and goes back to Live.
-        $by = builderStaff();
-        inContract($this->a, function () use ($by) {
-            $blocks = builderBlocks(['basic_info' => [
-                ['type' => 'client_details', 'data' => ['client_name' => 'Alpha']],
-                ['type' => 'contract_dates', 'data' => ['starts_on' => null, 'ends_on' => '2027-06-30']],
-            ]])['basic_info'];
-            expect(fn () => saveBuilderPart('returns', builderBlocks()['returns'], $by))->toThrow(ContractRulesRefused::class, 'has ended');
-            saveBuilderPart('basic_info', $blocks, $by);
-        });
-        expect(lifecycleStatus($this->a))->toBe(ContractStatus::Live)->and(Contract::query()->findOrFail($this->a->id)->ends_on->toDateString())->toBe('2027-06-30');
+    it('finds nothing for a contract outside the person’s access scope', function () {
+        $staff = limitedStaff([...LIFECYCLE_VIEW, 'End:Contract'], [$this->a]);
+        signedIn($staff);
+
+        Livewire::test(ContractHub::class, ['contract' => $this->b->slug])->assertNotFound();
+        inContract($this->b, fn () => expect(fn () => app(ContractLifecycle::class)->endNow($staff))->toThrow(AuthorizationException::class));
+        expect(lifecycleStatus($this->b))->toBe(ContractStatus::Live);
     });
 });

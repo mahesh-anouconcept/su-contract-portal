@@ -2,6 +2,7 @@
 
 namespace App\Orders;
 
+use App\ContractEngine\ContractDates;
 use App\ContractEngine\TimeWindows;
 use App\Enums\ContractStatus;
 use App\Models\Contract;
@@ -12,7 +13,7 @@ use Carbon\CarbonImmutable;
  * Task G2: may the current contract take new orders today? One rule, read by the ordering gate
  * (WhoMayOrder), the cart and the client banner, so no entry point can skip it.
  *
- * Dates are Australia/Sydney calendar dates. `ends_on` is the last day orders are taken: the
+ * Dates are Australia/Sydney calendar dates. `ends_on` (from the live version, ContractDates) is the last day orders are taken: the
  * contract is closed from the next Sydney day, even before the daily sweep (ContractLifecycle)
  * has moved it to Ended. Signing in is not affected by the start date or by a pause.
  */
@@ -33,8 +34,7 @@ final class OrderingWindow
     public static function reasonFor(Contract $contract, ?CarbonImmutable $now = null): ?string
     {
         $today = ($now ?? CarbonImmutable::now(TimeWindows::ZONE))->setTimezone(TimeWindows::ZONE)->toDateString();
-        $ends = $contract->ends_on?->toDateString();
-        $starts = $contract->starts_on?->toDateString();
+        ['starts_on' => $starts, 'ends_on' => $ends] = ContractDates::of($contract, $now);
 
         return match (true) {
             $contract->status === ContractStatus::Suspended => self::PAUSED,
@@ -70,7 +70,7 @@ final class OrderingWindow
 
         return match (true) {
             $closed !== null => ['tone' => 'warning', 'text' => $closed],
-            $contract->status === ContractStatus::Ending && $contract->ends_on !== null => ['tone' => 'info', 'text' => 'This contract ends on '.$contract->ends_on->format('d/m/Y')],
+            $contract->status === ContractStatus::Ending && ($ends = ContractDates::of($contract)['ends_on']) !== null => ['tone' => 'info', 'text' => 'This contract ends on '.CarbonImmutable::parse($ends)->format('d/m/Y')],
             default => null,
         };
     }

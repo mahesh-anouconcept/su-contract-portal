@@ -101,8 +101,9 @@ final class ContractPublisher
             StaffActor::require($by, ContractVersions::PUBLISH_PERMISSION);
             $contract = Contract::query()->whereKey($this->context->id())->lockForWrite()->firstOrFail();
 
-            if (in_array($contract->status, [ContractStatus::Ended, ContractStatus::Archived], true)) {
-                throw new ContractRulesRefused('This contract has ended, so it can’t be published.');
+            // An ended contract may be published: a version with a later end date brings it back (G2).
+            if ($contract->status === ContractStatus::Archived) {
+                throw new ContractRulesRefused('This contract is archived, so it can’t be published.');
             }
 
             if (! hash_equals($this->contractParts->stateToken(), $seen)) {
@@ -125,6 +126,8 @@ final class ContractPublisher
                 $contract->forceFill(['status' => ContractStatus::Live]);
             }
 
+            // A version that has started with a later end date brings an Ended contract back to Live, and a new one may start the Ending phase.
+            app(ContractLifecycle::class)->apply($contract);
             $contract->save();
 
             // Last step, in the same transaction: a refusal above (or a rollback) leaves every invitation held. Emails go out after commit.

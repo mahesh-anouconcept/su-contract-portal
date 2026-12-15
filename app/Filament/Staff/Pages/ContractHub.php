@@ -9,6 +9,7 @@ use App\Auth\StaffContracts;
 use App\Auth\StaffPins;
 use App\Branding\SignInBrand;
 use App\ContractEngine\AccountTree;
+use App\ContractEngine\ContractDates;
 use App\ContractEngine\ContractLifecycle;
 use App\ContractEngine\ContractPublisher;
 use App\ContractEngine\ContractSetupProgress;
@@ -26,10 +27,10 @@ use App\Models\Membership;
 use App\Models\OrderDetail;
 use App\Models\UserInvitation;
 use App\Restore\RecycleBin;
+use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Facades\Filament;
-use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Textarea;
 use Filament\Pages\Page;
 use Filament\Panel;
@@ -173,7 +174,7 @@ class ContractHub extends Page implements HasTable
             $contract->client_name,
             $contract->status->label(),
             $live === null ? 'No version live yet' : "Version {$live->number}, from ".$live->effective_from->timezone(TimeWindows::ZONE)->format('d/m/Y'),
-            $contract->ends_on === null ? null : 'ends '.$contract->ends_on->format('d/m/Y'),
+            ($ends = ContractDates::of($contract)['ends_on']) === null ? null : 'ends '.CarbonImmutable::parse($ends)->format('d/m/Y'),
         ])->filter()->implode(' · ');
     }
 
@@ -187,7 +188,7 @@ class ContractHub extends Page implements HasTable
         $facts = collect([
             $live === null ? 'No version live yet' : "Version {$live->number} · effective ".$live->effective_from->timezone(TimeWindows::ZONE)->format('d/m/Y'),
             number_format($people).' '.($people === 1 ? 'person' : 'people').' in '.number_format($accounts).' '.($accounts === 1 ? 'account' : 'accounts'),
-            $contract->ends_on === null ? 'ongoing, no end date' : 'ends '.$contract->ends_on->format('d/m/Y'),
+            ($ends = ContractDates::of($contract)['ends_on']) === null ? 'ongoing, no end date' : 'ends '.CarbonImmutable::parse($ends)->format('d/m/Y'),
         ])->implode(' · ');
 
         return view('filament.staff.hub.header', [
@@ -311,7 +312,7 @@ class ContractHub extends Page implements HasTable
                 ->visible(fn (): bool => ContractBuilder::canAccess())
                 ->url(fn (): string => ContractBuilder::getUrl(['contract' => $this->contract()->slug])),
             $this->invitePeopleAction()->icon('heroicon-o-envelope'),
-            ActionGroup::make([$pin, $this->importAction(), $this->suspendAction(), $this->resumeAction(), $this->endAction()])->label('More actions')->icon('heroicon-m-ellipsis-horizontal')->color('gray')->iconButton(),
+            ActionGroup::make([$pin, $this->importAction(), $this->suspendAction(), $this->resumeAction(), $this->endLaterAction(), $this->endAction()])->label('More actions')->icon('heroicon-m-ellipsis-horizontal')->color('gray')->iconButton(),
         ];
     }
 
@@ -341,27 +342,38 @@ class ContractHub extends Page implements HasTable
             ->action(fn () => $this->changeLifecycle(fn () => app(ContractLifecycle::class)->resume($this->staff()), 'Ordering resumed'));
     }
 
-    /** "End contract": sets the last day of ordering. Needs a fresh one-time code. */
+    /** "End contract now": Ended at once, open orders cancelled. Needs a fresh one-time code. */
     private function endAction(): Action
     {
         return Action::make('endContract')
-            ->label('End contract')->icon('heroicon-m-stop-circle')->color('danger')
+            ->label('End contract now')->icon('heroicon-m-stop-circle')->color('danger')
             ->authorize(fn (): bool => self::permits(ContractLifecycle::END_PERMISSION))
             ->visible(fn (): bool => in_array($this->contract()->status, [ContractStatus::Live, ContractStatus::Ending, ContractStatus::Suspended], true))
-            ->modalHeading('End this contract?')
-            ->modalDescription('Orders are taken up to and including the end date (Sydney time). After it the contract is Ended: its people can no longer sign in and orders still waiting for approval or payment are cancelled. Orders already approved carry on to delivery and invoicing. To undo it before then, move the end date later in Basic info.')
-            ->schema([
-                DatePicker::make('ends_on')->label('Last day of ordering')->native(false)->displayFormat('d/m/Y')->required()
-                    ->default(now(TimeWindows::ZONE)->toDateString())->minDate(now(TimeWindows::ZONE)->startOfDay()),
-                Outcome::codeField(fn (): bool => true),
-            ])
+            ->modalHeading('End this contract now?')
+            ->modalDescription('The contract is Ended at once: its people can no longer sign in and orders still waiting for approval or payment are cancelled. Orders already approved carry on to delivery and invoicing. To bring it back, publish a new version with a later end date.')
+            ->schema([Outcome::codeField(fn (): bool => true)])
             ->action(function (array $data): void {
                 if (! Outcome::confirmCode(ContractLifecycle::END_STEP_UP, RecycleBin::target($this->openContract()), $data['code'] ?? null)) {
                     return;
                 }
 
-                $this->changeLifecycle(fn () => app(ContractLifecycle::class)->end((string) $data['ends_on'], $this->staff()), 'Contract end date set');
+                $this->changeLifecycle(function (): void {
+                    app(ContractLifecycle::class)->endNow($this->staff());
+                }, 'Contract ended');
             });
+    }
+
+    /** "End on a later date": the end date is a contract rule, so this points to the builder. */
+    private function endLaterAction(): Action
+    {
+        return Action::make('endContractLater')
+            ->label('End on a later date')->icon('heroicon-m-calendar-days')->color('gray')
+            ->authorize(fn (): bool => self::permits(ContractLifecycle::END_PERMISSION) && ContractBuilder::canAccess())
+            ->visible(fn (): bool => in_array($this->contract()->status, [ContractStatus::Live, ContractStatus::Ending, ContractStatus::Suspended], true))
+            ->modalHeading('End on a later date')
+            ->modalDescription('Change the end date in the contract rules and publish.')
+            ->modalSubmitActionLabel('Open the contract rules')
+            ->action(fn () => $this->redirect(ContractBuilder::getUrl(['contract' => $this->contract()->slug, 'tab' => 'basic_info'])));
     }
 
     /** @param  \Closure(): void  $change */

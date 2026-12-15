@@ -91,8 +91,9 @@ describe('the contracts list', function () {
 
         Livewire::test(ContractList::class)->searchTable('no such contract at all')->assertSee('No contracts yet')->assertSee('Create the first one');
 
-        $live = Contract::factory()->create(['name' => 'Harbour', 'status' => ContractStatus::Live, 'ends_on' => '2028-06-30']);
+        $live = Contract::factory()->create(['name' => 'Harbour', 'status' => ContractStatus::Live]);
         DB::table('contracts')->where('id', $live->id)->update(['client_name' => 'Harbour Hotels Pty Ltd']);
+        inContract($live, fn () => publishContractVersion([...orderRuleParts(), 'basic_info' => [['type' => 'client_details', 'data' => ['client_name' => 'Harbour Hotels Pty Ltd']], ['type' => 'contract_dates', 'data' => ['starts_on' => null, 'ends_on' => '2028-06-30']]]]));
 
         Livewire::test(ContractList::class)->assertSee('Harbour Hotels Pty Ltd')->assertSee('Live')->assertSee('30 Jun 2028')->assertCanSeeTableRecords([$live]);
     });
@@ -397,10 +398,13 @@ describe('check and publish', function () {
             ->and($this->a->fresh()->status)->toBe(ContractStatus::Draft);
     });
 
-    it('offers no publish on an ended contract', function () {
-        $this->a->forceFill(['status' => ContractStatus::Ended])->save();
+    it('offers publish on an ended contract (to extend it), but not on an archived one', function () {
         signedIn(builderStaff());
 
+        $this->a->forceFill(['status' => ContractStatus::Ended])->save();
+        builderPage($this->a)->assertActionVisible('publish');
+
+        $this->a->forceFill(['status' => ContractStatus::Archived])->save();
         builderPage($this->a)->assertActionHidden('publish');
     });
 });

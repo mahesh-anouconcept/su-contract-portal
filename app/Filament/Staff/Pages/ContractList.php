@@ -7,6 +7,7 @@ use App\Auth\StaffContractGrants;
 use App\Auth\StaffContracts;
 use App\Auth\StaffRoles;
 use App\ContractEngine\AccountTree;
+use App\ContractEngine\ContractDates;
 use App\Enums\ContractStatus;
 use App\Models\Contract;
 use BackedEnum;
@@ -103,6 +104,17 @@ class ContractList extends Page implements HasTable
         ];
     }
 
+    /** @var array<int, string|null>|null */
+    private ?array $endDates = null;
+
+    /** The end date in the live version (one query for the whole page, G2). */
+    private function endDateOf(Contract $contract): ?string
+    {
+        $this->endDates ??= ContractDates::endDatesFor($this->getTableRecords()->items());
+
+        return $this->endDates[$contract->id] ?? null;
+    }
+
     public function table(Table $table): Table
     {
         return $table
@@ -116,7 +128,7 @@ class ContractList extends Page implements HasTable
                 TextColumn::make('status')->label('Status')->badge()
                     ->formatStateUsing(fn (ContractStatus $state): string => $state->label())
                     ->color(fn (ContractStatus $state): string => $state->color()),
-                TextColumn::make('ends_on')->label('Ends')->date('j M Y')->placeholder('Continues'),
+                TextColumn::make('live_ends_on')->label('Ends')->state(fn (Contract $record): ?string => $this->endDateOf($record))->date('j M Y')->placeholder('Continues'),
             ])
             ->filters([
                 SelectFilter::make('status')->label('Status')->options([
