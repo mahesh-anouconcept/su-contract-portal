@@ -61,7 +61,16 @@ final class ContractGroups
 
                 if ($block === null) {
                     if ($definition->required()) {
-                        $items[] = ['part' => $partValue, 'type' => $type, 'field' => null, 'reason' => "Add the “{$definition->label()}” block."];
+                        // A block not saved yet still lists the fields it needs, so the person sees exactly what to fill in.
+                        $fields = $definition->incompleteFields([]);
+
+                        foreach ($fields as $field => $reason) {
+                            $items[] = ['part' => $partValue, 'type' => $type, 'field' => (string) $field, 'reason' => $reason];
+                        }
+
+                        if ($fields === []) {
+                            $items[] = ['part' => $partValue, 'type' => $type, 'field' => null, 'reason' => "Add the “{$definition->label()}” block."];
+                        }
                     }
 
                     continue;

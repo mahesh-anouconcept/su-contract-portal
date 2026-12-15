@@ -198,7 +198,7 @@ describe('refusals', function () {
         editorFor($this->a)->call('autosave', 'who_pays')->assertNotFound();
         editorFor($this->a)->call('autosave', 'invoice_schedule')->assertNotFound();
         editorFor($this->a)->call('autosave', 'nonsense')->assertNotFound();
-        editorFor($this->a, ['group' => 'invoicing'])->call('autosave', 'invoice_schedule')->assertNotFound();
+        editorFor($this->a, ['group' => 'payment'])->call('autosave', 'who_pays')->assertNotFound();
         expect(ContractPart::query()->count())->toBe(0);
     });
 

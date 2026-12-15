@@ -8,6 +8,7 @@ use App\Branding\ContractBrand;
 use App\Branding\ContractBranding;
 use App\Branding\SignInBrand;
 use App\ContractEngine\Blocks\BlockRegistry;
+use App\ContractEngine\Blocks\InvoiceScheduleBlock;
 use App\ContractEngine\ContractBlockChanged;
 use App\ContractEngine\ContractGroups;
 use App\ContractEngine\ContractLabel;
@@ -69,7 +70,7 @@ class ContractEditor extends Page
     public const REVIEW = 'review';
 
     /** The groups whose blocks are edited on this page. The others show a summary and a link to the current editor. */
-    private const EDITABLE = [ContractGroup::Client];
+    private const EDITABLE = [ContractGroup::Client, ContractGroup::Invoicing];
 
     #[Locked]
     public int $contractId = 0;
@@ -336,7 +337,69 @@ class ContractEditor extends Page
             return $this->brandingComponents();
         }
 
+        if ($group === ContractGroup::Invoicing) {
+            return $this->invoicingComponents();
+        }
+
         return [View::make('filament.staff.editor.summary')->viewData(fn (): array => $this->summaryView($group))];
+    }
+
+    /**
+     * Group 9: the cycle, the recipient and the payment terms (required, no default), a plain summary line, and the reserved
+     * cards for invoice grouping and the PO number, which have no setting behind them until the billing task.
+     *
+     * @return list<Section|View>
+     */
+    private function invoicingComponents(): array
+    {
+        return [
+            View::make('filament.staff.editor.invoice-summary')->viewData(fn (): array => ['text' => $this->invoiceSummary()]),
+            $this->blockCard('invoices', 'invoice_schedule', 'heroicon-o-envelope', Group::make([
+                ...$this->liveFields('invoices', 'invoice_schedule'),
+                View::make('filament.staff.editor.use-main-contact')->viewData(fn (): array => ['email' => $this->mainContactEmail()]),
+            ])),
+            View::make('filament.staff.editor.reserved')->viewData(['title' => 'Invoice grouping', 'text' => 'One invoice per contract, branch or cost centre, or one per person per order.']),
+            View::make('filament.staff.editor.reserved')->viewData(['title' => 'PO number', 'text' => 'Ask for a purchase order number at checkout and print it on the invoice.']),
+        ];
+    }
+
+    /** The main contact's email in the draft, or null when it is empty or not an email. */
+    private function mainContactEmail(): ?string
+    {
+        $email = trim((string) ($this->data['client_details']['contact_email'] ?? ''));
+
+        return filter_var($email, FILTER_VALIDATE_EMAIL) === false ? null : $email;
+    }
+
+    /** "Invoiced every 30 days to accounts@example.com, due in 14 days." from what is typed now. */
+    private function invoiceSummary(): string
+    {
+        $data = (array) ($this->data['invoice_schedule'] ?? []);
+        $cycle = (int) ($data['billing_cycle_days'] ?? 0);
+        $email = trim((string) ($data['recipient_email'] ?? ''));
+        $terms = $data['payment_terms_days'] ?? null;
+        $terms = $terms === null || $terms === '' ? null : (int) $terms;
+
+        return 'Invoiced '.(isset(InvoiceScheduleBlock::CYCLES[$cycle]) ? 'every '.$cycle.' days' : 'on a cycle you have not set')
+            .' to '.($email === '' ? 'a recipient you have not added' : $email)
+            .', '.($terms === null ? 'with no payment terms yet' : ($terms === 0 ? 'due on receipt' : 'due in '.$terms.' day'.($terms === 1 ? '' : 's'))).'.';
+    }
+
+    /** Fills the invoice recipient with the main contact's email (the person confirms it by choosing; it starts empty). */
+    public function useMainContact(): void
+    {
+        $group = ContractGroup::tryFrom($this->group);
+        abort_unless($group === ContractGroup::Invoicing, 404);
+        abort_unless(self::permits(ContractParts::UPDATE_PERMISSION), 403);
+        $this->enterContract();
+        $email = $this->mainContactEmail();
+
+        if ($email === null) {
+            return;
+        }
+
+        $this->data['invoice_schedule']['recipient_email'] = $email;
+        $this->autosave('invoice_schedule');
     }
 
     /** The internal label: live data, saved with its own button (never autosaved), unique, staff only. */
@@ -780,7 +843,12 @@ class ContractEditor extends Page
      */
     private function withFormDefaults(string $type, array $data): array
     {
-        return $type === 'help_contact' && ! array_key_exists('use_business_details', $data) ? [...$data, 'use_business_details' => true] : $data;
+        return match (true) {
+            $type === 'help_contact' && ! array_key_exists('use_business_details', $data) => [...$data, 'use_business_details' => true],
+            // The cycle shows 30 days on a new contract (as ContractDefaults seeds it); the recipient and the terms stay empty.
+            $type === 'invoice_schedule' && ! array_key_exists('billing_cycle_days', $data) => [...$data, 'billing_cycle_days' => 30],
+            default => $data,
+        };
     }
 
     private function validGroup(string $asked, string $fallback): string
