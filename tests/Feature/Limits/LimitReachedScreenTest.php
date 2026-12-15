@@ -45,7 +45,7 @@ it('shows the hint below the limits', function () {
     peopleStep($this->a)->assertSee('1 of 5 users · 1 of 3 branches')->assertDontSeeHtml('data-test="limit-reached"');
 });
 
-it('disables Import people and Invite at the user limit, with the message and a Request more link', function () {
+it('disables Import people and Invite at the user limit, with the message and a Change limits link', function () {
     inContract($this->a, function () {
         seat($this->east);
         setLimits(['max_users' => 1]);
@@ -53,8 +53,8 @@ it('disables Import people and Invite at the user limit, with the message and a 
 
     peopleStep($this->a)
         ->assertSee('User limit reached')
-        ->assertSee('This contract allows 1 users. Ask Southern Uniforms to raise the limit.')
-        ->assertSee('Request more')
+        ->assertSee('This contract allows 1 users. Raise the limit in the contract rules.')
+        ->assertSee('Change limits')
         ->assertSeeHtml('data-test="import-disabled"')
         ->assertSee('Invites are paused. The contract is at its 1 user limit.')
         ->assertDontSeeHtml('data-test="add-disabled"')

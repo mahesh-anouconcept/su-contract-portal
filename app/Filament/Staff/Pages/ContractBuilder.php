@@ -12,6 +12,7 @@ use App\ContractEngine\Blocks\CustomFieldsBlock;
 use App\ContractEngine\ContractFlowSummary;
 use App\ContractEngine\ContractParts;
 use App\ContractEngine\ContractSnapshot;
+use App\ContractEngine\ContractVersions;
 use App\ContractEngine\StructureLimits;
 use App\Enums\CheckoutFieldType;
 use App\Enums\ContractPartName;
@@ -385,7 +386,7 @@ class ContractBuilder extends Page
             'client' => $client,
             'chain' => $limits['level_names'],
             'facts' => $facts === [] ? ['No limits are set.'] : $facts,
-            'hint' => collect([$usage['users'].' of '.($limits['max_users'] ?? 'any number of').' users', $usage['branches'].' of '.($limits['max_branches'] ?? 'any number of').' branches'])->implode(' · '),
+            'hint' => collect([$usage['users'].' of '.($limits['max_users'] ?? 'any number of').' users', $usage['branches'].' of '.($limits['max_branches'] ?? 'any number of').' branches'])->implode(' · ').(app(ContractVersions::class)->live() !== null ? ' · Changes take effect when you publish.' : ''),
         ];
     }
 

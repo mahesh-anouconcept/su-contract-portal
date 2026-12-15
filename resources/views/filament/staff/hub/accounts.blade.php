@@ -30,9 +30,9 @@
                 <x-filament::icon icon="heroicon-m-exclamation-triangle" class="size-4 shrink-0 text-[#a15c07]" />
                 <span class="flex min-w-0 flex-1 flex-col">
                     <span class="text-[13px] font-medium leading-[18px] text-[#a15c07]">{{ $limits['users_full'] ? 'User limit reached · '.$limits['users'].' of '.$limits['max_users'].' users' : 'Branch limit reached · '.$limits['branches'].' of '.$limits['max_branches'].' branches' }}</span>
-                    <span class="text-xs font-medium leading-4 text-[#a15c07]">This contract allows {{ $limits['users_full'] ? $limits['max_users'].' users' : $limits['max_branches'].' branches' }}. Ask Southern Uniforms to raise the limit.</span>
+                    <span class="text-xs font-medium leading-4 text-[#a15c07]">This contract allows {{ $limits['users_full'] ? $limits['max_users'].' users' : $limits['max_branches'].' branches' }}. Raise the limit in the contract rules.</span>
                 </span>
-                @if ($limitsUrl)<a href="{{ $limitsUrl }}" class="shrink-0 text-[13px] font-medium leading-[18px] text-[#2451c2] hover:underline">Request more</a>@endif
+                @if ($limitsUrl)<a href="{{ $limitsUrl }}" class="shrink-0 text-[13px] font-medium leading-[18px] text-[#2451c2] hover:underline">Change limits</a>@endif
             </div>
         @endif
         @if ($limits['max_users'] !== null || $limits['max_branches'] !== null)

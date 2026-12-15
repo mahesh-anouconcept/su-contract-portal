@@ -33,7 +33,7 @@ use Illuminate\Support\Facades\DB;
  *   permissions you hold yourself. Nobody changes their own membership.
  * - The actor is always the signed-in client person, re-read under a row lock. Locks are taken in
  *   ascending membership id, so two admins acting on each other can't deadlock.
- * - Lock order is the contract row first, then memberships (ClientInvitations and setActive both follow it).
+ * - Lock order is the contract row first, then memberships (ClientInvitations, setActive and moveAccount follow it).
  */
 final class ClientAccess
 {
@@ -244,6 +244,8 @@ final class ClientAccess
     public function moveAccount(Membership $target, int $accountId, Membership $by): void
     {
         DB::transaction(function () use ($target, $accountId, $by): void {
+            // Lock order: the contract first, then memberships, as setActive and ClientInvitations do.
+            Contract::query()->whereKey($this->context->id())->lockForWrite()->firstOrFail();
             [$actor, $locked] = $this->lockActorAndTarget($by, $target, mainAdminOnly: true);
             $this->assertAccountInSubtree($actor, $accountId);
             $this->lockAccount($accountId);
