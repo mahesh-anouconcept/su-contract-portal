@@ -29,6 +29,7 @@ beforeEach(function () {
 function publishContract(?Staff $by = null, ?string $on = null): ContractVersion
 {
     $by ??= test()->by;
+    ensurePublishable();
 
     return asStaff($by, fn () => app(ContractPublisher::class)->publish($on ?? now('Australia/Sydney')->toDateString(), AllowanceMode::NextReset, $by, app(ContractParts::class)->stateToken()));
 }

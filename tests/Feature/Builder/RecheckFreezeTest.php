@@ -24,6 +24,7 @@ it('freezes the normalised block data, not the raw stored data', function () {
     $blocks = array_map(fn (array $block): array => $block['type'] === 'who_can_order' ? [...$block, 'data' => [...$block['data'], 'order_edit_hours' => '36']] : $block, $blocks);
     DB::table('contract_parts')->where('part', 'ordering')->update(['blocks' => json_encode($blocks)]);
 
+    ensurePublishable();
     $version = asStaff($by, fn () => app(ContractPublisher::class)->publish(now('Australia/Sydney')->toDateString(), AllowanceMode::NextReset, $by, app(ContractParts::class)->stateToken()));
     $block = collect($version->snapshot['parts']['ordering'])->firstWhere('type', 'who_can_order');
 

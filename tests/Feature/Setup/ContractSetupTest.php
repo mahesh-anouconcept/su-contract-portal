@@ -177,7 +177,10 @@ describe('publish from the guided set-up', function () {
     it('publishes a complete contract, then sends the held invitation exactly once', function () {
         $staff = signedIn(staffWith(SETUP_STAFF));
         app(ClientInvitations::class)->inviteMainAdmin($this->a, 'Karen Lowe', 'karen@example.test', $this->headA->id, $staff);
-        inContract($this->a, fn () => completeContract($staff));
+        inContract($this->a, function () use ($staff) {
+            completeContract($staff);
+            contractProduct();
+        });
         $page = setupPage($this->a, 'publish');
         Notification::assertNothingSent();
 

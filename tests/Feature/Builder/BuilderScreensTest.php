@@ -366,6 +366,7 @@ describe('check and publish', function () {
         signedIn($by);
         app(ContractContext::class)->set($this->a);
         completeContract($by);
+        ensurePublishable();
 
         $page = builderPage($this->a)->mountAction('publish');
 

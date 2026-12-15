@@ -52,6 +52,7 @@ function heldPerson(string $email = 'pat@example.test'): Membership
 function publishSetUp(): void
 {
     completeContract(test()->staff);
+    ensurePublishable();
     app(ContractPublisher::class)->publish(now('Australia/Sydney')->toDateString(), AllowanceMode::NextReset, test()->staff, app(ContractParts::class)->stateToken());
 }
 

@@ -188,8 +188,10 @@ final class ContractLifecycle
                 throw new ContractRulesRefused('Only a suspended contract can be resumed.');
             }
 
-            $locked->forceFill(['status' => ContractStatus::Live])->save();
+            // One save, so one audit entry holds the whole change (Suspended to Live, or straight to Ending or Ended).
+            $locked->forceFill(['status' => ContractStatus::Live]);
             $this->apply($locked);
+            $locked->save();
         });
     }
 
@@ -220,9 +222,11 @@ final class ContractLifecycle
                 throw new ContractRulesRefused('Enter a fresh code from your authenticator app to end the contract. A code works once, for one contract.');
             }
 
-            $locked->forceFill(['ends_on' => $endsOn])->save();
-            $this->writeEndDateToParts($endsOn);
+            // One save, so one audit entry holds the new date and the new status.
+            $locked->forceFill(['ends_on' => $endsOn]);
             $this->apply($locked);
+            $locked->save();
+            $this->writeEndDateToParts($endsOn);
         });
     }
 
