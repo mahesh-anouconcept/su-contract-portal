@@ -17,7 +17,6 @@ use App\Filament\Client\Pages\OrderApprovalsInbox;
 use App\Filament\Client\Resources\People\Pages\ManagePeople;
 use App\Filament\Client\Resources\Roles\Pages\ManageClientRoles;
 use App\Filament\Staff\Pages\AccountsPage;
-use App\Filament\Staff\Pages\ContractList;
 use App\Http\Middleware\ClientPanelAccess;
 use App\Invoicing\InvoiceGenerator;
 use App\Lunar\Cart\ContractCart;
@@ -65,7 +64,7 @@ it('takes a new client from a staff-created contract to a signed-up employee', f
     Filament::setCurrentPanel(Filament::getPanel('lunar'));
     $staff = signedIn(staffWith(['ViewAny:Contract', 'Create:Contract', 'Update:Contract', 'Publish:Contract', 'ViewAny:ContractVersion', 'ViewAny:Account', 'Create:Membership', 'Update:Account', 'Create:Product', 'Update:Product', 'Create:ProductVariant', 'Update:ProductStock', 'Update:ContractProduct', 'Update:ContractPrice', 'ViewAny:ContractCatalogue']));
 
-    Livewire::test(ContractList::class)->callAction('create', ['name' => 'Harbour Hotels 2027', 'client_name' => 'Harbour Hotels 2027'])->assertHasNoActionErrors();
+    newContract('Harbour Hotels 2027', 'Harbour Hotels 2027')->assertSet('errors', []);
     $contract = Contract::query()->where('name', 'Harbour Hotels 2027')->firstOrFail();
     expect($contract->status)->toBe(ContractStatus::Draft);
     $head = inContract($contract, fn () => Account::query()->whereNull('parent_id')->sole());

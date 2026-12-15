@@ -250,7 +250,7 @@ describe('creating a contract', function () {
     it('lets a limited person open the contract they just created, and nobody else’s', function () {
         $staff = signedIn(leakStaff());
 
-        Livewire::test(ContractList::class)->callAction('create', ['name' => 'Fresh contract', 'client_name' => 'Fresh Pty Ltd']);
+        newContract('Fresh contract', 'Fresh Pty Ltd');
         $fresh = Contract::query()->where('name', 'Fresh contract')->firstOrFail();
 
         expect(StaffContracts::allows($staff->fresh(), $fresh->id))->toBeTrue()->and(StaffContracts::allows($staff->fresh(), $this->b->id))->toBeFalse();

@@ -8,6 +8,7 @@ use App\ContractEngine\ContractSnapshot;
 use App\ContractEngine\ContractVersions;
 use App\Enums\AllowanceMode;
 use App\Enums\ContractPartName;
+use App\Filament\Staff\Pages\NewContract;
 use App\Lunar\Models\ContractProduct;
 use App\Models\Account;
 use App\Models\Contract;
@@ -15,7 +16,15 @@ use App\Models\ContractPart;
 use App\Models\ContractVersion;
 use App\Models\Membership;
 use App\Support\ContractContext;
+use Livewire\Features\SupportTesting\Testable;
+use Livewire\Livewire;
 use Lunar\Admin\Models\Staff;
+
+/** Creates a draft on the New contract page, as a staff member would, and returns the page for further assertions. */
+function newContract(string $label, string $legal, string $mode = 'defaults', ?int $source = null): Testable
+{
+    return Livewire::test(NewContract::class)->set('clientName', $legal)->set('label', $label)->set('mode', $mode)->set('sourceId', $source)->call('create');
+}
 
 /**
  * Client details a contract can publish with: a legal name and the main contact the publish needs.

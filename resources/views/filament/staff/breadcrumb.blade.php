@@ -8,7 +8,10 @@
 
 @if ($trail)
 <nav aria-label="Breadcrumb" class="su-breadcrumb">
-    <a href="{{ $trail['url'] }}">{{ $trail['label'] }}</a><x-filament::icon icon="heroicon-m-chevron-right" aria-hidden="true" /><span class="su-breadcrumb-current">{{ $trail['current'] }}</span>
+    @if ($trail['url'] !== null)
+        <a href="{{ $trail['url'] }}">{{ $trail['label'] }}</a><x-filament::icon icon="heroicon-m-chevron-right" aria-hidden="true" />
+    @endif
+    <span class="su-breadcrumb-current">{{ $trail['current'] }}</span>
 </nav>
 @else
 

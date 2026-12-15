@@ -7,7 +7,6 @@ use App\ContractEngine\AccountsRefused;
 use App\ContractEngine\AccountTree;
 use App\Enums\ContractStatus;
 use App\Filament\Staff\Pages\AccountsPage;
-use App\Filament\Staff\Pages\ContractList;
 use App\Models\Account;
 use App\Models\AllowanceRule;
 use App\Models\Audit;
@@ -64,7 +63,7 @@ describe('head office', function () {
     it('is made, audited, in the same transaction as a contract created from the list', function () {
         signedIn(staffWith(['ViewAny:Contract', 'Create:Contract']));
 
-        Livewire::test(ContractList::class)->callAction('create', ['name' => 'Harbour Hotels 2027', 'client_name' => 'Harbour Hotels 2027'])->assertHasNoActionErrors();
+        newContract('Harbour Hotels 2027', 'Harbour Hotels 2027')->assertSet('errors', []);
 
         $contract = Contract::query()->where('name', 'Harbour Hotels 2027')->firstOrFail();
         $head = inContract($contract, fn () => Account::query()->get());
@@ -82,7 +81,7 @@ describe('head office', function () {
         signedIn(staffWith(['ViewAny:Contract', 'Create:Contract']));
         Account::creating(fn () => throw new RuntimeException('boom'));
 
-        expect(fn () => Livewire::test(ContractList::class)->callAction('create', ['name' => 'Doomed', 'client_name' => 'Doomed']))->toThrow(RuntimeException::class);
+        expect(fn () => newContract('Doomed', 'Doomed'))->toThrow(RuntimeException::class);
         expect(Contract::query()->where('name', 'Doomed')->exists())->toBeFalse();
     });
 });

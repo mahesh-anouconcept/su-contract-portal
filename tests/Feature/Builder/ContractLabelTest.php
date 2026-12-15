@@ -112,7 +112,7 @@ describe('creating a contract', function () {
     it('asks for a legal name and a label, seeds the defaults and opens group 1', function () {
         signedIn(staffWith(['ViewAny:Contract', 'Create:Contract', 'Update:Contract']));
 
-        Livewire::test(ContractList::class)->callAction('create', ['client_name' => 'Coastal Care Health Pty Ltd', 'name' => 'Coastal Care 2027'])
+        newContract('Coastal Care 2027', 'Coastal Care Health Pty Ltd')
             ->assertRedirect(ContractEditor::getUrl(['contract' => 'coastal-care-2027', 'group' => 'client']));
 
         $made = Contract::query()->where('name', 'Coastal Care 2027')->firstOrFail();
@@ -130,7 +130,7 @@ describe('creating a contract', function () {
         signedIn(staffWith(['ViewAny:Contract', 'Create:Contract']));
         $count = Contract::query()->count();
 
-        Livewire::test(ContractList::class)->callAction('create', ['client_name' => 'Someone', 'name' => 'harbour council'])->assertHasActionErrors(['name']);
+        newContract('harbour council', 'Someone')->assertSet('errors', ['label' => ContractLabel::TAKEN]);
 
         expect(Contract::query()->count())->toBe($count);
     });
@@ -138,6 +138,7 @@ describe('creating a contract', function () {
     it('refuses staff without Create contracts', function () {
         signedIn(staffWith(['ViewAny:Contract']));
 
+        $this->get('/admin/contracts/new')->assertForbidden();
         Livewire::test(ContractList::class)->assertActionHidden('create');
     });
 });

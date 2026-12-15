@@ -118,7 +118,8 @@ class ContractHub extends Page implements HasTable
     public static function registerOldAddress(): void
     {
         Route::get('/contracts/{contract}/hub', static::class)->name('pages.contract-hub-old');
-        Route::get('/contracts/{contract}', static::class)->name('pages.contract-hub-bare');
+        // "new" is the New contract page, so it is never read as a contract address.
+        Route::get('/contracts/{contract}', static::class)->where('contract', '(?!new$)[^/]+')->name('pages.contract-hub-bare');
     }
 
     public function mount(string $contract): void
