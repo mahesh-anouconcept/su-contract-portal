@@ -10,6 +10,8 @@ use App\Branding\ContractBrand;
 use App\Branding\ContractBranding;
 use App\Branding\SignInBrand;
 use App\ContractEngine\Blocks\BlockRegistry;
+use App\ContractEngine\Blocks\ContractProductOptions;
+use App\ContractEngine\Blocks\DecorationBlock;
 use App\ContractEngine\Blocks\InvoiceScheduleBlock;
 use App\ContractEngine\Blocks\StaffDetailsBlock;
 use App\ContractEngine\Blocks\StructureLimitsBlock;
@@ -30,6 +32,7 @@ use App\Enums\ContractStatus;
 use App\Filament\Outcome;
 use App\Filament\Staff\Navigation\SidebarExtras;
 use App\Filament\Staff\Pages\Concerns\ManagesContractAccounts;
+use App\Filament\Staff\Pages\Concerns\ManagesContractProducts;
 use App\Filament\Staff\Pages\Concerns\PublishesContract;
 use App\Filament\Staff\Support\BlockSummary;
 use App\Filament\Staff\Support\ContractArea;
@@ -47,6 +50,7 @@ use Filament\Forms\Components\ColorPicker;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Field;
 use Filament\Forms\Components\Radio;
+use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -86,6 +90,7 @@ use Lunar\Admin\Models\Staff;
 class ContractEditor extends Page
 {
     use ManagesContractAccounts;
+    use ManagesContractProducts;
     use PublishesContract;
 
     /** The newest version number Review and publish saw when it opened (a publish after a newer version is refused). */
@@ -97,7 +102,7 @@ class ContractEditor extends Page
     public const REVIEW = 'review';
 
     /** The groups whose blocks are edited on this page. The others show a summary and a link to the current editor. */
-    private const EDITABLE = [ContractGroup::Client, ContractGroup::Accounts, ContractGroup::People, ContractGroup::Invoicing];
+    private const EDITABLE = [ContractGroup::Client, ContractGroup::Accounts, ContractGroup::People, ContractGroup::Catalogue, ContractGroup::Invoicing];
 
     #[Locked]
     public int $contractId = 0;
@@ -417,6 +422,10 @@ class ContractEditor extends Page
             return $this->accountsComponents();
         }
 
+        if ($group === ContractGroup::Catalogue) {
+            return $this->catalogueComponents();
+        }
+
         if ($group === ContractGroup::People) {
             return $this->peopleComponents();
         }
@@ -497,6 +506,67 @@ class ContractEditor extends Page
                 ->schema([View::make('filament.staff.editor.user-limits')->viewData(fn (): array => ['limits' => app(StructureLimits::class)->usage()])])
                 ->id('card-user-limits')->key('card-user-limits'),
         ];
+    }
+
+    /**
+     * Group 4, as Figma B-07: the products and their prices (live data, applies now) and the decoration rules (a rule block
+     * that autosaves), then the blocks that are not built yet. The price effective date, price history, a category filter and
+     * the product-page note of the frame have no stored setting behind them.
+     *
+     * @return list<Section|View|Group>
+     */
+    private function catalogueComponents(): array
+    {
+        $fields = collect($this->makeLive(app(BlockRegistry::class)->find(ContractPartName::ProductsPrices, 'decoration')->fields(), 'decoration', []))->keyBy(fn ($field) => $field->getName());
+        $reserved = fn (string $title, string $text, string $badge): View => View::make('filament.staff.editor.reserved')->viewData(['title' => $title, 'text' => $text, 'badge' => $badge]);
+
+        return [
+            Section::make('Products and contract prices')
+                ->description('Clients see only these products, at these prices. A price change needs a reason.')
+                ->icon('heroicon-o-tag')
+                ->collapsible()
+                ->afterHeader([View::make('filament.staff.editor.products-actions')->viewData(fn (): array => ['canAdd' => self::permits('Update:ContractProduct')])])
+                ->schema([View::make('filament.staff.products-card')->viewData(fn (): array => $this->productsView())])
+                ->id('card-products')->key('card-products'),
+            $this->blockCard('products_prices', 'decoration', 'heroicon-o-swatch', Group::make([
+                View::make('filament.staff.editor.decoration-table')->viewData(fn (): array => ['rows' => $this->decorationRows()]),
+                Group::make([$fields['decorations'], $fields['applies']])->extraAttributes(['x-show' => 'open', 'x-cloak' => true, 'class' => 'flex flex-col gap-4']),
+                Grid::make(['default' => 1, 'md' => 2])->schema([$fields['lead_time_days'], $fields['no_change_of_mind_returns']]),
+                $reserved('Decoration price and “employer always pays”', 'Charge for decoration and always bill it to the employer.', 'Coming later · B4c'),
+            ])->statePath('decoration')->columnSpanFull()->extraAttributes(['x-data' => '{ open: false }', 'class' => 'flex flex-col gap-4']), summary: fn (): string => count($this->decorationRows()).' products carry a decoration', openText: 'How each product is decorated. Shown on the product page and the packing slip.'),
+            View::make('filament.staff.editor.more-blocks')->viewData(['title' => 'More blocks for this group', 'blocks' => [
+                ['Quantity rules', 'Limit how many of a product each person may order.', 'Coming later · G10'],
+                ['Starter kits', 'A set of items new people get when they join.', 'Coming later · G10'],
+                ['Name personalisation', 'Names embroidered on items, and whether personalised items may be returned.', 'Coming later · G10'],
+                ['Range visibility', 'Show some products only to certain job roles or campuses.', 'Coming later'],
+            ]]),
+        ];
+    }
+
+    /** @return list<array{product: string, decoration: string, position: string, artwork: string, key: int|string}> */
+    private function decorationRows(): array
+    {
+        $data = (array) ($this->data['decoration'] ?? []);
+        $products = app(ContractProductOptions::class)->options();
+        $listed = [];
+
+        foreach ((array) ($data['decorations'] ?? []) as $decoration) {
+            $listed[mb_strtolower((string) ($decoration['name'] ?? ''))] = (array) $decoration;
+        }
+
+        $rows = [];
+
+        foreach ((array) ($data['applies'] ?? []) as $key => $apply) {
+            $found = $listed[mb_strtolower((string) ($apply['decoration'] ?? ''))] ?? [];
+            $rows[$key] = [
+                'product' => $products[(int) ($apply['product_id'] ?? 0)] ?? 'Choose a product',
+                'decoration' => (string) ($apply['decoration'] ?? ''),
+                'position' => DecorationBlock::POSITIONS[$found['position'] ?? ''] ?? '—',
+                'artwork' => (string) ($found['artwork_ref'] ?? ''),
+            ];
+        }
+
+        return $rows;
     }
 
     private function staffSummary(): string
@@ -811,7 +881,7 @@ class ContractEditor extends Page
             ->description($summary === null ? ($openText ?? $block->description()) : fn (): HtmlString => $this->summaryLines($summary(), $openText ?? $block->description()))
             ->icon($icon)
             ->collapsible()
-            ->collapsed(fn (): bool => $type !== 'client_details' && ! isset($this->status[$type]) && $this->blockProblems($part, $type) === [])
+            ->collapsed(fn (): bool => ! in_array($type, ['client_details', 'staff_details', 'decoration'], true) && ! isset($this->status[$type]) && $this->blockProblems($part, $type) === [])
             ->afterHeader([View::make('filament.staff.editor.badges')->viewData(fn (): array => [
                 'required' => $block->required(),
                 'stored' => isset($this->keys[$type]),
@@ -876,7 +946,7 @@ class ContractEditor extends Page
         $out = [];
 
         foreach ($components as $component) {
-            if ($component instanceof Field) {
+            if ($component instanceof Field && ! $component instanceof Repeater) {
                 $name = $component->getName();
                 $component->live(onBlur: $component instanceof TextInput || $component instanceof Textarea);
 
@@ -893,6 +963,9 @@ class ContractEditor extends Page
                 }
 
                 $out[] = $component;
+            } elseif ($component instanceof Repeater) {
+                $component->live();
+                $out[] = $component->schema($this->makeLive($component->getDefaultChildComponents(), $type, $spans, true));
             } elseif ($component instanceof Grid) {
                 $children = $this->makeLive($component->getDefaultChildComponents(), $type, $spans, true);
                 $out[] = $component->schema($children);
@@ -1030,7 +1103,7 @@ class ContractEditor extends Page
         return match ($group) {
             ContractGroup::Accounts => [], // edited in this page now
             ContractGroup::People => [], // edited in this page now
-            ContractGroup::Catalogue => [...(ContractCatalogue::canAccess() ? [['label' => 'Open the catalogue', 'url' => ContractCatalogue::getUrl(['contract' => $slug])]] : []), ...$rules(ContractPartName::ProductsPrices)],
+            ContractGroup::Catalogue => [], // edited in this page now
             ContractGroup::Ordering => [...$rules(ContractPartName::Ordering), ...(AllowanceSetup::canAccess() ? [['label' => 'Open allowances', 'url' => AllowanceSetup::getUrl(['contract' => $slug])]] : [])],
             ContractGroup::Payment => $rules(ContractPartName::Payments),
             ContractGroup::Delivery => $rules(ContractPartName::Delivery),
@@ -1166,6 +1239,7 @@ class ContractEditor extends Page
     {
         return match (true) {
             $type === 'structure_limits' && ! array_key_exists('clients_add_branches', $data) => ['levels' => 2, 'level_names' => ['Head office', 'Branch'], 'clients_add_branches' => false, ...$data],
+            $type === 'decoration' => ['decorations' => [], 'applies' => [], 'lead_time_days' => 0, 'no_change_of_mind_returns' => true, 'employer_always_pays' => false, ...$data],
             $type === 'staff_details' => [...array_fill_keys(array_keys(StaffDetailsBlock::LISTS), []), ...$data],
             $type === 'help_contact' && ! array_key_exists('use_business_details', $data) => [...$data, 'use_business_details' => true],
             // The cycle shows 30 days on a new contract (as ContractDefaults seeds it); the recipient and the terms stay empty.

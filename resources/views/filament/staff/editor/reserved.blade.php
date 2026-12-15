@@ -5,5 +5,5 @@
         <p class="text-sm font-medium leading-5 text-[#344054]">{{ $title }}</p>
         <p class="text-[13px] leading-[18px] text-[#667085]">{{ $text }}</p>
     </div>
-    <x-filament::badge color="gray" icon="heroicon-m-lock-closed" size="sm">Coming later</x-filament::badge>
+    <x-filament::badge color="gray" icon="heroicon-m-lock-closed" size="sm">{{ $badge ?? 'Coming later' }}</x-filament::badge>
 </div>

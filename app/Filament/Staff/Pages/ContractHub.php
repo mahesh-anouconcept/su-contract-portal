@@ -19,6 +19,7 @@ use App\Filament\Outcome;
 use App\Filament\Staff\Hub\OverviewCards;
 use App\Filament\Staff\Navigation\SidebarExtras;
 use App\Filament\Staff\Pages\Concerns\ManagesContractAccounts;
+use App\Filament\Staff\Pages\Concerns\ManagesContractProducts;
 use App\Filament\Staff\Support\ContractArea;
 use App\Lunar\Models\ContractProduct;
 use App\Models\Account;
@@ -71,6 +72,7 @@ class ContractHub extends Page implements HasTable
 {
     use InteractsWithTable;
     use ManagesContractAccounts;
+    use ManagesContractProducts;
 
     #[Locked]
     public int $contractId = 0;
@@ -282,6 +284,11 @@ class ContractHub extends Page implements HasTable
                     View::make('filament.staff.hub.accounts')->viewData(fn (): array => $this->accountsView()),
                     Section::make('Invite or import people')->description('The same card as in the contract editor. Invites wait until the first publish.')->icon('heroicon-o-user-group')
                         ->schema([View::make('filament.staff.people-invite')->viewData(fn (): array => [...$this->peopleView(), 'showList' => false])]),
+                ])->extraAttributes(['class' => 'flex flex-col gap-4']),
+                'catalogue' => Group::make([
+                    Section::make('Products and contract prices')->description('The same card as in the contract editor. A price change needs a reason.')->icon('heroicon-o-tag')
+                        ->schema([View::make('filament.staff.products-card')->viewData(fn (): array => $this->productsView())]),
+                    View::make('filament.staff.hub.links')->viewData(fn (): array => $this->linksView('catalogue')),
                 ])->extraAttributes(['class' => 'flex flex-col gap-4']),
                 'overview' => View::make('filament.staff.hub.overview')->viewData(fn (): array => $this->overviewView()),
                 default => View::make('filament.staff.hub.links')->viewData(fn (): array => $this->linksView($tab)),
