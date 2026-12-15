@@ -49,7 +49,7 @@ it('renders each placeholder disabled, with a Coming later badge, no action and 
     $html = Livewire::test(ContractEditor::class, ['contract' => $this->a->slug])->call('goTo', $group)->html();
     $markup = placeholderMarkup($html, $marker);
 
-    if ($marker !== 'drag-handle-placeholder') {
+    if (! in_array($marker, ['drag-handle-placeholder', 'placeholder-leaver-rule', 'placeholder-fullest-branch'], true)) {
         expect($markup)->toContain('Coming later');
     }
 

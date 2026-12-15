@@ -47,7 +47,7 @@ it('autosaves the payer and the card setting to the draft of this contract only'
     $page = paymentEditor($this->a)->set('data.who_pays.payer_model', 'employer')->assertSet('status.who_pays.state', 'saved')->assertDontSee('Choose who pays. Publish stays blocked until you do.');
     expect(storedPayer($this->a))->toMatchArray(['payer_model' => 'employer', 'card_extras_allowed' => true]);
 
-    $page->set('data.who_pays.card_extras_allowed', false)->assertSet('status.who_pays.state', 'saved');
+    $page->call('toggleCardExtras')->assertSet('status.who_pays.state', 'saved');
     expect(storedPayer($this->a)['card_extras_allowed'])->toBeFalse()->and(storedPayer($this->b))->toBeNull();
 
     paymentEditor($this->b)->assertSeeHtml('data-test="badge-not-chosen"');
@@ -57,7 +57,7 @@ it('refuses an unknown payer, and the card setting before a payer is chosen', fu
     signedIn(builderStaff());
 
     paymentEditor($this->a)->set('data.who_pays.payer_model', 'nobody')->assertSet('status.who_pays.state', 'not_saved');
-    paymentEditor($this->a)->set('data.who_pays.card_extras_allowed', false)->assertSet('status.who_pays.state', 'not_saved');
+    paymentEditor($this->a)->call('toggleCardExtras')->assertSet('status.who_pays.state', 'not_saved');
     expect(storedPayer($this->a))->toBeNull();
 });
 

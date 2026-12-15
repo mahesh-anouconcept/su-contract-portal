@@ -34,6 +34,7 @@ use App\Enums\CheckoutFieldType;
 use App\Enums\ContractGroup;
 use App\Enums\ContractPartName;
 use App\Enums\ContractStatus;
+use App\Enums\DeliveryDestination;
 use App\Enums\FieldFilledBy;
 use App\Enums\FieldShowsOn;
 use App\Filament\Outcome;
@@ -44,6 +45,7 @@ use App\Filament\Staff\Pages\Concerns\ManagesContractProducts;
 use App\Filament\Staff\Pages\Concerns\PublishesContract;
 use App\Filament\Staff\Support\BlockSummary;
 use App\Filament\Staff\Support\ContractArea;
+use App\Models\Account;
 use App\Models\ClientRole;
 use App\Models\Contract;
 use App\Models\ContractPart;
@@ -62,7 +64,6 @@ use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Panel;
@@ -120,7 +121,7 @@ class ContractEditor extends Page
         'others' => ['Only admins order, for others', 'People cannot order for themselves. Admins place every order.'],
     ];
 
-    private const EDITABLE = [ContractGroup::Client, ContractGroup::Accounts, ContractGroup::People, ContractGroup::Catalogue, ContractGroup::Ordering, ContractGroup::Payment, ContractGroup::Invoicing];
+    private const EDITABLE = [ContractGroup::Client, ContractGroup::Accounts, ContractGroup::People, ContractGroup::Catalogue, ContractGroup::Ordering, ContractGroup::Payment, ContractGroup::Delivery, ContractGroup::Invoicing];
 
     #[Locked]
     public int $contractId = 0;
@@ -446,6 +447,10 @@ class ContractEditor extends Page
             return $this->accountsComponents();
         }
 
+        if ($group === ContractGroup::Delivery) {
+            return $this->deliveryComponents();
+        }
+
         if ($group === ContractGroup::Payment) {
             return $this->paymentComponents();
         }
@@ -518,11 +523,11 @@ class ContractEditor extends Page
                     'values' => array_values(array_filter((array) ($this->data['staff_details'][$list] ?? []), 'is_string')),
                 ]),
                 Group::make([$fields[$i]])->extraAttributes(['x-show' => 'open', 'x-cloak' => true]),
-            ])->extraAttributes(['x-data' => '{ open: false }']);
+            ])->extraAttributes(['x-data' => '{ open: false }', 'class' => 'gap-0']);
         }
 
         return [
-            $this->blockCard('people_accounts', 'staff_details', 'heroicon-o-list-bullet', Group::make($rows)->statePath('staff_details')->columnSpanFull(), summary: fn (): string => $this->staffSummary(), openText: 'Shown on invites, imports and people lists, and used by allowance rules and reports.'),
+            $this->blockCard('people_accounts', 'staff_details', 'heroicon-o-list-bullet', Group::make($rows)->statePath('staff_details')->columnSpanFull()->extraAttributes(['class' => 'gap-0']), summary: fn (): string => $this->staffSummary(), openText: 'Shown on invites, imports and people lists, and used by allowance rules and reports.'),
             Section::make('Invite or import people')
                 ->description('Add people one by one or from a spreadsheet. Invites wait until the first publish.')
                 ->icon('heroicon-o-user-group')
@@ -611,11 +616,95 @@ class ContractEditor extends Page
             ])->columnSpanFull(), summary: fn (): string => WhoPaysBlock::MODELS[$this->data['who_pays']['payer_model'] ?? ''] ?? 'Not chosen', openText: 'Required. Decides the payer for each line at checkout.', headerBefore: [View::make('filament.staff.editor.not-chosen')->viewData(fn (): array => ['chosen' => $chosen()])])
                 ->extraAttributes(fn (): array => $chosen() ? [] : ['class' => 'ring-1 ring-[#d92d20]']),
             $this->blockCard('payments', 'who_pays', 'heroicon-o-credit-card', Group::make([
-                ...$this->makeLive([Toggle::make('card_extras_allowed')->label('Allow card payments for extras')->helperText('Uses Stripe at checkout.')], 'who_pays', []),
+                View::make('filament.staff.editor.card-extras-toggle')->viewData(fn (): array => ['on' => (bool) ($this->data['who_pays']['card_extras_allowed'] ?? true)]),
                 View::make('filament.staff.editor.note')->viewData(['text' => 'No effect until you choose who pays. With “The person pays by card”, every line is already paid by card.', 'tone' => 'warning']),
             ])->statePath('who_pays')->columnSpanFull()->extraAttributes(['class' => 'flex flex-col gap-3']), summary: fn (): string => ($this->data['who_pays']['card_extras_allowed'] ?? true) ? 'Card payments for extras allowed' : 'Card payments for extras not allowed', openText: 'Let people pay by card for anything their allowance or the employer does not cover.', title: 'Card for extras', id: 'card-card-extras', required: false),
             View::make('filament.staff.editor.note')->viewData(['text' => 'On a live contract, a change of payer applies to the next checkout. Earlier orders keep the payer they were placed with, and refunds go back to that payer. Allowance balances stay.']),
         ];
+    }
+
+    /**
+     * Group 7, as Figma B-10: the delivery choices (a required rule block) and the account addresses (live data, read here;
+     * the addresses are edited on each account). "Head office" as a default and the freight block have no stored setting
+     * yet, so they are placeholders.
+     *
+     * @return list<Section|View>
+     */
+    private function deliveryComponents(): array
+    {
+        return [
+            $this->blockCard('delivery', 'delivery', 'heroicon-o-truck', Group::make([
+                View::make('filament.staff.editor.delivery-choices')->viewData(fn (): array => $this->deliveryChoicesView()),
+            ])->columnSpanFull(), summary: fn (): string => (in_array('person', (array) ($this->data['delivery']['destinations'] ?? []), true) ? 'Home delivery on' : 'Home delivery off').' · default '.mb_strtolower(DeliveryDestination::tryFrom((string) ($this->data['delivery']['default_destination'] ?? ''))?->label() ?? ''), openText: 'Where orders may go, and which address is chosen first.', title: 'Delivery choices and default'),
+            Section::make('Account and campus addresses')
+                ->description('Edit an address on its account in Accounts and access.')
+                ->icon('heroicon-o-map-pin')
+                ->collapsible()
+                ->afterHeader([View::make('filament.staff.editor.applies-now')])
+                ->schema([View::make('filament.staff.editor.delivery-addresses')->viewData(fn (): array => ['rows' => $this->deliveryAddressRows()])])
+                ->id('card-delivery-addresses')->key('card-delivery-addresses'),
+            View::make('filament.staff.editor.reserved')->viewData(['title' => 'Freight', 'text' => 'Freight charges and rules for this contract.', 'badge' => 'Coming later · B4c']),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function deliveryChoicesView(): array
+    {
+        $accounts = self::permits(AccountsPage::VIEW_PERMISSION) ? Account::query()->whereNotNull('parent_id')->whereNotNull('address_line_one')->orderBy('name')->first() : null;
+
+        return [
+            'home' => in_array('person', (array) ($this->data['delivery']['destinations'] ?? []), true),
+            'campus' => $accounts?->name ?? 'Your campus',
+            'campusAddress' => $accounts === null ? 'Campus address on file' : collect([$accounts->address_line_one, $accounts->address_suburb, $accounts->address_state?->value, $accounts->address_postcode])->filter()->implode(', '),
+        ];
+    }
+
+    /** @return list<array{account: string, address: string, used: string}> */
+    private function deliveryAddressRows(): array
+    {
+        if (! self::permits(AccountsPage::VIEW_PERMISSION)) {
+            return [];
+        }
+
+        $people = Membership::query()->where('is_recipient', false)->whereNull('left_on')->whereNull('deactivated_at')->pluck('account_id')->countBy();
+
+        return Account::query()->get()->sortBy([fn (Account $a, Account $b): int => ($a->parent_id !== null) <=> ($b->parent_id !== null), 'name'])->map(fn (Account $account): array => [
+            'account' => $account->name,
+            'address' => $account->hasAddress() ? collect([$account->address_line_one, $account->address_suburb, $account->address_state?->value, $account->address_postcode])->filter()->implode(', ') : 'No address yet',
+            'used' => match (true) {
+                $account->parent_id === null => 'Head office people',
+                (bool) $account->is_sub_agent => 'Sub-agent',
+                default => ($people[$account->id] ?? 0).' '.(($people[$account->id] ?? 0) === 1 ? 'person' : 'people'),
+            },
+        ])->all();
+    }
+
+    /** "Allow home delivery": adds or removes the person's own address from the places orders may go, saved to the draft at once. */
+    public function setHomeDelivery(bool $on): void
+    {
+        abort_unless($this->group === ContractGroup::Delivery->value, 404);
+        $this->enterContract();
+        $places = array_values(array_diff((array) ($this->data['delivery']['destinations'] ?? ['branch']), ['person']));
+        $default = (string) ($this->data['delivery']['default_destination'] ?? 'branch');
+
+        if ($on) {
+            $places[] = 'person';
+        } elseif ($default === 'person') {
+            $default = 'branch';
+            $places = array_values(array_unique([...$places, 'branch']));
+        }
+
+        $this->data['delivery'] = ['destinations' => $places === [] ? ['branch'] : $places, 'default_destination' => $on || $default !== 'person' ? $default : 'branch'];
+        $this->autosave('delivery');
+    }
+
+    /** The card-for-extras switch: saved to the draft at once, like every rule block. */
+    public function toggleCardExtras(): void
+    {
+        abort_unless($this->group === ContractGroup::Payment->value, 404);
+        $this->enterContract();
+        $this->data['who_pays']['card_extras_allowed'] = ! ($this->data['who_pays']['card_extras_allowed'] ?? true);
+        $this->autosave('who_pays');
     }
 
     /** @return array<string, array{string, string}> the "Who pays" cards: stored value => title and description */
@@ -1118,7 +1207,7 @@ class ContractEditor extends Page
             ->description($summary === null ? ($openText ?? $block->description()) : fn (): HtmlString => $this->summaryLines($summary(), $openText ?? $block->description()))
             ->icon($icon)
             ->collapsible()
-            ->collapsed(fn (): bool => ! in_array($type, ['client_details', 'staff_details', 'decoration', 'who_can_order', 'approval', 'allowance', 'custom_fields', 'who_pays'], true) && ! isset($this->status[$type]) && $this->blockProblems($part, $type) === [])
+            ->collapsed(fn (): bool => ! in_array($type, ['client_details', 'staff_details', 'decoration', 'who_can_order', 'approval', 'allowance', 'custom_fields', 'who_pays', 'delivery'], true) && ! isset($this->status[$type]) && $this->blockProblems($part, $type) === [])
             ->afterHeader([...$headerBefore, View::make('filament.staff.editor.badges')->viewData(fn (): array => [
                 'required' => $required ?? $block->required(),
                 'stored' => isset($this->keys[$type]),
@@ -1343,7 +1432,7 @@ class ContractEditor extends Page
             ContractGroup::Catalogue => [], // edited in this page now
             ContractGroup::Ordering => [], // edited in this page now
             ContractGroup::Payment => [], // edited in this page now
-            ContractGroup::Delivery => $rules(ContractPartName::Delivery),
+            ContractGroup::Delivery => [], // edited in this page now
             ContractGroup::Returns => $rules(ContractPartName::Returns),
             ContractGroup::Invoicing => $rules(ContractPartName::Invoices),
             ContractGroup::Client => [],
@@ -1476,6 +1565,7 @@ class ContractEditor extends Page
     {
         return match (true) {
             $type === 'structure_limits' && ! array_key_exists('clients_add_branches', $data) => ['levels' => 2, 'level_names' => ['Head office', 'Branch'], 'clients_add_branches' => false, ...$data],
+            $type === 'delivery' => ['destinations' => ['branch'], 'default_destination' => 'branch', ...$data],
             $type === 'who_pays' => ['card_extras_allowed' => true, ...$data],
             $type === 'who_can_order' => ['who_orders' => 'both', 'order_edit_hours' => 24, ...$data],
             $type === 'approval' => ['mode' => 'over_allocation_only', 'over_allocation_approver' => 'su', 'expiry_days' => 14, ...$data],
