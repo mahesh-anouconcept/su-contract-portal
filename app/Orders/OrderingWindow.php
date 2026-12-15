@@ -133,7 +133,7 @@ final class OrderingWindow
         $found = $this->context->run($contract, function () use ($now): array {
             $live = app(ContractVersions::class)->live($now);
 
-            return ['live' => $live, 'opens' => $live === null ? ContractVersion::query()->orderBy('number')->first()?->effective_from->setTimezone(TimeWindows::ZONE)->toImmutable() : null];
+            return ['live' => $live, 'opens' => $live === null ? ContractVersion::query()->orderBy('number')->first()?->startsAt()->setTimezone(TimeWindows::ZONE) : null];
         });
 
         return $now === null ? $this->memo[$key] = $found : $found;

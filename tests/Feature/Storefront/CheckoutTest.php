@@ -219,13 +219,24 @@ describe('refusals change nothing', function () {
             ->and(Cart::query()->whereNull('completed_at')->count())->toBe(1);
     });
 
-    it('refuses a contract that has not started', function () {
+    it('refuses a contract whose first version has not started, and says when it opens', function () {
         $w = shopWorld();
         stockCart($w['eastUser'], $w['tops'], 1);
+        $opens = now('Australia/Sydney')->format('d/m/Y'); // the first version started today (Sydney)
         $this->travelTo(now()->subDays(2));
         $before = checkoutData();
 
-        expect(fn () => app(Checkout::class)->place($w['eastUser']->id, 'branch:'.$w['east']->id, [], ($this->key)()))->toThrow(ContractRulesRefused::class, 'isn’t ready')
+        expect(fn () => app(Checkout::class)->place($w['eastUser']->id, 'branch:'.$w['east']->id, [], ($this->key)()))->toThrow(OrderRefused::class, "Ordering opens on {$opens}")
+            ->and(checkoutData())->toBe($before);
+    });
+
+    it('refuses a contract that was never published: nobody holds any permission before the first version', function () {
+        $w = shopWorld(publish: false);
+        $before = checkoutData();
+
+        // The cart refuses first, and a direct checkout call is refused too.
+        expect(fn () => stockCart($w['eastUser'], $w['tops'], 1))->toThrow(AuthorizationException::class)
+            ->and(fn () => app(Checkout::class)->place($w['eastUser']->id, 'branch:'.$w['east']->id, [], ($this->key)()))->toThrow(AuthorizationException::class)
             ->and(checkoutData())->toBe($before);
     });
 });

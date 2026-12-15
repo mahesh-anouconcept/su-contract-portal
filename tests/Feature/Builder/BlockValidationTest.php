@@ -284,7 +284,9 @@ it('refuses to change an archived contract, and lets an ended one be drafted for
     $this->contract->forceFill(['status' => ContractStatus::Ended])->save();
     $saved = saveBuilderPart('returns', builderBlocks()['returns'], $this->by);
 
-    expect(ContractPart::query()->where('part', 'returns')->first()->blocks)->toBe($saved->blocks)->not->toBe([]);
+    // The stored JSON may order a block's keys differently (jsonb), so compare the part and the block's type and data, not the arrays.
+    $stored = ContractPart::query()->where('part', 'returns')->firstOrFail()->blocks;
+    expect($stored)->toHaveCount(count($saved->blocks))->and($stored[0]['type'])->toBe($saved->blocks[0]['type'])->and($stored[0]['data'])->toEqual($saved->blocks[0]['data']);
 });
 
 describe('approval block', function () {

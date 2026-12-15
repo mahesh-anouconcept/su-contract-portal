@@ -226,8 +226,6 @@ describe('dates come from the live version', function () {
 
 describe('ordering', function () {
     it('opens on the first version’s day: before it people can sign in but not order', function () {
-        // effective_from is a timestamptz column: read it back in UTC, as production does, whatever this machine's database zone is.
-        DB::statement("set time zone 'UTC'");
         $new = Contract::factory()->create(['name' => 'Opens later']);
         inContract($new, fn () => publishContractVersion(on: '2026-12-15'));
         app(ContractContext::class)->set($new->fresh());
