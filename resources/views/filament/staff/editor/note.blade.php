@@ -1,0 +1,1 @@
+<p class="flex items-center gap-2 rounded-lg bg-[#eef4ff] px-3.5 py-2.5 text-[13px] leading-[18px] text-[#2451c2]" data-test="editor-note"><x-filament::icon icon="heroicon-o-information-circle" class="size-4 shrink-0" />{{ $text }}</p>

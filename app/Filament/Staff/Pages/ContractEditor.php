@@ -2,6 +2,7 @@
 
 namespace App\Filament\Staff\Pages;
 
+use App\Allowances\StaffActor;
 use App\Auth\ClientInvitations;
 use App\Auth\ClientPermissions;
 use App\Auth\PanelAccess;
@@ -9,12 +10,15 @@ use App\Auth\StaffContracts;
 use App\Branding\ContractBrand;
 use App\Branding\ContractBranding;
 use App\Branding\SignInBrand;
+use App\ContractEngine\Blocks\AllowanceBlock;
+use App\ContractEngine\Blocks\ApprovalBlock;
 use App\ContractEngine\Blocks\BlockRegistry;
 use App\ContractEngine\Blocks\ContractProductOptions;
 use App\ContractEngine\Blocks\DecorationBlock;
 use App\ContractEngine\Blocks\InvoiceScheduleBlock;
 use App\ContractEngine\Blocks\StaffDetailsBlock;
 use App\ContractEngine\Blocks\StructureLimitsBlock;
+use App\ContractEngine\Blocks\WhoCanOrderBlock;
 use App\ContractEngine\ContractBlockChanged;
 use App\ContractEngine\ContractGroups;
 use App\ContractEngine\ContractLabel;
@@ -32,6 +36,7 @@ use App\Enums\ContractStatus;
 use App\Filament\Outcome;
 use App\Filament\Staff\Navigation\SidebarExtras;
 use App\Filament\Staff\Pages\Concerns\ManagesContractAccounts;
+use App\Filament\Staff\Pages\Concerns\ManagesContractAllowanceGroups;
 use App\Filament\Staff\Pages\Concerns\ManagesContractProducts;
 use App\Filament\Staff\Pages\Concerns\PublishesContract;
 use App\Filament\Staff\Support\BlockSummary;
@@ -90,6 +95,7 @@ use Lunar\Admin\Models\Staff;
 class ContractEditor extends Page
 {
     use ManagesContractAccounts;
+    use ManagesContractAllowanceGroups;
     use ManagesContractProducts;
     use PublishesContract;
 
@@ -102,7 +108,7 @@ class ContractEditor extends Page
     public const REVIEW = 'review';
 
     /** The groups whose blocks are edited on this page. The others show a summary and a link to the current editor. */
-    private const EDITABLE = [ContractGroup::Client, ContractGroup::Accounts, ContractGroup::People, ContractGroup::Catalogue, ContractGroup::Invoicing];
+    private const EDITABLE = [ContractGroup::Client, ContractGroup::Accounts, ContractGroup::People, ContractGroup::Catalogue, ContractGroup::Ordering, ContractGroup::Invoicing];
 
     #[Locked]
     public int $contractId = 0;
@@ -422,6 +428,10 @@ class ContractEditor extends Page
             return $this->accountsComponents();
         }
 
+        if ($group === ContractGroup::Ordering) {
+            return $this->orderingComponents();
+        }
+
         if ($group === ContractGroup::Catalogue) {
             return $this->catalogueComponents();
         }
@@ -505,6 +515,41 @@ class ContractEditor extends Page
                 ->afterHeader([View::make('filament.staff.editor.read-only')])
                 ->schema([View::make('filament.staff.editor.user-limits')->viewData(fn (): array => ['limits' => app(StructureLimits::class)->usage()])])
                 ->id('card-user-limits')->key('card-user-limits'),
+        ];
+    }
+
+    /**
+     * Group 5, as Figma B-08: who can order, approvals and the allowance terms (rule blocks that autosave), the allowance
+     * groups and entitlements (live data, applies now), the checkout fields (a rule block) and what is not built yet. The
+     * frame's dollar amounts, its "starts at the next reset or now" choice and the default PO field have no stored setting:
+     * allowances are item counts, and a change applies from the version that holds it.
+     *
+     * @return list<Section|View>
+     */
+    private function orderingComponents(): array
+    {
+        $reserved = fn (string $title, string $text): View => View::make('filament.staff.editor.reserved')->viewData(['title' => $title, 'text' => $text]);
+
+        return [
+            $this->blockCard('ordering', 'who_can_order', 'heroicon-o-user', Group::make($this->liveFields('ordering', 'who_can_order')), summary: fn (): string => WhoCanOrderBlock::OPTIONS[$this->data['who_can_order']['who_orders'] ?? 'both'] ?? '', openText: 'Who may place orders, and for whom.'),
+            $this->blockCard('ordering', 'approval', 'heroicon-o-check-circle', Group::make($this->liveFields('ordering', 'approval')), summary: fn (): string => ApprovalBlock::MODES[$this->data['approval']['mode'] ?? 'over_allocation_only'] ?? '', openText: 'Which orders wait for a yes before they are sent.', title: 'Approvals'),
+            $this->blockCard('ordering', 'allowance', 'heroicon-o-calendar', Group::make([
+                ...$this->liveFields('ordering', 'allowance'),
+                View::make('filament.staff.editor.note')->viewData(['text' => 'A change to these terms applies once, when its version starts. Money already reserved for orders never moves.']),
+            ]), summary: fn (): string => (AllowanceBlock::PERIODS[(int) ($this->data['allowance']['period_months'] ?? 12)] ?? '').' · resets '.(($this->data['allowance']['reset_basis'] ?? 'anniversary') === 'fixed_date' ? 'on a fixed date' : 'on each start anniversary'), openText: 'How allowance periods work. Used by the allowance model and the employer model.', title: 'Allowance terms'),
+            Section::make('Allowance groups and entitlements')
+                ->description('Who gets what. Amounts are live data and change with Apply.')
+                ->icon('heroicon-o-currency-dollar')
+                ->collapsible()
+                ->afterHeader([View::make('filament.staff.editor.entitlements-actions')->viewData(fn (): array => ['canSet' => self::permits(StaffActor::SET_UP)])])
+                ->schema([
+                    View::make('filament.staff.editor.entitlements')->viewData(fn (): array => $this->entitlementsView()),
+                    $reserved('Replacement period per group', 'Let each allowance group have its own replacement period.'),
+                    $reserved('Open allowances for existing people', 'When a group is added to a live contract, open accounts for people already there.'),
+                ])
+                ->id('card-entitlements')->key('card-entitlements'),
+            $this->blockCard('ordering', 'custom_fields', 'heroicon-o-pencil', Group::make($this->liveFields('ordering', 'custom_fields')), summary: fn (): string => count((array) ($this->data['custom_fields']['fields'] ?? [])).' fields', openText: 'What people fill in when they order.', title: 'Checkout fields'),
+            $reserved('Notifications', 'Choose who gets which emails for this contract.'),
         ];
     }
 
@@ -881,7 +926,7 @@ class ContractEditor extends Page
             ->description($summary === null ? ($openText ?? $block->description()) : fn (): HtmlString => $this->summaryLines($summary(), $openText ?? $block->description()))
             ->icon($icon)
             ->collapsible()
-            ->collapsed(fn (): bool => ! in_array($type, ['client_details', 'staff_details', 'decoration'], true) && ! isset($this->status[$type]) && $this->blockProblems($part, $type) === [])
+            ->collapsed(fn (): bool => ! in_array($type, ['client_details', 'staff_details', 'decoration', 'who_can_order', 'approval', 'allowance', 'custom_fields'], true) && ! isset($this->status[$type]) && $this->blockProblems($part, $type) === [])
             ->afterHeader([View::make('filament.staff.editor.badges')->viewData(fn (): array => [
                 'required' => $block->required(),
                 'stored' => isset($this->keys[$type]),
@@ -1104,7 +1149,7 @@ class ContractEditor extends Page
             ContractGroup::Accounts => [], // edited in this page now
             ContractGroup::People => [], // edited in this page now
             ContractGroup::Catalogue => [], // edited in this page now
-            ContractGroup::Ordering => [...$rules(ContractPartName::Ordering), ...(AllowanceSetup::canAccess() ? [['label' => 'Open allowances', 'url' => AllowanceSetup::getUrl(['contract' => $slug])]] : [])],
+            ContractGroup::Ordering => [], // edited in this page now
             ContractGroup::Payment => $rules(ContractPartName::Payments),
             ContractGroup::Delivery => $rules(ContractPartName::Delivery),
             ContractGroup::Returns => $rules(ContractPartName::Returns),
@@ -1239,6 +1284,10 @@ class ContractEditor extends Page
     {
         return match (true) {
             $type === 'structure_limits' && ! array_key_exists('clients_add_branches', $data) => ['levels' => 2, 'level_names' => ['Head office', 'Branch'], 'clients_add_branches' => false, ...$data],
+            $type === 'who_can_order' => ['who_orders' => 'both', 'order_edit_hours' => 24, ...$data],
+            $type === 'approval' => ['mode' => 'over_allocation_only', 'over_allocation_approver' => 'su', 'expiry_days' => 14, ...$data],
+            $type === 'allowance' => ['period_months' => 12, 'reset_basis' => 'anniversary', 'cover_days' => 60, ...$data],
+            $type === 'custom_fields' => ['fields' => [], ...$data],
             $type === 'decoration' => ['decorations' => [], 'applies' => [], 'lead_time_days' => 0, 'no_change_of_mind_returns' => true, 'employer_always_pays' => false, ...$data],
             $type === 'staff_details' => [...array_fill_keys(array_keys(StaffDetailsBlock::LISTS), []), ...$data],
             $type === 'help_contact' && ! array_key_exists('use_business_details', $data) => [...$data, 'use_business_details' => true],
