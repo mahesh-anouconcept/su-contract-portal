@@ -94,4 +94,16 @@ enum ContractGroup: string
     {
         return $this->number() === 1 ? null : self::cases()[$this->number() - 2];
     }
+
+    /** The group that holds a part's blocks (the first, when two groups share a part). */
+    public static function forPart(ContractPartName $part): self
+    {
+        foreach (self::cases() as $group) {
+            if (array_key_exists($part->value, $group->blocks())) {
+                return $group;
+            }
+        }
+
+        return self::Client;
+    }
 }

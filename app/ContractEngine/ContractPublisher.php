@@ -95,10 +95,10 @@ final class ContractPublisher
      *
      * @throws ContractRulesRefused
      */
-    public function publish(string $effectiveOn, AllowanceMode $allowanceMode, Staff $by, string $seen): ContractVersion
+    public function publish(string $effectiveOn, AllowanceMode $allowanceMode, Staff $by, string $seen, ?int $seenVersion = null): ContractVersion
     {
         $endedNow = false;
-        $version = DB::transaction(function () use ($effectiveOn, $allowanceMode, $by, $seen, &$endedNow): ContractVersion {
+        $version = DB::transaction(function () use ($effectiveOn, $allowanceMode, $by, $seen, $seenVersion, &$endedNow): ContractVersion {
             StaffActor::require($by, ContractVersions::PUBLISH_PERMISSION);
             $contract = Contract::query()->whereKey($this->context->id())->lockForWrite()->firstOrFail();
 
@@ -109,6 +109,11 @@ final class ContractPublisher
 
             if (! hash_equals($this->contractParts->stateToken(), $seen)) {
                 throw new ContractRulesRefused('Someone changed this contract after you opened the dialog. Reload, check it again, then publish.');
+            }
+
+            // Review and publish also records the newest version number it saw: a version published since then refuses the publish.
+            if ($seenVersion !== null && (int) ContractVersion::query()->max('number') !== $seenVersion) {
+                throw new ContractRulesRefused('Someone changed this contract. Reload to see their change.');
             }
 
             if ($this->missing() !== []) {

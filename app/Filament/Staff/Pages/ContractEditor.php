@@ -12,22 +12,31 @@ use App\ContractEngine\Blocks\InvoiceScheduleBlock;
 use App\ContractEngine\ContractBlockChanged;
 use App\ContractEngine\ContractGroups;
 use App\ContractEngine\ContractLabel;
+use App\ContractEngine\ContractLifecycle;
 use App\ContractEngine\ContractParts;
+use App\ContractEngine\ContractReview;
 use App\ContractEngine\ContractRulesRefused;
 use App\ContractEngine\ContractVersions;
+use App\ContractEngine\TimeWindows;
+use App\Enums\AllowanceMode;
 use App\Enums\ContractGroup;
 use App\Enums\ContractPartName;
+use App\Enums\ContractStatus;
 use App\Filament\Outcome;
+use App\Filament\Staff\Pages\Concerns\PublishesContract;
 use App\Filament\Staff\Support\BlockSummary;
 use App\Filament\Staff\Support\ContractArea;
 use App\Models\Contract;
 use App\Models\ContractPart;
 use App\Models\ContractVersion;
 use App\Support\ContractContext;
+use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\ColorPicker;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Field;
+use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -65,6 +74,12 @@ use Lunar\Admin\Models\Staff;
  */
 class ContractEditor extends Page
 {
+    use PublishesContract;
+
+    /** The newest version number Review and publish saw when it opened (a publish after a newer version is refused). */
+    #[Locked]
+    public int $publishSeenVersion = 0;
+
     use WithFileUploads;
 
     public const REVIEW = 'review';
@@ -228,6 +243,25 @@ class ContractEditor extends Page
         $this->group = $this->validGroup($group, ContractGroup::Client->value);
         $this->tab = $this->validTab($tab);
         session([$this->sessionKey() => $this->group]);
+
+        if ($this->group === self::REVIEW) {
+            $this->openReview();
+        }
+    }
+
+    /** Review and publish opens: record what every part and the version list hold now, and default the start date to today (Sydney). */
+    private function openReview(): void
+    {
+        $this->publishSeen = app(ContractParts::class)->stateToken();
+        $this->publishSeenVersion = app(ContractReview::class)->nextNumber() - 1;
+        $this->data['publish'] = ['on' => now(TimeWindows::ZONE)->toDateString(), 'mode' => AllowanceMode::NextReset->value];
+        $this->formSchema()->fill($this->data);
+    }
+
+    /** After a publish: show the new state (the draft is live now). */
+    protected function afterPublished(): void
+    {
+        $this->openReview();
     }
 
     public function setTab(string $tab): void
@@ -310,7 +344,7 @@ class ContractEditor extends Page
     private function formComponents(): array
     {
         if ($this->group === self::REVIEW) {
-            return [View::make('filament.staff.editor.review')->viewData(fn (): array => ['items' => $this->reviewItems()])];
+            return $this->reviewComponents();
         }
 
         $group = ContractGroup::tryFrom($this->group);
@@ -776,18 +810,75 @@ class ContractEditor extends Page
         };
     }
 
-    /** @return list<array{group: string, label: string, reason: string}> */
-    private function reviewItems(): array
+    /**
+     * Review and publish (Figma B-14, B-15): the checklist and the contract in plain words on the left; the spend-safety
+     * warning, a scheduled version that a publish would replace, the start date and Publish on the right.
+     *
+     * @return list<Grid>
+     */
+    private function reviewComponents(): array
     {
-        $items = [];
+        $review = app(ContractReview::class);
+        $name = $this->contract()->client_name ?? $this->contract()->name;
 
-        foreach (app(ContractGroups::class)->all() as $value => $state) {
-            foreach ($state['items'] as $item) {
-                $items[] = ['group' => $value, 'label' => ContractGroup::from($value)->label(), 'reason' => $item['reason']];
-            }
-        }
+        return [Grid::make(['default' => 1, 'xl' => 3])->schema([
+            Group::make([
+                View::make('filament.staff.editor.review')->viewData(fn (): array => ['checklist' => $review->checklist(), 'toFix' => $this->toFix()]),
+                View::make('filament.staff.editor.review-words')->viewData(fn (): array => ['lines' => $review->words($name)]),
+            ])->columnSpan(['xl' => 2]),
+            Group::make([
+                View::make('filament.staff.editor.review-warnings')->viewData(fn (): array => [
+                    'spend' => $review->spendUnlimited(),
+                    'scheduled' => $review->scheduled()?->effective_from->timezone(TimeWindows::ZONE)->format('d/m/Y'),
+                ]),
+                Section::make('When it starts')->description(fn (): string => 'Version '.app(ContractReview::class)->nextNumber())->icon('heroicon-o-calendar')->statePath('publish')->schema([
+                    DatePicker::make('on')->label('Effective date')->native(false)->required()->live()->minDate(now(TimeWindows::ZONE)->startOfDay())
+                        ->helperText('Today or later, Sydney time. It starts at midnight. A later date schedules this version; only one can wait at a time.'),
+                    Radio::make('mode')->label('Allowance changes')->options(AllowanceMode::options())->required()
+                        ->helperText('“Apply now” changes balances when this version starts; otherwise at each person’s next reset.'),
+                    View::make('filament.staff.editor.review-on-publish')->viewData(fn (): array => ['invites' => $review->invitesToSend(), 'client' => $name, 'number' => $review->nextNumber()]),
+                    View::make('filament.staff.editor.review-publish'),
+                    View::make('filament.staff.editor.review-stale'),
+                ]),
+            ])->columnSpan(['xl' => 1]),
+        ])];
+    }
 
-        return $items;
+    /** How many things still stop a publish. */
+    private function toFix(): int
+    {
+        return array_sum(array_map(fn (array $state): int => count($state['items']), app(ContractGroups::class)->all()));
+    }
+
+    /** "Publish version N": asks to confirm (naming a scheduled version it replaces), and for a fresh code when the draft ends the contract sooner. */
+    public function publishVersionAction(): Action
+    {
+        $on = fn (): string => (string) ($this->data['publish']['on'] ?? now(TimeWindows::ZONE)->toDateString());
+
+        return Action::make('publishVersion')
+            ->label(fn (): string => 'Publish version '.app(ContractReview::class)->nextNumber())
+            ->icon('heroicon-m-paper-airplane')
+            ->visible(fn (): bool => self::permits(ContractVersions::PUBLISH_PERMISSION) && $this->contract()->status !== ContractStatus::Archived)
+            ->authorize(fn (): bool => self::permits(ContractVersions::PUBLISH_PERMISSION))
+            ->disabled(fn (): bool => $this->toFix() > 0)
+            ->extraAttributes(['class' => 'w-full'])
+            ->requiresConfirmation()
+            ->modalHeading(fn (): string => 'Publish version '.app(ContractReview::class)->nextNumber().'?')
+            ->modalDescription(function () use ($on): string {
+                $scheduled = app(ContractReview::class)->scheduled();
+                $replaces = $scheduled === null ? '' : 'Publishing now replaces the version scheduled for '.$scheduled->effective_from->timezone(TimeWindows::ZONE)->format('d/m/Y').'. ';
+
+                return $replaces.'This version starts on '.CarbonImmutable::parse($on())->format('d/m/Y').'. Orders keep the version they were placed under.';
+            })
+            ->schema([Outcome::codeField(fn (): bool => $this->draftMovesEndEarlier() || ($this->publishReopens($on()) && app(ContractLifecycle::class)->reopenNeedsEndCode($this->contract())))])
+            ->action(function (array $data) use ($on): void {
+                abort_unless(self::permits(ContractVersions::PUBLISH_PERMISSION), 403);
+                $mode = AllowanceMode::tryFrom((string) ($this->data['publish']['mode'] ?? '')) ?? abort(422);
+                $effective = CarbonImmutable::parse($on(), TimeWindows::ZONE);
+                abort_if($effective->lt(now(TimeWindows::ZONE)->startOfDay()), 422);
+
+                $this->runPublish($effective->toDateString(), $mode, $data['code'] ?? null, $this->publishSeenVersion);
+            });
     }
 
     private function partOf(ContractGroup $group, string $type): ?ContractPartName

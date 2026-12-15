@@ -324,7 +324,7 @@ describe('plain text only', function () {
 });
 
 describe('check and publish', function () {
-    it('lists what is missing in plain words, each linking to its tab, and offers no publish button', function () {
+    it('lists what is missing in plain words, each linking to its editor group, and offers no publish button', function () {
         $by = builderStaff();
         signedIn($by);
         app(ContractContext::class)->set($this->a);
@@ -335,7 +335,7 @@ describe('check and publish', function () {
 
         $page->assertMountedActionModalSee('can’t go live yet')
             ->assertMountedActionModalSee('A contract can’t go live without a returns rule.')
-            ->assertMountedActionModalSeeHtml('tab=returns')
+            ->assertMountedActionModalSeeHtml('/edit?group=returns')
             ->assertMountedActionModalDontSee('Starts on');
     });
 
