@@ -5,6 +5,7 @@ namespace App\Lunar\Models;
 use App\Lunar\Staff\StockWrites;
 use App\Models\Concerns\AuditedWrites;
 use Database\Factories\CatalogueProductVariantFactory;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Lunar\Admin\Models\Staff;
 use Lunar\FieldTypes\Number;
@@ -19,7 +20,7 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * column: 'in_stock' tracks it, 'always' leaves it to the warehouse, the default) and whether the
  * size is withdrawn (`unavailable_at`). A warehouse-held variant is never refused for its stock count.
  *
- * @property \Illuminate\Support\Carbon|null $unavailable_at
+ * @property Carbon|null $unavailable_at
  */
 final class ProductVariant extends LunarProductVariant implements AuditableContract
 {

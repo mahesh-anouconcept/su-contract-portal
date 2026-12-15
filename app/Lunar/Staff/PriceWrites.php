@@ -32,9 +32,9 @@ final class PriceWrites
         $clean = $this->validated(['cents' => $cents], ['cents' => ['required', 'integer', 'min:1', 'max:'.self::MAX_CENTS]]);
 
         DB::transaction(function () use ($product, $clean): void {
-            // Audit head before any variant lock, the order an order takes them in (see OrderStock).
-            app(AuditChain::class)->lockHead();
+            // Product, then the audit head, then the variants: the global order (see OrderStock).
             $product = Product::query()->whereKey($product->getKey())->lockForWrite()->firstOrFail();
+            app(AuditChain::class)->lockHead();
             $variants = ProductVariant::query()->where('product_id', $product->getKey())->orderBy('id')->lockForWrite()->get();
             $priced = $variants->map(fn (ProductVariant $variant): ?int => $variant->basePriceCents())->filter()->all();
             $shift = $priced === [] ? 0 : $clean['cents'] - min($priced);

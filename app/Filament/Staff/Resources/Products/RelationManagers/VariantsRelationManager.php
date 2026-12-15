@@ -35,7 +35,7 @@ class VariantsRelationManager extends RelationManager
         return $schema->components([
             TextInput::make('sku')->label('SKU')->required()->maxLength(255),
             Toggle::make('tracks_stock')->label('Portal tracks stock')
-                ->helperText('Off: the warehouse holds the stock and clients never see a count. On: checkout takes units off the count and cancels and returns add them back.'),
+                ->helperText('Set the count first. Off: the warehouse holds the stock and clients never see a count. On: checkout takes units off the count and cancels and returns add them back.'),
             Toggle::make('unavailable')->label('Unavailable')
                 ->helperText('Clients cannot order this size while it is on. Turn it off to sell it again.'),
             Select::make('option_value_ids')->label('Options (size, colour)')->multiple()->preload()

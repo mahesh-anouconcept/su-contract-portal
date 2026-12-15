@@ -14,11 +14,15 @@ use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\FakeStripe;
 
 require __DIR__.'/../../../../vendor/autoload.php';
 
 $app = require __DIR__.'/../../../../bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
+
+// A guard: no card payment is expected, but if one were opened it must never reach Stripe.
+FakeStripe::install();
 
 DB::statement("set application_name = 'checkout-race'");
 
