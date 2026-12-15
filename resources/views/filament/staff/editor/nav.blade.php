@@ -11,12 +11,13 @@
                     'flex size-[26px] shrink-0 items-center justify-center rounded-full text-xs font-medium leading-4',
                     'border-[1.5px] border-[#242256] bg-white text-[#242256]' => $group['current'],
                     'bg-[#242256] text-white' => ! $group['current'] && $group['state'] === 'done',
+                    'bg-[#e8e9f2] text-[#242256]' => ! $group['current'] && $group['state'] === 'defaults',
                     'bg-[#fff7e6] text-[#a15c07]' => ! $group['current'] && $group['state'] === 'needs_work',
-                    'border border-[#d0d5dd] text-[#667085]' => ! $group['current'] && $group['state'] === 'not_started',
+                    'border border-[#d0d5dd] text-[#667085]' => ! $group['current'] && in_array($group['state'], ['not_started', 'in_progress'], true),
                 ])>
-                    @if ($group['current'] || $group['state'] === 'not_started')
+                    @if ($group['current'] || in_array($group['state'], ['not_started', 'in_progress'], true))
                         {{ $group['number'] }}
-                    @elseif ($group['state'] === 'done')
+                    @elseif (in_array($group['state'], ['done', 'defaults'], true))
                         <x-filament::icon icon="heroicon-m-check" class="size-3.5" />
                     @else
                         <x-filament::icon icon="heroicon-o-exclamation-triangle" class="size-3.5" />

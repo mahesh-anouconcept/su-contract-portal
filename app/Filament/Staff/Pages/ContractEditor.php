@@ -277,6 +277,7 @@ class ContractEditor extends Page
                 ->url(fn (): string => SidebarExtras::previewFor($this->contract()))->openUrlInNewTab(),
             Action::make('reviewAndPublish')
                 ->label('Review and publish')->icon('heroicon-m-paper-airplane')
+                ->visible(fn (): bool => $this->group !== self::REVIEW)
                 ->action(fn () => $this->goTo(self::REVIEW)),
         ];
     }
@@ -1036,16 +1037,24 @@ class ContractEditor extends Page
         $fields = app(BlockRegistry::class)->find(ContractPartName::Invoices, 'invoice_schedule')->fields();
         [$cycle, $name, $email, $terms] = $fields;
         $cycle->helperText(null);
-        $terms->label('Payment terms')->suffix('days')->placeholder('e.g. 14 days')->helperText(fn (Get $get): ?string => blank($get('payment_terms_days')) ? 'Required. There is no default; enter the terms agreed with this client.' : null);
-        $email->label('Invoice recipient email')->placeholder('accounts@client.com.au')->helperText(null);
+        $terms->label('Payment terms')->suffix('days')->placeholder('e.g. 14 days')->helperText(fn (Get $get): ?HtmlString => blank($get('payment_terms_days')) ? new HtmlString('<span class="text-[#b42318]">Required. There is no default; enter the terms agreed with this client.</span>') : null);
+        $email->label('Invoice recipient email')->placeholder('accounts@client.com.au')->helperText(function (Get $get): ?HtmlString {
+            if (filled($get('recipient_email'))) {
+                return null;
+            }
+
+            $contact = $this->mainContactEmail();
+
+            return new HtmlString('<span class="text-[#b42318]">Required.'.($contact === null ? '' : ' <button type="button" wire:click="useMainContact" class="underline" data-test="use-main-contact">Use the client contact: '.e($contact).'</button>').'</span>');
+        });
         $name->label('Recipient name (optional)')->placeholder('Accounts payable');
 
         return [
             $this->blockCard('invoices', 'invoice_schedule', 'heroicon-o-document-text', Group::make([
                 ...$this->makeLive([$cycle, $terms, $email, $name], 'invoice_schedule', []),
-                View::make('filament.staff.editor.use-main-contact')->viewData(fn (): array => ['email' => $this->mainContactEmail()])->columnSpanFull(),
                 View::make('filament.staff.editor.note')->viewData(['text' => 'Each invoice uses the buyer name, ABN, contact and recipient from the live version when it is made. The billing cycle and payment terms stay as they were when the order was placed.'])->columnSpanFull(),
-            ])->statePath('invoice_schedule')->columnSpanFull()->columns(['default' => 1, 'md' => 2]), openText: 'The billing job invoices dispatched orders on this cycle.', title: 'Cycle, recipient and payment terms'),
+            ])->statePath('invoice_schedule')->columnSpanFull()->columns(['default' => 1, 'md' => 2]), openText: 'The billing job invoices dispatched orders on this cycle.', title: 'Cycle, recipient and payment terms')
+                ->extraAttributes(fn (): array => ['class' => $this->blockProblems('invoices', 'invoice_schedule') === [] ? '' : 'border border-[#d92d20] ring-1 ring-[#d92d20]']),
             Section::make('Invoice grouping')
                 ->description('How dispatched lines are split into invoices each cycle.')
                 ->icon('heroicon-o-square-3-stack-3d')->collapsible()
@@ -1282,7 +1291,7 @@ class ContractEditor extends Page
             ->description($summary === null ? ($openText ?? $block->description()) : fn (): HtmlString => $this->summaryLines($summary(), $openText ?? $block->description()))
             ->icon($icon)
             ->collapsible()
-            ->collapsed(fn (): bool => ! in_array($type, ['client_details', 'staff_details', 'decoration', 'who_can_order', 'approval', 'allowance', 'custom_fields', 'who_pays', 'delivery', 'returns'], true) && ! isset($this->status[$type]) && $this->blockProblems($part, $type) === [])
+            ->collapsed(fn (): bool => ! in_array($type, ['client_details', 'staff_details', 'decoration', 'who_can_order', 'approval', 'allowance', 'custom_fields', 'who_pays', 'delivery', 'returns', 'invoice_schedule'], true) && ! isset($this->status[$type]) && $this->blockProblems($part, $type) === [])
             ->afterHeader([...$headerBefore, View::make('filament.staff.editor.badges')->viewData(fn (): array => [
                 'required' => $required ?? $block->required(),
                 'stored' => isset($this->keys[$type]),
@@ -1418,7 +1427,7 @@ class ContractEditor extends Page
                 'number' => $group->number(),
                 'label' => $group->label(),
                 'state' => $states[$group->value]['state'],
-                'summary' => $unsaved === [] ? $states[$group->value]['summary'] : 'Not saved: '.implode(', ', $unsaved),
+                'summary' => $unsaved === [] ? ($this->group === $group->value && $states[$group->value]['state'] === 'not_started' ? 'In progress' : $states[$group->value]['summary']) : 'Not saved: '.implode(', ', $unsaved),
                 'current' => $this->group === $group->value,
             ];
         }
@@ -1436,9 +1445,9 @@ class ContractEditor extends Page
         $group = ContractGroup::tryFrom($this->group);
 
         return [
-            'eyebrow' => $group === null ? 'FINAL STEP' : 'GROUP '.$group->number().' OF 9',
+            'eyebrow' => $group === null ? 'LAST STEP' : 'GROUP '.$group->number().' OF 9',
             'title' => $group?->label() ?? 'Review and publish',
-            'description' => $group?->description() ?? 'Check what is missing, read the contract in plain words, then publish.',
+            'description' => $group?->description() ?? 'Check everything in plain words, choose when it starts, then publish. Nothing changes for anyone until you do.',
             'tabs' => $group === ContractGroup::Client ? ['details' => 'Details', ...($this->canSeeBranding() ? ['branding' => 'Branding'] : [])] : [],
             'tab' => $this->tab,
         ];
@@ -1457,6 +1466,7 @@ class ContractEditor extends Page
             'previousLabel' => $previous?->label(),
             'next' => $this->group === self::REVIEW ? null : $next,
             'nextLabel' => $nextLabel,
+            'note' => $this->group === self::REVIEW ? 'The draft is saved. You can publish later.' : 'You can leave at any time. The draft is kept and reopens at this group.',
         ];
     }
 
@@ -1533,6 +1543,7 @@ class ContractEditor extends Page
             Group::make([
                 View::make('filament.staff.editor.review-warnings')->viewData(fn (): array => [
                     'spend' => $review->spendUnlimited(),
+                    'client' => $name,
                     'scheduled' => $review->scheduled()?->effective_from->timezone(TimeWindows::ZONE)->format('d/m/Y'),
                 ]),
                 Section::make('When it starts')->description(fn (): string => 'Version '.app(ContractReview::class)->nextNumber())->icon('heroicon-o-calendar')->statePath('publish')->schema([
@@ -1542,6 +1553,7 @@ class ContractEditor extends Page
                         ->helperText('“Apply now” changes balances when this version starts; otherwise at each person’s next reset.'),
                     View::make('filament.staff.editor.review-on-publish')->viewData(fn (): array => ['invites' => $review->invitesToSend(), 'client' => $name, 'number' => $review->nextNumber()]),
                     View::make('filament.staff.editor.review-publish'),
+                    View::make('filament.staff.editor.plain-note')->viewData(fn (): array => ['text' => 'Fix '.$this->toFix().' '.($this->toFix() === 1 ? 'item' : 'items').' to publish.', 'tone' => 'danger'])->visible(fn (): bool => $this->toFix() > 0),
                     View::make('filament.staff.editor.review-stale'),
                 ]),
             ])->columnSpan(['xl' => 1]),

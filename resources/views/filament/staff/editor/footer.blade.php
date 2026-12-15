@@ -5,7 +5,7 @@
     @else
         <x-filament::button type="button" color="gray" outlined icon="heroicon-m-arrow-left" disabled data-test="back">Back</x-filament::button>
     @endif
-    <p class="min-w-0 flex-1 text-[13px] leading-[18px] text-[#475467]">You can leave at any time. The draft is kept and reopens at this group.</p>
+    <p class="min-w-0 flex-1 text-[13px] leading-[18px] text-[#475467]">{{ $note }}</p>
     @if ($next)
         <x-filament::button type="button" icon="heroicon-m-arrow-right" wire:click="goTo('{{ $next }}')" data-test="next">Next: {{ $nextLabel }}</x-filament::button>
     @endif

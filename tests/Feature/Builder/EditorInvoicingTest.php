@@ -51,7 +51,7 @@ it('saves the block to the draft, audits it ', function () {
 it('offers no main-contact button while the contact email is empty', function () {
     signedIn(builderStaff());
 
-    expect(invoicingEditor($this->a)->html())->not->toContain('data-test="use-main-contact"');
+    expect(invoicingEditor($this->a)->html())->not->toContain('data-test="use-main-contact"')->toContain('Required.');
 });
 
 it('offers the main contact as the recipient when there is one, and fills it on request', function () {
@@ -59,7 +59,7 @@ it('offers the main contact as the recipient when there is one, and fills it on 
 
     $page = Livewire::test(ContractEditor::class, ['contract' => $this->a->slug])->set('data.client_details.contact_email', 'pat@bayside.test')->call('goTo', 'invoicing');
 
-    expect($page->html())->toContain('Use main contact: pat@bayside.test');
+    expect($page->html())->toContain('Use the client contact: pat@bayside.test');
     $page->assertSet('data.invoice_schedule.recipient_email', null)->call('useMainContact')->assertSet('data.invoice_schedule.recipient_email', 'pat@bayside.test');
     expect(ContractPart::query()->where('part', 'invoices')->sole()->blocks[0]['data']['recipient_email'])->toBe('pat@bayside.test');
 });
@@ -94,4 +94,14 @@ it('refuses to edit the invoicing block of a contract the staff member may not s
     signedIn($limited);
 
     $this->get("/admin/contracts/{$other->slug}/edit?group=invoicing")->assertNotFound();
+});
+
+it('opens the cycle card with a red outline while a required field is empty, and not once it is filled', function () {
+    signedIn(builderStaff());
+
+    $page = invoicingEditor($this->a);
+    expect($page->html())->toContain('ring-[#d92d20]')->toContain('Recipient name (optional)');
+
+    $page->set('data.invoice_schedule.recipient_email', 'a@b.test')->set('data.invoice_schedule.payment_terms_days', 7);
+    expect($page->html())->not->toContain('ring-[#d92d20]');
 });

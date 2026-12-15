@@ -10,11 +10,11 @@ use App\Models\ContractVersion;
 
 /**
  * What state each group of the contract editor is in, worked out from the stored draft and nothing else (never
- * from a saved flag): Done, Needs work (with each missing item and the field it belongs to) or Not started.
+ * from a saved flag): Done, Defaults set, Needs work (with each missing item and the field it belongs to) or Not started.
  * Read only: it has no say over what the person may do.
  *
  * @phpstan-type Item array{part: string, type: string, field: string|null, reason: string}
- * @phpstan-type State array{state: 'done'|'needs_work'|'not_started', items: list<Item>, summary: string}
+ * @phpstan-type State array{state: 'done'|'defaults'|'needs_work'|'not_started', items: list<Item>, summary: string}
  */
 final class ContractGroups
 {
@@ -93,10 +93,28 @@ final class ContractGroups
         }
 
         if ($items !== []) {
-            return ['state' => $started ? 'needs_work' : 'not_started', 'items' => $items, 'summary' => $started ? count($items).' required '.(count($items) === 1 ? 'item' : 'items') : 'Not started'];
+            return ['state' => $started ? 'needs_work' : 'not_started', 'items' => $items, 'summary' => $started ? $this->needsWorkLine($items) : 'Not started'];
         }
 
-        return ['state' => $started ? 'done' : 'not_started', 'items' => [], 'summary' => $started ? 'Done' : 'Not started'];
+        if (! $started) {
+            return ['state' => 'defaults', 'items' => [], 'summary' => 'Defaults set'];
+        }
+
+        return ['state' => 'done', 'items' => [], 'summary' => 'Done'];
+    }
+
+    /** "Who pays is empty" for one empty field, "N required items" otherwise. */
+    private function needsWorkLine(array $items): string
+    {
+        $field = count($items) === 1 ? $items[0]['field'] : null;
+
+        if ($field !== null) {
+            $label = ['payer_model' => 'Who pays', 'payment_terms_days' => 'Payment terms', 'recipient_email' => 'Recipient email', 'abn' => 'ABN', 'contact_name' => 'Contact name', 'contact_email' => 'Contact email'][$field] ?? ucfirst(str_replace('_', ' ', preg_replace('/_days$/', '', $field)));
+
+            return $label.' is empty';
+        }
+
+        return count($items).' required '.(count($items) === 1 ? 'item' : 'items');
     }
 
     /**

@@ -2,9 +2,13 @@
 
 namespace App\ContractEngine;
 
+use App\ContractEngine\Blocks\WhoCanOrderBlock;
+use App\ContractEngine\Blocks\WhoPaysBlock;
 use App\Enums\ContractGroup;
+use App\Enums\DeliveryDestination;
 use App\Models\AllowanceRule;
 use App\Models\ContractPart;
+use App\Models\ContractProduct;
 use App\Models\ContractVersion;
 use App\Models\UserInvitation;
 
@@ -33,12 +37,32 @@ final class ContractReview
                 'group' => $value,
                 'label' => ContractGroup::from($value)->label(),
                 'state' => $state['state'],
-                'line' => $state['summary'],
+                'line' => $state['items'] === [] ? $this->plainLine($value, $state['summary']) : $state['summary'],
                 'reasons' => array_values(array_unique(array_column($state['items'], 'reason'))),
             ];
         }
 
         return $rows;
+    }
+
+    /** What a finished group holds, in a few plain words, for the checklist. */
+    private function plainLine(string $group, string $fallback): string
+    {
+        $data = $this->blockData();
+        $count = fn (string $type, string $key): int => count((array) ($data[$type][$key] ?? []));
+
+        $line = match ($group) {
+            'client' => implode(' · ', array_filter([$data['client_details']['client_name'] ?? null, isset($data['client_details']['abn']) ? 'ABN set' : null, isset($data['client_details']['contact_name']) ? 'contact '.$data['client_details']['contact_name'] : null])),
+            'catalogue' => ($products = ContractProduct::query()->count()).' '.($products === 1 ? 'product' : 'products'),
+            'ordering' => implode(' · ', array_filter([isset($data['who_can_order']['who_orders']) ? (WhoCanOrderBlock::OPTIONS[$data['who_can_order']['who_orders']] ?? null) : null, isset($data['approval']['mode']) ? ($data['approval']['mode'] === 'none' ? 'no approvals' : 'approvals on') : null])),
+            'payment' => isset($data['who_pays']['payer_model']) ? (WhoPaysBlock::MODELS[$data['who_pays']['payer_model']] ?? '') : '',
+            'delivery' => $count('delivery', 'destinations') === 0 ? '' : implode(', ', array_map(fn (string $d): string => DeliveryDestination::options()[$d] ?? $d, (array) $data['delivery']['destinations'])),
+            'returns' => isset($data['returns']['return_days']) ? (int) $data['returns']['return_days'].' days · '.$count('returns', 'reasons').' reasons' : '',
+            'invoicing' => isset($data['invoice_schedule']['billing_cycle_days']) ? 'Every '.(int) $data['invoice_schedule']['billing_cycle_days'].' days' : '',
+            default => '',
+        };
+
+        return $line === '' ? $fallback : $line;
     }
 
     /** @return list<string> */
