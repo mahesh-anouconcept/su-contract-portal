@@ -63,4 +63,8 @@ Suspended behaves like Live for editing, publishing, versions, parts, billing, t
 
 ## Database time zone
 
-The pgsql connection is set to UTC (`config/database.php`, lead's written OK), because timestamps are written as UTC wall-clock times. A server whose own zone differs would read `effective_from` an offset early. `ContractVersion::scopeLiveAt` normalises its time to UTC.
+The pgsql connection is set to UTC (`config/database.php`, lead's written OK), because timestamps are written as UTC wall-clock times. A server whose own zone differs would read `effective_from` an offset early. `ContractVersion::scopeLiveAt` normalises its time to UTC. Neon pooled connections may not keep the session time zone. Confirm the database default is UTC, or run `ALTER DATABASE <db> SET timezone = 'UTC'` once.
+
+## End-date guard and the newest version
+
+The end-date guard compares with the newest version. A publish replacing a scheduled newest version may end earlier than the live version without a code, but never earlier than a date already confirmed with a code. Roll back shows the one-time code field only when the chosen version ends the contract sooner than the newest version does.

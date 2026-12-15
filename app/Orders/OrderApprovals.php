@@ -259,7 +259,7 @@ final class OrderApprovals
 
             // An order that waited through the end or a pause is not approved: the same window checkout uses, on the locked row (G2).
             if ($approve) {
-                $contract ??= Contract::query()->whereKey($locked->contract_id)->sharedLock()->firstOrFail();
+                $contract ??= throw new \LogicException('Approving needs the contract locked before the order: set the contract context first.');
                 $closed = app(OrderingWindow::class)->reasonFor($contract);
 
                 if ($closed !== null || ! in_array($contract->status, [ContractStatus::Live, ContractStatus::Ending], true)) {

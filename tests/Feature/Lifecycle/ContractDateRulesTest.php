@@ -1,7 +1,9 @@
 <?php
 
+use App\ContractEngine\ContractParts;
 use App\ContractEngine\ContractPublisher;
 use App\ContractEngine\ContractRulesRefused;
+use App\Enums\AllowanceMode;
 use App\Enums\ContractStatus;
 use App\Models\Contract;
 use App\Models\ContractVersion;
@@ -135,5 +137,20 @@ describe('roll back', function () {
 
         Contract::query()->findOrFail($this->c->id)->forceFill(['status' => ContractStatus::Archived])->save();
         expect(fn () => inContract($this->c, fn () => app(ContractPublisher::class)->rollBack($second, now('Australia/Sydney')->toDateString(), $staff)))->toThrow(ContractRulesRefused::class, 'archived');
+    });
+});
+
+describe('whose code (StaffActor ties the step-up to the signed-in staff)', function () {
+    it('refuses an earlier end date when the publishing staff member is not the signed-in one', function () {
+        $by = builderStaff(['End:Contract']);
+        $other = builderStaff(['End:Contract']);
+        lifecycleConfirmEndCode($by, $this->c);
+        inContract($this->c, function () use ($by, $other) {
+            saveBuilderPart('basic_info', [['type' => 'client_details', 'data' => ['client_name' => 'Alpha']], ['type' => 'contract_dates', 'data' => ['ends_on' => '2027-01-31']]], $by);
+
+            asStaff($other, fn () => expect(fn () => app(ContractPublisher::class)->publish('2026-12-10', AllowanceMode::NextReset, $by, app(ContractParts::class)->stateToken()))
+                ->toThrow(AuthorizationException::class, 'permission to do that'));
+        });
+        expect(($this->newest)())->toBe($this->base);
     });
 });

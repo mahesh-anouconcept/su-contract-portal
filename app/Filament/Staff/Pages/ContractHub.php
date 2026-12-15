@@ -395,11 +395,33 @@ class ContractHub extends Page implements HasTable
             ->requiresConfirmation()
             ->modalHeading(fn (array $arguments): string => 'Roll back to version '.$this->versionFor($arguments)->number.'?')
             ->modalDescription('This publishes a copy of that version as a new version, starting today. Older versions and existing orders are not changed. Held invitations are sent, as a normal publish sends them.')
-            ->schema([Textarea::make('reason')->label('Reason')->required()->maxLength(500)->rows(3)])
-            ->action(fn (array $arguments, array $data) => Outcome::run(
-                fn () => app(ContractPublisher::class)->rollBack($this->versionFor($arguments), now(TimeWindows::ZONE)->format('Y-m-d'), $this->staff(), trim((string) preg_replace('/\p{Cc}/u', ' ', (string) $data['reason']))),
-                'Rolled back: a new version is live from today',
-            ));
+            ->schema(fn (array $arguments): array => [
+                Textarea::make('reason')->label('Reason')->required()->maxLength(500)->rows(3),
+                // A version that ends the contract sooner than the newest one needs a fresh code, as a publish does (G2).
+                Outcome::codeField(fn (): bool => $this->rollBackMovesEndEarlier($arguments)),
+            ])
+            ->action(function (array $arguments, array $data): void {
+                $version = $this->versionFor($arguments);
+
+                if ($this->rollBackMovesEndEarlier($arguments) && ! Outcome::confirmCode(ContractLifecycle::END_STEP_UP, RecycleBin::target($this->openContract()), $data['code'] ?? null)) {
+                    return;
+                }
+
+                Outcome::run(
+                    fn () => app(ContractPublisher::class)->rollBack($version, now(TimeWindows::ZONE)->format('Y-m-d'), $this->staff(), trim((string) preg_replace('/\p{Cc}/u', ' ', (string) $data['reason']))),
+                    'Rolled back: a new version is live from today',
+                );
+            });
+    }
+
+    /**
+     * Would rolling back to this version end the contract sooner than the newest version does? Then it needs a code.
+     *
+     * @param  array<string, mixed>  $arguments
+     */
+    private function rollBackMovesEndEarlier(array $arguments): bool
+    {
+        return app(ContractVersions::class)->endMovesEarlier(ContractDates::endsIn($this->versionFor($arguments)->snapshot ?? []));
     }
 
     /**
