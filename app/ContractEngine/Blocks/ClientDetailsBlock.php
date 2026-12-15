@@ -48,10 +48,18 @@ final class ClientDetailsBlock extends Block
         ];
     }
 
+    public function incompleteFields(array $data): array
+    {
+        return array_filter([
+            'contact_name' => blank($data['contact_name'] ?? null) ? 'Add the main contact’s name.' : null,
+            'contact_email' => blank($data['contact_email'] ?? null) ? 'Add the main contact’s email.' : null,
+        ]);
+    }
+
     public function fields(): array
     {
         return [
-            TextInput::make('client_name')->label('Client name')->required()->maxLength(120)->helperText('The company’s trading name, as its people know it.'),
+            TextInput::make('client_name')->label('Client name')->required()->maxLength(120)->helperText('The company’s legal name. Clients see this name.'),
             TextInput::make('contact_name')->label('Main contact')->maxLength(100),
             TextInput::make('contact_email')->label('Contact email')->email()->maxLength(150),
             TextInput::make('contact_phone')->label('Contact phone')->tel()->maxLength(30),

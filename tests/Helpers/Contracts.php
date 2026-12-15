@@ -18,6 +18,16 @@ use App\Support\ContractContext;
 use Lunar\Admin\Models\Staff;
 
 /**
+ * Client details a contract can publish with: a legal name and the main contact the publish needs.
+ *
+ * @return array<string, string>
+ */
+function clientDetails(string $name): array
+{
+    return ['client_name' => $name, 'contact_name' => 'Pat Contact', 'contact_email' => 'pat@client.example'];
+}
+
+/**
  * A contract's parts with a Delivery block, the widest Access ceiling (every client permission, as a
  * version always carries one) and, optionally, one custom fields block in Ordering.
  *
@@ -80,7 +90,7 @@ function publishContractVersion(?array $parts = null, array $windows = [], ?stri
     $registry = app(BlockRegistry::class);
     $contract = Contract::query()->findOrFail(app(ContractContext::class)->id());
     $defaults = builderBlocks(['basic_info' => [
-        ['type' => 'client_details', 'data' => ['client_name' => $contract->client_name ?: $contract->name]],
+        ['type' => 'client_details', 'data' => clientDetails($contract->client_name ?: $contract->name)],
         ['type' => 'contract_dates', 'data' => ['ends_on' => null]],
     ]]);
     $given = $parts ?? contractParts();
@@ -210,7 +220,7 @@ function builderBlocks(array $overrides = []): array
 {
     return [
         'basic_info' => [
-            ['type' => 'client_details', 'data' => ['client_name' => 'Harbour Hotels']],
+            ['type' => 'client_details', 'data' => clientDetails('Harbour Hotels')],
             ['type' => 'contract_dates', 'data' => ['ends_on' => '2028-12-31']],
         ],
         'people_accounts' => [

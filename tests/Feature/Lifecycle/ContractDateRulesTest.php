@@ -27,7 +27,7 @@ function lifecyclePublishAs(Contract $contract, ?string $ends, array $permission
 
     return inContract($contract, fn () => publishContractVersion([
         ...orderRuleParts(approvals: ['mode' => 'su']),
-        'basic_info' => [['type' => 'client_details', 'data' => ['client_name' => 'Alpha']], ['type' => 'contract_dates', 'data' => ['ends_on' => $ends]]],
+        'basic_info' => [['type' => 'client_details', 'data' => clientDetails('Alpha')], ['type' => 'contract_dates', 'data' => ['ends_on' => $ends]]],
     ], on: $on, by: $by));
 }
 
@@ -71,7 +71,7 @@ describe('the end date of a new version', function () {
         lifecycleConfirmEndCode($by, $this->c);
         $publish = fn () => inContract($this->c, fn () => publishContractVersion([
             ...orderRuleParts(approvals: ['mode' => 'su']),
-            'basic_info' => [['type' => 'client_details', 'data' => ['client_name' => 'Alpha']], ['type' => 'contract_dates', 'data' => ['ends_on' => '2027-01-31']]],
+            'basic_info' => [['type' => 'client_details', 'data' => clientDetails('Alpha')], ['type' => 'contract_dates', 'data' => ['ends_on' => '2027-01-31']]],
         ], by: $by));
 
         expect($publish()->number)->toBe($this->base + 1);
@@ -79,7 +79,7 @@ describe('the end date of a new version', function () {
         // The code was used up, so the same person publishing another earlier date needs a new one.
         expect(fn () => inContract($this->c, fn () => publishContractVersion([
             ...orderRuleParts(approvals: ['mode' => 'su']),
-            'basic_info' => [['type' => 'client_details', 'data' => ['client_name' => 'Alpha']], ['type' => 'contract_dates', 'data' => ['ends_on' => '2027-01-15']]],
+            'basic_info' => [['type' => 'client_details', 'data' => clientDetails('Alpha')], ['type' => 'contract_dates', 'data' => ['ends_on' => '2027-01-15']]],
         ], by: $by)))->toThrow(ContractRulesRefused::class, 'fresh code');
     });
 
@@ -192,7 +192,7 @@ describe('whose code (StaffActor ties the step-up to the signed-in staff)', func
         $other = builderStaff(['End:Contract']);
         lifecycleConfirmEndCode($by, $this->c);
         inContract($this->c, function () use ($by, $other) {
-            saveBuilderPart('basic_info', [['type' => 'client_details', 'data' => ['client_name' => 'Alpha']], ['type' => 'contract_dates', 'data' => ['ends_on' => '2027-01-31']]], $by);
+            saveBuilderPart('basic_info', [['type' => 'client_details', 'data' => clientDetails('Alpha')], ['type' => 'contract_dates', 'data' => ['ends_on' => '2027-01-31']]], $by);
 
             asStaff($other, fn () => expect(fn () => app(ContractPublisher::class)->publish('2026-12-10', AllowanceMode::NextReset, $by, app(ContractParts::class)->stateToken()))
                 ->toThrow(AuthorizationException::class, 'permission to do that'));

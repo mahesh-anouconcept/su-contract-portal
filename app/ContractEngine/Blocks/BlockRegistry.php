@@ -165,8 +165,8 @@ final class BlockRegistry
         foreach ($blocks as $block) {
             $definition = $this->forPart($part)[$block['type']] ?? null;
 
-            if ($definition !== null && ! $definition->isComplete($block['data'])) {
-                $missing[] = "Finish the “{$definition->label()}” block.";
+            if ($definition !== null) {
+                array_push($missing, ...$definition->incomplete($block['data']));
             }
         }
 

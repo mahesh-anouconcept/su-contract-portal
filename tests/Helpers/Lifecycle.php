@@ -46,7 +46,7 @@ function lifecycleSetDates(Contract $contract, ?string $ends, ?string $on = null
 
     inContract($contract, fn () => publishContractVersion([
         ...orderRuleParts(approvals: ['mode' => 'su']),
-        'basic_info' => [['type' => 'client_details', 'data' => ['client_name' => 'Alpha']], ['type' => 'contract_dates', 'data' => ['ends_on' => $ends]]],
+        'basic_info' => [['type' => 'client_details', 'data' => clientDetails('Alpha')], ['type' => 'contract_dates', 'data' => ['ends_on' => $ends]]],
     ], on: $on, by: $by));
 }
 
