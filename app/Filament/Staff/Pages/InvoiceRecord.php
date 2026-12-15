@@ -3,6 +3,7 @@
 namespace App\Filament\Staff\Pages;
 
 use App\Allowances\StaffActor;
+use App\Auth\StaffContracts;
 use App\Filament\Outcome;
 use App\Filament\Staff\Pages\Concerns\LivesInContract;
 use App\Invoicing\InvoicePayments;
@@ -13,7 +14,6 @@ use App\Invoicing\InvoiceVoids;
 use App\Lunar\Staff\Cents;
 use App\Models\Invoice;
 use App\Models\InvoicePayment;
-use App\Support\ContractContext;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\DatePicker;
@@ -67,8 +67,10 @@ class InvoiceRecord extends Page
         abort_unless(static::canAccess(), 403);
 
         $this->invoiceId = $this->addressedId('invoiceId', 'invoice');
-        abort_if($this->contractId === null, 404);
-        $this->settleAddress(app(ContractContext::class)->contract(), ['invoiceId' => $this->invoiceId]);
+        $slug = request()->route('contract') ?? request()->query('contract');
+        $contract = is_string($slug) ? StaffContracts::findBySlug($slug) : null;
+        abort_if($contract === null, 404);
+        $this->settleAddress($contract, ['invoiceId' => $this->invoiceId]);
     }
 
     public function getTitle(): string

@@ -38,7 +38,7 @@ function staffPersonPageHtml(Staff $staff, Membership $person): string
     signedIn($staff);
     app(ContractContext::class)->clear(); // as on a staff request
 
-    return test()->get('/admin/people-directory/person?membership='.$person->id)->assertOk()->getContent();
+    return test()->get('/admin/contracts/'.$person->contract->slug.'/people/'.$person->id)->assertOk()->getContent();
 }
 
 /** The session row as stored, read the way staff screens do (no contract context on a staff request). */

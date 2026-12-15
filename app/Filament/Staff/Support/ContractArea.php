@@ -30,6 +30,7 @@ use App\Filament\Staff\Pages\ReturnRecord;
 use App\Filament\Staff\Pages\ReturnsDesk;
 use App\Filament\Staff\Pages\StaffContractAccessPage;
 use App\Models\Contract;
+use App\Support\ContractContext;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Route;
@@ -151,6 +152,17 @@ final class ContractArea
     }
 
     /** The route name of an old address, e.g. `/accounts` => `pages.old.accounts` (declared in the contracts manifest). */
+    /**
+     * The shared contract header (breadcrumb, client, tabs) above a record page, with the tab of its kind marked. The page
+     * has set its record's contract in the context; with none set there is nothing to show.
+     */
+    public static function recordHeader(string $tab): string
+    {
+        $context = app(ContractContext::class);
+
+        return $context->has() ? view('filament.staff.contract-area.record-header', ['area' => self::headerData($context->contract(), $tab)])->render() : '';
+    }
+
     /** The readable key of a contract the person may see, for a link to a record in it (404 for any other). */
     public static function slugOf(int $contractId): string
     {

@@ -19,7 +19,7 @@ use Livewire\Attributes\Locked;
  * The printable packing slip of one order (`?order=`), for staff who may see the order's contract.
  * The order is found through the staff reader on every request, so another contract's order is a 404.
  * The page prints from the browser, and "Download PDF" draws the same slip with PackingSlipPdf.
- * Neither shows a price. With `?batch=` it prints one slip per order of that bulk order (found the same
+ * Neither shows a price. With a batch it prints one slip per order of that bulk order (found the same
  * way, so another contract's batch is a 404); the PDF download is for a single order only.
  */
 class OrderPackingSlip extends Page
@@ -35,11 +35,11 @@ class OrderPackingSlip extends Page
     }
 
     /**
-     * @param  array<string, mixed>  $parameters  `order` or `batch`, and `contract` when it is not the open address's
+     * @param  array<string, mixed>  $parameters  `orderId` or `batchId`, and `contract` when it is not the open address's
      */
     public static function getUrl(array $parameters = [], bool $isAbsolute = true, ?string $panel = null, ?Model $tenant = null, bool $shouldGuessMissingParameters = false, ?string $configuration = null): string
     {
-        if (! array_key_exists('batch', $parameters)) {
+        if (! array_key_exists('batchId', $parameters)) {
             $parameters['contract'] ??= self::openContractSlug();
 
             return parent::getUrl($parameters, $isAbsolute, $panel, $tenant, $shouldGuessMissingParameters, $configuration);

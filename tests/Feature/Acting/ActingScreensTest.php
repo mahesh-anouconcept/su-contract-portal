@@ -75,7 +75,7 @@ describe('ending through the pages', function () {
         Auth::shouldUse('web');
         $id = session()->getId();
 
-        $this->post('/acting/stop')->assertRedirect(PersonRecord::getUrl(['membership' => $w['eastUser']->id], panel: 'lunar'));
+        $this->post('/acting/stop')->assertRedirect(PersonRecord::getUrl(['contract' => $w['eastUser']->contract->slug, 'personId' => $w['eastUser']->id], panel: 'lunar'));
 
         expect(storedSession($session)->end_reason)->toBe('staff_ended')
             ->and(Auth::guard('web')->check())->toBeFalse()
@@ -103,7 +103,7 @@ describe('ending through the pages', function () {
 
         $this->travel(31)->minutes();
 
-        $this->get('/orders')->assertRedirect(PersonRecord::getUrl(['membership' => $w['eastUser']->id], panel: 'lunar'));
+        $this->get('/orders')->assertRedirect(PersonRecord::getUrl(['contract' => $w['eastUser']->contract->slug, 'personId' => $w['eastUser']->id], panel: 'lunar'));
     });
 
     it('treats signing out as ending the session', function () {
@@ -209,7 +209,7 @@ describe('the person page', function () {
 
         $html = staffPersonPageHtml($w['staff'], $w['eastUser']);
 
-        expect($html)->toContain('Acting on behalf')->and($html)->toContain(ActingSessionRecord::getUrl(['session' => $session->id]));
+        expect($html)->toContain('Acting on behalf')->and($html)->toContain(ActingSessionRecord::getUrl(['contract' => $session->contract->slug, 'sessionId' => $session->id]));
     });
 });
 
@@ -223,7 +223,7 @@ describe('the session record', function () {
         signedIn($w['staff']);
         app(ContractContext::class)->clear();
 
-        $this->get('/admin/people-directory/acting-session?session='.$session->id)->assertOk()
+        $this->get('/admin/contracts/'.$session->contract->slug.'/people/acting/'.$session->id)->assertOk()
             ->assertSee('Priya Nair on behalf of')->assertSee('Helping by phone: cannot sign in')->assertSee('Blocked: not allowed while acting')
             ->assertSee('started acting as');
     });
@@ -237,7 +237,7 @@ describe('the session record', function () {
 
         signedIn($limited);
         app(ContractContext::class)->clear();
-        $this->get('/admin/people-directory/acting-session?session='.$session->id)->assertNotFound();
+        $this->get('/admin/contracts/'.$session->contract->slug.'/people/acting/'.$session->id)->assertNotFound();
         signedIn($none);
         Livewire::withQueryParams(['session' => $session->id])->test(ActingSessionRecord::class)->assertForbidden();
     });

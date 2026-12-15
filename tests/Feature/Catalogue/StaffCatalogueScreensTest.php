@@ -91,7 +91,7 @@ it('keeps every other Lunar resource locked for a super admin, with the catalogu
     }
 
     $html = $this->get('/admin/catalogue-products')->assertOk()->getContent();
-    expect($html)->toContain('Settings')->not->toContain('/admin/orders');
+    expect($html)->toContain('data-test="products-tabs"')->not->toContain('/admin/orders');
 });
 
 it('creates, edits and archives a product from the screens, audited', function () {
