@@ -16,6 +16,7 @@ use App\ContractEngine\ContractRulesRefused;
 use App\ContractEngine\ContractVersions;
 use App\Enums\ContractGroup;
 use App\Enums\ContractPartName;
+use App\Filament\Outcome;
 use App\Filament\Staff\Support\BlockSummary;
 use App\Models\Contract;
 use App\Models\ContractPart;
@@ -375,6 +376,9 @@ class ContractEditor extends Page
                     ])->statePath('brand'),
                     View::make('filament.staff.editor.branding-logo')->viewData(fn (): array => $this->brandingView()),
                 ])->key('card-branding'),
+            Section::make('Sign-in link')->description('The branded address the client uses to sign in. Only people in this contract can sign in through it.')->icon('heroicon-o-link')
+                ->schema([View::make('filament.staff.editor.sign-in-link')->viewData(fn (): array => ['url' => self::permits(ContractBranding::PERMISSION) ? SignInBrand::signInUrl($this->contract()) : null, 'canRotate' => self::permits(ContractBranding::PERMISSION)])])
+                ->key('card-signin-link'),
             Section::make('Sign-in page')->description('The heading and message people see beside the sign-in form. Plain text.')->icon('heroicon-o-arrow-right-on-rectangle')
                 ->afterHeader([View::make('filament.staff.editor.applies-now')])
                 ->disabled(fn (): bool => ! self::permits(ContractBranding::PERMISSION))
@@ -386,6 +390,22 @@ class ContractEditor extends Page
                     View::make('filament.staff.editor.branding-preview')->viewData(fn (): array => $this->brandingView()),
                 ])->key('card-signin'),
         ];
+    }
+
+    /** Makes a new branded sign-in link. Every earlier link for this contract stops working. */
+    public function rotateKeyAction(): Action
+    {
+        return Action::make('rotateKey')
+            ->label('Create or reset sign-in link')
+            ->icon('heroicon-m-key')
+            ->color('gray')
+            ->authorize(fn (): bool => self::permits(ContractBranding::PERMISSION))
+            ->requiresConfirmation()
+            ->modalDescription('This makes a new branded sign-in link. Every earlier link for this contract stops working.')
+            ->action(function (): void {
+                $this->enterContract();
+                Outcome::run(fn () => app(ContractBranding::class)->rotateEntryKey($this->contract(), $this->staff()), 'Sign-in link created');
+            });
     }
 
     private function canSeeBranding(): bool
@@ -784,7 +804,7 @@ class ContractEditor extends Page
 
     private function portalUrl(): ?string
     {
-        return SignInBrand::signInUrl($this->contract());
+        return self::permits(ContractBranding::PERMISSION) ? SignInBrand::signInUrl($this->contract()) : null;
     }
 
     private function contract(): Contract

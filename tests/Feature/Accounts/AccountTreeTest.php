@@ -64,7 +64,7 @@ describe('head office', function () {
     it('is made, audited, in the same transaction as a contract created from the list', function () {
         signedIn(staffWith(['ViewAny:Contract', 'Create:Contract']));
 
-        Livewire::test(ContractList::class)->callAction('create', ['name' => 'Harbour Hotels 2027'])->assertHasNoActionErrors();
+        Livewire::test(ContractList::class)->callAction('create', ['name' => 'Harbour Hotels 2027', 'client_name' => 'Harbour Hotels 2027'])->assertHasNoActionErrors();
 
         $contract = Contract::query()->where('name', 'Harbour Hotels 2027')->firstOrFail();
         $head = inContract($contract, fn () => Account::query()->get());
@@ -82,7 +82,7 @@ describe('head office', function () {
         signedIn(staffWith(['ViewAny:Contract', 'Create:Contract']));
         Account::creating(fn () => throw new RuntimeException('boom'));
 
-        expect(fn () => Livewire::test(ContractList::class)->callAction('create', ['name' => 'Doomed']))->toThrow(RuntimeException::class);
+        expect(fn () => Livewire::test(ContractList::class)->callAction('create', ['name' => 'Doomed', 'client_name' => 'Doomed']))->toThrow(RuntimeException::class);
         expect(Contract::query()->where('name', 'Doomed')->exists())->toBeFalse();
     });
 });
@@ -222,7 +222,7 @@ describe('the tree service', function () {
 describe('the accounts page', function () {
     it('opens only with the permission, for MFA staff', function () {
         signedIn(staffWith([TREE_VIEW]));
-        $this->get('/admin/accounts')->assertOk();
+        $this->followingRedirects()->get('/admin/accounts')->assertOk();
 
         $this->flushSession();
         signedIn(staffWith(['ViewAny:Staff', TREE_ADD, TREE_EDIT]));

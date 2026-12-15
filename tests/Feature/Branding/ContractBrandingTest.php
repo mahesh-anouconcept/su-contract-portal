@@ -32,7 +32,7 @@ beforeEach(function () {
 
 function brandInput(array $overrides = []): array
 {
-    return ['brand_name' => 'Alpha Uniforms', 'brand_primary' => '#1F3A8A', 'brand_accent' => '#8FB949', 'help_name' => 'Pat', 'help_email' => 'pat@alpha.test', 'help_phone' => '02 9000 0000', ...$overrides];
+    return ['brand_welcome_heading' => 'Alpha welcome', 'brand_primary' => '#1F3A8A', 'brand_accent' => '#8FB949', ...$overrides];
 }
 
 function saveBrand(Contract $contract, array $input = [], ?UploadedFile $logo = null): Contract
@@ -146,7 +146,7 @@ describe('permissions', function () {
             expect(fn () => saveBrand($this->a))->toThrow(AuthorizationException::class);
         }
 
-        expect($this->a->fresh()->brand_name)->toBeNull();
+        expect($this->a->fresh()->brand_welcome_heading)->toBeNull();
     });
 
     it('stores no logo file for a person who may not save', function () {
@@ -161,11 +161,11 @@ describe('permissions', function () {
     it('lets staff with the permission save', function () {
         saveBrand($this->a);
 
-        expect($this->a->fresh()->brand_name)->toBe('Alpha Uniforms');
+        expect($this->a->fresh()->brand_welcome_heading)->toBe('Alpha welcome');
     });
 
     it('opens the page only with the view permission', function () {
-        $this->get('/admin/contract-branding')->assertOk();
+        $this->get('/admin/contract-branding')->assertRedirectContains('tab=branding');
 
         signedIn(staffWith([ContractBranding::PERMISSION]));
         $this->flushSession();
@@ -177,16 +177,16 @@ describe('permissions', function () {
         signedIn(staffWith([ContractBranding::VIEW_PERMISSION]));
 
         assertHeaderActionRefused(ContractBrandPage::class, 'editBrand', brandInput());
-        expect($this->a->fresh()->brand_name)->toBeNull();
+        expect($this->a->fresh()->brand_welcome_heading)->toBeNull();
     });
 
     it('saves from the screen for the chosen contract, including an upload', function () {
         Livewire::withQueryParams(['contract' => $this->b->slug])->test(ContractBrandPage::class)
-            ->callAction('editBrand', [...brandInput(['brand_name' => 'Bravo Uniforms']), 'logo' => UploadedFile::fake()->image('logo.png', 80, 40)])
+            ->callAction('editBrand', [...brandInput(['brand_welcome_heading' => 'Bravo welcome']), 'logo' => UploadedFile::fake()->image('logo.png', 80, 40)])
             ->assertHasNoActionErrors();
 
-        expect($this->b->fresh()->brand_name)->toBe('Bravo Uniforms')->and($this->b->fresh()->brand_logo_path)->not->toBeNull()
-            ->and($this->a->fresh()->brand_name)->toBeNull();
+        expect($this->b->fresh()->brand_welcome_heading)->toBe('Bravo welcome')->and($this->b->fresh()->brand_logo_path)->not->toBeNull()
+            ->and($this->a->fresh()->brand_welcome_heading)->toBeNull();
     });
 
     it('refuses a bad colour from the screen and changes nothing', function () {
@@ -199,12 +199,12 @@ describe('permissions', function () {
 
 describe('audit', function () {
     it('records every change with before and after values and the actor', function () {
-        saveBrand($this->a, ['brand_name' => 'First']);
-        saveBrand($this->a, ['brand_name' => 'Second'], UploadedFile::fake()->image('logo.png', 40, 40));
+        saveBrand($this->a, ['brand_welcome_heading' => 'First']);
+        saveBrand($this->a, ['brand_welcome_heading' => 'Second'], UploadedFile::fake()->image('logo.png', 40, 40));
 
         $audit = Audit::query()->where('auditable_type', Contract::class)->where('auditable_id', $this->a->id)->where('event', 'updated')->latest('id')->first();
 
-        expect($audit->old_values['brand_name'])->toBe('First')->and($audit->new_values['brand_name'])->toBe('Second')
+        expect($audit->old_values['brand_welcome_heading'])->toBe('First')->and($audit->new_values['brand_welcome_heading'])->toBe('Second')
             ->and($audit->new_values['brand_logo_path'])->toMatch(ContractBrand::LOGO_PATH)
             ->and($audit->contract_id)->toBe($this->a->id)
             ->and($audit->user_id)->toBe($this->staff->id);
@@ -238,14 +238,16 @@ describe('the client panel', function () {
     }
 
     it('shows a contract its own brand and nobody else’s', function () {
-        saveBrand($this->a, ['brand_name' => 'Alpha Uniforms'], UploadedFile::fake()->image('logo.png', 60, 30));
+        publishClientIdentity($this->a, 'Alpha Uniforms');
+        $this->b->forceFill(['client_name' => 'Bravo Uniforms'])->save();
+        saveBrand($this->a, [], UploadedFile::fake()->image('logo.png', 60, 30));
         $bravoMember = inContract($this->b, function () {
             $account = Account::factory()->create();
             $role = ClientRole::factory()->create(['level' => 10]);
 
             return clientMember($account, $role);
         });
-        saveBrand($this->b, ['brand_name' => 'Bravo Uniforms', 'brand_primary' => '#7F1D1D', 'brand_logo_path' => null]);
+        saveBrand($this->b, ['brand_primary' => '#7F1D1D', 'brand_logo_path' => null]);
 
         openPortalAs($this->world['eastUser']);
         $page = $this->get('/my-details');
@@ -262,10 +264,10 @@ describe('the client panel', function () {
     });
 
     it('shows the help contact escaped, and the Southern Uniforms brand when nothing is set', function () {
-        saveBrand($this->a, ['help_name' => '<script>alert(1)</script>']);
+        publishClientIdentity($this->a, 'Alpha Uniforms', ['use_business_details' => false, 'email' => 'pat@alpha.test', 'phone' => '02 9000 0000', 'note' => '<script>alert(1)</script>']);
 
         openPortalAs($this->world['eastUser']);
-        $this->get('/my-details')->assertOk()->assertSee('Ask &lt;script&gt;alert(1)&lt;/script&gt;', false)->assertDontSee('<script>alert(1)</script>', false)->assertSee('pat@alpha.test')->assertSee('Phone 02 9000 0000');
+        $this->get('/my-details')->assertOk()->assertSee('&lt;script&gt;alert(1)&lt;/script&gt;', false)->assertDontSee('<script>alert(1)</script>', false)->assertSee('pat@alpha.test')->assertSee('Phone 02 9000 0000');
 
         $bare = inContract($this->b, fn () => clientMember(Account::factory()->create(), ClientRole::factory()->create(['level' => 10])));
         openPortalAs($bare);
@@ -273,14 +275,14 @@ describe('the client panel', function () {
     });
 
     it('encodes the help email in the mailto link, and still shows it as text', function () {
-        saveBrand($this->a, ['help_email' => 'pat+orders@alpha.test']);
+        publishClientIdentity($this->a, 'Alpha Uniforms', ['use_business_details' => false, 'email' => 'pat+orders@alpha.test']);
 
         openPortalAs($this->world['eastUser']);
         $this->get('/my-details')->assertOk()->assertSee('href="mailto:pat%2Borders@alpha.test"', false)->assertSee('pat+orders@alpha.test')->assertDontSee('mailto:pat+orders@alpha.test', false);
     });
 
     it('escapes the display name', function () {
-        saveBrand($this->a, ['brand_name' => '<img src=x onerror=alert(1)>']);
+        publishClientIdentity($this->a, '<img src=x onerror=alert(1)>');
 
         openPortalAs($this->world['eastUser']);
         $this->get('/my-details')->assertOk()->assertDontSee('<img src=x onerror=alert(1)>', false);

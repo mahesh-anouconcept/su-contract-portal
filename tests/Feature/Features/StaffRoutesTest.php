@@ -43,6 +43,15 @@ function staffRouteUrl(string $name): string
         'pages.contract-setup' => fn () => contractWithVersion()->slug,
         'pages.contract-hub' => fn () => contractWithVersion()->slug,
         'pages.contract-hub-old' => fn () => contractWithVersion()->slug,
+        'pages.accounts' => fn () => contractWithVersion()->slug,
+        'pages.people-addresses' => fn () => contractWithVersion()->slug,
+        'pages.delivery-addresses' => fn () => contractWithVersion()->slug,
+        'pages.allowances.setup' => fn () => contractWithVersion()->slug,
+        'pages.allowances.people' => fn () => contractWithVersion()->slug,
+        'pages.contract-versions' => fn () => contractWithVersion()->slug,
+        'pages.contract-catalogue' => fn () => contractWithVersion()->slug,
+        'pages.contract-emails' => fn () => contractWithVersion()->slug,
+        'pages.contract-branding' => fn () => contractWithVersion()->slug,
     ];
 
     $route = guardedStaffRoutes()[$name];

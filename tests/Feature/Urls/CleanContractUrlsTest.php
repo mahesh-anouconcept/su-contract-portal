@@ -19,7 +19,14 @@ describe('contract pages by slug', function () {
     it('opens other contract pages by ?contract=slug', function () {
         signedIn(staffWith(['ViewAny:Contract', 'ViewAny:Account']));
 
-        $this->get('/admin/delivery-addresses?contract=bravo')->assertOk();
+        $this->get('/admin/contracts/bravo/people/delivery-addresses')->assertOk();
+        $this->get('/admin/contracts/bravo/products')->assertForbidden();
+    });
+
+    it('sends the old single-contract addresses to the contract area with a 302', function () {
+        signedIn(staffWith(['ViewAny:Contract', 'ViewAny:Account']));
+
+        $this->get('/admin/delivery-addresses?contract=bravo')->assertStatus(302)->assertRedirect('/admin/contracts/bravo/people/delivery-addresses');
     });
 
     it('links the contract list to the slug address', function () {
@@ -33,8 +40,7 @@ describe('old numeric addresses', function () {
 
         $this->get("/admin/contracts/{$this->a->id}/hub?tab=people")->assertStatus(301)->assertRedirect('/admin/contracts/alpha?tab=people');
         $this->get("/admin/contracts/{$this->a->id}")->assertStatus(301)->assertRedirect('/admin/contracts/alpha/rules');
-        $this->get("/admin/delivery-addresses?contract={$this->b->id}")->assertStatus(301)->assertRedirect('/admin/delivery-addresses?contract=bravo');
-        $this->get("/admin/contract-catalogue?contractId={$this->b->id}")->assertStatus(301)->assertRedirect('/admin/contract-catalogue?contract=bravo');
+        $this->get("/admin/delivery-addresses?contract={$this->b->id}")->assertStatus(302)->assertRedirect('/admin/contracts/bravo/people/delivery-addresses');
     });
 
     it('send a guest to sign in first, not to the slug', function () {
@@ -58,7 +64,8 @@ describe('a contract the person cannot open (two clients)', function () {
         'hub' => '/admin/contracts/bravo',
         'builder' => '/admin/contracts/bravo/rules',
         'old hub address' => '/admin/contracts/bravo/hub',
-        'picker query' => '/admin/delivery-addresses?contract=bravo',
+        'old picker query' => '/admin/delivery-addresses?contract=bravo',
+        'contract area address' => '/admin/contracts/bravo/people/delivery-addresses',
     ]);
 
     it('is a 404 by old id, with no redirect that would reveal the slug', function () {

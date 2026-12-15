@@ -71,7 +71,8 @@ final class ClientIdentity
     /** @return array<string, mixed>|null */
     private function liveSnapshot(Contract $contract): ?array
     {
-        return $this->context->run($contract, fn (): ?array => $this->versions->live()?->snapshot);
+        // An unsaved contract has no versions.
+        return $contract->getKey() === null ? null : $this->context->run($contract, fn (): ?array => $this->versions->live()?->snapshot);
     }
 
     /**

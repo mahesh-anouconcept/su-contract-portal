@@ -100,7 +100,8 @@ describe('contract lists, pickers and links', function () {
     it('treats a ?contract= link to B as no contract on the in-contract pages, and 404s the work-in-one pages', function () {
         signedIn(leakStaff());
 
-        $this->get("/admin/allowances/people?contract={$this->b->slug}")->assertOk()->assertSee('Choose a contract to start.')
+        $this->get("/admin/allowances/people?contract={$this->b->slug}")->assertNotFound();
+        $this->get("/admin/contracts/{$this->b->slug}/allowances/people")->assertOk()->assertSee('Choose a contract to start.')
             ->assertDontSee($this->w['b']['eastUser']->user->name);
         $this->get('/admin/order-approvals')->assertOk()->assertSee($this->w['a']['eastUser']->user->name)->assertDontSee($this->w['b']['eastUser']->user->name);
         $this->get("/admin/order-approvals?contract={$this->b->slug}")->assertOk()->assertDontSee($this->w['b']['eastUser']->user->name);
@@ -249,7 +250,7 @@ describe('creating a contract', function () {
     it('lets a limited person open the contract they just created, and nobody else’s', function () {
         $staff = signedIn(leakStaff());
 
-        Livewire::test(ContractList::class)->callAction('create', ['name' => 'Fresh contract']);
+        Livewire::test(ContractList::class)->callAction('create', ['name' => 'Fresh contract', 'client_name' => 'Fresh Pty Ltd']);
         $fresh = Contract::query()->where('name', 'Fresh contract')->firstOrFail();
 
         expect(StaffContracts::allows($staff->fresh(), $fresh->id))->toBeTrue()->and(StaffContracts::allows($staff->fresh(), $this->b->id))->toBeFalse();

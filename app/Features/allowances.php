@@ -11,8 +11,8 @@ return [
     'staff' => [
         'pages' => [
             // Task 12A: each allowance page checks its own permission (canAccess).
-            AllowanceSetup::class => ['routes' => ['pages.allowances.setup'], 'shield_exclude' => true],
-            PeopleAllowances::class => ['routes' => ['pages.allowances.people'], 'shield_exclude' => true],
+            AllowanceSetup::class => ['routes' => ['pages.allowances.setup', 'pages.old.allowances-setup'], 'shield_exclude' => true],
+            PeopleAllowances::class => ['routes' => ['pages.allowances.people', 'pages.old.allowances-people'], 'shield_exclude' => true],
             AllowanceRequestsPage::class => ['routes' => ['pages.allowances.requests'], 'shield_exclude' => true],
         ],
     ],

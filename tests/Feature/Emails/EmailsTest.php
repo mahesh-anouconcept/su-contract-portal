@@ -344,7 +344,7 @@ it('lets staff with the permission use the staff screen, and refuses everyone el
     usePanel('lunar');
     $allowed = signedIn(staffWith(['View:ContractEmailsPage']));
 
-    $this->get('/admin/contract-emails')->assertOk(); // the page is reachable over HTTP, not only through Livewire
+    $this->followingRedirects()->get('/admin/contract-emails')->assertOk(); // the page is reachable over HTTP, not only through Livewire
 
     Livewire::test(ContractEmailsPage::class)
         ->set('contractSlug', $this->contract->slug)

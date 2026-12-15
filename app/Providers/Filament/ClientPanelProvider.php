@@ -205,9 +205,9 @@ class ClientPanelProvider extends PanelProvider
                     ->url(fn (): string => 'mailto:'.str_replace('%40', '@', rawurlencode((string) $this->helpEmail())))->visible(fn (): bool => $this->helpEmail() !== null),
                 'helpPhone' => MenuItem::make()->label(fn (): string => 'Phone '.($this->helpDetails()['phone'] ?? ''))->icon('heroicon-o-phone')
                     ->url(fn (): string => 'tel:'.preg_replace('/[^0-9+]/', '', (string) $this->helpDetails()['phone']))->visible(fn (): bool => $this->helpDetails()['phone'] !== null),
-                'helpNote' => MenuItem::make()->label(fn (): string => (string) $this->helpDetails()['note'])->icon('heroicon-o-chat-bubble-left-ellipsis')->visible(fn (): bool => $this->helpDetails()['note'] !== null),
-                'helpFallback' => MenuItem::make()->label(ClientIdentity::FALLBACK_HELP)->icon('heroicon-o-lifebuoy')->visible(fn (): bool => app(ContractContext::class)->has() && $this->helpEmail() === null && $this->helpDetails()['phone'] === null),
-                'helpHours' => MenuItem::make()->label(fn (): string => 'Hours: '.($this->helpDetails()['hours'] ?? ''))->icon('heroicon-o-clock')->visible(fn (): bool => $this->helpDetails()['hours'] !== null),
+                'helpNote' => MenuItem::make('helpNote')->label(fn (): string => (string) ($this->helpDetails()['note'] ?? 'Help note'))->icon('heroicon-o-chat-bubble-left-ellipsis')->visible(fn (): bool => $this->helpDetails()['note'] !== null),
+                'helpFallback' => MenuItem::make('helpFallback')->label(ClientIdentity::FALLBACK_HELP)->icon('heroicon-o-lifebuoy')->visible(fn (): bool => app(ContractContext::class)->has() && $this->helpEmail() === null && $this->helpDetails()['phone'] === null),
+                'helpHours' => MenuItem::make('helpHours')->label(fn (): string => 'Hours: '.($this->helpDetails()['hours'] ?? ''))->icon('heroicon-o-clock')->visible(fn (): bool => $this->helpDetails()['hours'] !== null),
             ])
             ->resources(array_keys($features->clientResources()))
             ->databaseNotifications()

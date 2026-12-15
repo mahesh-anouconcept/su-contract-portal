@@ -139,7 +139,7 @@ describe('the contracts list', function () {
         signedIn(staffWith(['ViewAny:Contract', 'Create:Contract']));
 
         Livewire::test(ContractList::class)
-            ->callAction('create', ['name' => "  Fresh\x00 contract "])
+            ->callAction('create', ['name' => "  Fresh\x00 contract ", 'client_name' => 'Fresh Pty Ltd'])
             ->assertHasNoActionErrors()
             ->assertRedirect();
 

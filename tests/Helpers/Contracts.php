@@ -289,3 +289,29 @@ function contractWithVersion(): Contract
 
     return $world['contract'];
 }
+
+/**
+ * Basic info with a client details block (and a help contact block when given), for a publish.
+ *
+ * @param  array<string, mixed>  $details
+ * @param  array<string, mixed>  $help
+ * @return array<string, mixed>
+ */
+function identityParts(array $details, array $help = []): array
+{
+    return ['basic_info' => [
+        ['type' => 'client_details', 'data' => $details],
+        ['type' => 'contract_dates', 'data' => ['ends_on' => null]],
+        ...($help === [] ? [] : [['type' => 'help_contact', 'data' => $help]]),
+    ]];
+}
+
+/**
+ * Publishes a version for a contract whose Client details name it (and carry a help contact when given), so clients see that name.
+ *
+ * @param  array<string, mixed>  $help
+ */
+function publishClientIdentity(Contract $contract, string $name, array $help = []): void
+{
+    inContract($contract, fn () => publishContractVersion(identityParts(clientDetails($name), $help)));
+}

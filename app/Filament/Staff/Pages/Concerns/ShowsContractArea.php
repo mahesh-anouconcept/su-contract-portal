@@ -17,6 +17,20 @@ trait ShowsContractArea
 
     abstract protected function areaContract(): ?Contract;
 
+    /** Opened at an old address (the page's route named `pages.old.*`): redirect into the contract area. */
+    public function mountShowsContractArea(): void
+    {
+        if (request()->routeIs('*pages.contract-branding')) {
+            abort_unless(static::canAccess(), 403);
+            ContractArea::redirectToEditorBranding((string) request()->route('contract'));
+        }
+
+        if (request()->routeIs('*pages.old.*')) {
+            abort_unless(static::canAccess(), 403);
+            ContractArea::redirectOldAddress(static::class);
+        }
+    }
+
     public function getHeader(): ?ViewContract
     {
         $contract = $this->areaContract();

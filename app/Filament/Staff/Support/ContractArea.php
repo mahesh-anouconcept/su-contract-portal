@@ -6,6 +6,7 @@ use App\Auth\StaffContracts;
 use App\Filament\Staff\Pages\AccountAddresses;
 use App\Filament\Staff\Pages\AccountsPage;
 use App\Filament\Staff\Pages\AllowanceSetup;
+use App\Filament\Staff\Pages\ContractBrandPage;
 use App\Filament\Staff\Pages\ContractCatalogue;
 use App\Filament\Staff\Pages\ContractEditor;
 use App\Filament\Staff\Pages\ContractEmailsPage;
@@ -17,6 +18,8 @@ use App\Filament\Staff\Pages\OrdersDesk;
 use App\Filament\Staff\Pages\PeopleAddresses;
 use App\Filament\Staff\Pages\PeopleAllowances;
 use App\Models\Contract;
+use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Route;
 
 /**
@@ -89,55 +92,54 @@ final class ContractArea
      */
     public static function contractForOldAddress(?string $asked): ?Contract
     {
-        return $asked === null || $asked === '' ? StaffContracts::query()->orderBy('name')->orderBy('id')->first() : StaffContracts::findBySlug($asked);
+        if ($asked === null || $asked === '') {
+            return StaffContracts::query()->orderBy('name')->orderBy('id')->first();
+        }
+
+        return ctype_digit($asked) ? StaffContracts::find((int) $asked) : StaffContracts::findBySlug($asked);
     }
 
-    /** Every old single-contract address and where it goes now. Registered once, in the staff panel. */
+    /** The route name of an old address, e.g. `/accounts` => `pages.old.accounts` (declared in the contracts manifest). */
+    public static function oldRouteName(string $old): string
+    {
+        return 'pages.old.'.str_replace('/', '-', trim($old, '/'));
+    }
+
+    /** Every old single-contract address and the page that answers it by redirecting (302) into the contract area. */
     public static function registerOldAddresses(): void
     {
-        self::registerRedirects([
-            '/accounts' => AccountsPage::class,
-            '/people-addresses' => PeopleAddresses::class,
-            '/delivery-addresses' => AccountAddresses::class,
-            '/allowances/setup' => AllowanceSetup::class,
-            '/allowances/people' => PeopleAllowances::class,
-            '/contract-emails' => ContractEmailsPage::class,
-            '/contract-versions' => ContractVersionHistory::class,
-            '/contract-catalogue' => ContractCatalogue::class,
-        ]);
-
-        Route::get('/contract-branding', function () {
-            $asked = request()->query('contract');
-            $contract = self::contractForOldAddress(is_string($asked) ? $asked : null);
-            abort_if($contract === null && is_string($asked) && $asked !== '', 404);
-
-            return redirect()->to($contract === null ? ContractList::getUrl() : ContractEditor::getUrl(['contract' => $contract->slug, 'group' => 'client', 'tab' => 'branding']), 302);
-        })->name('contract-area.old.contract-branding');
+        foreach ([
+            '/accounts' => AccountsPage::class, '/people-addresses' => PeopleAddresses::class, '/delivery-addresses' => AccountAddresses::class,
+            '/allowances/setup' => AllowanceSetup::class, '/allowances/people' => PeopleAllowances::class, '/contract-emails' => ContractEmailsPage::class,
+            '/contract-versions' => ContractVersionHistory::class, '/contract-catalogue' => ContractCatalogue::class, '/contract-branding' => ContractBrandPage::class,
+        ] as $old => $page) {
+            Route::get($old, $page)->name(self::oldRouteName($old));
+        }
     }
 
-    /**
-     * The old single-contract addresses, which now only redirect (302) into the contract area. Registered in the staff panel's
-     * authenticated routes, so a signed-in, MFA-checked staff member is needed first. A contract the person may not see gives 404.
-     *
-     * @param  array<string, class-string>  $targets  old path => the page that now holds it
-     */
-    public static function registerRedirects(array $targets): void
+    /** The contract's branding now lives in the editor's Branding tab: 302 there, only for a contract the person may open (404 otherwise). */
+    public static function redirectToEditorBranding(string $slug): void
     {
-        foreach ($targets as $old => $page) {
-            Route::get($old, function () use ($page) {
-                $asked = request()->query('contract');
-                $contract = self::contractForOldAddress(is_string($asked) ? $asked : null);
+        $contract = StaffContracts::findBySlug($slug);
+        abort_if($contract === null, 404);
 
-                abort_if($contract === null && is_string($asked) && $asked !== '', 404);
+        throw new HttpResponseException(new RedirectResponse(ContractEditor::getUrl(['contract' => $contract->slug, 'group' => 'client', 'tab' => 'branding']), 302));
+    }
 
-                if ($contract === null) {
-                    return redirect()->to(ContractList::getUrl(), 302);
-                }
+    /** Called by a page opened at an old address: sends the person (302) to the same page in the contract area, or to the contracts list. */
+    public static function redirectOldAddress(string $page): void
+    {
+        $asked = request()->query('contract') ?? request()->query('contractId');
+        $contract = self::contractForOldAddress(is_string($asked) ? $asked : null);
+        abort_if($contract === null && is_string($asked) && $asked !== '', 404);
 
-                $extra = array_filter(request()->except('contract'), fn (mixed $value): bool => $value !== null);
+        $extra = array_filter(request()->except(['contract', 'contractId']), fn (mixed $value): bool => $value !== null);
+        $url = match (true) {
+            $contract === null => ContractList::getUrl(),
+            $page === ContractBrandPage::class => ContractEditor::getUrl(['contract' => $contract->slug, 'group' => 'client', 'tab' => 'branding']),
+            default => $page::getUrl(['contract' => $contract->slug] + $extra),
+        };
 
-                return redirect()->to($page::getUrl(['contract' => $contract->slug] + $extra), 302);
-            })->name('contract-area.old.'.str_replace('/', '-', trim($old, '/')));
-        }
+        throw new HttpResponseException(new RedirectResponse($url, 302));
     }
 }

@@ -104,6 +104,7 @@ class ContractSetup extends Page
 
         // The address opens the Client group of the contract editor; the old screen stays only until C10 removes it.
         if (request()->routeIs('*pages.contract-setup')) {
+            abort_unless(static::canAccess(), 403);
             throw new HttpResponseException(new RedirectResponse(ContractEditor::getUrl(['contract' => $found->slug, 'group' => 'client']), 302));
         }
 

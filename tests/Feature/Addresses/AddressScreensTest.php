@@ -159,7 +159,7 @@ describe('staff screen', function () {
 
     it('opens only with the view permission', function () {
         signedIn(staffWith([PersonAddresses::STAFF_VIEW_PERMISSION]));
-        $this->get('/admin/people-addresses')->assertOk();
+        $this->followingRedirects()->get('/admin/people-addresses')->assertOk();
 
         $this->flushSession();
         signedIn(staffWith(['ViewAny:Staff']));

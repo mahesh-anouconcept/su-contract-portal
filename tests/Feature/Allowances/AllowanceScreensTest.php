@@ -96,12 +96,12 @@ describe('staff screens', function () {
         'requests' => ['/admin/allowances/requests', 'Adjust:Allowance', 'Update:Contract'],
     ]);
 
-    it('asks for a contract first, and refuses an archived one', function () {
+    it('sends the old address to the first contract, and refuses an archived one', function () {
         signedIn(staffWith(['Adjust:Allowance']));
-        $this->get('/admin/allowances/people')->assertOk()->assertSee('Choose a contract to start.');
+        $this->get('/admin/allowances/people')->assertRedirect("/admin/contracts/{$this->contract->slug}/allowances/people");
 
         $this->contract->forceFill(['status' => ContractStatus::Archived])->save();
-        $this->get("/admin/allowances/people?contract={$this->contract->slug}")->assertOk()->assertSee('Choose a contract to start.')
+        $this->get("/admin/contracts/{$this->contract->slug}/allowances/people")->assertOk()->assertSee('Choose a contract to start.')
             ->assertDontSee($this->w['eastUser']->user->name);
     });
 
