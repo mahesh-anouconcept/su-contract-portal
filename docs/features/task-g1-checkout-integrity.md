@@ -18,7 +18,7 @@ Staff see stock numbers on every staff product screen whatever the setting.
 | --- | --- | --- | --- | --- | --- |
 | Variant form > "Portal tracks stock" and "Unavailable" (Variants relation manager, "Edit all variants") | Two switches saved through `VariantWrites::update` (audited). The grid's Stock view labels a cell "Warehouse" or "Unavailable"; a warehouse-held size never shows amber or red | Let staff pick which sizes the portal counts, and withdraw a size without archiving it | `Update:ProductVariant` | Switch back | `CheckoutStockTest` (staff settings, both directions) |
 | Take stock at checkout | `OrderStock::take` runs last in `Checkout::place`: locks the tracked variants in ascending id, re-checks the count (and that the size is not withdrawn), reduces it, writes a `stock_movements` row ("Order #n placed", no staff) and records the units each line holds (`order_lines.stock_held`) | Two people can no longer buy the last unit | The signed-in buyer | Cancel the order | `CheckoutStockTest`, `StockRaceTest` (two real connections: one wins, one is refused, stock 0) |
-| Database check | `stock >= 0` on variants; `stock_held <= quantity` on order lines | A second line of defence | n/a | Migration down | `CheckoutStockTest` |
+| Database check | `stock >= 0` on variants; `0 <= stock_held <= quantity` on order lines | A second line of defence | n/a | Migration down | `CheckoutStockTest` |
 | Cart flags a short line | `ContractCart` sets a tracked line aside ("Only 2 left", "out of stock") and a withdrawn size ("no longer available"); checkout then refuses the cart. Lunar's add and update checks use the same rule (`ProductVariant::canBeFulfilledAtQuantity`) | Config validators only run on add or update | The buyer sees the reason | Fix the cart | `CheckoutStockTest` |
 | Give stock back | `OrderStock::restore` runs last in `OrderExits::leave` (cancel, reject, expiries), `cancelRest` (only the units that will not ship) and `ReturnCompletion` (accepted units that are not faulty). A line gives back at most what it still holds, so a repeat adds nothing. Faulty units are not put back: staff count them by hand | Keep the count true | Staff and the buyer, as before | Staff stock set (movement history keeps the trail) | `CheckoutStockTest`, `ReturnStockTest` |
 | Leaver race | `Checkout::place` locks the buyer and the wearer in one statement in ascending id (the order `ClientAccess::lockActorAndTarget` uses for Leavers), so a wearer marked as a leaver a moment ago reads as inactive and the order is refused. The bulk order locks both the same way | A manager's order could be placed while staff marked the wearer as a leaver | The buyer | n/a | `CheckoutIntegrityTest` |
@@ -26,9 +26,17 @@ Staff see stock numbers on every staff product screen whatever the setting.
 
 ## Lock order
 
-Audit chain head (first audited write), buyer and wearer rows (ascending id), the order, allowance accounts (ascending id), then variants (ascending id). Staff stock and variant edits (`StockWrites::set`, `VariantWrites::update` and `archive`) take the audit head first (`AuditChain::lockHead`) before they lock a variant, so they cannot deadlock with a checkout.
+As each path really takes it (all end with the variants, in ascending id):
+
+- **Checkout:** buyer and wearer rows together (ascending id, as Leavers locks them), the audit chain head (the order's own write is the first audited write), allowance accounts (ascending id), variants.
+- **Cancel, expiry, reject, return, cancel-the-rest:** the order row, the audit head (first audited write; `cancelRest` calls `AuditChain::lockHead()` explicitly), allowance accounts, variants.
+- **Staff writes that lock a variant** (`StockWrites::set`, `VariantWrites::update` and `archive`, `PriceWrites::setBasePrice` and `setVariantPrice`): the audit head first (`AuditChain::lockHead`), then the variant.
+
+So the audit head is always taken before any variant, and no two paths can wait on each other.
+
+Units go back to a variant even if staff switched it to warehouse-held after the order, because they physically return (tested). A migration that finds a negative count resets it to 0 and writes a movement row for each.
 
 ## Not done here
 
 - Lines that are not variants (freight, decoration) are skipped by stock, and have no `stock_held`.
-- Low-stock tiles and tabs on the staff screens still count every variant's number.
+- The staff low-stock tile, the product list's Low stock tab and the list's amber stock figure count tracked sizes only (a warehouse-held count is not ours to warn about).

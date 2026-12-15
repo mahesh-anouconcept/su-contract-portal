@@ -7,11 +7,15 @@ use App\Lunar\Models\OrderLine;
 use App\Lunar\Models\ProductVariant;
 use App\Lunar\Staff\VariantWrites;
 use App\Lunar\Storefront;
+use App\Orders\Checkout;
 use App\Orders\OrderExits;
 use App\Orders\OrderRefused;
 use App\Orders\OrderStock;
+use App\Reports\DashboardPeriod;
+use App\Reports\StaffDashboardFigures;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Lunar\Exceptions\Carts\CartException;
@@ -48,10 +52,10 @@ describe('a variant the portal tracks', function () {
         stockCart($this->person, $this->w['cap'], 1);
 
         actAs($this->person);
-        app(\App\Orders\Checkout::class)->place($this->person->id, 'branch:'.$this->w['east']->id, [], (string) Str::uuid());
+        app(Checkout::class)->place($this->person->id, 'branch:'.$this->w['east']->id, [], (string) Str::uuid());
         actAs($this->w['westUser']);
 
-        expect(fn () => app(\App\Orders\Checkout::class)->place($this->w['westUser']->id, 'branch:'.$this->w['west']->id, [], (string) Str::uuid()))->toThrow(CartRefused::class)
+        expect(fn () => app(Checkout::class)->place($this->w['westUser']->id, 'branch:'.$this->w['west']->id, [], (string) Str::uuid()))->toThrow(CartRefused::class)
             ->and(($this->stockOf)($this->w['cap']))->toBe(0)
             ->and(DB::table('order_details')->count())->toBe(1);
     });
@@ -78,7 +82,7 @@ describe('a variant the portal tracks', function () {
 
         expect($cart->unavailableLines)->toHaveCount(1)
             ->and($cart->unavailableLines[0]->unavailableReason)->toBe('Only 2 left. Lower the quantity to continue.')
-            ->and(fn () => app(\App\Orders\Checkout::class)->place($this->person->id, 'branch:'.$this->w['east']->id, [], (string) Str::uuid()))->toThrow(CartRefused::class)
+            ->and(fn () => app(Checkout::class)->place($this->person->id, 'branch:'.$this->w['east']->id, [], (string) Str::uuid()))->toThrow(CartRefused::class)
             ->and(($this->stockOf)($this->w['tops']))->toBe(2)
             ->and(DB::table('order_details')->count())->toBe(0);
     });
@@ -100,6 +104,15 @@ describe('a variant the portal tracks', function () {
 
         expect(app(OrderExits::class)->cancel($order->order_id, $staff, 'Again'))->toBeFalse()
             ->and(($this->stockOf)($this->w['tops']))->toBe(100);
+    });
+
+    it('gives units back to a size even if staff switched it to warehouse-held after the order, because the units physically return', function () {
+        $order = placeShopOrder($this->person, $this->person, $this->w['tops'], 3);
+        ($this->setVariant)($this->w['tops'], ['purchasable' => 'always']);
+
+        app(OrderExits::class)->cancel($order->order_id, ($this->staff)(), 'Changed my mind');
+
+        expect(($this->stockOf)($this->w['tops']))->toBe(100);
     });
 
     it('gives back only the unshipped units when the rest of a partly shipped order is cancelled', function () {
@@ -193,7 +206,7 @@ describe('a size staff withdraw', function () {
         $cart = app(ContractCart::class)->view();
 
         expect($cart->unavailableLines[0]->unavailableReason)->toBe('This size is no longer available.')
-            ->and(fn () => app(\App\Orders\Checkout::class)->place($this->person->id, 'branch:'.$this->w['east']->id, [], (string) Str::uuid()))->toThrow(CartRefused::class)
+            ->and(fn () => app(Checkout::class)->place($this->person->id, 'branch:'.$this->w['east']->id, [], (string) Str::uuid()))->toThrow(CartRefused::class)
             ->and(DB::table('order_details')->count())->toBe(0);
     })->with(['warehouse' => ['always'], 'tracked' => ['in_stock']]);
 
@@ -243,5 +256,21 @@ describe('staff settings', function () {
 
         expect(fn () => app(VariantWrites::class)->update($variant, ['sku' => $variant->sku, 'unavailable' => true]))->toThrow(AuthorizationException::class)
             ->and(DB::table('lunar_product_variants')->where('id', $variant->id)->value('unavailable_at'))->toBeNull();
+    });
+});
+
+describe('staff low-stock warnings', function () {
+    it('count tracked sizes only (the dashboard tile)', function () {
+        ($this->setVariant)($this->w['cap'], ['purchasable' => 'always', 'stock' => 0]);
+        ($this->setVariant)($this->w['tops'], ['purchasable' => 'in_stock', 'stock' => 2]);
+        ($this->setVariant)($this->w['topsM'], ['purchasable' => 'always', 'stock' => 1]);
+        $period = DashboardPeriod::from('30d');
+
+        expect(app(StaffDashboardFigures::class)->attention($period)['low_stock']['count'])->toBe(1);
+
+        ($this->setVariant)($this->w['tops'], ['purchasable' => 'always']);
+        Cache::flush(); // the tile is cached for a minute
+
+        expect(app(StaffDashboardFigures::class)->attention($period)['low_stock']['count'])->toBe(0);
     });
 });

@@ -4,6 +4,7 @@ namespace App\Orders;
 
 use App\Allowances\Allowances;
 use App\Allowances\StaffActor;
+use App\Audit\AuditChain;
 use App\Auth\ClientAccess;
 use App\Enums\OrderState;
 use App\Enums\Payer;
@@ -116,6 +117,9 @@ final class OrderExits
             $lines = array_values(array_filter($this->lines->ofOrder($orderId), fn (PlacedLine $line): bool => $line->type === 'product' && $line->openUnits() > 0));
             $accountIds = AllowanceEntry::query()->whereIn('order_line_id', array_map(fn (PlacedLine $line): int => $line->id, $lines))
                 ->where('type', AllowanceEntry::RESERVE)->distinct()->pluck('allowance_account_id')->map(fn (mixed $id): int => (int) $id)->all();
+
+            // The audit head before the accounts and variants, as the first audited write takes it everywhere else.
+            app(AuditChain::class)->lockHead();
 
             if ($accountIds !== []) {
                 $this->allowances->lockAccounts($accountIds);

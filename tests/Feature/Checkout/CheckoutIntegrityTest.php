@@ -7,6 +7,7 @@ use App\Orders\Checkout;
 use App\Orders\OrderRefused;
 use App\Support\ContractContext;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
@@ -68,7 +69,7 @@ describe('a wearer who leaves', function () {
         stockCart($this->admin, $this->w['cap'], 1);
         actAs($this->admin);
 
-        expect(fn () => ($this->place)(null, $other['eastUser']->id))->toThrow(Illuminate\Database\Eloquent\ModelNotFoundException::class);
+        expect(fn () => ($this->place)(null, $other['eastUser']->id))->toThrow(ModelNotFoundException::class);
     });
 });
 
@@ -126,6 +127,21 @@ describe('the preview fingerprint', function () {
         DB::table('lunar_prices')->where('priceable_id', $this->w['cap']->id)->update(['price' => 9999]);
 
         $page->call('placeOrder')->assertNotified('Your order was not placed')->assertNoRedirect();
+        expect(Order::query()->count())->toBe(0);
+
+        $page->call('placeOrder')->assertHasNoErrors()->assertRedirect();
+        expect(Order::query()->count())->toBe(1);
+    });
+    it('refuses after a price change even when a field update arrives in the same request as Place order', function () {
+        $w = shopWorld(fields: [orderField('po_number')]);
+        stockCart($w['eastUser'], $w['cap'], 1);
+        actAs($w['eastUser']);
+        $page = Livewire::test(CheckoutPage::class);
+        DB::table('lunar_prices')->where('priceable_id', $w['cap']->id)->update(['price' => 9999]);
+
+        // One request: the field update rebuilds the page's schema (and its preview) before the action runs.
+        $page->update(calls: [['path' => '', 'method' => 'placeOrder', 'params' => []]], updates: ['fields.'.fieldKey('po_number') => 'PO-1']);
+
         expect(Order::query()->count())->toBe(0);
 
         $page->call('placeOrder')->assertHasNoErrors()->assertRedirect();

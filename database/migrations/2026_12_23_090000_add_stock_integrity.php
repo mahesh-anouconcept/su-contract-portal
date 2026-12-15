@@ -26,13 +26,21 @@ return new class extends Migration
         });
 
         Schema::table($prefix.'order_lines', function (Blueprint $table) {
-            $table->unsignedSmallInteger('stock_held')->default(0);
+            $table->integer('stock_held')->default(0);
         });
 
+        // A count below 0 is reset to 0, and each reset leaves a movement row so history stays complete.
+        foreach (DB::table($prefix.'product_variants')->where('stock', '<', 0)->orderBy('id')->get(['id', 'stock']) as $row) {
+            DB::table('stock_movements')->insert([
+                'product_variant_id' => $row->id, 'previous_quantity' => $row->stock, 'new_quantity' => 0,
+                'reason' => 'Negative stock reset when stock checks were added', 'created_at' => now(), 'updated_at' => now(),
+            ]);
+            DB::table($prefix.'product_variants')->where('id', $row->id)->update(['stock' => 0]);
+        }
+
         DB::unprepared(<<<SQL
-            update {$prefix}product_variants set stock = 0 where stock < 0;
             alter table {$prefix}product_variants add constraint {$prefix}product_variants_stock_check check (stock >= 0);
-            alter table {$prefix}order_lines add constraint {$prefix}order_lines_stock_held_check check (stock_held <= quantity);
+            alter table {$prefix}order_lines add constraint {$prefix}order_lines_stock_held_check check (stock_held >= 0 and stock_held <= quantity);
             SQL);
     }
 

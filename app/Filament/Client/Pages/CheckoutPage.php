@@ -63,12 +63,27 @@ class CheckoutPage extends Page
     #[Locked]
     public string $shownFingerprint = '';
 
+    /**
+     * The fingerprint of the preview content() last built. Not a public property: building the schema also
+     * happens while a request's updates are applied (a field typed in), before "Place order" runs, and that
+     * must not move shownFingerprint. dehydrate() copies it once the request is done.
+     */
+    protected ?string $builtFingerprint = null;
+
     public ?int $wearerId = null;
 
     public string $delivery = '';
 
     /** @var array<string, mixed> */
     public array $fields = [];
+
+    /** Runs after the action and the render of every request: only now does what was built count as shown to the buyer. */
+    public function dehydrate(): void
+    {
+        if ($this->builtFingerprint !== null) {
+            $this->shownFingerprint = $this->builtFingerprint;
+        }
+    }
 
     public function mount(): void
     {
@@ -196,7 +211,7 @@ class CheckoutPage extends Page
 
         ['preview' => $preview, 'problem' => $problem] = $this->preview();
         $choices = $preview->choices ?? [];
-        $this->shownFingerprint = $preview?->fingerprint() ?? '';
+        $this->builtFingerprint = $preview?->fingerprint() ?? '';
 
         if ($choices !== [] && ! in_array($this->delivery, array_map(fn ($choice): string => $choice->key, $choices), true)) {
             $this->delivery = $choices[0]->needsAddress ? '' : $choices[0]->key;

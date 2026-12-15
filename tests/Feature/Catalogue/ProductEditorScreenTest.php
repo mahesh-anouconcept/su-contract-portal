@@ -209,6 +209,7 @@ it('filters the list by status and low stock, and shows the thumbnail row detail
     ['product' => $active, 'variants' => $variants] = editorProduct('Alpha', ['S'], ['Navy']);
     $draft = editorProduct('Beta', ['S'], ['Black'])['product'];
     app(ProductWrites::class)->update($draft, ['name' => 'Beta', 'description' => '', 'status' => 'draft', 'product_type_id' => $draft->product_type_id]);
+    DB::table('lunar_product_variants')->where('sku', 'ST-NAVY-S')->update(['purchasable' => 'in_stock']); // only tracked sizes count as low stock
     app(StockWrites::class)->set(ProductVariant::query()->where('sku', 'ST-NAVY-S')->firstOrFail(), 2, 'Count');
 
     Livewire::test(ListProducts::class)->assertCanSeeTableRecords([$active, $draft])

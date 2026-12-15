@@ -17,10 +17,15 @@ use Lunar\Models\Product;
  * - restore(): inside a cancel, cancel-the-rest or completed return, gives back units, never more
  *   than the line still holds, so a repeat or an overlap cannot add stock twice.
  *
- * Lock order, everywhere: the audit chain head (taken by the first audited write), then the buyer
- * and wearer rows, the order, the allowance accounts, and only then the variants, in ascending id.
- * Staff stock and variant edits take the audit head before the variant (AuditChain::lockHead), so
- * no pair of these can wait on each other. Every movement is a stock_movements row, as StockWrites writes.
+ * Lock order, as each path really takes it:
+ * - Checkout::place: the buyer and wearer rows (ascending id), then the audit chain head (the first audited
+ *   write, the order itself), the allowance accounts (ascending id, OrderSubmission), then the variants (ascending id).
+ * - A cancel, expiry or return: the order row, the audit head (the first audited write, or AuditChain::lockHead in
+ *   cancelRest), the allowance accounts, then the variants.
+ * - Staff stock, variant, price and archive writes: the audit head first (AuditChain::lockHead), then the variant.
+ * The audit head always comes before any variant, and variants are always last, so no pair of these can wait on each other.
+ * Every movement is a stock_movements row, as StockWrites writes. Units go back to a variant even if staff switched it
+ * to warehouse-held after the order, because they physically return; each line gives back at most what it still holds.
  * Lines that are not variants (freight, decoration, adjustments) have no stock and are skipped.
  */
 final class OrderStock
