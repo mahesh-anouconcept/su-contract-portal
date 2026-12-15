@@ -148,9 +148,9 @@ function rolesOf(Staff $staff): array
  *
  * @return array<string, mixed>
  */
-function clientWorld(?array $ceiling = null, bool $published = true): array
+function clientWorld(?array $ceiling = null, bool $published = true, ?string $clientName = null): array
 {
-    $contract = Contract::factory()->create();
+    $contract = Contract::factory()->create($clientName === null ? [] : ['client_name' => $clientName]);
     app(ContractContext::class)->set($contract);
 
     $main = Account::factory()->create(['name' => 'Head office']);
