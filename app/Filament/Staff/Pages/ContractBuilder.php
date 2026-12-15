@@ -12,6 +12,8 @@ use App\ContractEngine\Blocks\CustomFieldsBlock;
 use App\ContractEngine\ContractFlowSummary;
 use App\ContractEngine\ContractParts;
 use App\ContractEngine\ContractSnapshot;
+use App\ContractEngine\ContractVersions;
+use App\ContractEngine\StructureLimits;
 use App\Enums\CheckoutFieldType;
 use App\Enums\ContractPartName;
 use App\Enums\ContractStatus;
@@ -346,6 +348,45 @@ class ContractBuilder extends Page
             'delivery' => $destinations === [] ? 'Delivery isn’t chosen yet' : 'Can be delivered to: '.implode(', ', $destinations),
             'approval' => $approval,
             'flow' => ContractFlowSummary::lines($parts, $contract->client_name),
+            'structure' => $this->structureView($data['structure_limits'] ?? null, (string) ($contract->client_name ?? $contract->name)),
+        ];
+    }
+
+    /**
+     * What the client's main admin sees of the structure rules (Figma 46:1149), from the saved draft.
+     *
+     * @param  array<string, mixed>|null  $block
+     * @return array{client: string, chain: list<string>, facts: list<string>, hint: string}|null
+     */
+    private function structureView(?array $block, string $client): ?array
+    {
+        if ($block === null) {
+            return null;
+        }
+
+        $limits = StructureLimits::from($block);
+        $usage = app(StructureLimits::class)->usage();
+        $facts = [];
+
+        if ($limits['max_branches'] !== null) {
+            $facts[] = ($limits['clients_add_branches'] ? '“Add branch” works until the client’s admin reaches ' : 'Only Southern Uniforms can add a branch, up to ').$limits['max_branches'].' branches.';
+        } elseif (! $limits['clients_add_branches']) {
+            $facts[] = 'Only Southern Uniforms can add a branch.';
+        }
+
+        if ($limits['max_users'] !== null) {
+            $facts[] = 'The whole contract holds up to '.$limits['max_users'].' users.';
+        }
+
+        if ($limits['max_users_per_branch'] !== null) {
+            $facts[] = 'One branch can hold up to '.$limits['max_users_per_branch'].' users.';
+        }
+
+        return [
+            'client' => $client,
+            'chain' => $limits['level_names'],
+            'facts' => $facts === [] ? ['No limits are set.'] : $facts,
+            'hint' => collect([$usage['users'].' of '.($limits['max_users'] ?? 'any number of').' users', $usage['branches'].' of '.($limits['max_branches'] ?? 'any number of').' branches'])->implode(' · ').(app(ContractVersions::class)->live() !== null ? ' · Changes take effect when you publish.' : ''),
         ];
     }
 

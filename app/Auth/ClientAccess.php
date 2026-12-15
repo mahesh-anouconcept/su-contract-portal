@@ -5,6 +5,7 @@ namespace App\Auth;
 use App\ContractEngine\AccountLock;
 use App\ContractEngine\ContractSnapshot;
 use App\ContractEngine\ContractVersions;
+use App\ContractEngine\StructureLimits;
 use App\Models\Account;
 use App\Models\ClientRole;
 use App\Models\Contract;
@@ -32,6 +33,7 @@ use Illuminate\Support\Facades\DB;
  *   permissions you hold yourself. Nobody changes their own membership.
  * - The actor is always the signed-in client person, re-read under a row lock. Locks are taken in
  *   ascending membership id, so two admins acting on each other can't deadlock.
+ * - Lock order is the contract row first, then memberships (ClientInvitations, setActive and moveAccount follow it).
  */
 final class ClientAccess
 {
@@ -208,6 +210,7 @@ final class ClientAccess
             $this->assertAccountInSubtree($actor, $accountId);
             $this->lockAccount($accountId);
             $role = $this->assertAssignable($actor, $roleId);
+            app(StructureLimits::class)->assertCanAddUser($accountId);
 
             if (User::query()->where('email', $email)->exists()) {
                 throw new ClientAccessRefused('We can’t invite this email. Contact Southern Uniforms if you need help.');
@@ -241,9 +244,16 @@ final class ClientAccess
     public function moveAccount(Membership $target, int $accountId, Membership $by): void
     {
         DB::transaction(function () use ($target, $accountId, $by): void {
+            // Lock order: the contract first, then memberships, as setActive and ClientInvitations do.
+            Contract::query()->whereKey($this->context->id())->lockForWrite()->firstOrFail();
             [$actor, $locked] = $this->lockActorAndTarget($by, $target, mainAdminOnly: true);
             $this->assertAccountInSubtree($actor, $accountId);
             $this->lockAccount($accountId);
+
+            if ($locked->account_id !== $accountId && ! $locked->is_recipient && $locked->isActive() && $locked->left_on === null) {
+                app(StructureLimits::class)->assertCanAddUser($accountId, (int) $locked->getKey());
+            }
+
             $locked->forceFill(['account_id' => $accountId])->save();
         });
     }
@@ -252,6 +262,8 @@ final class ClientAccess
     public function setActive(Membership $target, bool $active, Membership $by): void
     {
         DB::transaction(function () use ($target, $active, $by): void {
+            // Lock order: the contract first, then memberships, as ClientInvitations does.
+            Contract::query()->whereKey($this->context->id())->lockForWrite()->firstOrFail();
             [, $locked] = $this->lockActorAndTarget($by, $target, ClientPermissions::DEACTIVATE_PEOPLE);
 
             if ($active && $locked->left_on !== null) {
@@ -264,6 +276,10 @@ final class ClientAccess
 
             if ($active) {
                 $this->assertMayReactivate($locked);
+
+                if (! $locked->is_recipient && ! $locked->isActive()) {
+                    app(StructureLimits::class)->assertCanAddUser((int) $locked->account_id);
+                }
             }
 
             // Lock order, as in Leavers::mark: the person's user row, then the orders waiting on a client

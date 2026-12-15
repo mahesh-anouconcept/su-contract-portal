@@ -44,6 +44,7 @@ final class AccountTree
             StaffActor::require($by, self::CREATE_PERMISSION);
             $this->lockContract();
             $parent = $this->find($parentId, 'Choose one of this contract’s accounts to add the branch under.');
+            app(StructureLimits::class)->assertCanAddBranch($parent->getKey());
 
             $account = new Account(['name' => $name, 'parent_id' => $parent->getKey()]);
             $account->save();
@@ -83,6 +84,7 @@ final class AccountTree
             }
 
             if ($account->parent_id !== $parent->getKey()) {
+                app(StructureLimits::class)->assertCanMove($account->getKey(), $parent->getKey());
                 $account->forceFill(['parent_id' => $parent->getKey()])->save();
             }
 

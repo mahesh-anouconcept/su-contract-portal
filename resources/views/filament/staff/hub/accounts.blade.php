@@ -11,12 +11,33 @@
                 <p class="text-[13px] leading-[18px] text-[#475467]">The head office and the branches under it. Use “Move to” to change who reports to whom. Each account’s switches decide how it works.</p>
             </div>
             @if ($canInvite)
-                <button type="button" wire:click="mountAction('importPeople')" class="{{ $button }} border border-[#d0d5dd] bg-white text-[#0e1726] hover:bg-[#f6f7f9]"><x-filament::icon icon="heroicon-m-arrow-up-tray" class="size-4" /> Import people</button>
+                @if ($limits['users_full'])
+                    <button type="button" disabled data-test="import-disabled" class="{{ $button }} cursor-not-allowed border border-[#e4e7ec] bg-[#f6f7f9] text-[#98a2b3]"><x-filament::icon icon="heroicon-m-arrow-up-tray" class="size-4" /> Import people</button>
+                @else
+                    <button type="button" wire:click="mountAction('importPeople')" class="{{ $button }} border border-[#d0d5dd] bg-white text-[#0e1726] hover:bg-[#f6f7f9]"><x-filament::icon icon="heroicon-m-arrow-up-tray" class="size-4" /> Import people</button>
+                @endif
             @endif
             @if ($canAdd)
-                <button type="button" wire:click="mountAction('addBranch')" class="{{ $button }} bg-[#242256] text-white hover:bg-[#302d73]"><x-filament::icon icon="heroicon-m-plus" class="size-4" /> Add account</button>
+                @if ($limits['branches_full'])
+                    <button type="button" disabled data-test="add-disabled" class="{{ $button }} cursor-not-allowed bg-[#98a2b3] text-white"><x-filament::icon icon="heroicon-m-plus" class="size-4" /> Add account</button>
+                @else
+                    <button type="button" wire:click="mountAction('addBranch')" class="{{ $button }} bg-[#242256] text-white hover:bg-[#302d73]"><x-filament::icon icon="heroicon-m-plus" class="size-4" /> Add account</button>
+                @endif
             @endif
         </div>
+        @if ($limits['users_full'] || $limits['branches_full'])
+            <div class="mx-6 mb-3.5 flex items-center gap-2.5 rounded-lg border border-[#f5d9a8] bg-[#fff8eb] px-3.5 py-2.5" data-test="limit-reached">
+                <x-filament::icon icon="heroicon-m-exclamation-triangle" class="size-4 shrink-0 text-[#a15c07]" />
+                <span class="flex min-w-0 flex-1 flex-col">
+                    <span class="text-[13px] font-medium leading-[18px] text-[#a15c07]">{{ $limits['users_full'] ? 'User limit reached · '.$limits['users'].' of '.$limits['max_users'].' users' : 'Branch limit reached · '.$limits['branches'].' of '.$limits['max_branches'].' branches' }}</span>
+                    <span class="text-xs font-medium leading-4 text-[#a15c07]">This contract allows {{ $limits['users_full'] ? $limits['max_users'].' users' : $limits['max_branches'].' branches' }}. Raise the limit in the contract rules.</span>
+                </span>
+                @if ($limitsUrl)<a href="{{ $limitsUrl }}" class="shrink-0 text-[13px] font-medium leading-[18px] text-[#2451c2] hover:underline">Change limits</a>@endif
+            </div>
+        @endif
+        @if ($limits['max_users'] !== null || $limits['max_branches'] !== null)
+            <p class="px-6 pb-3 text-xs font-medium leading-4 text-[#667085]" data-test="limit-hint">{{ collect([$limits['max_users'] !== null ? $limits['users'].' of '.$limits['max_users'].' users' : null, $limits['max_branches'] !== null ? $limits['branches'].' of '.$limits['max_branches'].' branches' : null])->filter()->implode(' · ') }}</p>
+        @endif
         <div class="flex flex-wrap gap-4 px-6 pb-3.5">
             <span class="flex items-center gap-1.5 text-xs font-medium leading-4 text-[#667085]"><span class="size-1.5 rounded-full bg-[#2e9e57]"></span>People on = branch or manager account</span>
             <span class="flex items-center gap-1.5 text-xs font-medium leading-4 text-[#667085]"><span class="size-1.5 rounded-full bg-[#98a2b3]"></span>People off = sub-agent (orders for itself)</span>
@@ -76,7 +97,7 @@
                 </div>
                 @if ($adminHeld)<p class="text-xs font-medium leading-4 text-[#667085]">Invite email sends when you publish. The link lasts 30 days.</p>@endif
             @elseif ($canInvite)
-                <button type="button" wire:click="mountAction('invitePeople')" class="{{ $button }} w-full border border-[#d0d5dd] bg-white text-[#0e1726] hover:bg-[#f6f7f9]"><x-filament::icon icon="heroicon-m-plus" class="size-4" /> Invite the main admin</button>
+                <button type="button" @disabled($limits['users_full']) @if (! $limits['users_full']) wire:click="mountAction('invitePeople')" @endif @class([$button, 'w-full border', 'border-[#d0d5dd] bg-white text-[#0e1726] hover:bg-[#f6f7f9]' => ! $limits['users_full'], 'cursor-not-allowed border-[#e4e7ec] bg-[#f6f7f9] text-[#98a2b3]' => $limits['users_full']])><x-filament::icon icon="heroicon-m-plus" class="size-4" /> Invite the main admin</button>
             @else
                 <p class="text-[13px] leading-[18px] text-[#667085]">No main admin yet.</p>
             @endif
@@ -132,7 +153,8 @@
                 @if ($canInvite && ! $selected->is_sub_agent)
                     <div class="flex flex-col gap-2 px-5 pb-5 pt-2" data-test="selected-invite">
                         <span class="text-[13px] font-medium leading-[18px] text-[#0e1726] dark:text-white">People</span>
-                        <button type="button" wire:click="mountAction('invitePeople', { account: {{ $selected->id }} })" class="{{ $button }} w-full border border-[#d0d5dd] bg-white text-[#0e1726] hover:bg-[#f6f7f9]"><x-filament::icon icon="heroicon-m-envelope" class="size-4" /> Invite people</button>
+                        <button type="button" @disabled($limits['users_full']) @if (! $limits['users_full']) wire:click="mountAction('invitePeople', { account: {{ $selected->id }} })" @endif data-test="invite-button" @class([$button, 'w-full border', 'border-[#d0d5dd] bg-white text-[#0e1726] hover:bg-[#f6f7f9]' => ! $limits['users_full'], 'cursor-not-allowed border-[#e4e7ec] bg-[#f6f7f9] text-[#98a2b3]' => $limits['users_full']])><x-filament::icon icon="heroicon-m-envelope" class="size-4" /> Invite people</button>
+                        @if ($limits['users_full'])<p class="text-xs font-medium leading-4 text-[#b42323]" data-test="invite-paused">Invites are paused. The contract is at its {{ $limits['max_users'] }} user limit.</p>@endif
                         <span class="text-xs font-medium leading-4 text-[#667085]">{{ ($invitesHeld ?? false) ? 'They get a sign-in link when you publish. You can do this later.' : 'They get a sign-in link by email straight away.' }}</span>
                     </div>
                 @endif

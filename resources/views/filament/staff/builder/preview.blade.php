@@ -35,6 +35,22 @@
             <span class="flex h-9 items-center justify-center rounded-lg text-sm font-medium leading-5 text-white" style="background: {{ $brand }}">Place order{{ $toPay === null ? '' : ' · '.$toPay.' to pay' }}</span>
         </div>
     </div>
+    @if ($structure !== null)
+        <div class="flex flex-col gap-3 rounded-xl border border-[#e4e7ec] bg-white p-5" data-test="builder-structure">
+            <h3 class="text-[15px] font-semibold leading-[22px] text-[#0e1726]">What {{ $structure['client'] }} sees</h3>
+            <p class="text-xs leading-4 text-[#667085]">As the main admin, they see these levels and limits when they build the tree.</p>
+            <div class="flex flex-wrap items-center gap-1.5">
+                @foreach ($structure['chain'] as $i => $name)
+                    @if ($i > 0)<x-filament::icon icon="heroicon-m-chevron-right" class="size-3 text-[#98a2b3]" />@endif
+                    <span @class(['inline-flex h-[22px] items-center rounded-full px-2 text-xs font-medium', 'bg-[#eeeef8] text-[#302d73]' => $i === 0, 'bg-[#eef0f3] text-[#475467]' => $i > 0])>{{ $name }}</span>
+                @endforeach
+            </div>
+            @foreach ($structure['facts'] as $i => $fact)
+                <p class="flex gap-2.5 text-[13px] leading-[18px] text-[#475467]"><span class="flex size-[18px] shrink-0 items-center justify-center rounded-full bg-[#eef0f3] text-[11px] font-medium">{{ $i + 1 }}</span>{{ $fact }}</p>
+            @endforeach
+            <span class="inline-flex w-fit items-center gap-2 rounded-lg bg-[#eef0f3] px-2.5 py-2 text-xs font-medium text-[#475467]"><x-filament::icon icon="heroicon-m-users" class="size-3.5" />{{ $structure['hint'] }}</span>
+        </div>
+    @endif
     <div class="flex flex-col gap-2.5 rounded-xl border border-[#e4e7ec] p-4" data-test="builder-flow">
         <h3 class="flex items-center gap-2 text-sm font-medium leading-5 text-[#0e1726] dark:text-white"><x-filament::icon icon="heroicon-m-bolt" class="size-4" />How this contract works</h3>
         @foreach ($flow as $i => $line)

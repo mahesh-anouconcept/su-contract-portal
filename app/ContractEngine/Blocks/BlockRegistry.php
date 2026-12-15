@@ -28,7 +28,7 @@ final class BlockRegistry
     /** @var list<class-string<Block>> */
     private const BLOCKS = [
         ClientDetailsBlock::class, ContractDatesBlock::class, HelpContactBlock::class,
-        StaffDetailsBlock::class, BranchesBlock::class,
+        StaffDetailsBlock::class, BranchesBlock::class, StructureLimitsBlock::class,
         AccessCeilingBlock::class,
         ProductsBlock::class, DecorationBlock::class,
         WhoCanOrderBlock::class, AllowanceBlock::class, ApprovalBlock::class,

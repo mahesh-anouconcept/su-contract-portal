@@ -4,6 +4,7 @@ use App\Auth\ClientMembership;
 use App\Auth\RestoreGrants;
 use App\Auth\StaffPermissions;
 use App\Auth\StepUp;
+use App\ContractEngine\AccountsRefused;
 use App\ContractEngine\PersonAddresses;
 use App\Enums\ContractStatus;
 use App\Lunar\Models\ContractProduct;
@@ -740,4 +741,60 @@ it('takes the contract row lock before the account row when restoring an account
     staffCode($this->admin, 'restore', $person, 1);
     $this->bin->restoreAsStaff(Membership::class, $person->id, $this->admin);
     expect($locks)->not->toContain('contracts');
+});
+
+describe('restoring an account respects the contract’s structure limits', function () {
+    /** Trashes East, fills its place with a new branch, and caps branches at the count now live. */
+    function fillPlaceOfTrashedBranch(array $w): Model
+    {
+        $account = trash($w, $w['east']);
+
+        inContract($w['contract'], function () use ($w) {
+            Account::factory()->create(['name' => 'Replacement', 'parent_id' => $w['main']->id]);
+            setLimits(['max_branches' => Account::query()->whereNotNull('parent_id')->count()], publish: true);
+        });
+
+        return $account;
+    }
+
+    it('refuses a staff restore that would pass the branch limit', function () {
+        $w = $this->a;
+        $account = fillPlaceOfTrashedBranch($w);
+
+        staffCode($this->admin, 'restore', $account, steps: 1);
+        expect(fn () => $this->bin->restoreAsStaff(Account::class, $account->id, $this->admin))->toThrow(AccountsRefused::class, 'branches');
+        expect(Account::onlyTrashed()->withoutGlobalScopes()->find($account->id))->not->toBeNull();
+    });
+
+    it('refuses a client main admin restore that would pass the branch limit', function () {
+        $w = $this->a;
+        $account = fillPlaceOfTrashedBranch($w);
+        $owner = restorerWith($w);
+
+        inContract($w['contract'], function () use ($owner, $account) {
+            clientCode($owner, 'restore', $account, steps: 1);
+            expect(fn () => $this->bin->restoreAsClient(Account::class, $account->id, $owner))->toThrow(AccountsRefused::class, 'branches');
+        });
+    });
+
+    it('restores when there is room', function () {
+        $w = $this->a;
+        $account = fillPlaceOfTrashedBranch($w);
+        inContract($w['contract'], fn () => setLimits(['max_branches' => Account::query()->whereNotNull('parent_id')->count() + 1], publish: true));
+
+        staffCode($this->admin, 'restore', $account, steps: 1);
+        $this->bin->restoreAsStaff(Account::class, $account->id, $this->admin);
+
+        expect(restoredFromStaff($w['contract'], Account::class, $account->id))->not->toBeNull();
+    });
+
+    it('refuses a restore that would sit below the last level', function () {
+        $w = $this->a;
+        $child = inContract($w['contract'], fn () => Account::factory()->create(['name' => 'Deep', 'parent_id' => $w['east']->id]));
+        trash($w, $child);
+        inContract($w['contract'], fn () => setLimits(['levels' => 2], publish: true));
+
+        staffCode($this->admin, 'restore', $child, steps: 1);
+        expect(fn () => $this->bin->restoreAsStaff(Account::class, $child->id, $this->admin))->toThrow(AccountsRefused::class, 'levels');
+    });
 });
