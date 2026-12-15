@@ -364,6 +364,35 @@ describe('check and publish', function () {
         expect($version->number)->toBe(1)->and($this->a->fresh()->status)->toBe(ContractStatus::Live);
     });
 
+    it('asks for a fresh code only when the draft moves the end date earlier, and refuses without it', function () {
+        $by = builderStaff(['End:Contract']);
+        signedIn($by);
+        app(ContractContext::class)->set($this->a);
+        completeContract($by);
+        app(ContractContext::class)->set($this->a);
+        $account = Account::factory()->create(['name' => 'Head office']);
+        clientMember($account, null, mainAdmin: true);
+        contractProduct();
+        $publish = fn (array $data) => builderPage($this->a)->mountAction('publish')->setActionData(['effective_on' => now('Australia/Sydney')->toDateString(), 'allowance_mode' => 'next_reset', ...$data])->callMountedAction();
+
+        // The first publish ends on 31/12/2028 and needs no code.
+        $publish([])->assertNotified('Contract published');
+
+        // A draft with the same end date needs none either.
+        builderPage($this->a)->mountAction('publish')->assertFormFieldIsHidden('code');
+
+        // An earlier end date does.
+        saveBuilderPart('basic_info', [builderBlocks()['basic_info'][0], ['type' => 'contract_dates', 'data' => ['ends_on' => '2027-06-30']]], $by);
+        builderPage($this->a)->mountAction('publish')->assertFormFieldIsVisible('code');
+        $publish([])->assertHasActionErrors(['code' => 'required']);
+        $publish(['code' => '000000'])->assertNotified('Code not accepted');
+        expect(inContract($this->a, fn () => ContractVersion::query()->max('number')))->toBe(1);
+
+        $this->travel(30)->seconds();
+        $publish(['code' => totp($by)])->assertNotified('Contract published');
+        expect(inContract($this->a, fn () => ContractVersion::query()->max('number')))->toBe(2);
+    });
+
     it('refuses to publish when a part changed after the modal opened', function () {
         $by = builderStaff();
         signedIn($by);

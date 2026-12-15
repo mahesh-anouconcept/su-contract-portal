@@ -9,6 +9,7 @@ use App\Enums\Payer;
 use App\Models\AllowanceEntry;
 use App\Models\Audit;
 use App\Models\Contract;
+use App\Orders\OrderApprovals;
 use App\Orders\OrderingWindow;
 use App\Orders\OrderRefused;
 use App\Orders\WhoMayOrder;
@@ -272,6 +273,23 @@ describe('ordering', function () {
 
         $html = view('filament.client.contract-banner', app(OrderingWindow::class)->banner())->render();
         expect($html)->toContain('This contract ends on 20/12/2026')->toContain('data-tone="info"')->not->toContain('bg-warning-50');
+    });
+});
+
+describe('approving', function () {
+    it('is refused after the end date even before the daily run has moved the status', function () {
+        $waiting = submitOrder($this->w['eastUser'], $this->w['eastUser'], [plannedLine($this->w['product'], 1, group: $this->w['tops']->id)]);
+        lifecycleSetDates($this->c, '2026-12-20');
+        lifecycleAdvance();
+        expect(lifecycleStatusOf($this->c))->toBe('ending');
+
+        lifecycleClock('2026-12-21 08:00'); // yesterday was the last day; the run has not happened yet
+        $approver = staffWith(['Approve:Order']);
+        $approve = fn () => inContract($this->c, fn () => asStaff($approver, fn () => app(OrderApprovals::class)->approve($waiting, $approver)));
+
+        expect(lifecycleStatusOf($this->c))->toBe('ending')
+            ->and($approve)->toThrow(OrderRefused::class, 'isn’t taking orders')
+            ->and(stateOf($waiting))->toBe('awaiting_approval');
     });
 });
 

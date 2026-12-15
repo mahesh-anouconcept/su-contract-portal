@@ -83,3 +83,22 @@ it('still lets staff reject an order that waited through the end', function () {
 
     expect(DB::table('order_details')->where('order_id', $order->order_id)->value('state'))->toBe('rejected');
 });
+
+it('takes the contract row before any membership row when an order is approved, and rejects without needing it', function () {
+    $w = shopWorld(approvals: ['mode' => 'client_admin']);
+    $order = placeShopOrder($w['eastUser'], $w['eastUser'], $w['tops'], 1);
+    actAs($w['eastAdmin']);
+
+    $taken = locksTaken(fn () => app(OrderApprovals::class)->approve($order->order_id, $w['eastAdmin']));
+
+    expectLockOrder($taken, ['contract', 'people', 'order']);
+    expect($taken[0])->toBe('contract');
+
+    // A rejection does not take the contract row, so it still works once the contract has ended.
+    $second = placeShopOrder($w['eastUser'], $w['eastUser'], $w['topsM'], 1);
+    Contract::query()->findOrFail($w['contract']->id)->forceFill(['status' => ContractStatus::Ended])->save();
+    actAs($w['eastAdmin']);
+    $takenOnReject = locksTaken(fn () => app(OrderApprovals::class)->reject($second->order_id, $w['eastAdmin'], 'Contract ended'));
+
+    expect($takenOnReject)->not->toContain('contract')->and(DB::table('order_details')->where('order_id', $second->order_id)->value('state'))->toBe('rejected');
+});

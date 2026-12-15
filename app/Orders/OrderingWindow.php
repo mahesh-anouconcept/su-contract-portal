@@ -16,7 +16,7 @@ use Carbon\CarbonImmutable;
  * (WhoMayOrder), the cart and the client banner, so no entry point can skip it.
  *
  * Dates are Australia/Sydney calendar dates, read from the LIVE version (ContractDates). The contract opens on the
- * first version's effective date. `ends_on` is the last day orders are taken: the contract is closed from the next
+ * first version's effective date. `ends_on` (the Contract dates block's `ends_on` in the live version) is the last day orders are taken: the contract is closed from the next
  * Sydney day, even before the daily sweep (ContractLifecycle) has moved it to Ended. Signing in is not affected by
  * a start date or a pause.
  *
@@ -29,7 +29,7 @@ final class OrderingWindow
 
     public const ENDED = 'This contract has ended, so new orders can’t be placed.';
 
-    /** @var array<string, array{live: ContractVersion|null, opens: CarbonImmutable|null}> */
+    /** @var array<string, array{live: ContractVersion|null, opens: CarbonImmutable|null}> What was looked up; lasts one request (this class is scoped) */
     private array $memo = [];
 
     public function __construct(private readonly ContractContext $context) {}
@@ -133,7 +133,7 @@ final class OrderingWindow
         $found = $this->context->run($contract, function () use ($now): array {
             $live = app(ContractVersions::class)->live($now);
 
-            return ['live' => $live, 'opens' => $live === null ? ContractVersion::query()->orderBy('number')->first()?->startsAt()->setTimezone(TimeWindows::ZONE) : null];
+            return ['live' => $live, 'opens' => $live === null ? ContractVersion::query()->orderBy('number')->first()?->effective_from->toImmutable()->setTimezone(TimeWindows::ZONE) : null];
         });
 
         return $now === null ? $this->memo[$key] = $found : $found;

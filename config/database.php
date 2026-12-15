@@ -93,6 +93,7 @@ return [
             'username' => env('DB_USERNAME', 'root'),
             'password' => env('DB_PASSWORD', ''),
             'charset' => env('DB_CHARSET', 'utf8'),
+            'timezone' => 'UTC', // timestamps are written as UTC wall-clock times: read them back as UTC whatever the server's own zone is
             'prefix' => '',
             'prefix_indexes' => true,
             'search_path' => 'public',

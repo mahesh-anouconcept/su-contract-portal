@@ -82,17 +82,7 @@ class ContractVersion extends Model implements AuditableContract, ContractOwned
      */
     public function scopeLiveAt(Builder $query, ?DateTimeInterface $at = null): Builder
     {
-        return $query->where('effective_from', '<=', $at ?? now())->orderByDesc('number');
-    }
-
-    /**
-     * The instant this version starts. The column is written as a UTC wall-clock time and read back with the database
-     * session's offset, which is not always UTC (a local Postgres is often set to Sydney or Melbourne), so the wall-clock
-     * time is read as UTC again here. Show it in Australia/Sydney with ->setTimezone(TimeWindows::ZONE).
-     */
-    public function startsAt(): CarbonImmutable
-    {
-        return CarbonImmutable::parse($this->effective_from->format('Y-m-d H:i:s'), 'UTC');
+        return $query->where('effective_from', '<=', $at === null ? now() : CarbonImmutable::instance($at)->utc())->orderByDesc('number');
     }
 
     /** Has its effective-from time passed? */

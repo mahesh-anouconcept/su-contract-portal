@@ -19,6 +19,7 @@ use App\Models\Membership;
 use App\Models\OrderApproval;
 use App\Models\OrderDetail;
 use App\Notifications\ApprovalPassedToStaff;
+use App\Support\ContractContext;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -234,6 +235,12 @@ final class OrderApprovals
         }
 
         DB::transaction(function () use ($orderId, $by, $approve, $text): void {
+            // The contract row comes first, as in checkout and as People changes take it: lock order is contract, then people (G2).
+            // Only an approval needs it: a rejection must still work after the contract ended.
+            $contract = $approve && app(ContractContext::class)->has()
+                ? Contract::query()->whereKey(app(ContractContext::class)->id())->sharedLock()->firstOrFail()
+                : null;
+
             if ($by instanceof Staff) {
                 $staff = StaffActor::assert($by, self::APPROVE_PERMISSION);
                 $member = null;
@@ -250,9 +257,14 @@ final class OrderApprovals
                 throw new OrderRefused('This order isn’t waiting for approval.');
             }
 
-            // An order that was placed as the contract ended or was paused is not approved: it is cancelled by the sweep, or waits for Resume (G2).
-            if ($approve && ! in_array(Contract::query()->whereKey($locked->contract_id)->sharedLock()->value('status'), [ContractStatus::Live, ContractStatus::Ending], true)) {
-                throw new OrderRefused('This contract isn’t taking orders, so this order can’t be approved.');
+            // An order that waited through the end or a pause is not approved: the same window checkout uses, on the locked row (G2).
+            if ($approve) {
+                $contract ??= Contract::query()->whereKey($locked->contract_id)->sharedLock()->firstOrFail();
+                $closed = app(OrderingWindow::class)->reasonFor($contract);
+
+                if ($closed !== null || ! in_array($contract->status, [ContractStatus::Live, ContractStatus::Ending], true)) {
+                    throw new OrderRefused('This contract isn’t taking orders, so this order can’t be approved.'.($closed === null ? '' : ' '.$closed));
+                }
             }
 
             $step = $this->currentStep($locked) ?? throw new OrderRefused('This order has no open approval step.');

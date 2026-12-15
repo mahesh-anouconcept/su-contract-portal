@@ -2,6 +2,8 @@
 
 namespace App\Filament\Staff\Pages\Concerns;
 
+use App\ContractEngine\ContractDates;
+use App\ContractEngine\ContractLifecycle;
 use App\ContractEngine\ContractParts;
 use App\ContractEngine\ContractPublisher;
 use App\ContractEngine\ContractSnapshot;
@@ -12,7 +14,9 @@ use App\Enums\ContractPartName;
 use App\Enums\ContractStatus;
 use App\Filament\Outcome;
 use App\Filament\Staff\Pages\ContractBuilder;
+use App\Models\ContractPart;
 use App\Models\Membership;
+use App\Restore\RecycleBin;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\DatePicker;
@@ -60,10 +64,16 @@ trait PublishesContract
                 DatePicker::make('effective_on')->label('Starts on')->helperText('Sydney time. Today or later; it starts at midnight.')->native(false)->required()->default(now(TimeWindows::ZONE)->toDateString())->minDate(now(TimeWindows::ZONE)->startOfDay()),
                 Radio::make('allowance_mode')->label('Allowance changes')->options(AllowanceMode::options())->default(AllowanceMode::NextReset->value)->required()
                     ->helperText('“Apply now” changes balances when this version starts; otherwise at each person’s next reset.'),
+                // A draft that moves the end date earlier can end the contract: it needs a fresh code, as "End now" does (G2).
+                Outcome::codeField(fn (): bool => $this->draftMovesEndEarlier()),
             ] : [])
             ->action(function (array $data): void {
                 $by = Filament::auth()->user();
                 $this->enterContract();
+
+                if ($by instanceof Staff && $this->draftMovesEndEarlier() && ! Outcome::confirmCode(ContractLifecycle::END_STEP_UP, RecycleBin::target($this->contract()), $data['code'] ?? null)) {
+                    return;
+                }
 
                 if ($by instanceof Staff) {
                     $published = Outcome::run(fn () => app(ContractPublisher::class)->publish((string) $data['effective_on'], AllowanceMode::from((string) $data['allowance_mode']), $by, $this->publishSeen), 'Contract published');
@@ -75,6 +85,14 @@ trait PublishesContract
                     }
                 }
             });
+    }
+
+    /** Would publishing the draft end the contract sooner than its newest version does? Then the publish asks for a code. */
+    protected function draftMovesEndEarlier(): bool
+    {
+        $basicInfo = ContractPart::query()->where('part', ContractPartName::BasicInfo->value)->first();
+
+        return app(ContractVersions::class)->endMovesEarlier($basicInfo === null ? null : ContractDates::endsIn(['parts' => ['basic_info' => $basicInfo->blocks]]));
     }
 
     /** @return array<string, mixed> */

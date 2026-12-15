@@ -4,12 +4,15 @@ namespace App\ContractEngine;
 
 use App\Auth\ClientAccess;
 use App\Auth\ClientPermissions;
+use App\Auth\StaffRoles;
+use App\Auth\StepUp;
 use App\Enums\AllowanceMode;
 use App\Enums\ContractStatus;
 use App\Models\Contract;
 use App\Models\ContractVersion;
 use App\Models\OrderDetail;
 use App\Orders\OrderingWindow;
+use App\Restore\RecycleBin;
 use App\Support\ContractContext;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
@@ -62,7 +65,7 @@ final class ContractVersions
             }
 
             $snapshot = ContractSnapshot::make($parts, $windows);
-            $this->guardEndDate($snapshot, $effectiveOn, $actor);
+            $this->guardEndDate($snapshot, $effectiveOn, $actor, $contract);
 
             return $this->write($snapshot, $this->startOfSydneyDay($effectiveOn), $allowanceMode, $actor);
         });
@@ -94,7 +97,7 @@ final class ContractVersions
             $source = ContractVersion::query()->whereKey($target->getKey())->first()
                 ?? throw new ContractRulesRefused('That version isn’t one of this contract’s.');
 
-            $this->guardEndDate($source->snapshot, $effectiveOn, $actor);
+            $this->guardEndDate($source->snapshot, $effectiveOn, $actor, $contract);
             $version = $this->write($source->snapshot, $this->startOfSydneyDay($effectiveOn), $source->allowance_mode, $actor);
 
             $version->auditEvent = 'rolled_back';
@@ -109,8 +112,9 @@ final class ContractVersions
 
     /**
      * A publish or roll back can end a contract by moving its end date, so the date is checked here, for both:
-     * it can't be before the day the version starts (Sydney), and moving it earlier than the live version's (or setting
-     * one where there was none) also needs the End:Contract permission, as "End now" does.
+     * it can't be before the day the version starts (Sydney). Moving it earlier than the newest version's (or setting
+     * one where there was none) needs the End:Contract permission AND a fresh one-time code for `END_STEP_UP`, exactly
+     * as "End now" does: a permission alone is not enough.
      *
      * @param  array<mixed>  $snapshot
      * @param  string  $effectiveOn  a Sydney date (Y-m-d)
@@ -118,7 +122,7 @@ final class ContractVersions
      * @throws ContractRulesRefused
      * @throws AuthorizationException
      */
-    private function guardEndDate(array $snapshot, string $effectiveOn, Staff $by): void
+    private function guardEndDate(array $snapshot, string $effectiveOn, Staff $by, Contract $contract): void
     {
         $new = ContractDates::endsIn($snapshot);
 
@@ -130,15 +134,36 @@ final class ContractVersions
             throw new ContractRulesRefused('The end date can’t be before the day this version starts.');
         }
 
-        $live = $this->live();
-
-        if ($live !== null && (($current = ContractDates::endsOn($live)) === null || $new < $current)) {
-            try {
-                StaffActor::require($by, ContractLifecycle::END_PERMISSION);
-            } catch (AuthorizationException) {
-                throw new AuthorizationException('Moving the end date earlier can end the contract, so it needs the permission to end a contract.');
-            }
+        if (! $this->endMovesEarlier($new)) {
+            return;
         }
+
+        try {
+            StaffActor::require($by, ContractLifecycle::END_PERMISSION);
+        } catch (AuthorizationException) {
+            throw new AuthorizationException('Moving the end date earlier can end the contract, so it needs the permission to end a contract.');
+        }
+
+        if (! app(StepUp::class)->consume(StaffRoles::GUARD, ContractLifecycle::END_STEP_UP, RecycleBin::target($contract))) {
+            throw new ContractRulesRefused('Moving the end date earlier can end the contract, so enter a fresh code from your authenticator app. A code works once, for one contract.');
+        }
+    }
+
+    /**
+     * Would a version with this end date end the contract sooner than its newest version does (scheduled ones
+     * included), or give a contract that had no end date one? False before the first version.
+     */
+    public function endMovesEarlier(?string $newEnd): bool
+    {
+        $newest = ContractVersion::query()->orderByDesc('number')->first();
+
+        if ($newEnd === null || $newest === null) {
+            return false;
+        }
+
+        $current = ContractDates::endsOn($newest);
+
+        return $current === null || $newEnd < $current;
     }
 
     /**

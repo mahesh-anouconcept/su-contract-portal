@@ -23,8 +23,8 @@ use Throwable;
  * Task G2: how a contract moves through Live, Ending, Suspended and Ended.
  *
  * The status follows the dates of the LIVE version (ContractDates), in Australia/Sydney calendar dates (target()):
- * - `ends_on` is the last day orders are taken. After it the contract is Ended.
- * - Up to ENDING_DAYS before `ends_on` the contract is Ending: ordering goes on and people see a banner.
+ * - `ends_on` (the Contract dates block's `ends_on`, in the live version) is the last day orders are taken. After it the contract is Ended.
+ * - Up to ENDING_DAYS before that date the contract is Ending: ordering goes on and people see a banner.
  * - An Ended contract comes back to Live (or Ending) only when a version created after it ended (mayRevive) is live with an
  *   end date of today or later. Staff extend a contract by publishing such a version. A draft changes nothing, and a
  *   version scheduled for later changes nothing before its day.
@@ -124,7 +124,7 @@ final class ContractLifecycle
      * Sets the status on a locked contract and keeps `ended_at` and `ended_reason` in step: set when it becomes Ended,
      * cleared when it leaves Ended. The caller saves (one save, one audit entry).
      */
-    private function moveTo(Contract $locked, ContractStatus $to, string $reason): void
+    private function moveTo(Contract $locked, ContractStatus $to, ?string $reason = null): void
     {
         $from = $locked->status;
         $locked->forceFill(['status' => $to]);
@@ -226,7 +226,7 @@ final class ContractLifecycle
                 throw new ContractRulesRefused('Only a live contract can be suspended.');
             }
 
-            $this->moveTo($locked, ContractStatus::Suspended, self::ENDED_BY_DATE);
+            $this->moveTo($locked, ContractStatus::Suspended);
             $locked->save();
         });
     }
@@ -244,7 +244,7 @@ final class ContractLifecycle
             }
 
             // One save, so one audit entry holds the whole change (Suspended to Live, or straight to Ending or Ended).
-            $this->moveTo($locked, ContractStatus::Live, self::ENDED_BY_DATE);
+            $this->moveTo($locked, ContractStatus::Live);
             $this->apply($locked);
             $locked->save();
         });

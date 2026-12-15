@@ -9,15 +9,23 @@ use Illuminate\Auth\Access\AuthorizationException;
 
 /*
  * Task G2: a publish or roll back can end a contract by moving its end date, so the date is checked there.
- * It can't be before the day the version starts, and moving it earlier than the live version's needs End:Contract.
+ * It can't be before the day the version starts. Moving it earlier than the newest version's (scheduled ones included),
+ * or setting one where there was none, needs End:Contract AND a fresh one-time code, as "End now" does.
  */
 
-function lifecyclePublishAs(Contract $contract, ?string $ends, array $permissions, ?string $on = null): ContractVersion
+/** Publishes with these permissions. The code is confirmed unless $withCode is false (and only staff who hold End:Contract can have one). */
+function lifecyclePublishAs(Contract $contract, ?string $ends, array $permissions, ?string $on = null, bool $withCode = true): ContractVersion
 {
+    $by = builderStaff($permissions);
+
+    if ($withCode) {
+        lifecycleConfirmEndCode($by, $contract);
+    }
+
     return inContract($contract, fn () => publishContractVersion([
         ...orderRuleParts(approvals: ['mode' => 'su']),
         'basic_info' => [['type' => 'client_details', 'data' => ['client_name' => 'Alpha']], ['type' => 'contract_dates', 'data' => ['ends_on' => $ends]]],
-    ], on: $on, by: builderStaff($permissions)));
+    ], on: $on, by: $by));
 }
 
 beforeEach(function () {
@@ -26,6 +34,7 @@ beforeEach(function () {
     $this->c = $this->w['contract'];
     lifecycleSetDates($this->c, '2027-06-30'); // the live version ends on 30/06/2027
     $this->base = inContract($this->c, fn () => ContractVersion::query()->max('number'));
+    $this->newest = fn () => inContract($this->c, fn () => ContractVersion::query()->max('number'));
 });
 
 describe('the end date of a new version', function () {
@@ -38,23 +47,53 @@ describe('the end date of a new version', function () {
     });
 
     it('needs End:Contract to move the end date earlier, in both directions', function () {
-        expect(fn () => lifecyclePublishAs($this->c, '2027-01-31', []))->toThrow(AuthorizationException::class, 'permission to end a contract');
-        expect(inContract($this->c, fn () => ContractVersion::query()->max('number')))->toBe($this->base);
-
-        expect(lifecyclePublishAs($this->c, '2027-01-31', ['End:Contract'])->number)->toBe($this->base + 1);
+        expect(fn () => lifecyclePublishAs($this->c, '2027-01-31', [], withCode: false))->toThrow(AuthorizationException::class, 'permission to end a contract')
+            ->and(($this->newest)())->toBe($this->base)
+            ->and(lifecyclePublishAs($this->c, '2027-01-31', ['End:Contract'])->number)->toBe($this->base + 1);
     });
 
-    it('does not need End:Contract to keep, extend or clear the end date', function () {
-        expect(lifecyclePublishAs($this->c, '2027-06-30', [])->number)->toBe($this->base + 1)
-            ->and(lifecyclePublishAs($this->c, '2028-06-30', [])->number)->toBe($this->base + 2)
-            ->and(lifecyclePublishAs($this->c, null, [])->number)->toBe($this->base + 3);
+    it('also needs a fresh one-time code: the permission alone is refused, and a code works once', function () {
+        expect(fn () => lifecyclePublishAs($this->c, '2027-01-31', ['End:Contract'], withCode: false))->toThrow(ContractRulesRefused::class, 'fresh code')
+            ->and(($this->newest)())->toBe($this->base);
+
+        $by = builderStaff(['End:Contract']);
+        lifecycleConfirmEndCode($by, $this->c);
+        $publish = fn () => inContract($this->c, fn () => publishContractVersion([
+            ...orderRuleParts(approvals: ['mode' => 'su']),
+            'basic_info' => [['type' => 'client_details', 'data' => ['client_name' => 'Alpha']], ['type' => 'contract_dates', 'data' => ['ends_on' => '2027-01-31']]],
+        ], by: $by));
+
+        expect($publish()->number)->toBe($this->base + 1);
+
+        // The code was used up, so the same person publishing another earlier date needs a new one.
+        expect(fn () => inContract($this->c, fn () => publishContractVersion([
+            ...orderRuleParts(approvals: ['mode' => 'su']),
+            'basic_info' => [['type' => 'client_details', 'data' => ['client_name' => 'Alpha']], ['type' => 'contract_dates', 'data' => ['ends_on' => '2027-01-15']]],
+        ], by: $by)))->toThrow(ContractRulesRefused::class, 'fresh code');
     });
 
-    it('needs End:Contract to set an end date where there was none', function () {
-        lifecyclePublishAs($this->c, null, []);
+    it('does not need End:Contract or a code to keep, extend or clear the end date', function () {
+        expect(lifecyclePublishAs($this->c, '2027-06-30', [], withCode: false)->number)->toBe($this->base + 1)
+            ->and(lifecyclePublishAs($this->c, '2028-06-30', [], withCode: false)->number)->toBe($this->base + 2)
+            ->and(lifecyclePublishAs($this->c, null, [], withCode: false)->number)->toBe($this->base + 3);
+    });
 
-        expect(fn () => lifecyclePublishAs($this->c, '2027-09-30', []))->toThrow(AuthorizationException::class)
+    it('needs End:Contract and a code to set an end date where there was none', function () {
+        lifecyclePublishAs($this->c, null, [], withCode: false);
+
+        expect(fn () => lifecyclePublishAs($this->c, '2027-09-30', [], withCode: false))->toThrow(AuthorizationException::class)
+            ->and(fn () => lifecyclePublishAs($this->c, '2027-09-30', ['End:Contract'], withCode: false))->toThrow(ContractRulesRefused::class, 'fresh code')
             ->and(lifecyclePublishAs($this->c, '2027-09-30', ['End:Contract'])->number)->toBe($this->base + 2);
+    });
+
+    it('compares with the newest version, scheduled ones included, not only the live one', function () {
+        // Version base + 1 is scheduled for later and ends on 31/12/2028. The live one still ends on 30/06/2027.
+        lifecyclePublishAs($this->c, '2028-12-31', ['End:Contract'], on: '2027-02-01');
+
+        // 31/10/2027 is later than the live version's end date but earlier than the newest version's.
+        expect(fn () => lifecyclePublishAs($this->c, '2027-10-31', [], withCode: false))->toThrow(AuthorizationException::class)
+            ->and(fn () => lifecyclePublishAs($this->c, '2027-10-31', ['End:Contract'], withCode: false))->toThrow(ContractRulesRefused::class, 'fresh code')
+            ->and(lifecyclePublishAs($this->c, '2027-10-31', ['End:Contract'])->number)->toBe($this->base + 2);
     });
 });
 
@@ -63,18 +102,21 @@ describe('roll back', function () {
         $this->rollBackStaff = fn (array $extra = []) => signedIn(staffWith(['Publish:Contract', 'RollBack:Contract', 'ViewAny:Contract', ...$extra]));
     });
 
-    it('needs End:Contract when the old version ends earlier than the live one', function () {
+    it('needs End:Contract and a code when the old version ends earlier than the newest one', function () {
         lifecyclePublishAs($this->c, '2027-01-31', ['End:Contract']); // ends 31/01/2027
-        lifecyclePublishAs($this->c, null, []); // no end date, live
+        lifecyclePublishAs($this->c, null, [], withCode: false); // no end date, live
         $earlier = inContract($this->c, fn () => ContractVersion::query()->where('number', $this->base + 1)->firstOrFail());
         $today = now('Australia/Sydney')->toDateString();
+        $rollBack = fn ($staff) => inContract($this->c, fn () => app(ContractPublisher::class)->rollBack($earlier, $today, $staff));
 
         $without = ($this->rollBackStaff)();
-        expect(fn () => inContract($this->c, fn () => app(ContractPublisher::class)->rollBack($earlier, $today, $without)))->toThrow(AuthorizationException::class, 'permission to end a contract');
+        expect(fn () => $rollBack($without))->toThrow(AuthorizationException::class, 'permission to end a contract');
 
-        $with = ($this->rollBackStaff)(['End:Contract']);
-        $new = inContract($this->c, fn () => app(ContractPublisher::class)->rollBack($earlier, $today, $with));
-        expect($new->number)->toBe($this->base + 3);
+        $withPermission = ($this->rollBackStaff)(['End:Contract']);
+        expect(fn () => $rollBack($withPermission))->toThrow(ContractRulesRefused::class, 'fresh code');
+
+        lifecycleConfirmEndCode($withPermission, $this->c);
+        expect($rollBack($withPermission)->number)->toBe($this->base + 3);
     });
 
     it('lets an Ended contract be rolled back, brings it back to Live, and refuses an archived one', function () {
@@ -85,6 +127,7 @@ describe('roll back', function () {
 
         $this->travel(5)->seconds();
         $staff = ($this->rollBackStaff)(['End:Contract']); // the old version ends earlier than the live one
+        lifecycleConfirmEndCode($staff, $this->c);
         $second = inContract($this->c, fn () => ContractVersion::query()->where('number', $this->base)->firstOrFail()); // ends 30/06/2027
         $new = inContract($this->c, fn () => app(ContractPublisher::class)->rollBack($second, now('Australia/Sydney')->toDateString(), $staff));
 
