@@ -610,3 +610,8 @@
 .fi-topbar .fi-user-menu {
     margin-inline-start: 6px;
 }
+
+/* The "Preview a client portal" card sits at the bottom of the sidebar. */
+.fi-sidebar-footer {
+    margin-top: auto;
+}

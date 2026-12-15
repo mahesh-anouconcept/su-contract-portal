@@ -211,8 +211,8 @@ describe('groups', function () {
         $client = $groups->all()['client'];
 
         expect($client['state'])->toBe('needs_work')
-            ->and(array_column($client['items'], 'field'))->toBe(['contact_name', 'contact_email'])
-            ->and($client['summary'])->toBe('2 required items');
+            ->and(array_column($client['items'], 'field'))->toBe(['abn', 'contact_name', 'contact_email'])
+            ->and($client['summary'])->toBe('3 required items');
 
         saveBuilderBlock('basic_info', $saved['key'], 'client_details', clientDetails('Bayside'), $this->by, $saved['token']);
 

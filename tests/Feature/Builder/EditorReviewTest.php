@@ -31,7 +31,7 @@ function reviewFor(Contract $contract): Testable
 
 it('lists every group with its state, the plain words and what happens on publish, and blocks publishing while items are missing', function () {
     $by = signedIn(builderStaff());
-    saveBuilderBlock('basic_info', null, 'client_details', ['client_name' => 'Bayside Schools', 'contact_name' => 'Pat', 'contact_email' => 'pat@bayside.test'], $by);
+    saveBuilderBlock('basic_info', null, 'client_details', ['client_name' => 'Bayside Schools', 'abn' => '51 824 753 556', 'contact_name' => 'Pat', 'contact_email' => 'pat@bayside.test'], $by);
 
     $html = reviewFor($this->a)->assertSee('Checklist')->assertSee('In plain words')->assertSee('When it starts')->assertSee('Version 1')
         ->assertSeeHtml('data-test="review-to-fix"')->assertSee('Go to Invoicing')->assertSee('Add the payment terms in days.')

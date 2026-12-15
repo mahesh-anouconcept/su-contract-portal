@@ -24,7 +24,7 @@ use Lunar\Admin\Models\Staff;
  */
 function clientDetails(string $name): array
 {
-    return ['client_name' => $name, 'contact_name' => 'Pat Contact', 'contact_email' => 'pat@client.example'];
+    return ['client_name' => $name, 'abn' => '51 824 753 556', 'contact_name' => 'Pat Contact', 'contact_email' => 'pat@client.example'];
 }
 
 /**

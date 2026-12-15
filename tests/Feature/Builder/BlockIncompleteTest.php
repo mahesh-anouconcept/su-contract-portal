@@ -24,8 +24,8 @@ it('saves a client block with no contact and lists each missing field', function
     $data = $block->validate(['client_name' => 'Bayside Schools']);
 
     expect($data['contact_name'] ?? null)->toBeNull()
-        ->and($block->incompleteFields($data))->toHaveKeys(['contact_name', 'contact_email'])
-        ->and($block->incomplete($data))->toHaveCount(2)
+        ->and($block->incompleteFields($data))->toHaveKeys(['abn', 'contact_name', 'contact_email'])
+        ->and($block->incomplete($data))->toHaveCount(3)
         ->and($block->incomplete(clientDetails('Bayside Schools')))->toBe([]);
 });
 
@@ -60,7 +60,7 @@ it('reads a help block without the switch as its own contact, and one with it on
 it('reports the exact missing fields for a part, and an empty part', function () {
     $blocks = [['type' => 'client_details', 'key' => 'k1', 'data' => ['client_name' => 'A']], ['type' => 'contract_dates', 'key' => 'k2', 'data' => ['ends_on' => null]]];
 
-    expect($this->registry->missing(ContractPartName::BasicInfo, $blocks))->toBe(['Add the main contact’s name.', 'Add the main contact’s email.'])
+    expect($this->registry->missing(ContractPartName::BasicInfo, $blocks))->toBe(['Add the client’s ABN.', 'Add the main contact’s name.', 'Add the main contact’s email.'])
         ->and($this->registry->missing(ContractPartName::BasicInfo, []))->toBe([ContractPartName::BasicInfo->emptyReason()]);
 });
 
@@ -97,4 +97,12 @@ describe('a live contract', function () {
 
         expect($saved->blocks[0]['data']['client_name'])->toBe('Alpha Renamed');
     });
+});
+
+it('checks the ABN: spaces are allowed, 11 digits, and the ATO checksum', function () {
+    $block = $this->registry->find(ContractPartName::BasicInfo, 'client_details');
+
+    expect($block->validate(['client_name' => 'A', 'abn' => '51 824 753 556'])['abn'])->toBe('51 824 753 556')
+        ->and(fn () => $block->validate(['client_name' => 'A', 'abn' => '12 345 678 90']))->toThrow(ValidationException::class, 'An ABN has 11 digits. You typed 10.')
+        ->and(fn () => $block->validate(['client_name' => 'A', 'abn' => '12 345 678 901']))->toThrow(ValidationException::class, 'does not pass the check');
 });

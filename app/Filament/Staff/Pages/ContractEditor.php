@@ -23,6 +23,7 @@ use App\Enums\ContractGroup;
 use App\Enums\ContractPartName;
 use App\Enums\ContractStatus;
 use App\Filament\Outcome;
+use App\Filament\Staff\Navigation\SidebarExtras;
 use App\Filament\Staff\Pages\Concerns\PublishesContract;
 use App\Filament\Staff\Support\BlockSummary;
 use App\Filament\Staff\Support\ContractArea;
@@ -31,6 +32,7 @@ use App\Models\ContractPart;
 use App\Models\ContractVersion;
 use App\Support\ContractContext;
 use Carbon\CarbonImmutable;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\ColorPicker;
@@ -52,6 +54,7 @@ use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\View\View as ViewContract;
+use Illuminate\Support\HtmlString;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
@@ -204,8 +207,7 @@ class ContractEditor extends Page
         return [
             Action::make('previewPortal')
                 ->label('Preview portal')->icon('heroicon-o-eye')->color('gray')
-                ->visible(fn (): bool => $this->portalUrl() !== null)
-                ->url(fn (): ?string => $this->portalUrl())->openUrlInNewTab(),
+                ->url(fn (): string => SidebarExtras::previewFor($this->contract()))->openUrlInNewTab(),
             Action::make('reviewAndPublish')
                 ->label('Review and publish')->icon('heroicon-m-paper-airplane')
                 ->action(fn () => $this->goTo(self::REVIEW)),
@@ -356,14 +358,19 @@ class ContractEditor extends Page
         if ($group === ContractGroup::Client && $this->tab === 'details') {
             return [
                 View::make('filament.staff.editor.intro'),
-                $this->blockCard('basic_info', 'client_details', 'heroicon-o-building-office', Grid::make(['default' => 1, 'md' => 3])->schema($this->liveFields('basic_info', 'client_details', ['client_name' => 3]))),
-                $this->labelCard(),
-                $this->blockCard('basic_info', 'contract_dates', 'heroicon-o-calendar', Group::make([
-                    View::make('filament.staff.editor.start-date')->viewData(fn (): array => $this->startDateView()),
-                    ...$this->liveFields('basic_info', 'contract_dates'),
-                    View::make('filament.staff.editor.reserved')->viewData(['title' => 'Seasonal dates', 'text' => 'Open ordering only in set weeks, for example before term starts.']),
-                ])),
-                $this->blockCard('basic_info', 'help_contact', 'heroicon-o-question-mark-circle', Grid::make(['default' => 1, 'md' => 2])->schema($this->liveFields('basic_info', 'help_contact'))),
+                Group::make([
+                    $this->blockCard('basic_info', 'client_details', 'heroicon-o-building-office', Grid::make(['default' => 1, 'md' => 6])->schema($this->liveFields('basic_info', 'client_details')), openText: 'The client’s legal name, ABN and main contact. Shown on invoices and in the portal.'),
+                    $this->blockCard('basic_info', 'contract_dates', 'heroicon-o-calendar', Group::make([
+                        View::make('filament.staff.editor.start-date')->viewData(fn (): array => $this->startDateView()),
+                        ...$this->liveFields('basic_info', 'contract_dates'),
+                        View::make('filament.staff.editor.reserved')->viewData(['title' => 'Seasonal dates', 'text' => 'Open ordering only in set weeks, for example before term starts.']),
+                    ]), summary: fn (): string => $this->datesSummary(), openText: 'When ordering is open.'),
+                    $this->blockCard('basic_info', 'help_contact', 'heroicon-o-question-mark-circle', Grid::make(['default' => 1, 'md' => 2])->schema($this->liveFields('basic_info', 'help_contact')), summary: fn (): string => $this->helpSummary(), openText: 'Shown in the portal help menu and on the sign-in page.'),
+                    $this->labelCard(),
+                ])->extraAttributes([
+                    'x-data' => '{}',
+                    'x-on:click' => "const card = \$event.target.closest('.fi-section'); if (! card || \$event.target.closest('.fi-section-content-ctn') || \$event.target.closest('.fi-section-header-after-ctn')) return; \$nextTick(() => { if (card.classList.contains('fi-collapsed')) return; \$el.querySelectorAll('.fi-section[id^=card-]').forEach((other) => { if (other !== card) \$dispatch('collapse-section', { id: other.id }) }) })",
+                ])->columnSpanFull()->extraAttributes(['class' => 'flex flex-col gap-4'], merge: true),
             ];
         }
 
@@ -440,9 +447,11 @@ class ContractEditor extends Page
     private function labelCard(): Section
     {
         return Section::make('Internal label')
-            ->description('Staff only. Tells two contracts for the same client apart.')
+            ->description(fn (): HtmlString => $this->summaryLines($this->contract()->name.'. Staff only, and unique: one client may hold two contracts.', 'Staff only. Tells two contracts for the same client apart.'))
             ->icon('heroicon-o-lock-closed')
             ->collapsible()
+            ->collapsed()
+            ->id('card-internal-label')
             ->afterHeader([View::make('filament.staff.editor.label-badges')])
             ->schema([
                 Grid::make(['default' => 1, 'md' => 2])->schema([
@@ -622,12 +631,12 @@ class ContractEditor extends Page
     /**
      * A block as a collapsible card with its badges, its not-saved alert and its fields.
      */
-    private function blockCard(string $part, string $type, string $icon, Group|Grid $fields): Section
+    private function blockCard(string $part, string $type, string $icon, Group|Grid $fields, ?Closure $summary = null, ?string $openText = null): Section
     {
         $block = app(BlockRegistry::class)->find(ContractPartName::from($part), $type);
 
         return Section::make($block->label())
-            ->description($block->description())
+            ->description($summary === null ? ($openText ?? $block->description()) : fn (): HtmlString => $this->summaryLines($summary(), $openText ?? $block->description()))
             ->icon($icon)
             ->collapsible()
             ->collapsed(fn (): bool => $type !== 'client_details' && ! isset($this->status[$type]) && $this->blockProblems($part, $type) === [])
@@ -637,7 +646,34 @@ class ContractEditor extends Page
                 'status' => $this->status[$type] ?? null,
             ])])
             ->schema([$fields, View::make('filament.staff.editor.refused')->viewData(fn (): array => ['status' => $this->status[$type] ?? null, 'type' => $type, 'label' => $block->label()])])
+            ->id("card-{$type}")
             ->key("card-{$type}");
+    }
+
+    /** A card's description: the one-line summary while it is closed, the plain description while it is open. */
+    private function summaryLines(string $summary, string $open): HtmlString
+    {
+        return new HtmlString('<span x-show="isCollapsed" data-test="card-summary">'.e($summary).'</span><span x-show="! isCollapsed" x-cloak>'.e($open).'</span>');
+    }
+
+    private function datesSummary(): string
+    {
+        $live = app(ContractVersions::class)->live();
+        $ends = $this->data['contract_dates']['ends_on'] ?? null;
+        $start = $live === null ? 'Starts on publish' : 'Started '.$live->effective_from->timezone(TimeWindows::ZONE)->format('d/m/Y');
+
+        return $start.' · '.(blank($ends) ? 'no end date (default)' : 'ends '.CarbonImmutable::parse($ends)->format('d/m/Y'));
+    }
+
+    private function helpSummary(): string
+    {
+        $help = $this->data['help_contact'] ?? [];
+
+        if ($help === [] || ($help['use_business_details'] ?? true)) {
+            return 'Uses Southern Uniforms’ help details from Business details'.($help === [] ? ' (default)' : '');
+        }
+
+        return 'Own help contact: '.collect([$help['email'] ?? null, $help['phone'] ?? null])->filter()->implode(' · ');
     }
 
     /**
@@ -665,6 +701,10 @@ class ContractEditor extends Page
                 $field->columnSpan($spans[$name]);
             }
 
+            if ($type === 'client_details') {
+                $field->columnSpan(in_array($name, ['client_name', 'abn'], true) ? 3 : 2);
+            }
+
             if ($type === 'help_contact' && in_array($name, ['email', 'phone', 'hours'], true)) {
                 $field->visible(fn (Get $get): bool => ! $get('use_business_details'));
             }
@@ -672,7 +712,7 @@ class ContractEditor extends Page
             $wrapped[] = $field;
         }
 
-        return [Group::make($wrapped)->statePath($type)->columnSpanFull()->columns(['default' => 1, 'md' => $type === 'client_details' ? 3 : 2])];
+        return [Group::make($wrapped)->statePath($type)->columnSpanFull()->columns(['default' => 1, 'md' => $type === 'client_details' ? 6 : 2])];
     }
 
     /** @return array<string, mixed> */

@@ -105,8 +105,8 @@ describe('the shell', function () {
         app(ContractContext::class)->set($this->a);
         saveBuilderBlock('basic_info', null, 'client_details', ['client_name' => 'Bayside Schools'], $this->by);
 
-        editorFor($this->a)->assertSee('2 required items')->assertSeeHtml('data-state="needs_work"');
-        editorFor($this->a, ['group' => 'review'])->assertSee('Add the main contact’s name.')->assertSee('Add the main contact’s email.');
+        editorFor($this->a)->assertSee('3 required items')->assertSeeHtml('data-state="needs_work"');
+        editorFor($this->a, ['group' => 'review'])->assertSee('Add the client’s ABN.')->assertSee('Add the main contact’s name.')->assertSee('Add the main contact’s email.');
 
         app(ContractContext::class)->set($this->a);
         $saved = ContractPart::query()->sole()->blocks[0];
@@ -283,4 +283,12 @@ describe('the internal label', function () {
         editorFor($this->a)->set('data.internal_label', 'Something else')->call('saveLabel')->assertForbidden();
         expect($this->a->fresh()->name)->toBe('Bayside Schools · 2027 uniforms');
     });
+});
+
+it('has no contract tab bar and no second breadcrumb, and collapses the secondary cards', function () {
+    signedIn(builderStaff());
+
+    editorFor($this->a)->assertDontSeeHtml('data-test="area-tabs"')->assertDontSeeHtml('data-test="area-breadcrumb"')
+        ->assertSee('Legal name')->assertSee('11 digits')->assertSee('Required. The default invoice recipient.')
+        ->assertSee('Starts on publish · no end date (default)')->assertSee('Uses Southern Uniforms’ help details from Business details');
 });
