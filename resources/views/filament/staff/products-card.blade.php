@@ -14,20 +14,33 @@
                 @endif
             </div>
         @endif
+        @if ($showHistory)
+            <div class="flex flex-col gap-2 rounded-xl border border-[#e4e7ec] bg-[#fafbfc] p-4" data-test="price-history">
+                <p class="text-[15px] font-semibold text-[#0e1726]">Price history</p>
+                @forelse ($history as $entry)
+                    <p class="rounded-lg bg-white px-3 py-2 text-[13px] leading-[18px] text-[#344054]" data-test="history-row">{{ $entry['when'] }} · <span class="font-medium">{{ $entry['what'] }}</span> · {{ $entry['before'] }} → {{ $entry['after'] }}@if ($entry['reason'] !== '') · {{ $entry['reason'] }}@endif · {{ $entry['who'] }}</p>
+                @empty
+                    <p class="text-[13px] text-[#667085]">No price changes yet.</p>
+                @endforelse
+            </div>
+        @endif
         <input type="search" wire:model.live.debounce.300ms="productFilter" placeholder="Search {{ $productCount }} {{ $productCount === 1 ? 'product' : 'products' }}" aria-label="Search the contract's products" class="h-10 rounded-lg border border-[#d0d5dd] px-3 text-sm">
         <div class="grid items-start gap-4 {{ $changes !== [] ? 'lg:grid-cols-[minmax(0,1fr)_320px]' : '' }}">
             <div class="overflow-hidden rounded-lg border border-[#e4e7ec]">
                 <table class="w-full text-left text-[13px] leading-[18px]" data-test="product-rows">
-                    <thead><tr class="bg-[#f9fafb] text-xs font-medium text-[#667085]"><th class="px-3 py-2">Product</th><th class="px-3 py-2">Variant</th><th class="px-3 py-2">Base</th><th class="px-3 py-2">Contract price</th><th class="px-3 py-2"></th></tr></thead>
+                    <thead><tr class="bg-[#f9fafb] text-xs font-medium text-[#667085]"><th class="px-3 py-2">Product</th><th class="px-3 py-2">Sizes</th><th class="px-3 py-2">Base</th><th class="px-3 py-2">Contract price</th><th class="px-3 py-2"></th></tr></thead>
                     <tbody>
                         @forelse ($rows as $row)
-                            <tr class="border-t border-[#eef0f3] {{ $row['typed'] !== null ? 'bg-[#fff8eb]' : '' }}" data-variant="{{ $row['id'] }}">
+                            @php($open = in_array($row['id'], $expanded, true))
+                            <tr class="border-t border-[#eef0f3] {{ $row['pending'] ? 'bg-[#fff8eb]' : '' }}" data-product="{{ $row['id'] }}">
                                 <td class="px-3 py-2.5 font-medium text-[#0e1726]">{{ $row['product'] }}</td>
-                                <td class="px-3 py-2.5 text-[#475467]">{{ $row['option'] }}</td>
+                                <td class="px-3 py-2.5 text-[#475467]">{{ $row['sizes'] }}</td>
                                 <td class="px-3 py-2.5 text-[#475467]">{{ $row['base'] ?? '—' }}</td>
                                 <td class="px-3 py-2.5">
-                                    @if ($canPrice)
-                                        <input type="text" inputmode="decimal" value="{{ $row['typed'] ?? $row['price'] }}" placeholder="Base price" aria-label="Contract price for {{ $row['product'] }} {{ $row['option'] }}" x-on:change="$wire.stageProductPrice({{ $row['id'] }}, $event.target.value)" class="h-8 w-28 rounded-lg border px-2 text-sm {{ $row['error'] ? 'border-[#b42318]' : 'border-[#d0d5dd]' }}">
+                                    @if ($row['varies'] && ! $row['pending'])
+                                        <button type="button" wire:click="toggleProductRow({{ $row['id'] }})" class="rounded-lg border border-[#d0d5dd] px-2.5 py-1 text-sm font-medium text-[#344054]" data-test="varies-{{ $row['id'] }}">Varies {{ $open ? '▴' : '▾' }}</button>
+                                    @elseif ($canPrice)
+                                        <input type="text" inputmode="decimal" value="{{ $row['typed'] ?? $row['price'] }}" placeholder="Base price" aria-label="Contract price for {{ $row['product'] }}" x-on:change="$wire.stageProductRowPrice({{ $row['id'] }}, $event.target.value)" class="h-8 w-28 rounded-lg border px-2 text-sm {{ $row['error'] ? 'border-[#b42318]' : 'border-[#d0d5dd]' }}">
                                         @if ($row['error'])<p class="mt-1 text-xs text-[#b42318]">{{ $row['error'] }}</p>@endif
                                     @else
                                         {{ $row['price'] !== null ? '$'.$row['price'] : 'Base price' }}
@@ -35,10 +48,30 @@
                                 </td>
                                 <td class="px-3 py-2.5 text-right">
                                     @if ($canAdd)
-                                        <button type="button" wire:click="removeProductVariant({{ $row['id'] }})" wire:confirm="Stop selling this variant in this contract? Its contract price is removed too." class="text-xs font-medium text-[#667085] hover:text-[#b42318]" data-test="stop-selling-{{ $row['id'] }}">Stop selling</button>
+                                        <div class="relative inline-block" x-data="{ menu: false }" x-on:click.outside="menu = false">
+                                            <button type="button" x-on:click="menu = ! menu" class="px-1.5 text-[#667085]" aria-label="More for {{ $row['product'] }}" data-test="row-menu-{{ $row['id'] }}"><x-filament::icon icon="heroicon-m-ellipsis-horizontal" class="size-5" /></button>
+                                            <div x-show="menu" x-cloak class="absolute right-0 z-10 mt-1 w-40 rounded-lg border border-[#e4e7ec] bg-white py-1 text-left shadow-lg">
+                                                <button type="button" wire:click="removeProductFromContract({{ $row['id'] }})" wire:confirm="Stop selling this product in this contract? Its contract prices are removed too." class="block w-full px-3 py-1.5 text-left text-sm text-[#b42318] hover:bg-[#f6f7f9]" data-test="stop-selling-{{ $row['id'] }}">Stop selling</button>
+                                            </div>
+                                        </div>
                                     @endif
                                 </td>
                             </tr>
+                            @if ($open || ($row['varies'] && $row['pending']))
+                                @foreach ($row['variants'] as $variant)
+                                    <tr class="bg-[#fafbfc]" data-variant="{{ $variant['id'] }}">
+                                        <td class="py-2 pl-8 pr-3 text-[#667085]" colspan="2">{{ $variant['option'] }}</td>
+                                        <td class="px-3 py-2 text-[#475467]">{{ $variant['base'] ?? '—' }}</td>
+                                        <td class="px-3 py-2" colspan="2">
+                                            @if ($canPrice)
+                                                <input type="text" inputmode="decimal" value="{{ $variant['typed'] ?? $variant['price'] }}" placeholder="Base price" aria-label="Contract price for {{ $row['product'] }} {{ $variant['option'] }}" x-on:change="$wire.stageProductPrice({{ $variant['id'] }}, $event.target.value)" class="h-8 w-28 rounded-lg border px-2 text-sm {{ $variant['error'] ? 'border-[#b42318]' : 'border-[#d0d5dd]' }}">
+                                            @else
+                                                {{ $variant['price'] !== null ? '$'.$variant['price'] : 'Base price' }}
+                                            @endif
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            @endif
                         @empty
                             <tr><td colspan="5" class="px-3 py-4 text-[#667085]">No products yet. Use Add products to choose from the catalogue.</td></tr>
                         @endforelse
@@ -63,7 +96,7 @@
             @endif
         </div>
         @if ($total > count($rows))
-            <p class="text-[13px] text-[#667085]">Showing {{ count($rows) }} of {{ $total }}. Search to narrow the list.</p>
+            <p class="text-[13px] text-[#667085]">Showing {{ count($rows) }} of {{ $total }} products. Search to narrow the list.</p>
         @endif
         @if ($unpublished)
             <p class="flex items-center gap-2 rounded-lg bg-[#eef4ff] px-3.5 py-2.5 text-[13px] leading-[18px] text-[#2451c2]"><x-filament::icon icon="heroicon-o-information-circle" class="size-4 shrink-0" />Before the first publish, prices are held: the shop is not open. After publish, an applied price is live at once.</p>

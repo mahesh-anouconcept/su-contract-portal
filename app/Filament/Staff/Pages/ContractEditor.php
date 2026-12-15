@@ -525,7 +525,7 @@ class ContractEditor extends Page
                 ->description('Clients see only these products, at these prices. A price change needs a reason.')
                 ->icon('heroicon-o-tag')
                 ->collapsible()
-                ->afterHeader([View::make('filament.staff.editor.products-actions')->viewData(fn (): array => ['canAdd' => self::permits('Update:ContractProduct')])])
+                ->afterHeader([View::make('filament.staff.editor.products-actions')->viewData(fn (): array => ['canAdd' => self::permits('Update:ContractProduct'), 'canHistory' => self::permits('ViewAny:ContractCatalogue')])])
                 ->schema([View::make('filament.staff.products-card')->viewData(fn (): array => $this->productsView())])
                 ->id('card-products')->key('card-products'),
             $this->blockCard('products_prices', 'decoration', 'heroicon-o-swatch', Group::make([

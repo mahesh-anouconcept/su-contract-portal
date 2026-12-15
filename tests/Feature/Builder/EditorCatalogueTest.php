@@ -89,10 +89,10 @@ it('adds a product inline and stops selling a variant', function () {
     signedIn(editorCatalogueStaff());
     [$outside] = inContract($this->b, fn () => [builderProduct('Harbour parka')]);
     $variant = inContract($this->b, fn () => ProductVariant::factory()->create(['product_id' => $outside, 'sku' => 'PARKA-1'])->id);
-    [, $sold] = editorSellVariant($this->a, 'Polo shirt', 'POLO-1', 4200);
+    [$soldProduct] = editorSellVariant($this->a, 'Polo shirt', 'POLO-1', 4200);
 
     $page = editorCatalogue($this->a)->set('productSearch', 'PARKA')->assertSee('Harbour parka');
-    $page->call('removeProductVariant', $sold)->assertDontSee('POLO-1');
+    $page->call('removeProductFromContract', $soldProduct)->assertDontSee('POLO-1');
     expect(inContract($this->a, fn () => ContractProductVariant::query()->count()))->toBe(0);
 
     $page->call('addProductToContract', $outside)->assertSee('PARKA-1');
@@ -101,16 +101,16 @@ it('adds a product inline and stops selling a variant', function () {
 
 it('refuses another contract’s variant by id and staff without the price or product permission', function () {
     signedIn(editorCatalogueStaff());
-    [, $foreign] = editorSellVariant($this->b, 'Harbour parka', 'PARKA-1', 9900);
+    [$foreignProduct, $foreign] = editorSellVariant($this->b, 'Harbour parka', 'PARKA-1', 9900);
     editorCatalogue($this->a)->call('stageProductPrice', $foreign, '1.00')->assertNotFound();
-    editorCatalogue($this->a)->call('removeProductVariant', $foreign)->assertNotFound();
+    editorCatalogue($this->a)->call('removeProductFromContract', $foreignProduct)->assertNotFound();
     expect(editorPriceOf($this->b, $foreign))->toBe(9900);
 
-    [, $mine] = editorSellVariant($this->a, 'Polo shirt', 'POLO-1', 4200);
+    [$mineProduct, $mine] = editorSellVariant($this->a, 'Polo shirt', 'POLO-1', 4200);
     $this->flushSession();
     signedIn(builderStaff(['ViewAny:ContractCatalogue']));
     editorCatalogue($this->a)->call('stageProductPrice', $mine, '1.00')->assertForbidden();
-    editorCatalogue($this->a)->call('removeProductVariant', $mine)->assertForbidden();
+    editorCatalogue($this->a)->call('removeProductFromContract', $mineProduct)->assertForbidden();
     expect(editorPriceOf($this->a, $mine))->toBe(4200);
 });
 
@@ -125,4 +125,35 @@ it('autosaves decoration to the draft and refuses a decoration that is not in th
     expect($block['data']['applies'][0]['mandatory'])->toBeTrue();
 
     $page->set('data.decoration.applies', [['product_id' => $product, 'decoration' => 'Unknown', 'mandatory' => true, 'price_cents' => 0]])->assertSet('status.decoration.state', 'not_saved');
+});
+
+it('sets one price for every size of a product, and shows Varies when the sizes differ', function () {
+    signedIn(editorCatalogueStaff());
+    [$product, $small] = editorSellVariant($this->a, 'Polo shirt', 'POLO-S', 4200);
+    $large = inContract($this->a, fn () => ProductVariant::factory()->create(['product_id' => $product, 'sku' => 'POLO-L'])->id);
+    inContract($this->a, fn () => catalogueSelection(ProductVariant::query()->findOrFail($large)));
+
+    $page = editorCatalogue($this->a)->call('stageProductRowPrice', $product, '50.00')->assertSee('Apply 1 price change');
+    $page->set('priceReason', 'Agreed in the 2027 price review')->call('applyPriceChanges');
+    expect(editorPriceOf($this->a, $small))->toBe(5000)->and(editorPriceOf($this->a, $large))->toBe(5000);
+
+    $page->call('stageProductPrice', $small, '60.00')->set('priceReason', 'Small sizes rise')->call('applyPriceChanges');
+    expect(editorPriceOf($this->a, $small))->toBe(6000)->and(editorPriceOf($this->a, $large))->toBe(5000);
+    $page->assertSeeHtml('data-test="varies-'.$product.'"')->call('toggleProductRow', $product)->assertSeeHtml('data-variant="'.$large.'"');
+});
+
+it('lists this contract’s price changes, newest first, with the reason and who, and none of another contract', function () {
+    signedIn(editorCatalogueStaff());
+    [$product, $mine] = editorSellVariant($this->a, 'Polo shirt', 'POLO-1', 4200);
+    [, $other] = editorSellVariant($this->b, 'Harbour parka', 'PARKA-1', 9900);
+
+    $page = editorCatalogue($this->a)->call('stageProductPrice', $mine, '45.00')->set('priceReason', 'First rise')->call('applyPriceChanges')
+        ->call('stageProductPrice', $mine, '48.00')->set('priceReason', 'Second rise')->call('applyPriceChanges')->call('togglePriceHistory');
+    $page->assertSeeHtml('data-test="price-history"')->assertSeeInOrder(['Second rise', 'First rise'])->assertSee('$45.00 → $48.00')->assertDontSee('Harbour parka');
+
+    editorCatalogue($this->b)->call('togglePriceHistory')->assertDontSee('Second rise')->assertDontSee('Polo shirt');
+
+    $this->flushSession();
+    signedIn(builderStaff());
+    editorCatalogue($this->a)->call('togglePriceHistory')->assertForbidden();
 });
