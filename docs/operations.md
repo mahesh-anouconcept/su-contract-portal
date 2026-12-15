@@ -32,10 +32,11 @@ The full run does these steps in order:
 3. Clear `bootstrap/cache`.
 4. `composer install --no-dev --optimize-autoloader`.
 5. `ops:check-backup-plan`, then `migrate --force`.
-6. `config:cache route:cache view:cache event:cache`.
-7. `ops:check-production` (fails on debug, Boost, an empty `BACKUP_ARCHIVE_PASSWORD`, or dev packages).
-8. `queue:restart`.
-9. `artisan up`.
+6. `staff:seed-roles` (new staff permissions reach `super_admin` only after this step).
+7. `config:cache route:cache view:cache event:cache`.
+8. `ops:check-production` (fails on debug, Boost, an empty `BACKUP_ARCHIVE_PASSWORD`, or dev packages).
+9. `queue:restart`.
+10. `artisan up`.
 
 After any change to `app/Features/*.php`, run `config:cache` again, because the Shield exclusions are fixed when the config is cached. The release script already does this.
 

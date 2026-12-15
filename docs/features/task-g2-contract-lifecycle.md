@@ -43,7 +43,7 @@ Every entry: what, why, who, how to reverse, how it is tested.
 
 ## End contract (contract hub, More actions)
 
-- **What:** Two choices. "End contract now" sets the status to Ended at once, cancels the open orders (awaiting approval or payment) through `OrderExits::leave`, and is audited. "End on a later date" shows "To end on a later date, or to extend, change the end date in the contract rules and publish." and opens the builder. There is no separate end-date store.
+- **What:** Two choices. "End contract now" sets the status to Ended at once, cancels the open orders (awaiting approval or payment) through `OrderExits::leave`, and is audited. It asks in a centred danger dialog ("End this contract now?") with the one-time code field, "Cancel" and "End contract". "End on a later date" shows "To end on a later date, or to extend, change the end date in the contract rules and publish." and opens the builder. There is no separate end-date store.
 - **Who:** Staff with `End:Contract` who may see the contract. "End now" needs a fresh one-time code (step-up action `end-contract`, per contract).
 - **Reverse:** Publish a new version with a later end date, or roll back. If staff ended it, that needs `End:Contract` and a fresh code, and the dialog warns that it reopens the contract. Cancelled orders stay cancelled.
 - **Tests:** `ContractLifecycleActionsTest.php` (no permission, no code, wrong code, service without a code, bad state, audit, order cancellation, the later-date choice, scope refusal).
