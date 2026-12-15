@@ -49,8 +49,9 @@ describe('access', function () {
     it('opens for staff who may see contracts and shows the six steps', function () {
         signedIn(staffWith(SETUP_STAFF));
 
-        $this->get("/admin/contracts/{$this->a->slug}/setup")->assertOk()->assertSee('Set up Alpha Schools')->assertSee('Not live yet. Nothing is sent to anyone until you publish.');
-        setupPage($this->a)->assertSee('Client')->assertSee('People')->assertSee('Catalogue')->assertSee('Rules')->assertSee('Branding')->assertSee('Publish')
+        // The address opens the editor's Client group; the old screen is still reachable through Livewire until it is removed.
+        $this->get("/admin/contracts/{$this->a->slug}/setup")->assertStatus(302)->assertRedirect("/admin/contracts/{$this->a->slug}/edit?group=client");
+        setupPage($this->a)->assertSee('Set up Alpha Schools')->assertSee('Not live yet. Nothing is sent to anyone until you publish.')->assertSee('Client')->assertSee('People')->assertSee('Catalogue')->assertSee('Rules')->assertSee('Branding')->assertSee('Publish')
             ->assertSee('What’s left before you can publish');
     });
 
@@ -63,7 +64,7 @@ describe('access', function () {
     it('is a 404, by slug and by id, for a contract the staff member may not see', function () {
         signedIn(limitedStaff(SETUP_STAFF, [$this->a]));
 
-        $this->get("/admin/contracts/{$this->a->slug}/setup")->assertOk();
+        $this->get("/admin/contracts/{$this->a->slug}/setup")->assertStatus(302);
         $this->get("/admin/contracts/{$this->b->slug}/setup")->assertNotFound();
         $this->get("/admin/contracts/{$this->a->id}/setup")->assertNotFound();
         $this->get('/admin/contracts/999999/setup')->assertNotFound();
