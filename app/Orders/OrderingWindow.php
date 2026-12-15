@@ -29,7 +29,7 @@ final class OrderingWindow
 
     public const ENDED = 'This contract has ended, so new orders can’t be placed.';
 
-    /** @var array<string, array{live: ContractVersion|null, opens: CarbonImmutable|null}> What was looked up; lasts one request (this class is scoped) */
+    /** @var array<string, array{live: ContractVersion|null, opens: CarbonImmutable|null}> What was looked up; kept while the container keeps this scoped object */
     private array $memo = [];
 
     public function __construct(private readonly ContractContext $context) {}
