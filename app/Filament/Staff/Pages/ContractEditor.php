@@ -438,12 +438,13 @@ class ContractEditor extends Page
                 ->afterHeader([View::make('filament.staff.editor.accounts-actions')->viewData(fn (): array => ['canInvite' => self::permits(ClientInvitations::STAFF_PERMISSION)])])
                 ->schema([View::make('filament.staff.accounts-tree')->viewData(fn (): array => $this->accountsView())])
                 ->id('card-accounts-tree')->key('card-accounts-tree'),
-            $this->blockCard('people_accounts', 'structure_limits', 'heroicon-o-square-3-stack-3d', Group::make($this->liveFields('people_accounts', 'structure_limits')), summary: fn (): string => $this->limitsSummary(), openText: 'How deep the tree may go, and how many branches and people it may hold.'),
+            $this->blockCard('people_accounts', 'structure_limits', 'heroicon-o-square-3-stack-3d', Group::make($this->liveFields('people_accounts', 'structure_limits')), summary: fn (): string => $this->limitsSummary(), openText: 'How deep the tree may go, and how many branches and people it may hold.', title: 'Levels and limits'),
             $this->blockCard('client_access', 'access_ceiling', 'heroicon-o-shield-check', Group::make($this->liveFields('client_access', 'access_ceiling')), summary: fn (): string => 'Clients can: '.count((array) ($this->data['access_ceiling']['permissions'] ?? [])).' of '.count(ClientPermissions::all()).' permissions', openText: 'The most any client role may do. Client admins can never give more.'),
             Section::make('Client roles')
-                ->description('What each kind of client user may do, inside the access ceiling.')
+                ->description(fn (): HtmlString => $this->summaryLines($this->rolesSummary(), 'What each kind of client user may do, inside the access ceiling.'))
                 ->icon('heroicon-o-users')
                 ->collapsible()
+                ->collapsed()
                 ->afterHeader([View::make('filament.staff.editor.applies-now')])
                 ->schema([View::make('filament.staff.editor.client-roles')->viewData(fn (): array => $this->rolesView())])
                 ->id('card-client-roles')->key('card-client-roles'),
@@ -453,14 +454,32 @@ class ContractEditor extends Page
     private function limitsSummary(): string
     {
         $limits = (array) ($this->data['structure_limits'] ?? []);
-        $levels = (int) ($limits['levels'] ?? StructureLimitsBlock::MAX_LEVELS);
-        $names = array_slice((array) ($limits['level_names'] ?? StructureLimitsBlock::DEFAULT_NAMES), 0, $levels);
+        $levels = max(1, min(StructureLimitsBlock::MAX_LEVELS, (int) ($limits['levels'] ?? 2)));
+        $typed = array_values((array) ($limits['level_names'] ?? []));
+        $names = [];
 
-        return collect([
-            $levels.' levels: '.implode(', ', $names),
-            ($limits['max_branches'] ?? null) === null ? 'no branch limit' : 'up to '.$limits['max_branches'].' branches',
-            ($limits['max_users'] ?? null) === null ? 'no user limit' : 'up to '.$limits['max_users'].' users',
-        ])->implode(' · ');
+        for ($i = 0; $i < $levels; $i++) {
+            $name = trim((string) ($typed[$i] ?? ''));
+            $names[] = $name !== '' ? $name : ($i === 0 ? 'Head office' : ($levels === 2 ? 'Branch' : StructureLimitsBlock::DEFAULT_NAMES[$i]));
+        }
+
+        $branches = $limits['max_branches'] ?? null;
+        $users = $limits['max_users'] ?? null;
+        $caps = match (true) {
+            $branches !== null && $users !== null => "up to {$branches} branches and {$users} users",
+            $branches !== null => "up to {$branches} branches",
+            $users !== null => "up to {$users} users",
+            default => 'no limits',
+        };
+
+        return $levels.' levels: '.implode(', ', $names).' · clients '.(($limits['clients_add_branches'] ?? false) ? 'may' : 'may not').' add branches · '.$caps;
+    }
+
+    private function rolesSummary(): string
+    {
+        $names = ClientRole::query()->where('level', '<', ClientRole::MAIN_ADMIN_LEVEL)->orderByDesc('level')->pluck('name')->all();
+
+        return (count($names) + 1).' roles · Main admin'.($names === [] ? '' : ', '.implode(' and ', array_filter([implode(', ', array_slice($names, 0, -1)), end($names)])));
     }
 
     /** @return array<string, mixed> every client role of the contract, with how many people hold it and what it may do. */
@@ -724,11 +743,11 @@ class ContractEditor extends Page
     /**
      * A block as a collapsible card with its badges, its not-saved alert and its fields.
      */
-    private function blockCard(string $part, string $type, string $icon, Group|Grid $fields, ?Closure $summary = null, ?string $openText = null): Section
+    private function blockCard(string $part, string $type, string $icon, Group|Grid $fields, ?Closure $summary = null, ?string $openText = null, ?string $title = null): Section
     {
         $block = app(BlockRegistry::class)->find(ContractPartName::from($part), $type);
 
-        return Section::make($block->label())
+        return Section::make($title ?? $block->label())
             ->description($summary === null ? ($openText ?? $block->description()) : fn (): HtmlString => $this->summaryLines($summary(), $openText ?? $block->description()))
             ->icon($icon)
             ->collapsible()
@@ -901,6 +920,7 @@ class ContractEditor extends Page
 
         return [
             'previous' => $previous?->value,
+            'previousLabel' => $previous?->label(),
             'next' => $this->group === self::REVIEW ? null : $next,
             'nextLabel' => $nextLabel,
         ];
@@ -1085,7 +1105,7 @@ class ContractEditor extends Page
     private function withFormDefaults(string $type, array $data): array
     {
         return match (true) {
-            $type === 'structure_limits' && ! array_key_exists('clients_add_branches', $data) => ['levels' => StructureLimitsBlock::MAX_LEVELS, 'clients_add_branches' => true, ...$data],
+            $type === 'structure_limits' && ! array_key_exists('clients_add_branches', $data) => ['levels' => 2, 'level_names' => ['Head office', 'Branch'], 'clients_add_branches' => false, ...$data],
             $type === 'help_contact' && ! array_key_exists('use_business_details', $data) => [...$data, 'use_business_details' => true],
             // The cycle shows 30 days on a new contract (as ContractDefaults seeds it); the recipient and the terms stay empty.
             $type === 'invoice_schedule' && ! array_key_exists('billing_cycle_days', $data) => [...$data, 'billing_cycle_days' => 30],

@@ -49,7 +49,7 @@ function accountsStaff(array $extra = []): Staff
 it('shows the tree, the two rule blocks and the roles inside the editor, with no link to the old editor', function () {
     signedIn(accountsStaff());
 
-    accountsEditor($this->a)->assertSeeHtml('data-test="accounts-tree"')->assertSee('East')->assertSee('Structure and limits')->assertSee('Access ceiling')
+    accountsEditor($this->a)->assertSeeHtml('data-test="accounts-tree"')->assertSee('East')->assertSee('Levels and limits')->assertSee('2 levels: Head office, Branch · clients may not add branches · no limits')->assertSee('Back: Client')->assertSee('Access ceiling')
         ->assertSeeHtml('data-test="client-roles"')->assertSee('Branch manager')->assertDontSee('Open the current editor')->assertDontSee('Open accounts')
         ->assertDontSee('Harbour Council')->assertDontSee('East B');
 });

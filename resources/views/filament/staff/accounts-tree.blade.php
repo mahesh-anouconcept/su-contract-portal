@@ -3,7 +3,7 @@
 @php
     $button = 'flex h-9 items-center justify-center gap-1.5 rounded-lg px-3.5 text-sm font-medium leading-5';
 @endphp
-<div class="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]" data-test="accounts-tree">
+<div class="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]" data-test="accounts-tree" x-data="{ adding: false, collapsed: [] }" x-on:open-add-account.window="adding = true; $nextTick(() => $refs.addName?.focus())">
     <div class="flex flex-col gap-3">
         <div class="flex flex-wrap gap-2">
             <span class="inline-flex items-center gap-1.5 rounded-md bg-[#ecf8ef] px-2 py-1 text-xs font-medium text-[#1f7a42]"><x-filament::icon icon="heroicon-m-users" class="size-3" />People on = branch or manager account</span>
@@ -16,12 +16,24 @@
             </p>
         @endif
 
+        @php($stack = [])
         <ul class="flex flex-col gap-2">
-            @foreach ($rows as $row)
+            @foreach ($rows as $index => $row)
                 @php($account = $row['account'])
+                @php($stack = array_slice($stack, 0, $row['depth']))
+                @php($ancestors = $stack)
+                @php($stack[] = $account->id)
+                @php($hasChildren = isset($rows[$index + 1]) && $rows[$index + 1]['depth'] > $row['depth'])
                 @php($isSelected = $selected !== null && $selected->id === $account->id)
-                <li class="flex items-center" style="padding-left: {{ $row['depth'] * 24 }}px" data-account="{{ $account->id }}" x-data="{ renaming: false, moving: false }">
+                <li class="flex items-center" style="padding-left: {{ $row['depth'] * 24 }}px" data-account="{{ $account->id }}" x-data="{ renaming: false, moving: false, ancestors: @js($ancestors) }" x-show="! ancestors.some((id) => collapsed.includes(id))">
                     <div @class(['flex min-w-0 flex-1 flex-wrap items-center gap-2.5 rounded-[10px] bg-white px-3 py-2.5 dark:bg-gray-900', 'border border-[#e4e7ec]' => ! $isSelected, 'border-2 border-[#242256]' => $isSelected])>
+                        @if ($hasChildren)
+                            <button type="button" class="flex size-5 shrink-0 items-center justify-center text-[#667085]" aria-label="Show or hide the accounts under {{ $account->name }}" data-chevron="{{ $account->id }}" x-on:click="collapsed.includes({{ $account->id }}) ? collapsed = collapsed.filter((id) => id !== {{ $account->id }}) : collapsed.push({{ $account->id }})">
+                                <x-filament::icon icon="heroicon-m-chevron-down" class="size-4 transition" x-bind:class="collapsed.includes({{ $account->id }}) && '-rotate-90'" />
+                            </button>
+                        @else
+                            <span class="size-5 shrink-0"></span>
+                        @endif
                         <button type="button" wire:click="selectAccount({{ $account->id }})" class="flex min-w-0 flex-1 items-center gap-2.5 text-left" x-show="! renaming && ! moving">
                             <span @class(['flex size-8 shrink-0 items-center justify-center rounded-lg', 'bg-[#242256] text-white' => $account->parent_id === null, 'bg-[#eef0f3] text-[#475467]' => $account->parent_id !== null])>
                                 <x-filament::icon :icon="$account->parent_id === null ? 'heroicon-o-squares-2x2' : ($account->is_sub_agent ? 'heroicon-o-user' : 'heroicon-o-building-storefront')" class="size-4" />
@@ -70,15 +82,15 @@
         </ul>
 
         @if ($canAdd)
-            <form class="flex flex-wrap items-center gap-2" wire:submit="addAccountInline" data-test="add-account-row">
+            <button type="button" x-show="! adding" x-on:click="adding = true; $nextTick(() => $refs.addName.focus())" class="flex items-center gap-2 text-[13px] font-medium leading-[18px] text-[#2451c2] hover:underline" data-test="add-account-link"><x-filament::icon icon="heroicon-m-plus" class="size-3.5" />Add an account under {{ mb_strtolower($rows[0]['account']->name ?? 'head office') }}</button>
+            <form x-show="adding" x-cloak class="flex flex-wrap items-center gap-2" wire:submit="addAccountInline" x-on:keydown.escape="adding = false" data-test="add-account-row">
                 <x-filament::icon icon="heroicon-m-plus" class="size-4 text-[#2451c2]" />
-                <input type="text" wire:model="newAccountName" maxlength="100" placeholder="Add an account under…" aria-label="New account name" class="h-9 min-w-0 flex-1 rounded-lg border border-[#d0d5dd] px-3 text-sm" @disabled($limits['branches_full'])>
+                <input type="text" x-ref="addName" wire:model="newAccountName" maxlength="100" placeholder="Account name, then Enter" aria-label="New account name" class="h-9 min-w-0 flex-1 rounded-lg border border-[#d0d5dd] px-3 text-sm" @disabled($limits['branches_full'])>
                 <select wire:model="newAccountParent" aria-label="Add under" class="h-9 rounded-lg border border-[#d0d5dd] px-2 text-sm">
                     @foreach (app(\App\ContractEngine\AccountTree::class)->paths() as $id => $path)
                         <option value="{{ $id }}">{{ $path }}</option>
                     @endforeach
                 </select>
-                <button type="submit" @disabled($limits['branches_full']) class="{{ $button }} bg-[#242256] text-white disabled:bg-[#98a2b3]" data-test="add-account">Add account</button>
             </form>
         @endif
 
