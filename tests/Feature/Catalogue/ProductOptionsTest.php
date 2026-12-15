@@ -97,29 +97,29 @@ it('is refused without the permission, without MFA, when deactivated, and for a 
 
 it('opens the page only with the option values permission', function () {
     signedIn(staffWith([OPTION_VALUES]));
-    $this->get('/admin/sizes-and-options')->assertOk()->assertSee('Sizes and options');
+    $this->get('/admin/products/sizes-and-options')->assertOk()->assertSee('Sizes and options');
 
     $this->flushSession();
     signedIn(staffWith(['ViewAny:Product', 'ViewAny:Staff', OPTION_CREATE]));
-    $this->get('/admin/sizes-and-options')->assertForbidden();
+    $this->get('/admin/products/sizes-and-options')->assertForbidden();
 
     $this->flushSession();
     signedIn(staffMember());
-    $this->get('/admin/sizes-and-options')->assertForbidden();
+    $this->get('/admin/products/sizes-and-options')->assertForbidden();
 });
 
 it('sends guests to sign in', function () {
-    $this->get('/admin/sizes-and-options')->assertRedirect('/admin');
+    $this->get('/admin/products/sizes-and-options')->assertRedirect('/admin');
 });
 
 it('sends staff without MFA to set it up', function () {
     signedIn(staffMember(mfa: false, roles: ['super_admin']));
-    $this->get('/admin/sizes-and-options')->assertRedirect('/admin/multi-factor-authentication/set-up');
+    $this->get('/admin/products/sizes-and-options')->assertRedirect('/admin/multi-factor-authentication/set-up');
 });
 
 it('refuses a signed-in client user the page', function () {
     $this->actingAs(User::factory()->create(), 'web');
-    $this->get('/admin/sizes-and-options')->assertRedirect('/admin');
+    $this->get('/admin/products/sizes-and-options')->assertRedirect('/admin');
 });
 
 it('adds and renames through the buttons, and hides Add an option without its permission', function () {
@@ -164,4 +164,16 @@ it('keeps Lunar’s own settings screens refused, even for staff who hold every 
     expect(ProductOptionResource::canAccess())->toBeFalse();
     $this->get('/admin/product-options')->assertForbidden();
     $this->get('/admin/product-options/create')->assertForbidden();
+});
+
+it('redirects the old sizes and options address with a 302 and shows the Products tabs on both pages', function () {
+    signedIn(superAdmin());
+
+    $this->get('/admin/sizes-and-options')->assertStatus(302)->assertRedirect('/admin/products/sizes-and-options');
+    $this->get('/admin/products/sizes-and-options')->assertOk()->assertSeeHtml('data-test="products-tabs"')->assertSee('Sizes and options');
+    $this->get('/admin/catalogue-products')->assertOk()->assertSeeHtml('data-test="products-tabs"')->assertSee('Sizes and options');
+
+    $this->flushSession();
+    signedIn(staffMember());
+    $this->get('/admin/sizes-and-options')->assertForbidden();
 });

@@ -10,6 +10,7 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Pages\Page;
+use Filament\Panel;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
@@ -17,6 +18,8 @@ use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Http\RedirectResponse;
 use Lunar\Models\ProductOption;
 use Lunar\Models\ProductOptionValue;
 use UnitEnum;
@@ -39,6 +42,21 @@ class ProductOptionsPage extends Page implements HasTable
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-adjustments-horizontal';
 
     protected static ?int $navigationSort = 5;
+
+    public static function getRoutePath(Panel $panel): string
+    {
+        return '/products/sizes-and-options';
+    }
+
+    /** The old `/sizes-and-options` answers with a 302 to the Products area. */
+    public function mount(): void
+    {
+        if (request()->routeIs('*pages.old.sizes-and-options')) {
+            abort_unless(static::canAccess(), 403);
+
+            throw new HttpResponseException(new RedirectResponse(static::getUrl(), 302));
+        }
+    }
 
     public static function canAccess(): bool
     {

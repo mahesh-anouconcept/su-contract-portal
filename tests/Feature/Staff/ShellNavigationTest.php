@@ -27,39 +27,41 @@ function sidebar(): array
 }
 
 /*
- * R3a: ten contract pages (overview, versions, delivery and people's addresses, branding, accounts,
- * allowance set-up and people, emails, contract access) left the sidebar and are reached through the
- * contract hub. The fixture no longer lists them; ContractHubTest proves each is still reachable.
+ * C10: anything about one contract lives inside the contract area (its tabs), anything about products inside Products.
+ * The sidebar keeps Contracts, Products, the Work queues, Reports and Admin.
  */
-it('lists the ten Figma items and keeps every other staff page one click away under Settings', function () {
+it('lists the sidebar items, and keeps the Settings cards for the pages Settings still reaches', function () {
     signedIn(superAdmin());
 
     $now = collect(sidebar())->flatten()->sort()->values()->all();
-    $before = json_decode(file_get_contents(__DIR__.'/fixtures/staff-nav-routes.json'), true);
-    $moved = ['/admin/allowances/requests', '/admin/business-details', '/admin/dispatch', '/admin/integrations', '/admin/people-directory', '/admin/recycle-bin', '/admin/roles', '/admin/sizes-and-options', '/admin/staff'];
+    $expected = ['/admin/activity', '/admin/allowances/requests', '/admin/business-details', '/admin/catalogue-products', '/admin/contracts', '/admin/dashboard', '/admin/dispatch',
+        '/admin/integrations', '/admin/invoices', '/admin/order-approvals', '/admin/order-desk', '/admin/people-directory', '/admin/recycle-bin', '/admin/reports', '/admin/returns-desk', '/admin/roles', '/admin/staff'];
     $cards = collect(SettingsCards::visible())->map(fn (array $card): string => parse_url($card['url'], PHP_URL_PATH))->sort()->values()->all();
 
-    expect($now)->toBe($before)
-        ->and($cards)->toBe($moved);
+    expect($now)->toBe($expected)
+        ->and($cards)->toBe(['/admin/allowances/requests', '/admin/business-details', '/admin/dispatch', '/admin/integrations', '/admin/people-directory', '/admin/products/sizes-and-options', '/admin/recycle-bin', '/admin/roles', '/admin/staff']);
 });
 
-it('shows only the three headings, in order, with the dashboard above them', function () {
+it('shows the Work and Admin headings, in order, with Home, Contracts, Products and Reports outside them', function () {
     signedIn(superAdmin());
 
     $groups = sidebar();
 
     expect(array_keys($groups))->toBe(['', ...ShellTheme::STAFF_GROUPS])
-        ->and($groups[''])->toBe(['/admin/dashboard']);
+        ->and($groups[''])->toBe(['/admin/dashboard', '/admin/contracts', '/admin/catalogue-products', '/admin/reports']);
 });
 
-it('puts the work screens under Work, contracts and products under Manage, and settings under Admin', function () {
+it('puts the cross-contract queues under Work and the admin pages under Admin, with no contract page loose', function () {
     signedIn(superAdmin());
 
     $groups = sidebar();
 
-    expect($groups['Work'])->toBe(['/admin/order-desk', '/admin/order-approvals', '/admin/returns-desk', '/admin/invoices'])
-        ->and($groups['Manage'])->toBe(['/admin/contracts', '/admin/catalogue-products', '/admin/reports'])
-        ->and($groups['Admin'])->toBe(['/admin/activity', '/admin/settings']);
+    expect($groups['Work'])->toBe(['/admin/order-desk', '/admin/order-approvals', '/admin/allowances/requests', '/admin/returns-desk', '/admin/invoices', '/admin/dispatch', '/admin/people-directory'])
+        ->and($groups['Admin'])->toBe(['/admin/business-details', '/admin/integrations', '/admin/staff', '/admin/roles', '/admin/activity', '/admin/recycle-bin']);
+
+    foreach (collect($groups)->flatten() as $path) {
+        expect($path)->not->toContain('contract-catalogue')->not->toContain('/accounts')->not->toContain('allowances/setup')->not->toContain('sizes-and-options');
+    }
 });
 
 it('hides what a role may not use and keeps no empty heading', function () {

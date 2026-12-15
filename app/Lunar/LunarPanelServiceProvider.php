@@ -13,6 +13,7 @@ use App\Filament\Auth\ResetPassword;
 use App\Filament\Auth\SetUpAuthenticator;
 use App\Filament\Staff\Navigation\StaffNavigation;
 use App\Filament\Staff\Pages\ContractHub;
+use App\Filament\Staff\Pages\ProductOptionsPage;
 use App\Filament\Staff\Search\StaffSearchProvider;
 use App\Filament\Staff\Support\ContractArea;
 use App\Http\Controllers\OldSignInAddressController;
@@ -129,6 +130,7 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
             ->renderHook(PanelsRenderHook::SIMPLE_LAYOUT_START, fn (): string => view('filament.staff.auth-brand')->render())
             ->renderHook(PanelsRenderHook::AUTH_LOGIN_FORM_AFTER, fn (): string => view('filament.staff.auth-next-step')->render())
             ->renderHook(PanelsRenderHook::AUTH_PASSWORD_RESET_REQUEST_FORM_AFTER, fn (): string => view('filament.auth.reset-note')->render())
+            ->renderHook(PanelsRenderHook::PAGE_START, fn (): string => view('filament.staff.products-tabs')->render())
             ->renderHook(PanelsRenderHook::SIDEBAR_START, fn (): string => view('filament.staff.sidebar-brand')->render())
             ->renderHook(PanelsRenderHook::SIDEBAR_NAV_END, fn (): string => view('filament.staff.sidebar-pins')->render())
             ->renderHook(PanelsRenderHook::SIDEBAR_FOOTER, fn (): string => view('filament.staff.sidebar-preview')->render())
@@ -163,6 +165,7 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
             ->authenticatedRoutes(function (): void {
                 ContractHub::registerOldAddress();
                 ContractArea::registerOldAddresses();
+                Route::get('/sizes-and-options', ProductOptionsPage::class)->name('pages.old.sizes-and-options');
             })
             ->passwordReset(RequestPasswordReset::class, ResetPassword::class)
             ->authPasswordBroker('staff')

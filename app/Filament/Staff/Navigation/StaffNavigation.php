@@ -3,16 +3,22 @@
 namespace App\Filament\Staff\Navigation;
 
 use App\Auth\PanelAccess;
+use App\Filament\Staff\Pages\AllowanceRequestsPage;
+use App\Filament\Staff\Pages\BusinessDetailsPage;
 use App\Filament\Staff\Pages\ContractList;
+use App\Filament\Staff\Pages\DispatchPage;
+use App\Filament\Staff\Pages\IntegrationsPage;
 use App\Filament\Staff\Pages\InvoicesPage;
 use App\Filament\Staff\Pages\OrderApprovalsPage;
 use App\Filament\Staff\Pages\OrdersDesk;
+use App\Filament\Staff\Pages\PeopleDirectory;
 use App\Filament\Staff\Pages\RecycleBinPage;
 use App\Filament\Staff\Pages\ReturnsDesk;
-use App\Filament\Staff\Pages\SettingsHub;
 use App\Filament\Staff\Pages\StaffActivityLog;
 use App\Filament\Staff\Pages\StaffReports;
 use App\Filament\Staff\Resources\Products\ProductResource;
+use App\Filament\Staff\Resources\Roles\RoleResource;
+use App\Filament\Staff\Resources\Staff\StaffResource;
 use App\Lunar\StaffDashboard;
 use App\Reports\DashboardPeriod;
 use App\Reports\StaffDashboardFigures;
@@ -23,7 +29,7 @@ use Filament\Navigation\NavigationItem;
 use Filament\Resources\Resource;
 
 /**
- * The staff sidebar, exactly as in Figma 13:2: Home, then Work, Manage and Admin with ten items in all. An item
+ * The staff sidebar: Home, Contracts and Products, the Work queues, Reports, then Admin. Contract pages are reached only inside a contract. An item
  * is listed only when the person may open its page (canAccess), and a heading with no items is left out.
  * The count badges come from the same readers as the dashboard tiles, so they count only what the person may see.
  * Pages the design drops from the sidebar sit under Settings (SettingsCards).
@@ -32,31 +38,38 @@ final class StaffNavigation
 {
     public static function build(NavigationBuilder $builder): NavigationBuilder
     {
-        $home = self::item('Home', StaffDashboard::class, 'home', ['pages.dashboard']);
         $groups = [
+            '' => [
+                self::item('Home', StaffDashboard::class, 'home', ['pages.dashboard']),
+                self::item('Contracts', ContractList::class, 'contracts', ['pages.contracts', 'pages.contract-*', 'pages.accounts', 'pages.delivery-addresses', 'pages.people-addresses', 'pages.allowances.setup', 'pages.allowances.people', 'pages.staff-contract-access', 'pages.old.*']),
+                self::item('Products', ProductResource::class, 'products', ['resources.catalogue-products.*', 'pages.sizes-and-options']),
+            ],
             'Work' => [
                 self::item('Orders', OrdersDesk::class, 'orders', ['pages.order-desk', 'pages.order-desk.*']),
                 self::item('Approvals', OrderApprovalsPage::class, 'approvals', ['pages.order-approvals'], badge: fn (): int => self::counts()['us']),
+                self::item('Allowance requests', AllowanceRequestsPage::class, 'approvals', ['pages.allowances.requests']),
                 self::item('Returns', ReturnsDesk::class, 'returns', ['pages.returns-desk', 'pages.returns-desk.*'], badge: fn (): int => self::counts()['returns_to_inspect']),
                 self::item('Invoices', InvoicesPage::class, 'invoices', ['pages.invoices', 'pages.invoices.*']),
+                self::item('Dispatch', DispatchPage::class, 'orders', ['pages.dispatch']),
+                self::item('People', PeopleDirectory::class, 'contracts', ['pages.people-directory', 'pages.people-directory.*']),
             ],
-            'Manage' => [
-                self::item('Contracts', ContractList::class, 'contracts', ['pages.contracts', 'pages.contract-catalogue', 'pages.contract-hub', 'pages.contract-hub-old', 'pages.contract-hub-bare', 'pages.contract-builder', 'pages.contract-editor', 'pages.contract-setup', 'pages.contract-versions', 'pages.contract-branding', 'pages.contract-overview', 'pages.contract-emails', 'pages.accounts', 'pages.delivery-addresses', 'pages.people-addresses', 'pages.allowances.setup', 'pages.allowances.people', 'pages.staff-contract-access']),
-                self::item('Products', ProductResource::class, 'products', ['resources.catalogue-products.*']),
-                self::item('Reports', StaffReports::class, 'reports', ['pages.reports']),
+            ' ' => [
+                self::item('Reports', StaffReports::class, 'reports', ['pages.reports', 'pages.contract-overview']),
             ],
             'Admin' => [
-                self::activityAndTrash(),
-                self::item('Settings', SettingsHub::class, 'settings', ['pages.settings', ...self::settingsRoutes()]),
+                self::item('Business details', BusinessDetailsPage::class, 'invoices', ['pages.business-details']),
+                self::item('Integrations', IntegrationsPage::class, 'settings', ['pages.integrations']),
+                self::item('Staff', StaffResource::class, 'contracts', ['resources.staff.*']),
+                self::item('Roles', RoleResource::class, 'approvals', ['resources.roles.*']),
+                self::item('Activity log', StaffActivityLog::class, 'history', ['pages.activity']),
+                self::item('Recycle bin', RecycleBinPage::class, 'history', ['pages.recycle-bin']),
             ],
         ];
 
-        return $builder
-            ->items(array_filter([$home]))
-            ->groups(collect($groups)
-                ->map(fn (array $items, string $label): NavigationGroup => NavigationGroup::make($label)->items(array_values(array_filter($items))))
-                ->filter(fn (NavigationGroup $group): bool => $group->getItems() !== [])
-                ->values()->all());
+        return $builder->groups(collect($groups)
+            ->map(fn (array $items, string $label): NavigationGroup => NavigationGroup::make(trim($label) === '' ? null : $label)->items(array_values(array_filter($items))))
+            ->filter(fn (NavigationGroup $group): bool => $group->getItems() !== [])
+            ->values()->all());
     }
 
     /**
@@ -80,28 +93,6 @@ final class StaffNavigation
         }
 
         return $item;
-    }
-
-    /** "Activity & trash" opens the activity log; the recycle bin is the other half for a person who may only restore. */
-    private static function activityAndTrash(): ?NavigationItem
-    {
-        $page = match (true) {
-            StaffActivityLog::canAccess() => StaffActivityLog::class,
-            RecycleBinPage::canAccess() => RecycleBinPage::class,
-            default => null,
-        };
-
-        return $page === null ? null : self::item('Activity & trash', $page, 'history', ['pages.activity', 'pages.recycle-bin']);
-    }
-
-    /**
-     * The routes of the pages that now sit under Settings, so Settings stays lit on each of them.
-     *
-     * @return list<string>
-     */
-    private static function settingsRoutes(): array
-    {
-        return ['pages.dispatch', 'pages.people-directory', 'pages.people-directory.*', 'pages.allowances.requests', 'pages.sizes-and-options', 'pages.business-details', 'pages.integrations', 'resources.staff.*', 'resources.roles.*'];
     }
 
     /** @return array{us: int, returns_to_inspect: int} */
