@@ -4,7 +4,6 @@ namespace App\Filament\Staff\Navigation;
 
 use App\Filament\Staff\Pages\AllowanceRequestsPage;
 use App\Filament\Staff\Pages\BusinessDetailsPage;
-use App\Filament\Staff\Pages\ContractCatalogue;
 use App\Filament\Staff\Pages\DispatchPage;
 use App\Filament\Staff\Pages\IntegrationsPage;
 use App\Filament\Staff\Pages\PeopleDirectory;
@@ -26,7 +25,6 @@ final class SettingsCards
         DispatchPage::class => ['Dispatch', 'Send approved orders to ShipStation and follow the batches.', 'orders'],
         PeopleDirectory::class => ['People directory', 'Find anyone in the contracts you may see, and act on their behalf.', 'contracts'],
         AllowanceRequestsPage::class => ['Allowance requests', 'Review requests to change a person’s allowance.', 'approvals'],
-        ContractCatalogue::class => ['Contract catalogue', 'Choose the products and prices each contract can order.', 'products'],
         ProductOptionsPage::class => ['Sizes and options', 'The sizes and colours products can use, for every contract.', 'settings'],
         RecycleBinPage::class => ['Recycle bin', 'Restore archived records. Needs a one-time code.', 'history'],
         BusinessDetailsPage::class => ['Business details', 'Our legal name, ABN and bank details, printed on every tax invoice.', 'invoices'],

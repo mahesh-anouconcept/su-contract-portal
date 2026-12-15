@@ -85,14 +85,15 @@ describe('staff screens', function () {
 
     it('opens each allowance screen only with its permission', function (string $path, string $permission, string $other) {
         signedIn(staffWith([$permission]));
-        $this->get("{$path}?contract={$this->contract->slug}")->assertOk();
+        $url = str_contains($path, '{slug}') ? str_replace('{slug}', $this->contract->slug, $path) : "{$path}?contract={$this->contract->slug}";
+        $this->get($url)->assertOk();
 
         $this->flushSession();
         signedIn(staffWith([$other]));
-        $this->get("{$path}?contract={$this->contract->slug}")->assertForbidden();
+        $this->get($url)->assertForbidden();
     })->with([
-        'set-up' => ['/admin/allowances/setup', 'Update:Contract', 'Adjust:Allowance'],
-        'people' => ['/admin/allowances/people', 'Adjust:Allowance', 'Update:Contract'],
+        'set-up' => ['/admin/contracts/{slug}/allowances', 'Update:Contract', 'Adjust:Allowance'],
+        'people' => ['/admin/contracts/{slug}/allowances/people', 'Adjust:Allowance', 'Update:Contract'],
         'requests' => ['/admin/allowances/requests', 'Adjust:Allowance', 'Update:Contract'],
     ]);
 

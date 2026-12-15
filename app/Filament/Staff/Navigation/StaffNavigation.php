@@ -41,7 +41,7 @@ final class StaffNavigation
                 self::item('Invoices', InvoicesPage::class, 'invoices', ['pages.invoices', 'pages.invoices.*']),
             ],
             'Manage' => [
-                self::item('Contracts', ContractList::class, 'contracts', ['pages.contracts', 'pages.contract-hub', 'pages.contract-hub-old', 'pages.contract-builder', 'pages.contract-editor', 'pages.contract-setup', 'pages.contract-versions', 'pages.contract-branding', 'pages.contract-overview', 'pages.contract-emails', 'pages.accounts', 'pages.delivery-addresses', 'pages.people-addresses', 'pages.allowances.setup', 'pages.allowances.people', 'pages.staff-contract-access']),
+                self::item('Contracts', ContractList::class, 'contracts', ['pages.contracts', 'pages.contract-catalogue', 'pages.contract-hub', 'pages.contract-hub-old', 'pages.contract-builder', 'pages.contract-editor', 'pages.contract-setup', 'pages.contract-versions', 'pages.contract-branding', 'pages.contract-overview', 'pages.contract-emails', 'pages.accounts', 'pages.delivery-addresses', 'pages.people-addresses', 'pages.allowances.setup', 'pages.allowances.people', 'pages.staff-contract-access']),
                 self::item('Products', ProductResource::class, 'products', ['resources.catalogue-products.*']),
                 self::item('Reports', StaffReports::class, 'reports', ['pages.reports']),
             ],
@@ -101,7 +101,7 @@ final class StaffNavigation
      */
     private static function settingsRoutes(): array
     {
-        return ['pages.dispatch', 'pages.people-directory', 'pages.people-directory.*', 'pages.allowances.requests', 'pages.sizes-and-options', 'pages.business-details', 'pages.integrations', 'pages.contract-catalogue', 'resources.staff.*', 'resources.roles.*'];
+        return ['pages.dispatch', 'pages.people-directory', 'pages.people-directory.*', 'pages.allowances.requests', 'pages.sizes-and-options', 'pages.business-details', 'pages.integrations', 'resources.staff.*', 'resources.roles.*'];
     }
 
     /** @return array{us: int, returns_to_inspect: int} */

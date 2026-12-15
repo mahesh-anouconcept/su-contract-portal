@@ -15,8 +15,9 @@ describe('contract slugs', function () {
 
     it('is unique, even for the same name', function () {
         $first = Contract::factory()->create(['name' => 'Harbour Hotels']);
-        $second = Contract::factory()->create(['name' => 'Harbour Hotels']);
-        $third = Contract::factory()->create(['name' => 'harbour hotels']);
+        // Labels are unique, so the names differ; they still make the same slug.
+        $second = Contract::factory()->create(['name' => 'Harbour  Hotels']);
+        $third = Contract::factory()->create(['name' => 'Harbour-Hotels']);
 
         expect([$first->slug, $second->slug, $third->slug])->toBe(['harbour-hotels', 'harbour-hotels-2', 'harbour-hotels-3']);
     });
@@ -31,7 +32,7 @@ describe('contract slugs', function () {
         Contract::factory()->create(['name' => 'Race Co']);
 
         // The second contract chose "race-co" before the first was saved: the unique index refuses it.
-        $second = new Contract(['name' => 'Race Co', 'status' => 'draft']);
+        $second = new Contract(['name' => 'Race  Co', 'status' => 'draft']);
         $second->forceFill(['slug' => 'race-co']);
         $second->save();
 
@@ -53,7 +54,7 @@ describe('contract slugs', function () {
 
     it('is back-filled for existing contracts by the migration', function () {
         $a = Contract::factory()->create(['name' => 'Alpha Co']);
-        $b = Contract::factory()->create(['name' => 'Alpha Co']);
+        $b = Contract::factory()->create(['name' => 'Alpha  Co']);
 
         DB::statement('alter table contracts drop constraint contracts_slug_format');
         Schema::table('contracts', function ($table) {

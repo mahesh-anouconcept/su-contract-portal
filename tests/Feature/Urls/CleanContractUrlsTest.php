@@ -40,7 +40,8 @@ describe('old numeric addresses', function () {
 
         $this->get("/admin/contracts/{$this->a->id}/hub?tab=people")->assertStatus(301)->assertRedirect('/admin/contracts/alpha?tab=people');
         $this->get("/admin/contracts/{$this->a->id}")->assertStatus(301)->assertRedirect('/admin/contracts/alpha/rules');
-        $this->get("/admin/delivery-addresses?contract={$this->b->id}")->assertStatus(302)->assertRedirect('/admin/contracts/bravo/people/delivery-addresses');
+        $this->get("/admin/delivery-addresses?contract={$this->b->id}")->assertStatus(301)->assertRedirect('/admin/delivery-addresses?contract=bravo');
+        $this->get("/admin/contract-catalogue?contractId={$this->b->id}")->assertStatus(301)->assertRedirect('/admin/contract-catalogue?contract=bravo');
     });
 
     it('send a guest to sign in first, not to the slug', function () {

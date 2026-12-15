@@ -13,7 +13,9 @@ class ContractFactory extends Factory
     public function definition(): array
     {
         return [
-            'name' => fake()->company(),
+            'name' => fake()->unique()->company(),
+            // Clients see the legal name (ClientIdentity), which a new contract takes from its label until Client details are published.
+            'client_name' => fn (array $attributes): string => $attributes['name'],
             'status' => ContractStatus::Live,
         ];
     }
