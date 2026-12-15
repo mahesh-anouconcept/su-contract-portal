@@ -154,7 +154,7 @@ describe('the Client step', function () {
     it('saves the client name and dates through the contract parts, audited', function () {
         signedIn(staffWith(SETUP_STAFF));
 
-        setupPage($this->a, 'client')->fillForm(['client_name' => 'Alpha Schools Ltd', 'starts_on' => '2027-02-01', 'ends_on' => null])->call('saveClient')->assertNotified('Client saved');
+        setupPage($this->a, 'client')->fillForm(['client_name' => 'Alpha Schools Ltd', 'ends_on' => null])->call('saveClient')->assertNotified('Client saved');
 
         expect($this->a->fresh()->client_name)->toBe('Alpha Schools Ltd')
             ->and(Audit::query()->where('auditable_type', ContractPart::class)->where('contract_id', $this->a->id)->exists())->toBeTrue();

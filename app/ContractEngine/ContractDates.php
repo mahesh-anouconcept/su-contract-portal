@@ -4,15 +4,17 @@ namespace App\ContractEngine;
 
 use App\Models\Contract;
 use App\Models\ContractVersion;
-use App\Models\Scopes\ContractScope;
+use App\Reports\StaffInboxReader;
 use App\Support\ContractContext;
 use Carbon\CarbonImmutable;
 
 /**
- * Task G2: the contract's start and end dates, read from the LIVE version's snapshot (the Contract dates
- * block of Basic info), never from a draft. A draft edit changes nothing until it is published and has started,
- * and a version scheduled for later takes effect on its own day. Before the first version is live there are no
- * dates, so nothing applies. Dates are Y-m-d Sydney dates, or null.
+ * Task G2: the contract's dates, read from the LIVE version, never from a draft (builder spec 7b, items 11 and 12).
+ * - The START is the first version's effective date. There is no start-date field.
+ * - The END is a rule: the Contract dates block of the live version's snapshot (Y-m-d, a Sydney date, or null).
+ * A draft edit changes nothing until a version is published and has started, and a version scheduled for later takes
+ * effect on its own day. Before the first version is live there is no end date, so nothing applies. A snapshot that still
+ * holds an old `starts_on` is read without error: that value is ignored.
  */
 final class ContractDates
 {
@@ -22,18 +24,32 @@ final class ContractDates
         return app(ContractContext::class)->run($contract, fn (): ?ContractVersion => app(ContractVersions::class)->live($at));
     }
 
-    /**
-     * @return array{starts_on: string|null, ends_on: string|null}
-     */
-    public static function in(?ContractVersion $version): array
+    /** The end date (Y-m-d) in a version's Contract dates block, or null when it has none. */
+    public static function endsOn(?ContractVersion $version): ?string
     {
-        foreach ($version?->snapshot['parts']['basic_info'] ?? [] as $block) {
+        return $version === null ? null : self::endsIn($version->snapshot);
+    }
+
+    /**
+     * The end date in a snapshot (a version's, or one about to be frozen), or null.
+     *
+     * @param  array<mixed>  $snapshot
+     */
+    public static function endsIn(array $snapshot): ?string
+    {
+        foreach ($snapshot['parts']['basic_info'] ?? [] as $block) {
             if ($block['type'] === 'contract_dates') {
-                return ['starts_on' => $block['data']['starts_on'] ?? null ?: null, 'ends_on' => $block['data']['ends_on'] ?? null ?: null];
+                return ($block['data']['ends_on'] ?? null) ?: null;
             }
         }
 
-        return ['starts_on' => null, 'ends_on' => null];
+        return null;
+    }
+
+    /** The end date of the contract's live version, or null. */
+    public static function endDateOf(Contract $contract, ?CarbonImmutable $at = null): ?string
+    {
+        return self::endsOn(self::liveVersion($contract, $at));
     }
 
     /**
@@ -44,18 +60,9 @@ final class ContractDates
      */
     public static function endDatesFor(iterable $contracts, ?CarbonImmutable $at = null): array
     {
-        $ids = collect($contracts)->pluck('id')->all();
-        $live = ContractVersion::query()->withoutGlobalScope(ContractScope::class)->whereIn('contract_id', $ids)
-            ->where('effective_from', '<=', $at ?? now())->orderBy('number')->get()->keyBy('contract_id');
+        $ids = collect($contracts)->pluck('id')->map(fn ($id): int => (int) $id)->all();
+        $live = app(StaffInboxReader::class)->liveVersions($ids, $at);
 
-        return collect($ids)->mapWithKeys(fn ($id): array => [(int) $id => self::in($live->get($id))['ends_on']])->all();
-    }
-
-    /**
-     * @return array{starts_on: string|null, ends_on: string|null}
-     */
-    public static function of(Contract $contract, ?CarbonImmutable $at = null): array
-    {
-        return self::in(self::liveVersion($contract, $at));
+        return collect($ids)->mapWithKeys(fn (int $id): array => [$id => self::endsOn($live->get($id))])->all();
     }
 }

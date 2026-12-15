@@ -174,7 +174,7 @@ class ContractHub extends Page implements HasTable
             $contract->client_name,
             $contract->status->label(),
             $live === null ? 'No version live yet' : "Version {$live->number}, from ".$live->effective_from->timezone(TimeWindows::ZONE)->format('d/m/Y'),
-            ($ends = ContractDates::of($contract)['ends_on']) === null ? null : 'ends '.CarbonImmutable::parse($ends)->format('d/m/Y'),
+            ($ends = ContractDates::endDateOf($contract)) === null ? null : 'ends '.CarbonImmutable::parse($ends)->format('d/m/Y'),
         ])->filter()->implode(' · ');
     }
 
@@ -188,7 +188,7 @@ class ContractHub extends Page implements HasTable
         $facts = collect([
             $live === null ? 'No version live yet' : "Version {$live->number} · effective ".$live->effective_from->timezone(TimeWindows::ZONE)->format('d/m/Y'),
             number_format($people).' '.($people === 1 ? 'person' : 'people').' in '.number_format($accounts).' '.($accounts === 1 ? 'account' : 'accounts'),
-            ($ends = ContractDates::of($contract)['ends_on']) === null ? 'ongoing, no end date' : 'ends '.CarbonImmutable::parse($ends)->format('d/m/Y'),
+            ($ends = ContractDates::endDateOf($contract)) === null ? 'ongoing, no end date' : 'ends '.CarbonImmutable::parse($ends)->format('d/m/Y'),
         ])->implode(' · ');
 
         return view('filament.staff.hub.header', [

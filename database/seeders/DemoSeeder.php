@@ -672,7 +672,7 @@ final class DemoSeeder extends Seeder
         return [
             'basic_info' => [
                 ['type' => 'client_details', 'data' => ['client_name' => $setup['name'].' Pty Ltd']],
-                ['type' => 'contract_dates', 'data' => ['starts_on' => $today->toDateString(), 'ends_on' => $today->addYears(2)->toDateString()]],
+                ['type' => 'contract_dates', 'data' => ['ends_on' => $today->addYears(2)->toDateString()]],
             ],
             'people_accounts' => [
                 ['type' => 'staff_details', 'data' => ['departments' => ['Operations', 'Front of house'], 'job_titles' => [], 'employment_types' => []]],

@@ -97,7 +97,8 @@ final class ContractPublisher
      */
     public function publish(string $effectiveOn, AllowanceMode $allowanceMode, Staff $by, string $seen): ContractVersion
     {
-        return DB::transaction(function () use ($effectiveOn, $allowanceMode, $by, $seen): ContractVersion {
+        $endedNow = false;
+        $version = DB::transaction(function () use ($effectiveOn, $allowanceMode, $by, $seen, &$endedNow): ContractVersion {
             StaffActor::require($by, ContractVersions::PUBLISH_PERMISSION);
             $contract = Contract::query()->whereKey($this->context->id())->lockForWrite()->firstOrFail();
 
@@ -127,7 +128,7 @@ final class ContractPublisher
             }
 
             // A version that has started with a later end date brings an Ended contract back to Live, and a new one may start the Ending phase.
-            app(ContractLifecycle::class)->apply($contract);
+            $endedNow = $this->settle($contract);
             $contract->save();
 
             // Last step, in the same transaction: a refusal above (or a rollback) leaves every invitation held. Emails go out after commit.
@@ -135,6 +136,13 @@ final class ContractPublisher
 
             return $version;
         });
+
+        // A publish that ended the contract at once cancels its open orders, exactly as "End now" does.
+        if ($endedNow) {
+            app(ContractLifecycle::class)->sweepOpenOrders();
+        }
+
+        return $version;
     }
 
     /**
@@ -149,20 +157,42 @@ final class ContractPublisher
      */
     public function rollBack(ContractVersion $target, string $effectiveOn, Staff $by, ?string $reason = null): ContractVersion
     {
-        return DB::transaction(function () use ($target, $effectiveOn, $by, $reason): ContractVersion {
+        $endedNow = false;
+        $version = DB::transaction(function () use ($target, $effectiveOn, $by, $reason, &$endedNow): ContractVersion {
             StaffActor::require($by, ContractVersions::PUBLISH_PERMISSION);
             StaffActor::require($by, ContractVersions::ROLL_BACK_PERMISSION);
-            Contract::query()->whereKey($this->context->id())->lockForWrite()->firstOrFail();
+            $contract = Contract::query()->whereKey($this->context->id())->lockForWrite()->firstOrFail();
 
             $source = ContractVersion::query()->whereKey($target->getKey())->first()
                 ?? throw new ContractRulesRefused('That version isn’t one of this contract’s.');
 
             $this->recheckFrozen($source->snapshot['parts'] ?? []);
             $version = $this->versions->rollBackTo($source, $effectiveOn, $by, $reason);
+            $endedNow = $this->settle($contract);
+            $contract->save();
             app(ClientInvitations::class)->releaseHeld();
 
             return $version;
         });
+
+        if ($endedNow) {
+            app(ContractLifecycle::class)->sweepOpenOrders();
+        }
+
+        return $version;
+    }
+
+    /**
+     * Moves the locked contract to the status its dates now give (a new version may bring it back, or end it).
+     *
+     * @return bool true if the contract became Ended in this step
+     */
+    private function settle(Contract $contract): bool
+    {
+        $was = $contract->status;
+        app(ContractLifecycle::class)->apply($contract);
+
+        return $contract->status === ContractStatus::Ended && $was !== ContractStatus::Ended;
     }
 
     /**

@@ -8,6 +8,7 @@ use App\Branding\SignInBrand;
 use App\Health\BackupPasswordCheck;
 use App\Health\FailedJobsCheck;
 use App\Health\QueueBacklogCheck;
+use App\Orders\OrderingWindow;
 use App\Policies\ExportPolicy;
 use App\Rules\WithinBcryptLimit;
 use App\Security\SecurityListeners;
@@ -34,6 +35,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(FeatureManifests::class, fn (): FeatureManifests => FeatureManifests::fromDirectory(app_path('Features')));
         $this->app->scoped(ContractContext::class);
         $this->app->scoped(ClientAccess::class);
+        $this->app->scoped(OrderingWindow::class);
         // Each feature binds its own ports in its manifest (app/Features, key `bindings`).
         foreach ($this->app->make(FeatureManifests::class)->bindings() as $port => $service) {
             $this->app->bind($port, $service);

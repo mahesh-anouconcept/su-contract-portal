@@ -24,6 +24,7 @@ use App\Models\Scopes\ContractScope;
 use App\Orders\SpendReport;
 use App\Orders\StaffOrderReader;
 use App\Returns\StaffReturnReader;
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Lunar\Admin\Models\Staff;
@@ -355,6 +356,18 @@ final class StaffInboxReader
     {
         return Membership::query()->withoutGlobalScope(ContractScope::class)->whereIn('contract_id', $contractIds)
             ->where('is_main_admin', true)->whereNull('deactivated_at')->pluck('contract_id')->unique()->flip();
+    }
+
+    /**
+     * The live version of each contract given (ContractVersion::liveAt, the same rule ContractVersions::live uses).
+     *
+     * @param  list<int>  $contractIds  already limited to what the person may see
+     * @return Collection<int, ContractVersion> keyed by contract id
+     */
+    public function liveVersions(array $contractIds, ?DateTimeInterface $at = null): Collection
+    {
+        return ContractVersion::query()->withoutGlobalScope(ContractScope::class)->whereIn('contract_id', $contractIds)
+            ->liveAt($at)->get()->unique('contract_id')->keyBy('contract_id');
     }
 
     /**

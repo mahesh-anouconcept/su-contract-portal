@@ -40,6 +40,7 @@ final class OrderSubmission
     public function submit(int $orderId, Membership $wearer): OrderDetail
     {
         return DB::transaction(function () use ($orderId, $wearer): OrderDetail {
+            app(OrderingWindow::class)->lockAndAssertOpen(); // the contract row comes first (G2)
             $locked = $this->states->lock($orderId);
             $buyer = $this->signedInBuyer($wearer, $locked->version);
 

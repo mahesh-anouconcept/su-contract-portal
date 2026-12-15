@@ -77,7 +77,7 @@ describe('basic info feeds the contract', function () {
     it('copies the client name to the contract, but keeps the dates in the draft until published', function () {
         saveBuilderPart('basic_info', builderBlocks()['basic_info'], $this->by);
 
-        expect($this->a->fresh())->client_name->toBe('Harbour Hotels')->and($this->a->fresh()->ends_on)->toBeNull();
+        expect($this->a->fresh())->client_name->toBe('Harbour Hotels')->and(Schema::hasColumn('contracts', 'ends_on'))->toBeFalse();
     });
 
     it('writes the part and the contract together or not at all', function () {

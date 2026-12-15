@@ -199,8 +199,7 @@ class ContractSetup extends Page
     {
         return $schema->statePath('data')->components([
             TextInput::make('client_name')->label('Client name')->required()->maxLength(120)->helperText('The company’s trading name, as its people know it.'),
-            DatePicker::make('starts_on')->label('Starts on')->native(false)->displayFormat('d/m/Y')->helperText('The first day people can order. Leave empty to start when you publish.'),
-            DatePicker::make('ends_on')->label('Ends on')->native(false)->displayFormat('d/m/Y')->afterOrEqual('starts_on')->helperText('Leave empty if the contract continues with no end date.'),
+            DatePicker::make('ends_on')->label('Ends on')->native(false)->displayFormat('d/m/Y')->helperText('The last day people can order. Leave empty if the contract continues with no end date. It takes effect when you publish.'),
         ])->disabled(fn (): bool => ! self::permits(ContractParts::UPDATE_PERMISSION));
     }
 
@@ -224,7 +223,7 @@ class ContractSetup extends Page
             $blocks[] = ['type' => $type, 'key' => null, 'data' => $values];
         };
         $set('client_details', ['client_name' => trim((string) preg_replace('/\p{Cc}/u', '', (string) $state['client_name']))]);
-        $set('contract_dates', ['starts_on' => $state['starts_on'] ?: null, 'ends_on' => $state['ends_on'] ?: null]);
+        $set('contract_dates', ['ends_on' => $state['ends_on'] ?: null]);
 
         Outcome::run(fn () => app(ContractParts::class)->save(ContractPartName::BasicInfo, $blocks, $this->staff(), $parts->token(ContractPartName::BasicInfo)), 'Client saved');
         $this->getSchema('form')?->fill($this->clientState());
@@ -252,7 +251,6 @@ class ContractSetup extends Page
 
         return [
             'client_name' => $data['client_details']['client_name'] ?? $this->contract()->client_name,
-            'starts_on' => $data['contract_dates']['starts_on'] ?? null,
             'ends_on' => $data['contract_dates']['ends_on'] ?? null,
         ];
     }

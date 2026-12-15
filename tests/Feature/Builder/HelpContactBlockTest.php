@@ -39,7 +39,7 @@ it('is optional: a contract publishes without it, and with it the shop reads it 
 
     $parts = ['basic_info' => [
         ['type' => 'client_details', 'data' => ['client_name' => 'Harbour Hotels']],
-        ['type' => 'contract_dates', 'data' => ['starts_on' => null, 'ends_on' => null]],
+        ['type' => 'contract_dates', 'data' => ['ends_on' => null]],
         ['type' => 'help_contact', 'data' => ['email' => 'help@acme.example', 'phone' => '', 'hours' => 'Mon to Fri, 9 to 5']],
     ]];
     publishContractVersion($parts);

@@ -81,7 +81,7 @@ function publishContractVersion(?array $parts = null, array $windows = [], ?stri
     $contract = Contract::query()->findOrFail(app(ContractContext::class)->id());
     $defaults = builderBlocks(['basic_info' => [
         ['type' => 'client_details', 'data' => ['client_name' => $contract->client_name ?: $contract->name]],
-        ['type' => 'contract_dates', 'data' => ['starts_on' => null, 'ends_on' => $contract->ends_on?->toDateString()]],
+        ['type' => 'contract_dates', 'data' => ['ends_on' => null]],
     ]]);
     $given = $parts ?? contractParts();
     $blocksByPart = [];
@@ -211,7 +211,7 @@ function builderBlocks(array $overrides = []): array
     return [
         'basic_info' => [
             ['type' => 'client_details', 'data' => ['client_name' => 'Harbour Hotels']],
-            ['type' => 'contract_dates', 'data' => ['starts_on' => '2027-01-01', 'ends_on' => '2028-12-31']],
+            ['type' => 'contract_dates', 'data' => ['ends_on' => '2028-12-31']],
         ],
         'people_accounts' => [
             ['type' => 'staff_details', 'data' => ['departments' => ['Kitchen'], 'job_titles' => [], 'employment_types' => []]],

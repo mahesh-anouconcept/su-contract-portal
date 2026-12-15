@@ -147,7 +147,7 @@ class ContractBuilder extends Page
     {
         $contract = $this->contract();
 
-        return ($contract->client_name === null ? '' : $contract->client_name.' · ').ucfirst($contract->status->value).(($ends = ContractDates::of($contract)['ends_on']) === null ? '' : ' · ends '.CarbonImmutable::parse($ends)->format('j M Y'));
+        return ($contract->client_name === null ? '' : $contract->client_name.' · ').ucfirst($contract->status->value).(($ends = ContractDates::endDateOf($contract)) === null ? '' : ' · ends '.CarbonImmutable::parse($ends)->format('j M Y'));
     }
 
     public function getBreadcrumbs(): array

@@ -129,8 +129,10 @@ describe('basic info', function () {
     it('needs a client name, a sensible end date and a real contact email', function () {
         expect(fn () => tidy(ContractPartName::BasicInfo, 'client_details', ['client_name' => '']))->toThrow(ValidationException::class)
             ->and(fn () => tidy(ContractPartName::BasicInfo, 'client_details', ['client_name' => 'A', 'contact_email' => 'nope']))->toThrow(ValidationException::class)
-            ->and(fn () => tidy(ContractPartName::BasicInfo, 'contract_dates', ['starts_on' => '2027-06-01', 'ends_on' => '2027-01-01']))->toThrow(ValidationException::class)
-            ->and(tidy(ContractPartName::BasicInfo, 'contract_dates', ['starts_on' => '2027-01-01', 'ends_on' => '']))->toBe(['starts_on' => '2027-01-01', 'ends_on' => null]);
+            ->and(fn () => tidy(ContractPartName::BasicInfo, 'contract_dates', ['ends_on' => '01/01/2027']))->toThrow(ValidationException::class)
+            ->and(tidy(ContractPartName::BasicInfo, 'contract_dates', ['ends_on' => '']))->toBe(['ends_on' => null])
+            // An older block that still holds a start date is read without error: the start date is dropped.
+            ->and(tidy(ContractPartName::BasicInfo, 'contract_dates', ['starts_on' => '2027-01-01', 'ends_on' => '2027-06-30']))->toBe(['ends_on' => '2027-06-30']);
     });
 });
 
@@ -280,8 +282,9 @@ it('refuses to change an archived contract, and lets an ended one be drafted for
     expect(fn () => saveBuilderPart('returns', builderBlocks()['returns'], $this->by))->toThrow(ContractRulesRefused::class);
 
     $this->contract->forceFill(['status' => ContractStatus::Ended])->save();
-    saveBuilderPart('returns', builderBlocks()['returns'], $this->by);
-    expect(true)->toBeTrue();
+    $saved = saveBuilderPart('returns', builderBlocks()['returns'], $this->by);
+
+    expect(ContractPart::query()->where('part', 'returns')->first()->blocks)->toBe($saved->blocks)->not->toBe([]);
 });
 
 describe('approval block', function () {

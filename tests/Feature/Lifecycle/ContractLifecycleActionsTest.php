@@ -53,14 +53,14 @@ describe('suspend and resume', function () {
     });
 
     it('resumes straight to Ending when the end date is near, and to Ended when it has passed', function () {
-        lifecycleSetDates($this->a, null, '2026-12-20');
+        lifecycleSetDates($this->a, '2026-12-20');
         Contract::query()->findOrFail($this->a->id)->forceFill(['status' => ContractStatus::Suspended])->save();
         signedIn(staffWith([...LIFECYCLE_VIEW, 'Suspend:Contract']));
 
         lifecycleHub($this->a)->callAction('resumeContract');
         expect(lifecycleStatus($this->a))->toBe(ContractStatus::Ending);
 
-        lifecycleSetDates($this->a, null, '2026-12-01');
+        lifecycleClock('2026-12-21 08:00'); // the end date has now passed
         Contract::query()->findOrFail($this->a->id)->forceFill(['status' => ContractStatus::Suspended])->save();
         lifecycleHub($this->a)->callAction('resumeContract');
         expect(lifecycleStatus($this->a))->toBe(ContractStatus::Ended);
@@ -154,6 +154,24 @@ describe('end contract', function () {
         $cancelled = inContract($w['contract'], fn () => app(ContractLifecycle::class)->endNow($staff));
 
         expect($cancelled)->toBe(1)->and(stateOf($waiting))->toBe('cancelled')->and(stateOf($approved))->toBe('approved')->and(figures($w['eastUser'], $w['tops']))->toBe([1, 1, 0]);
+    });
+
+    it('refuses the service for in-scope staff with a confirmed code but without End:Contract', function () {
+        $staff = signedIn(staffWith(['Suspend:Contract', 'ViewAny:Contract']));
+        expect(app(StepUp::class)->confirm('staff', ContractLifecycle::END_STEP_UP, RecycleBin::target($this->a), totp($staff)))->toBeTrue();
+
+        inContract($this->a, fn () => expect(fn () => app(ContractLifecycle::class)->endNow($staff))->toThrow(AuthorizationException::class));
+
+        expect(lifecycleStatus($this->a))->toBe(ContractStatus::Live);
+    });
+
+    it('refuses refused staff at the resume service too, without touching the contract', function () {
+        Contract::query()->findOrFail($this->a->id)->forceFill(['status' => ContractStatus::Suspended])->save();
+        $staff = signedIn(staffWith(['End:Contract', 'ViewAny:Contract']));
+
+        inContract($this->a, fn () => expect(fn () => app(ContractLifecycle::class)->resume($staff))->toThrow(AuthorizationException::class));
+
+        expect(lifecycleStatus($this->a))->toBe(ContractStatus::Suspended);
     });
 
     it('refuses a contract that is not running', function () {

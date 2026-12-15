@@ -9,6 +9,7 @@ use App\Enums\ContractStatus;
 use App\Models\Contract;
 use App\Models\ContractVersion;
 use App\Models\OrderDetail;
+use App\Orders\OrderingWindow;
 use App\Support\ContractContext;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
@@ -60,7 +61,10 @@ final class ContractVersions
                 throw new ContractRulesRefused('This contract is archived, so it can’t get a new version.');
             }
 
-            return $this->write(ContractSnapshot::make($parts, $windows), $this->startOfSydneyDay($effectiveOn), $allowanceMode, $actor);
+            $snapshot = ContractSnapshot::make($parts, $windows);
+            $this->guardEndDate($snapshot, $effectiveOn, $actor);
+
+            return $this->write($snapshot, $this->startOfSydneyDay($effectiveOn), $allowanceMode, $actor);
         });
     }
 
@@ -83,13 +87,14 @@ final class ContractVersions
             $actor = StaffActor::require($by, self::ROLL_BACK_PERMISSION);
             $contract = Contract::query()->whereKey($this->context->id())->lockForWrite()->firstOrFail();
 
-            if (in_array($contract->status, [ContractStatus::Ended, ContractStatus::Archived], true)) {
-                throw new ContractRulesRefused('This contract has ended, so it can’t get a new version.');
+            if ($contract->status === ContractStatus::Archived) {
+                throw new ContractRulesRefused('This contract is archived, so it can’t get a new version.');
             }
 
             $source = ContractVersion::query()->whereKey($target->getKey())->first()
                 ?? throw new ContractRulesRefused('That version isn’t one of this contract’s.');
 
+            $this->guardEndDate($source->snapshot, $effectiveOn, $actor);
             $version = $this->write($source->snapshot, $this->startOfSydneyDay($effectiveOn), $source->allowance_mode, $actor);
 
             $version->auditEvent = 'rolled_back';
@@ -100,6 +105,40 @@ final class ContractVersions
 
             return $version;
         });
+    }
+
+    /**
+     * A publish or roll back can end a contract by moving its end date, so the date is checked here, for both:
+     * it can't be before the day the version starts (Sydney), and moving it earlier than the live version's (or setting
+     * one where there was none) also needs the End:Contract permission, as "End now" does.
+     *
+     * @param  array<mixed>  $snapshot
+     * @param  string  $effectiveOn  a Sydney date (Y-m-d)
+     *
+     * @throws ContractRulesRefused
+     * @throws AuthorizationException
+     */
+    private function guardEndDate(array $snapshot, string $effectiveOn, Staff $by): void
+    {
+        $new = ContractDates::endsIn($snapshot);
+
+        if ($new === null) {
+            return;
+        }
+
+        if ($new < $effectiveOn) {
+            throw new ContractRulesRefused('The end date can’t be before the day this version starts.');
+        }
+
+        $live = $this->live();
+
+        if ($live !== null && (($current = ContractDates::endsOn($live)) === null || $new < $current)) {
+            try {
+                StaffActor::require($by, ContractLifecycle::END_PERMISSION);
+            } catch (AuthorizationException) {
+                throw new AuthorizationException('Moving the end date earlier can end the contract, so it needs the permission to end a contract.');
+            }
+        }
     }
 
     /**
@@ -119,7 +158,11 @@ final class ContractVersions
             'snapshot' => $snapshot,
         ])->save();
 
-        DB::afterCommit(fn () => $this->access->forgetCeilings());
+        app(OrderingWindow::class)->forget();
+        DB::afterCommit(function (): void {
+            $this->access->forgetCeilings();
+            app(OrderingWindow::class)->forget();
+        });
 
         return $version;
     }
@@ -127,10 +170,7 @@ final class ContractVersions
     /** The version in force at the given time (now by default), or null before the first starts. */
     public function live(?DateTimeInterface $at = null): ?ContractVersion
     {
-        return ContractVersion::query()
-            ->where('effective_from', '<=', $at ?? now())
-            ->orderByDesc('number')
-            ->first();
+        return ContractVersion::query()->liveAt($at)->first();
     }
 
     /**

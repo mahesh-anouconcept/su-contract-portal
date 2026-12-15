@@ -10,9 +10,11 @@ use App\ContractEngine\TimeWindows;
 use App\Emails\EmailLink;
 use App\Emails\OrderEmails;
 use App\Enums\ApprovalMode;
+use App\Enums\ContractStatus;
 use App\Enums\OrderState;
 use App\Lunar\Models\OrderLine;
 use App\Models\Account;
+use App\Models\Contract;
 use App\Models\Membership;
 use App\Models\OrderApproval;
 use App\Models\OrderDetail;
@@ -246,6 +248,11 @@ final class OrderApprovals
 
             if ($locked->state !== OrderState::AwaitingApproval) {
                 throw new OrderRefused('This order isn’t waiting for approval.');
+            }
+
+            // An order that was placed as the contract ended or was paused is not approved: it is cancelled by the sweep, or waits for Resume (G2).
+            if ($approve && ! in_array(Contract::query()->whereKey($locked->contract_id)->sharedLock()->value('status'), [ContractStatus::Live, ContractStatus::Ending], true)) {
+                throw new OrderRefused('This contract isn’t taking orders, so this order can’t be approved.');
             }
 
             $step = $this->currentStep($locked) ?? throw new OrderRefused('This order has no open approval step.');

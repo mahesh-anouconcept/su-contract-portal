@@ -15,7 +15,6 @@ class ContractFactory extends Factory
         return [
             'name' => fake()->company(),
             'status' => ContractStatus::Live,
-            'ends_on' => null,
         ];
     }
 

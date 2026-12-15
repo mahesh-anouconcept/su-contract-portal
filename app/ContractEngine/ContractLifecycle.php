@@ -25,8 +25,8 @@ use Throwable;
  * The status follows the dates of the LIVE version (ContractDates), in Australia/Sydney calendar dates (target()):
  * - `ends_on` is the last day orders are taken. After it the contract is Ended.
  * - Up to ENDING_DAYS before `ends_on` the contract is Ending: ordering goes on and people see a banner.
- * - An Ended contract comes back to Live (or Ending) only when a version newer than its ending is live with an end
- *   date of today or later. Staff extend a contract by publishing such a version. A draft changes nothing, and a
+ * - An Ended contract comes back to Live (or Ending) only when a version created after it ended (mayRevive) is live with an
+ *   end date of today or later. Staff extend a contract by publishing such a version. A draft changes nothing, and a
  *   version scheduled for later changes nothing before its day.
  * - Suspended is a staff pause. Dates never end a pause, but an end date that has passed still ends the contract.
  * - "End now" is a staff action: Ended at once, with a fresh one-time code. It stays Ended until a newer version extends it.
@@ -43,6 +43,11 @@ final class ContractLifecycle
 {
     /** A contract is "Ending" when its end date is this many days away or fewer. */
     public const ENDING_DAYS = 30;
+
+    /** `ended_reason` values. */
+    public const ENDED_BY_STAFF = 'staff';
+
+    public const ENDED_BY_DATE = 'date';
 
     public const END_PERMISSION = 'End:Contract';
 
@@ -73,11 +78,11 @@ final class ContractLifecycle
             return $contract->status;
         }
 
-        $ends = ContractDates::in($live)['ends_on'];
+        $ends = ContractDates::endsOn($live);
         $soon = $ends !== null && $ends <= CarbonImmutable::parse($today)->addDays(self::ENDING_DAYS)->toDateString();
 
         if ($contract->status === ContractStatus::Ended) {
-            $extended = $ends !== null && $ends >= $today && $this->startedAfter($live, $contract);
+            $extended = ($ends === null || $ends >= $today) && $this->mayRevive($live, $contract);
 
             return match (true) {
                 ! $extended => ContractStatus::Ended,
@@ -94,11 +99,41 @@ final class ContractLifecycle
         };
     }
 
-    /** Was this version published, or did it start, after the contract's status last changed? */
-    private function startedAfter(?ContractVersion $live, Contract $contract): bool
+    /**
+     * May the live version bring this Ended contract back? Only a version created AFTER it ended: a version scheduled
+     * before "End now" never undoes it. A contract that ended because its date passed (`ended_reason` "date") may also
+     * come back through a version that was already scheduled and has now started. An unrelated save of the contract
+     * (branding, name) changes none of this. A contract that ended before `ended_at` existed has no time, so any live
+     * version with a later end date counts.
+     */
+    private function mayRevive(?ContractVersion $live, Contract $contract): bool
     {
-        return $live !== null && $contract->updated_at !== null
-            && max($live->created_at->getTimestamp(), $live->effective_from->getTimestamp()) > $contract->updated_at->getTimestamp();
+        if ($live === null) {
+            return false;
+        }
+
+        if ($contract->ended_at === null) {
+            return true;
+        }
+
+        return $live->created_at->gt($contract->ended_at)
+            || ($contract->ended_reason === self::ENDED_BY_DATE && $live->effective_from->gt($contract->ended_at));
+    }
+
+    /**
+     * Sets the status on a locked contract and keeps `ended_at` and `ended_reason` in step: set when it becomes Ended,
+     * cleared when it leaves Ended. The caller saves (one save, one audit entry).
+     */
+    private function moveTo(Contract $locked, ContractStatus $to, string $reason): void
+    {
+        $from = $locked->status;
+        $locked->forceFill(['status' => $to]);
+
+        if ($to === ContractStatus::Ended && $from !== ContractStatus::Ended) {
+            $locked->forceFill(['ended_at' => now(), 'ended_reason' => $reason]);
+        } elseif ($from === ContractStatus::Ended && $to !== ContractStatus::Ended) {
+            $locked->forceFill(['ended_at' => null, 'ended_reason' => null]);
+        }
     }
 
     /**
@@ -114,7 +149,8 @@ final class ContractLifecycle
             return false;
         }
 
-        $locked->forceFill(['status' => $target])->save();
+        $this->moveTo($locked, $target, self::ENDED_BY_DATE);
+        $locked->save();
 
         return true;
     }
@@ -190,7 +226,8 @@ final class ContractLifecycle
                 throw new ContractRulesRefused('Only a live contract can be suspended.');
             }
 
-            $locked->forceFill(['status' => ContractStatus::Suspended])->save();
+            $this->moveTo($locked, ContractStatus::Suspended, self::ENDED_BY_DATE);
+            $locked->save();
         });
     }
 
@@ -207,7 +244,7 @@ final class ContractLifecycle
             }
 
             // One save, so one audit entry holds the whole change (Suspended to Live, or straight to Ending or Ended).
-            $locked->forceFill(['status' => ContractStatus::Live]);
+            $this->moveTo($locked, ContractStatus::Live, self::ENDED_BY_DATE);
             $this->apply($locked);
             $locked->save();
         });
@@ -233,7 +270,8 @@ final class ContractLifecycle
                 throw new ContractRulesRefused('Enter a fresh code from your authenticator app to end the contract. A code works once, for one contract.');
             }
 
-            $locked->forceFill(['status' => ContractStatus::Ended])->save();
+            $this->moveTo($locked, ContractStatus::Ended, self::ENDED_BY_STAFF);
+            $locked->save();
         });
 
         return $this->sweepOpenOrders();

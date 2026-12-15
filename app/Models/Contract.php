@@ -24,7 +24,8 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property string $slug The readable key in staff web addresses; set once on create, stable on rename
  * @property string|null $client_name The client's name, kept from the Client details block (never mass-assigned)
  * @property ContractStatus $status
- * @property Carbon|null $ends_on
+ * @property Carbon|null $ended_at When the status last became Ended (G2); cleared when it leaves Ended
+ * @property string|null $ended_reason 'staff' (End now) or 'date' (the live version's end date passed)
  * @property string|null $brand_name
  * @property string|null $brand_primary
  * @property string|null $brand_accent
@@ -49,7 +50,7 @@ class Contract extends Model implements AuditableContract
     use RefusesDeletion;
 
     /** @var list<string> */
-    protected $fillable = ['name', 'status', 'ends_on'];
+    protected $fillable = ['name', 'status'];
 
     protected static function booted(): void
     {
@@ -88,7 +89,7 @@ class Contract extends Model implements AuditableContract
     {
         return [
             'status' => ContractStatus::class,
-            'ends_on' => 'date',
+            'ended_at' => 'datetime',
             'archived_at' => 'datetime',
         ];
     }

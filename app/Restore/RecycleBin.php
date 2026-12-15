@@ -252,6 +252,7 @@ final class RecycleBin
     private function assertNothingStranded(Contract $contract): void
     {
         $this->context->run($contract, function (): void {
+            // A Draft order never stays: Checkout writes it and OrderSubmission moves it on inside one transaction, so none can be left here.
             $closed = [OrderState::Delivered, OrderState::Rejected, OrderState::ApprovalExpired, OrderState::PaymentExpired, OrderState::Cancelled];
 
             if (OrderDetail::query()->whereNotIn('state', $closed)->exists()) {

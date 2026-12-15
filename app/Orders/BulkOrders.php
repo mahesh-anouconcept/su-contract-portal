@@ -154,6 +154,8 @@ final class BulkOrders
             // write from another tab can slip in between this person's lines and their checkout. A refusal
             // or failure rolls back the lines added here; Checkout::place nests as a savepoint.
             [$order, $again] = DB::transaction(function () use ($me, $row, $wearer, $choice, $fields, $key, $batchKey): array {
+                app(OrderingWindow::class)->lockAndAssertOpen(); // the contract row comes first (G2)
+
                 // The buyer and the wearer, in ascending id (the order Leavers locks them in).
                 Membership::query()->whereKey([$me->getKey(), $wearer->getKey()])->orderBy('id')->lockForWrite()->get();
 

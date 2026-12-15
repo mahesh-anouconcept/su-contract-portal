@@ -18,14 +18,15 @@ use Lunar\Models\Product;
  *   than the line still holds, so a repeat or an overlap cannot add stock twice.
  *
  * Lock order, as each path really takes it:
- * - Checkout::place: the buyer and wearer rows (ascending id), then the audit chain head (the first audited
+ * - Checkout::place (and OrderSubmission, BulkOrders): the contract row first, shared (OrderingWindow::lockAndAssertOpen, G2: "End now" takes
+ *   the same row for write, and takes nothing else while it holds it), then the buyer and wearer rows (ascending id), then the audit chain head (the first audited
  *   write, the order itself), the allowance accounts (ascending id, OrderSubmission), then the variants (ascending id).
  * - A cancel, expiry or return: the order row and the audit head (the first audited write, or AuditChain::lockHead in
  *   cancelRest; the head is first on a staff cancel), the allowance accounts, then the variants.
  * - Staff stock, variant, size-price and archive writes: the audit head first (AuditChain::lockHead), then the variant.
  *   PriceWrites::setBasePrice locks the product first, then the audit head, then the variants.
  * The audit head always comes before any variant, and variants are always last, so no pair of these can wait on each other.
- * The global order is: product row, then audit head, then variants; and people, then audit head, then accounts, then variants.
+ * The global order is: product row, then audit head, then variants; and contract, then people, then audit head, then accounts, then variants.
  * (No checkout path locks a product; every staff product writer locks the product first, then audits.)
  * Every movement is a stock_movements row, as StockWrites writes. Units go back to a variant even if staff switched it
  * to warehouse-held after the order, because they physically return; each line gives back at most what it still holds.

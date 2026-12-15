@@ -1,5 +1,7 @@
-{{-- Task G2: why ordering is closed, or that the contract is ending. Same look as the address banner. Plain text, escaped. --}}
-<div data-contract-banner role="status"
-     class="mb-4 flex items-center justify-between gap-4 rounded-lg bg-warning-50 p-4 text-sm text-warning-800 ring-1 ring-warning-200">
+{{-- Task G2: why ordering is closed (warning), or that the contract is ending (info). Same shape as the address banner. Plain text, escaped. --}}
+@php($isInfo = ($tone ?? 'warning') === 'info')
+<div data-contract-banner data-tone="{{ $isInfo ? 'info' : 'warning' }}" role="status"
+     @class(['mb-4 flex items-center justify-between gap-4 rounded-lg p-4 text-sm ring-1', 'bg-warning-50 text-warning-800 ring-warning-200' => ! $isInfo])
+     @if ($isInfo) style="background-color: var(--info-50); color: var(--info-800); --tw-ring-color: var(--info-200);" @endif>
     <span>{{ $text }}</span>
 </div>
