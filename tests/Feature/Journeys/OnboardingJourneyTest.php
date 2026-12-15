@@ -65,7 +65,7 @@ it('takes a new client from a staff-created contract to a signed-up employee', f
     Filament::setCurrentPanel(Filament::getPanel('lunar'));
     $staff = signedIn(staffWith(['ViewAny:Contract', 'Create:Contract', 'Update:Contract', 'Publish:Contract', 'ViewAny:ContractVersion', 'ViewAny:Account', 'Create:Membership', 'Update:Account', 'Create:Product', 'Update:Product', 'Create:ProductVariant', 'Update:ProductStock', 'Update:ContractProduct', 'Update:ContractPrice', 'ViewAny:ContractCatalogue']));
 
-    Livewire::test(ContractList::class)->callAction('create', ['name' => 'Harbour Hotels 2027'])->assertHasNoActionErrors();
+    Livewire::test(ContractList::class)->callAction('create', ['name' => 'Harbour Hotels 2027', 'client_name' => 'Harbour Hotels 2027'])->assertHasNoActionErrors();
     $contract = Contract::query()->where('name', 'Harbour Hotels 2027')->firstOrFail();
     expect($contract->status)->toBe(ContractStatus::Draft);
     $head = inContract($contract, fn () => Account::query()->whereNull('parent_id')->sole());

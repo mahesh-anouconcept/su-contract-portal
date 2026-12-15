@@ -254,3 +254,33 @@ describe('refusals', function () {
         expect(ContractPart::query()->count())->toBe(0);
     });
 });
+
+describe('the internal label', function () {
+    beforeEach(function () {
+        $this->by = signedIn(builderStaff());
+    });
+
+    it('is not saved until Save label, which appears only when the value changed', function () {
+        $page = editorFor($this->a)->assertDontSeeHtml('data-test="save-label"')->set('data.internal_label', 'Bayside Schools 2028');
+
+        $page->assertSeeHtml('data-test="save-label"');
+        expect($this->a->fresh()->name)->toBe('Bayside Schools · 2027 uniforms');
+
+        $page->call('saveLabel')->assertDontSeeHtml('data-test="save-label"');
+        expect($this->a->fresh()->name)->toBe('Bayside Schools 2028')->and($this->a->fresh()->slug)->toBe($this->a->slug);
+    });
+
+    it('shows the refusal for a taken label without naming the other contract, and saves nothing', function () {
+        $page = editorFor($this->a)->set('data.internal_label', ' HARBOUR   council ')->call('saveLabel');
+
+        $page->assertSee('Another contract already uses this label. Choose a different one.');
+        expect($this->a->fresh()->name)->toBe('Bayside Schools · 2027 uniforms');
+    });
+
+    it('refuses view-only staff', function () {
+        signedIn(staffWith(['ViewAny:Contract']));
+
+        editorFor($this->a)->set('data.internal_label', 'Something else')->call('saveLabel')->assertForbidden();
+        expect($this->a->fresh()->name)->toBe('Bayside Schools · 2027 uniforms');
+    });
+});

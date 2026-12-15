@@ -51,9 +51,6 @@ it('uses only the audited product, variant and media classes in the staff catalo
  * is the allowed way. The only other writes are the model calls named here, each with its reason.
  */
 const SCREEN_WRITE_ALLOW_LIST = [
-    'app/Filament/Staff/Pages/ContractList.php' => [
-        '$contract->save();' => 'Creates one draft contract through Eloquent, so the model audit runs. Gated by the create permission just above.',
-    ],
     'app/Filament/Staff/Pages/ContractBuilder.php' => [
         'if (Outcome::run(fn () => $parts->save($name, $blocks, $by, $this->loaded[$name->value] ?? \'\'), "{$name->label()} saved")) {' => '$parts is the ContractParts service (a writer), not a model.',
     ],

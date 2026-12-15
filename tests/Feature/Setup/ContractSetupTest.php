@@ -4,6 +4,7 @@ use App\Auth\ClientInvitations;
 use App\Auth\Notifications\ClientInvited;
 use App\ContractEngine\ContractVersions;
 use App\Enums\ContractStatus;
+use App\Filament\Staff\Pages\ContractEditor;
 use App\Filament\Staff\Pages\ContractList;
 use App\Filament\Staff\Pages\ContractSetup;
 use App\Models\Account;
@@ -81,7 +82,7 @@ describe('access', function () {
     it('is where a new contract leads', function () {
         signedIn(staffWith([...SETUP_STAFF, 'Create:Contract']));
 
-        Livewire::test(ContractList::class)->callAction('create', ['name' => 'Fresh Co'])->assertRedirect(ContractSetup::getUrl(['contract' => Contract::query()->where('name', 'Fresh Co')->value('slug')]));
+        Livewire::test(ContractList::class)->callAction('create', ['name' => 'Fresh Co', 'client_name' => 'Fresh Co Pty Ltd'])->assertRedirect(ContractEditor::getUrl(['contract' => Contract::query()->where('name', 'Fresh Co')->value('slug'), 'group' => 'client']));
     });
 });
 

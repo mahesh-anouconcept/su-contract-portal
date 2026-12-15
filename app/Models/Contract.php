@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use OwenIt\Auditing\Auditable;
 use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
@@ -27,6 +28,8 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property Carbon|null $ended_at When the status last became Ended (G2); cleared when it leaves Ended
  * @property string|null $ended_reason 'staff' (End now) or 'date' (the live version's end date passed)
  * @property string|null $brand_name
+ * @property string|null $brand_welcome_heading
+ * @property string|null $brand_welcome_message
  * @property string|null $brand_primary
  * @property string|null $brand_accent
  * @property string|null $brand_logo_path
@@ -71,7 +74,8 @@ class Contract extends Model implements AuditableContract
     public function save(array $options = []): bool
     {
         try {
-            return $this->saveAudited($options);
+            // A nested transaction is a savepoint, so a lost slug race does not abort an outer PostgreSQL transaction.
+            return DB::transaction(fn (): bool => $this->saveAudited($options));
         } catch (UniqueConstraintViolationException $e) {
             if ($this->exists || ! str_contains($e->getMessage(), 'contracts_slug_unique')) {
                 throw $e;
@@ -80,7 +84,7 @@ class Contract extends Model implements AuditableContract
             $lost = (string) $this->getAttribute('slug');
             $this->setAttribute('slug', ContractSlug::make((string) $this->name, fn (string $slug): bool => $slug === $lost || static::query()->where('slug', $slug)->exists()));
 
-            return $this->saveAudited($options);
+            return DB::transaction(fn (): bool => $this->saveAudited($options));
         }
     }
 

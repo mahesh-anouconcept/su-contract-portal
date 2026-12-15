@@ -37,4 +37,8 @@ return [
         ['DB::statement(\'create index contracts_name_lower_index on contracts (lower(name))\');', 'Static PostgreSQL expression index for the contracts list search. The schema builder has no expression indexes.'],
         ['DB::statement(\'drop index if exists contracts_name_lower_index\');', 'Drops the name index on rollback.'],
     ],
+    'database/migrations/2026_12_28_090000_make_contract_labels_unique.php' => [
+        ['DB::statement(\'create unique index contracts_name_lower_unique on contracts (lower(name))\');', 'Static PostgreSQL expression index: a contract label is unique ignoring case. The schema builder has no expression indexes.'],
+        ['DB::statement(\'drop index if exists contracts_name_lower_unique\');', 'Drops the unique label index on rollback.'],
+    ],
 ];

@@ -8,6 +8,7 @@ use App\Branding\SignInBrand;
 use App\ContractEngine\Blocks\BlockRegistry;
 use App\ContractEngine\ContractBlockChanged;
 use App\ContractEngine\ContractGroups;
+use App\ContractEngine\ContractLabel;
 use App\ContractEngine\ContractParts;
 use App\ContractEngine\ContractRulesRefused;
 use App\ContractEngine\ContractVersions;
@@ -82,6 +83,10 @@ class ContractEditor extends Page
     /** @var array<string, array{state: string, message: string|null, other: string|null, by: string|null, at: string|null}> how each block's last save went */
     #[Locked]
     public array $status = [];
+
+    /** The last refusal of Save label, shown under the field. */
+    #[Locked]
+    public ?string $labelError = null;
 
     protected static ?string $slug = 'contracts/editor';
 
@@ -215,7 +220,7 @@ class ContractEditor extends Page
     {
         $type = explode('.', (string) $key)[0];
 
-        if ($type !== '') {
+        if ($type !== '' && $type !== 'internal_label') {
             $this->autosave($type);
         }
     }
@@ -298,6 +303,7 @@ class ContractEditor extends Page
             return [
                 View::make('filament.staff.editor.intro'),
                 $this->blockCard('basic_info', 'client_details', 'heroicon-o-building-office', Grid::make(['default' => 1, 'md' => 3])->schema($this->liveFields('basic_info', 'client_details', ['client_name' => 3]))),
+                $this->labelCard(),
                 $this->blockCard('basic_info', 'contract_dates', 'heroicon-o-calendar', Group::make([
                     View::make('filament.staff.editor.start-date')->viewData(fn (): array => $this->startDateView()),
                     ...$this->liveFields('basic_info', 'contract_dates'),
@@ -312,6 +318,52 @@ class ContractEditor extends Page
         }
 
         return [View::make('filament.staff.editor.summary')->viewData(fn (): array => $this->summaryView($group))];
+    }
+
+    /** The internal label: live data, saved with its own button (never autosaved), unique, staff only. */
+    private function labelCard(): Section
+    {
+        return Section::make('Internal label')
+            ->description('Staff only. Tells two contracts for the same client apart.')
+            ->icon('heroicon-o-lock-closed')
+            ->collapsible()
+            ->afterHeader([View::make('filament.staff.editor.label-badges')])
+            ->schema([
+                Grid::make(['default' => 1, 'md' => 2])->schema([
+                    Group::make([
+                        TextInput::make('internal_label')->label('Internal label')->maxLength(ContractLabel::MAX)->helperText('Must be unique. Changing it never changes the web address.'),
+                        View::make('filament.staff.editor.label-save')->viewData(fn (): array => ['changed' => $this->labelChanged(), 'error' => $this->labelError]),
+                    ]),
+                    View::make('filament.staff.editor.label-preview')->viewData(fn (): array => ['legal' => $this->data['client_details']['client_name'] ?? $this->contract()->client_name, 'label' => $this->contract()->name]),
+                ]),
+            ])
+            ->key('card-internal-label');
+    }
+
+    private function labelChanged(): bool
+    {
+        return ContractLabel::clean((string) ($this->data['internal_label'] ?? '')) !== $this->contract()->name;
+    }
+
+    /** Saves the label (only on this button), audited. A taken or empty label shows the refusal and saves nothing. */
+    public function saveLabel(): void
+    {
+        abort_unless(self::permits(ContractLabel::PERMISSION), 403);
+        $this->enterContract();
+        $this->labelError = null;
+
+        try {
+            $renamed = app(ContractLabel::class)->rename($this->contract(), (string) ($this->data['internal_label'] ?? ''), $this->staff());
+        } catch (AuthorizationException) {
+            abort(403);
+        } catch (ContractRulesRefused $refused) {
+            $this->labelError = $refused->getMessage();
+
+            return;
+        }
+
+        $this->data['internal_label'] = $renamed->name;
+        $this->enterContract();
     }
 
     /**
@@ -543,6 +595,7 @@ class ContractEditor extends Page
      */
     private function loadBlocks(?string $only = null): void
     {
+        $this->data['internal_label'] ??= $this->contract()->name;
         $parts = app(ContractParts::class);
         $contract = $this->contract();
 

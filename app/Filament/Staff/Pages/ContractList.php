@@ -3,16 +3,19 @@
 namespace App\Filament\Staff\Pages;
 
 use App\Auth\PanelAccess;
-use App\Auth\StaffContractGrants;
 use App\Auth\StaffContracts;
 use App\Auth\StaffRoles;
-use App\ContractEngine\AccountTree;
 use App\ContractEngine\ContractDates;
+use App\ContractEngine\ContractDefaults;
+use App\ContractEngine\ContractLabel;
+use App\ContractEngine\ContractRulesRefused;
 use App\Enums\ContractStatus;
 use App\Models\Contract;
 use BackedEnum;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Schema;
@@ -21,8 +24,8 @@ use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Lunar\Admin\Models\Staff;
 use UnitEnum;
 
@@ -78,28 +81,31 @@ class ContractList extends Page implements HasTable
                 ->modalHeading('Create a contract')
                 ->modalDescription('It starts as a draft. Nobody can order until you set it up and publish it.')
                 ->schema([
-                    TextInput::make('name')->label('Contract name')->required()->maxLength(120)->helperText('How your team refers to it, for example “Harbour Hotels 2027”.'),
+                    TextInput::make('client_name')->label('Client’s legal name')->required()->maxLength(120)->helperText('Clients see this name. For example “Harbour Hotels Pty Ltd”.'),
+                    TextInput::make('name')->label('Internal label')->required()->maxLength(ContractLabel::MAX)->live(onBlur: true)
+                        ->helperText('Staff only, and unique: one client may hold two contracts. For example “Harbour Hotels 2027”.')
+                        ->rules([fn (): Closure => function (string $attribute, mixed $value, Closure $fail): void {
+                            if (app(ContractLabel::class)->isTaken((string) $value)) {
+                                $fail(ContractLabel::TAKEN);
+                            }
+                        }]),
                 ])
                 ->action(function (array $data) {
                     abort_unless(self::permits(self::CREATE_PERMISSION), 403);
 
                     $by = Auth::guard(StaffRoles::GUARD)->user();
-                    // One transaction: a limited staff member must be able to open the contract they just made,
-                    // so the contract never exists without the grant or its head office.
-                    $contract = DB::transaction(function () use ($data, $by): Contract {
-                        $contract = new Contract(['name' => trim(preg_replace('/\p{Cc}/u', '', (string) $data['name']) ?? ''), 'status' => ContractStatus::Draft]);
-                        $contract->save();
-                        // Every contract has a head office from the start: the first person invited belongs to it.
-                        app(AccountTree::class)->createHeadOffice($contract);
+                    $label = ContractLabel::clean((string) $data['name']);
+                    $legal = ContractLabel::clean((string) $data['client_name']);
 
-                        if ($by instanceof Staff) {
-                            app(StaffContractGrants::class)->grantToCreator($contract, $by);
-                        }
+                    try {
+                        $contract = app(ContractDefaults::class)->create($label, $legal, $by instanceof Staff ? $by : null);
+                    } catch (ContractRulesRefused|UniqueConstraintViolationException) {
+                        Notification::make()->danger()->title('Not created')->body(ContractLabel::TAKEN)->persistent()->send();
 
-                        return $contract;
-                    });
+                        return null;
+                    }
 
-                    return $this->redirect(ContractSetup::getUrl(['contract' => $contract->slug]));
+                    return $this->redirect(ContractEditor::getUrl(['contract' => $contract->slug, 'group' => 'client']));
                 }),
         ];
     }
