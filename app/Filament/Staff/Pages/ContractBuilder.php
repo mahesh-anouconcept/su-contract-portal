@@ -176,7 +176,10 @@ class ContractBuilder extends Page
         $contract = $this->contract();
         $number = (int) ContractVersion::query()->max('number');
 
+        $group = BackToEditor::groupOfPart(is_string(request()->query('tab')) ? request()->query('tab') : null);
+
         return view('filament.staff.builder.topbar', [
+            'back' => ContractEditor::canAccess() ? ['label' => '← Back to '.($contract->client_name ?? $contract->name).' contract', 'url' => BackToEditor::url($contract->slug, $group)] : null,
             'contract' => $contract,
             'exitUrl' => $contract->status === ContractStatus::Draft && ContractSetup::canAccess() ? ContractSetup::getUrl(['contract' => $contract->slug, 'step' => 'rules']) : (ContractHub::canAccess() ? ContractHub::getUrl(['contract' => $contract->slug]) : ContractList::getUrl()),
             'tile' => $contract->brand_primary ?? '#5b3cc4',

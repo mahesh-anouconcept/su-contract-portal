@@ -141,7 +141,7 @@ describe('contract lists, pickers and links', function () {
         foreach ([superAdmin(), staffWith(['ViewAny:Contract', 'Approve:Order'], ['contracts_limited' => false])] as $staff) {
             $this->flushSession();
             signedIn($staff);
-            $this->get("/admin/contracts/{$this->b->slug}")->assertOk();
+            $this->get("/admin/contracts/{$this->b->slug}/overview")->assertOk();
             $this->get("/admin/order-approvals?contract={$this->b->slug}")->assertOk()->assertSee($this->w['b']['eastUser']->user->name);
         }
     });
@@ -254,7 +254,7 @@ describe('creating a contract', function () {
         $fresh = Contract::query()->where('name', 'Fresh contract')->firstOrFail();
 
         expect(StaffContracts::allows($staff->fresh(), $fresh->id))->toBeTrue()->and(StaffContracts::allows($staff->fresh(), $this->b->id))->toBeFalse();
-        $this->get("/admin/contracts/{$fresh->slug}")->assertOk();
+        $this->get("/admin/contracts/{$fresh->slug}/overview")->assertOk();
 
         // Only a contract created in this request, and only for the person who made it.
         expect(fn () => app(StaffContractGrants::class)->grantToCreator(Contract::query()->findOrFail($this->b->id), $staff))->toThrow(Exception::class)

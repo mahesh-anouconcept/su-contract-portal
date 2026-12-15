@@ -18,6 +18,7 @@ use App\Enums\ContractGroup;
 use App\Enums\ContractPartName;
 use App\Filament\Outcome;
 use App\Filament\Staff\Support\BlockSummary;
+use App\Filament\Staff\Support\ContractArea;
 use App\Models\Contract;
 use App\Models\ContractPart;
 use App\Models\ContractVersion;
@@ -170,6 +171,7 @@ class ContractEditor extends Page
         $latest = ContractPart::query()->max('updated_at');
 
         return view('filament.staff.editor.header', [
+            'area' => ContractArea::headerData($contract, 'edit'),
             'contract' => $contract,
             'title' => $this->getTitle(),
             'tile' => $contract->brand_primary ?? '#242256',

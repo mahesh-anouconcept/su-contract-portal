@@ -43,6 +43,7 @@ function staffRouteUrl(string $name): string
         'pages.contract-setup' => fn () => contractWithVersion()->slug,
         'pages.contract-hub' => fn () => contractWithVersion()->slug,
         'pages.contract-hub-old' => fn () => contractWithVersion()->slug,
+        'pages.contract-hub-bare' => fn () => contractWithVersion()->slug,
         'pages.accounts' => fn () => contractWithVersion()->slug,
         'pages.people-addresses' => fn () => contractWithVersion()->slug,
         'pages.delivery-addresses' => fn () => contractWithVersion()->slug,

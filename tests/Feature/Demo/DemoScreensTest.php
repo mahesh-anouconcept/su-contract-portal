@@ -83,8 +83,10 @@ function screenRoutes(string $panel): array
 {
     $manifests = app(FeatureManifests::class);
 
-    // pages.contract-hub-old only redirects to the hub (CleanContractUrlsTest), so the walk leaves it out.
-    return array_values(array_diff(array_unique($panel === 'staff' ? $manifests->staffRoutes() : $manifests->clientRoutes()), ['pages.contract-hub-old']));
+    // The old addresses (pages.old.*, hub-old, hub-bare) and the branding page only redirect (CleanContractUrlsTest, ContractAreaRedirectTest), so the walk leaves them out.
+    $redirects = ['pages.contract-hub-old', 'pages.contract-hub-bare', 'pages.contract-branding', 'pages.contract-setup'];
+
+    return array_values(array_filter(array_unique($panel === 'staff' ? $manifests->staffRoutes() : $manifests->clientRoutes()), fn (string $name): bool => ! in_array($name, $redirects, true) && ! str_starts_with($name, 'pages.old.')));
 }
 
 /**

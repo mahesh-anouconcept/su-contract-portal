@@ -9,10 +9,7 @@
     [$pillBg, $pillText, $pillDot] = $tones[$contract->status->color()] ?? $tones['gray'];
 @endphp
 <div class="flex flex-col gap-3" data-test="contract-area-header">
-    <nav aria-label="Breadcrumb" class="flex items-center gap-1.5 text-[13px] leading-[18px] text-[#667085]" data-test="area-breadcrumb">
-        <a href="{{ $listUrl }}" class="hover:underline">Contracts</a><span aria-hidden="true">›</span>
-        <span>{{ $client }}</span><span aria-hidden="true">›</span><span class="text-[#0e1726] dark:text-white">{{ $section }}</span>
-    </nav>
+    @include('filament.staff.contract-area.breadcrumb')
     <div class="flex flex-wrap items-center gap-3.5">
         <div class="flex size-10 shrink-0 items-center justify-center rounded-xl text-sm font-semibold text-white" style="background: {{ $tile }}" aria-hidden="true">{{ $initials }}</div>
         <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -21,13 +18,5 @@
             @if ($showLabel)<span class="text-[13px] leading-[18px] text-[#667085]" data-test="area-label">Internal label: {{ $label }}</span>@endif
         </div>
     </div>
-    <nav class="flex flex-wrap gap-x-[22px] border-b border-[#e4e7ec] dark:border-white/10" aria-label="Contract sections" data-test="area-tabs">
-        @foreach ($tabs as $tab)
-            <a href="{{ $tab['url'] }}" data-tab="{{ $tab['key'] }}" @class([
-                '-mb-px flex h-10 items-center border-b-2 px-0.5 text-[13px] font-medium leading-[18px] transition',
-                'border-[#242256] text-[#0e1726] dark:text-white' => $tab['current'],
-                'border-transparent text-[#475467] hover:text-[#0e1726] dark:text-gray-400' => ! $tab['current'],
-            ]) @if ($tab['current']) aria-current="page" @endif>{{ $tab['label'] }}</a>
-        @endforeach
-    </nav>
+    @include('filament.staff.contract-area.tabs')
 </div>

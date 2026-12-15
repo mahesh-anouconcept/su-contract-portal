@@ -2,6 +2,9 @@
 
 namespace App\Filament\Staff\Pages\Concerns;
 
+use App\Enums\ContractGroup;
+use App\Filament\Staff\Pages\ContractEditor;
+use App\Filament\Staff\Support\BackToEditor;
 use App\Filament\Staff\Support\ContractArea;
 use App\Models\Contract;
 use Illuminate\Contracts\View\View as ViewContract;
@@ -37,10 +40,28 @@ trait ShowsContractArea
 
         return View::make('filament.staff.contract-area.page-header', [
             'area' => $contract === null ? null : ContractArea::headerData($contract, $this->areaSection()),
+            'back' => $contract === null || ! ContractEditor::canAccess() ? null : $this->backLink($contract),
             'title' => $this->getTitle(),
             'subheading' => $this->getSubheading(),
             'actions' => $this->getCachedHeaderActions(),
         ]);
+    }
+
+    /**
+     * The editor group this page edits in the older way, for the "Back to {client} contract" link (none for pages that have no group).
+     *
+     * @return array{label: string, url: string}|null
+     */
+    private function backLink(Contract $contract): ?array
+    {
+        $group = match ($this->areaSection()) {
+            'people' => ContractGroup::Accounts,
+            'products' => ContractGroup::Catalogue,
+            'allowances' => ContractGroup::Ordering,
+            default => null,
+        };
+
+        return $group === null ? null : ['label' => '← Back to '.($contract->client_name ?? $contract->name).' contract', 'url' => BackToEditor::url($contract->slug, $group)];
     }
 
     /** After a page's own contract switcher changes the contract, put the contract's address in the browser bar (no reload). */

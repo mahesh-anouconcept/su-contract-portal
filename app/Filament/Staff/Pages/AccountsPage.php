@@ -5,10 +5,8 @@ namespace App\Filament\Staff\Pages;
 use App\Auth\ClientInvitations;
 use App\Auth\StaffContracts;
 use App\ContractEngine\AccountTree;
-use App\Enums\ContractGroup;
 use App\Filament\Outcome;
 use App\Filament\Staff\Pages\Concerns\ShowsContractArea;
-use App\Filament\Staff\Support\BackToEditor;
 use App\Models\Account;
 use App\Models\Contract;
 use App\Models\Membership;
@@ -26,7 +24,6 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
-use Illuminate\Contracts\Support\Htmlable;
 use Lunar\Admin\Models\Staff;
 use UnitEnum;
 
@@ -61,9 +58,9 @@ class AccountsPage extends Page implements HasTable
         return self::permits(self::VIEW_PERMISSION);
     }
 
-    public function getSubheading(): string|Htmlable|null
+    public function getSubheading(): ?string
     {
-        return BackToEditor::subheading($this->contractId === null ? null : $this->contractSlug(), ContractGroup::Accounts, $this->contractId === null ? null : $this->contractName().': the head office and the branches under it.');
+        return $this->contractId === null ? null : $this->contractName().': the head office and the branches under it.';
     }
 
     public function content(Schema $schema): Schema

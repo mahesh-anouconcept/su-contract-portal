@@ -4,7 +4,7 @@
 <section class="flex flex-col gap-3 rounded-xl border border-[#e4e7ec] bg-white p-5" data-test="product-contracts" aria-label="In contracts">
     <div class="flex items-center gap-2">
         <h2 class="flex-1 text-[15px] font-semibold leading-[22px] tracking-[-0.1px] text-[#0e1726]">In contracts</h2>
-        <a href="{{ \App\Filament\Staff\Pages\ContractCatalogue::getUrl() }}" class="text-[13px] font-medium leading-[18px] text-[#2451c2]" data-test="contracts-add">Add to contract</a>
+        <a href="{{ \App\Filament\Staff\Pages\ContractList::getUrl() }}" class="text-[13px] font-medium leading-[18px] text-[#2451c2]" data-test="contracts-add">Choose a contract</a>
     </div>
     <ul class="flex flex-col gap-2.5">
         @foreach ($contracts as $contract)

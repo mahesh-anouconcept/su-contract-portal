@@ -19,6 +19,7 @@ use App\Enums\ContractStatus;
 use App\Filament\Outcome;
 use App\Filament\Staff\Hub\OverviewCards;
 use App\Filament\Staff\Pages\Concerns\ManagesContractAccounts;
+use App\Filament\Staff\Support\ContractArea;
 use App\Lunar\Models\ContractProduct;
 use App\Models\Account;
 use App\Models\Contract;
@@ -86,7 +87,7 @@ class ContractHub extends Page implements HasTable
 
     public static function getRoutePath(Panel $panel): string
     {
-        return '/contracts/{contract}';
+        return '/contracts/{contract}/overview';
     }
 
     public static function getRelativeRouteName(Panel $panel): string
@@ -117,6 +118,7 @@ class ContractHub extends Page implements HasTable
     public static function registerOldAddress(): void
     {
         Route::get('/contracts/{contract}/hub', static::class)->name('pages.contract-hub-old');
+        Route::get('/contracts/{contract}', static::class)->name('pages.contract-hub-bare');
     }
 
     public function mount(string $contract): void
@@ -140,18 +142,20 @@ class ContractHub extends Page implements HasTable
     private function redirectOldAddress(string $contract): void
     {
         $isOldHub = request()->routeIs('*pages.contract-hub-old');
+        $isBare = request()->routeIs('*pages.contract-hub-bare');
 
-        if (! $isOldHub && ! ctype_digit($contract)) {
+        if (! $isOldHub && ! $isBare) {
             return;
         }
 
         $found = ctype_digit($contract) ? StaffContracts::find((int) $contract) : StaffContracts::findBySlug($contract);
         abort_if($found === null, 404);
 
-        $url = $isOldHub ? static::getUrl(['contract' => $found->slug]) : ContractBuilder::getUrl(['contract' => $found->slug]);
+        // `/contracts/12` was the old builder (permanent); `/contracts/12/hub` was the old hub (permanent); `/contracts/alpha` now opens the overview (302).
+        $url = ($isOldHub || ! ctype_digit($contract)) ? static::getUrl(['contract' => $found->slug]) : ContractBuilder::getUrl(['contract' => $found->slug]);
         $query = request()->getQueryString();
 
-        throw new HttpResponseException(new RedirectResponse($url.($query === null ? '' : '?'.$query), 301));
+        throw new HttpResponseException(new RedirectResponse($url.($query === null ? '' : '?'.$query), ($isOldHub || ctype_digit($contract)) ? 301 : 302));
     }
 
     public function hydrate(): void
@@ -192,6 +196,7 @@ class ContractHub extends Page implements HasTable
         ])->implode(' · ');
 
         return view('filament.staff.hub.header', [
+            'area' => ContractArea::headerData($contract, 'overview'),
             'contract' => $contract,
             'facts' => $facts,
             'initials' => collect(preg_split('/\s+/', trim($contract->name)) ?: [])->filter()->take(2)->map(fn (string $word): string => mb_strtoupper(mb_substr($word, 0, 1)))->implode(''),
@@ -269,7 +274,6 @@ class ContractHub extends Page implements HasTable
         $tab = array_key_exists($this->tab, $this->tabs()) ? $this->tab : 'overview';
 
         return $schema->components([
-            View::make('filament.staff.hub.tabs')->viewData(fn (): array => ['tabs' => $this->tabs(), 'active' => $tab, 'counts' => $this->tabCounts()]),
             match ($tab) {
                 'people' => View::make('filament.staff.hub.accounts')->viewData(fn (): array => $this->accountsView()),
                 'overview' => View::make('filament.staff.hub.overview')->viewData(fn (): array => $this->overviewView()),
@@ -601,7 +605,7 @@ class ContractHub extends Page implements HasTable
                 ['Delivery addresses', AccountAddresses::canAccess() ? AccountAddresses::getUrl(['contract' => $id]) : null],
                 ['People’s addresses', PeopleAddresses::canAccess() ? PeopleAddresses::getUrl(['contract' => $id]) : null],
             ]],
-            'branding' => ['text' => 'The logo, colours and help contact this contract’s people see.', 'items' => [['Open branding', ContractBrandPage::canAccess() ? ContractBrandPage::getUrl(['contract' => $id]) : null]]],
+            'branding' => ['text' => 'The logo, colours and help contact this contract’s people see.', 'items' => [['Open branding', ContractBrandPage::canAccess() ? ContractEditor::getUrl(['contract' => $id, 'group' => 'client', 'tab' => 'branding']) : null]]],
             'emails' => ['text' => 'Which optional emails this contract sends.', 'items' => [['Open contract emails', ContractEmailsPage::canAccess() ? ContractEmailsPage::getUrl(['contract' => $id]) : null]]],
             default => ['text' => 'Every version of this contract. Each order keeps the version it was placed under.', 'items' => [['Open versions', ContractVersionHistory::canAccess() ? ContractVersionHistory::getUrl(['contract' => $id]) : null]]],
         };

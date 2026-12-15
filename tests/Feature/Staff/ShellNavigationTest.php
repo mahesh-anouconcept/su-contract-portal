@@ -36,7 +36,7 @@ it('lists the ten Figma items and keeps every other staff page one click away un
 
     $now = collect(sidebar())->flatten()->sort()->values()->all();
     $before = json_decode(file_get_contents(__DIR__.'/fixtures/staff-nav-routes.json'), true);
-    $moved = ['/admin/allowances/requests', '/admin/business-details', '/admin/contract-catalogue', '/admin/dispatch', '/admin/integrations', '/admin/people-directory', '/admin/recycle-bin', '/admin/roles', '/admin/sizes-and-options', '/admin/staff'];
+    $moved = ['/admin/allowances/requests', '/admin/business-details', '/admin/dispatch', '/admin/integrations', '/admin/people-directory', '/admin/recycle-bin', '/admin/roles', '/admin/sizes-and-options', '/admin/staff'];
     $cards = collect(SettingsCards::visible())->map(fn (array $card): string => parse_url($card['url'], PHP_URL_PATH))->sort()->values()->all();
 
     expect($now)->toBe($before)

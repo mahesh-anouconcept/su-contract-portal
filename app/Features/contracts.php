@@ -18,7 +18,7 @@ return [
             ContractBuilder::class => ['routes' => ['pages.contract-builder'], 'shield_exclude' => true],
             ContractEditor::class => ['routes' => ['pages.contract-editor'], 'shield_exclude' => true],
             ContractSetup::class => ['routes' => ['pages.contract-setup'], 'shield_exclude' => true],
-            ContractHub::class => ['routes' => ['pages.contract-hub', 'pages.contract-hub-old'], 'shield_exclude' => true],
+            ContractHub::class => ['routes' => ['pages.contract-hub', 'pages.contract-hub-old', 'pages.contract-hub-bare'], 'shield_exclude' => true],
             ContractVersionHistory::class => ['routes' => ['pages.contract-versions', 'pages.old.contract-versions'], 'shield_exclude' => true],
             AccountsPage::class => ['routes' => ['pages.accounts', 'pages.old.accounts'], 'shield_exclude' => true],
             AccountAddresses::class => ['routes' => ['pages.delivery-addresses', 'pages.old.delivery-addresses'], 'shield_exclude' => true],
