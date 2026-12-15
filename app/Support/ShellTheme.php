@@ -32,7 +32,7 @@ final class ShellTheme
     ];
 
     /** The staff sidebar headings after the dashboard, in order. */
-    public const STAFF_GROUPS = ['Work', 'Admin'];
+    public const STAFF_GROUPS = ['Work', 'Manage', 'Admin'];
 
     /** @return array<string, string|array<int, string>> */
     public static function colors(): array

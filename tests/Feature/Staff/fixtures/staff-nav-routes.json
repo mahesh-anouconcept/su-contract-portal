@@ -1,0 +1,12 @@
+[
+    "/admin/activity",
+    "/admin/catalogue-products",
+    "/admin/contracts",
+    "/admin/dashboard",
+    "/admin/invoices",
+    "/admin/order-approvals",
+    "/admin/order-desk",
+    "/admin/reports",
+    "/admin/returns-desk",
+    "/admin/settings"
+]

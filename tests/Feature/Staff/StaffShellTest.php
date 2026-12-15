@@ -116,10 +116,10 @@ describe('the Settings hub', function () {
 });
 
 describe('the sidebar', function () {
-    it('lists the sidebar items: Contracts and Products, the Work queues, Reports and Admin', function () {
+    it('lists the Figma items and moves the rest under Settings', function () {
         signedIn(superAdmin());
 
-        expect(sidebarLabels())->toBe(['Home', 'Contracts', 'Products', 'Orders', 'Approvals', 'Allowance requests', 'Returns', 'Invoices', 'Dispatch', 'People', 'Reports', 'Business details', 'Integrations', 'Staff', 'Roles', 'Activity log', 'Recycle bin']);
+        expect(sidebarLabels())->toBe(['Home', 'Orders', 'Approvals', 'Returns', 'Invoices', 'Contracts', 'Products', 'Reports', 'Activity & trash', 'Settings']);
     });
 
     it('counts only the approvals the person may see', function () {
