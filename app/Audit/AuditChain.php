@@ -23,6 +23,23 @@ class AuditChain
         'old_values', 'new_values', 'url', 'ip_address', 'user_agent', 'tags', 'created_at',
     ];
 
+    /**
+     * Takes the chain head lock now, for the rest of the transaction. Order rules put it before any
+     * other row lock (the first audited write does), so a writer that locks a shared row first,
+     * then audits it, calls this before that lock. Otherwise it could deadlock with a checkout that
+     * holds the head and then locks the same row (see OrderStock).
+     */
+    public function lockHead(): void
+    {
+        $connection = (new Audit)->getConnection();
+
+        if ($connection->transactionLevel() === 0) {
+            throw new LogicException('The audit chain head can only be locked inside a transaction.');
+        }
+
+        $connection->table('audit_chain_head')->where('id', 1)->lockForWrite()->value('hash');
+    }
+
     public function link(Audit $audit): void
     {
         $connection = $audit->getConnection();

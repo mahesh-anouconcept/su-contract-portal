@@ -59,6 +59,10 @@ class CheckoutPage extends Page
     #[Locked]
     public string $checkoutKey = '';
 
+    /** The fingerprint of the preview this page last showed. "Place order" sends it back; Checkout refuses if prices or payers changed since. */
+    #[Locked]
+    public string $shownFingerprint = '';
+
     public ?int $wearerId = null;
 
     public string $delivery = '';
@@ -146,7 +150,7 @@ class CheckoutPage extends Page
         $this->resetErrorBag();
 
         try {
-            $order = app(Checkout::class)->place((int) $this->wearerId, $this->delivery, $this->fields, $this->checkoutKey);
+            $order = app(Checkout::class)->place((int) $this->wearerId, $this->delivery, $this->fields, $this->checkoutKey, $this->shownFingerprint);
         } catch (ValidationException $invalid) {
             $this->setErrorBag($invalid->validator->errors());
             Notification::make()->warning()->title('Check the details below')->send();
@@ -192,6 +196,7 @@ class CheckoutPage extends Page
 
         ['preview' => $preview, 'problem' => $problem] = $this->preview();
         $choices = $preview->choices ?? [];
+        $this->shownFingerprint = $preview?->fingerprint() ?? '';
 
         if ($choices !== [] && ! in_array($this->delivery, array_map(fn ($choice): string => $choice->key, $choices), true)) {
             $this->delivery = $choices[0]->needsAddress ? '' : $choices[0]->key;

@@ -2,6 +2,7 @@
 
 namespace App\Lunar\Staff;
 
+use App\Audit\AuditChain;
 use App\Audit\LinkAudit;
 use App\Lunar\Models\Product;
 use App\Lunar\Models\ProductVariant;
@@ -12,7 +13,8 @@ use Lunar\Models\ProductOptionValue;
 use Lunar\Models\TaxClass;
 
 /**
- * The only way staff create, edit and archive variants. Stock is not set here: see StockWrites.
+ * The only way staff create, edit and archive variants. Stock is not set here: see StockWrites. Here staff
+ * also say whether the portal tracks a variant's stock (otherwise the warehouse holds it) and withdraw or restore a size.
  * Each call checks the permission, validates, and writes in one transaction with its audit rows
  * (the variant's own, and one for its option-value link).
  */
@@ -40,15 +42,31 @@ final class VariantWrites
         });
     }
 
-    /** @param  array<string, mixed>  $data */
+    /**
+     * `tracks_stock` and `unavailable` are optional: left out, they stay as they are.
+     *
+     * @param  array<string, mixed>  $data
+     */
     public function update(ProductVariant $variant, array $data): ProductVariant
     {
         $this->actor('Update:ProductVariant');
         $clean = $this->validated($data, $this->rules($variant->getKey()));
 
         return DB::transaction(function () use ($variant, $clean): ProductVariant {
+            // Audit head before the variant, the order an order takes them in (see OrderStock).
+            app(AuditChain::class)->lockHead();
             $variant = ProductVariant::query()->whereKey($variant->getKey())->lockForDelete()->firstOrFail();
-            $variant->fill(['sku' => $clean['sku']])->save();
+            $variant->fill(['sku' => $clean['sku']]);
+
+            if (array_key_exists('tracks_stock', $clean)) {
+                $variant->purchasable = $clean['tracks_stock'] ? ProductVariant::TRACKED : ProductVariant::WAREHOUSE;
+            }
+
+            if (array_key_exists('unavailable', $clean)) {
+                $variant->unavailable_at = $clean['unavailable'] ? ($variant->unavailable_at ?? now()) : null;
+            }
+
+            $variant->save();
             $this->syncOptionValues($variant, $clean['option_value_ids'] ?? []);
 
             return $variant;
@@ -61,6 +79,7 @@ final class VariantWrites
         $this->actor('Delete:ProductVariant');
 
         DB::transaction(function () use ($variant): void {
+            app(AuditChain::class)->lockHead();
             ProductVariant::query()->whereKey($variant->getKey())->lockForWrite()->firstOrFail()->delete();
         });
     }
@@ -70,6 +89,8 @@ final class VariantWrites
     {
         return [
             'sku' => ['required', 'string', 'max:255', Rule::unique((new ProductVariant)->getTable(), 'sku')->ignore($ignore)->whereNull('deleted_at')],
+            'tracks_stock' => ['sometimes', 'boolean'],
+            'unavailable' => ['sometimes', 'boolean'],
             'option_value_ids' => ['nullable', 'array'],
             'option_value_ids.*' => ['integer', Rule::exists((new ProductOptionValue)->getTable(), 'id')],
         ];

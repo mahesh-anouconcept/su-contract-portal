@@ -12,6 +12,7 @@ use Filament\Actions\CreateAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
@@ -33,6 +34,10 @@ class VariantsRelationManager extends RelationManager
     {
         return $schema->components([
             TextInput::make('sku')->label('SKU')->required()->maxLength(255),
+            Toggle::make('tracks_stock')->label('Portal tracks stock')
+                ->helperText('Off: the warehouse holds the stock and clients never see a count. On: checkout takes units off the count and cancels and returns add them back.'),
+            Toggle::make('unavailable')->label('Unavailable')
+                ->helperText('Clients cannot order this size while it is on. Turn it off to sell it again.'),
             Select::make('option_value_ids')->label('Options (size, colour)')->multiple()->preload()
                 ->options(fn (): array => self::valueNames(ProductOptionValue::query()->get())),
         ]);
@@ -47,7 +52,10 @@ class VariantsRelationManager extends RelationManager
                 TextColumn::make('sku')->label('SKU')->searchable(),
                 TextColumn::make('options')->label('Options')
                     ->state(fn (ProductVariant $record): string => implode(', ', self::valueNames($record->values))),
-                TextColumn::make('stock')->label('In stock')->numeric(),
+                TextColumn::make('stock')->label('Stock count')->numeric(),
+                TextColumn::make('selling')->label('Selling')
+                    ->state(fn (ProductVariant $record): string => $record->isWithdrawn() ? 'Unavailable' : ($record->tracksStock() ? 'Portal tracks stock' : 'Warehouse holds stock'))
+                    ->badge()->color(fn (string $state): string => $state === 'Unavailable' ? 'danger' : 'gray'),
             ])
             ->headerActions([
                 CreateAction::make()->label('Add variant')->authorize('create')
@@ -57,6 +65,8 @@ class VariantsRelationManager extends RelationManager
                 EditAction::make()->label('Edit')
                     ->fillForm(fn (ProductVariant $record): array => [
                         'sku' => $record->sku,
+                        'tracks_stock' => $record->tracksStock(),
+                        'unavailable' => $record->isWithdrawn(),
                         'option_value_ids' => $record->values->pluck('id')->all(),
                     ])
                     ->using(fn (ProductVariant $record, array $data): Model => Outcome::saving(fn () => app(VariantWrites::class)->update($record, $data), 'Variant not changed')),

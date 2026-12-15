@@ -32,6 +32,7 @@ use Throwable;
  * - the rest of a partly shipped order (cancelRest): the unshipped units are released and refunded, a
  *   `cancelled` count is written on each line, and the order ends in `shipped`, not `cancelled`, so it is
  *   still delivered and billed for what shipped.
+ * Every exit also gives the unshipped units of tracked variants back to stock (OrderStock::restore), after the accounts.
  * Cancelling or expiring a payment also expires the open Checkout Session (task 14), after commit.
  */
 final class OrderExits
@@ -50,6 +51,7 @@ final class OrderExits
         private readonly ClientAccess $access,
         private readonly ShipStationOrders $shipStation,
         private readonly ShippingAlerts $alerts,
+        private readonly OrderStock $stock,
     ) {}
 
     /**
@@ -134,6 +136,9 @@ final class OrderExits
                 $cancelledUnits[$line->id] = $line->openUnits();
                 OrderLine::query()->findOrFail($line->id)->forceFill(['cancelled' => $line->cancelled + $line->openUnits()])->save();
             }
+
+            // Last of the locks, after the allowance accounts (see OrderStock): the units that will never ship go back on the shelf.
+            $this->stock->restore($orderId, $cancelledUnits, "Rest of order #{$orderId} cancelled");
 
             $unlinked = [];
 
@@ -236,6 +241,10 @@ final class OrderExits
                 $this->allowances->release($line->id, 'Order '.str_replace('_', ' ', $to->value));
             }
         }
+
+        // Last of the locks, after the allowance accounts (see OrderStock): every unit that did not ship goes back.
+        $this->stock->restore($locked->order_id, collect($lines)->filter(fn (PlacedLine $line): bool => $line->type === 'product')
+            ->mapWithKeys(fn (PlacedLine $line): array => [$line->id => $line->openUnits()])->all(), 'Order #'.$locked->order_id.' '.str_replace('_', ' ', $to->value));
 
         if ($locked->card_paid_at !== null) {
             foreach ($lines as $line) {

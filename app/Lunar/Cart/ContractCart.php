@@ -228,6 +228,15 @@ final class ContractCart
             return self::UNAVAILABLE;
         }
 
+        if ($variant->isWithdrawn()) {
+            return 'This size is no longer available.';
+        }
+
+        // Only a variant the portal tracks has a count to run out of; the warehouse holds the rest.
+        if ($variant->tracksStock() && (int) $variant->stock < $line->quantity) {
+            return (int) $variant->stock <= 0 ? 'This item is out of stock.' : "Only {$variant->stock} left. Lower the quantity to continue.";
+        }
+
         try {
             $price = $this->catalogue->price($variant->getKey());
         } catch (ModelNotFoundException) {

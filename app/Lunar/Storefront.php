@@ -104,7 +104,9 @@ final class Storefront
             $own = $variants->get($product->getKey(), collect());
             $cents = array_filter(array_map(fn (ProductVariant $variant): ?int => $prices[$variant->getKey()] ?? null, $own->all()));
             $cheapest = $cents === [] ? null : array_search(min($cents), array_map(fn (ProductVariant $variant): ?int => $prices[$variant->getKey()] ?? null, $own->all()), true);
-            $stock = $own->filter(fn (ProductVariant $variant): bool => isset($prices[$variant->getKey()]))->sum(fn (ProductVariant $variant): int => max(0, (int) $variant->stock));
+            $sold = $own->filter(fn (ProductVariant $variant): bool => isset($prices[$variant->getKey()]));
+            $stock = $sold->sum(fn (ProductVariant $variant): int => max(0, (int) $variant->stock));
+            $counted = $sold->isNotEmpty() && $sold->every(fn (ProductVariant $variant): bool => $variant->tracksStock());
             $cards[] = [
                 'id' => (int) $product->getKey(),
                 'name' => (string) ($product->translateAttribute('name') ?? 'Item'),
@@ -112,7 +114,7 @@ final class Storefront
                 'image' => $this->catalogue->mediaOf($product->getKey())[0]['id'] ?? null,
                 'variant' => $cheapest === null || $cheapest === false ? null : (int) $own->all()[$cheapest]->getKey(),
                 'colours' => array_values($own->map(fn (ProductVariant $variant): ?string => $this->optionValue($variant, 'colou?r'))->filter()->unique()->all()),
-                'low_stock' => $stock > 0 && $stock <= 5,
+                'low_stock' => $counted && $stock > 0 && $stock <= 5,
             ];
         }
 
@@ -233,7 +235,7 @@ final class Storefront
             }
 
             [$stock, $canAdd] = $this->stock($variant);
-            $rows[] = ['id' => $variant->getKey(), 'sku' => (string) $variant->sku, 'option' => $variant->getOption(), 'cents' => $prices[$variant->getKey()], 'stock' => $stock, 'can_add' => $canAdd, 'left' => max(0, (int) $variant->stock), 'colour' => $this->optionValue($variant, 'colou?r'), 'size' => $this->optionValue($variant, 'size')];
+            $rows[] = ['id' => $variant->getKey(), 'sku' => (string) $variant->sku, 'option' => $variant->getOption(), 'cents' => $prices[$variant->getKey()], 'stock' => $stock, 'can_add' => $canAdd, 'left' => $variant->tracksStock() ? max(0, (int) $variant->stock) : 0, 'colour' => $this->optionValue($variant, 'colou?r'), 'size' => $this->optionValue($variant, 'size')];
         }
 
         return [
@@ -373,6 +375,15 @@ final class Storefront
     /** @return array{string, bool} the stock label and whether it can be added to the cart */
     private function stock(ProductVariant $variant): array
     {
+        if ($variant->isWithdrawn()) {
+            return ['Unavailable', false];
+        }
+
+        // The warehouse holds this stock: no count, no badge, and no refusal for it.
+        if (! $variant->tracksStock()) {
+            return ['', true];
+        }
+
         if ($variant->canBeFulfilledAtQuantity(1)) {
             return ['In stock', true];
         }

@@ -13,6 +13,7 @@ use App\Models\OrderReturn;
 use App\Models\OrderReturnLine;
 use App\Orders\CoveredUnits;
 use App\Orders\LinkedDecoration;
+use App\Orders\OrderStock;
 use App\Orders\OrderSummary;
 use App\Orders\PlacedLine;
 use App\Orders\PlacedLines;
@@ -41,6 +42,7 @@ use Lunar\Admin\Models\Staff;
  * - decoration is credited only for units staff received as faulty: a card-paid decoration line is
  *   refunded its share, an employer-paid one counts the units as returned (so billing credits them).
  *   Freight is never refunded.
+ * Accepted units that are not faulty go back to the stock of a tracked variant (OrderStock::restore), last of the locks.
  * If the cap cuts a refund, staff get an alert after the commit.
  */
 final class ReturnCompletion
@@ -52,6 +54,7 @@ final class ReturnCompletion
         private readonly RefundRequests $refunds,
         private readonly ShippingAlerts $alerts,
         private readonly OrderEmails $emails,
+        private readonly OrderStock $stock,
     ) {}
 
     public function complete(int $returnId, Staff $by): OrderReturn
@@ -76,16 +79,25 @@ final class ReturnCompletion
             $all = $this->lines->ofOrder($locked->order_id);
             $summary = ['refund_cents' => 0, 'accepted_units' => 0, 'lines' => []];
             $cut = [];
+            $resellable = [];
 
             foreach ($parts as $part) {
                 $placed = collect($all)->first(fn (PlacedLine $line): bool => $line->id === $part->order_line_id)
                     ?? throw new ReturnRefused('That item isn’t part of this order.');
                 $refunded = $this->returnLine($locked, $return, $part, $placed, $all, $cut);
                 $part->forceFill(['refunded_cents' => $refunded])->save();
+
+                // Faulty units are not put back on the shelf: staff count them by hand if they are fixed.
+                if ($part->condition !== OrderReturnLine::FAULTY) {
+                    $resellable[$part->order_line_id] = ($resellable[$part->order_line_id] ?? 0) + (int) $part->accepted_quantity;
+                }
                 $summary['refund_cents'] += $refunded;
                 $summary['accepted_units'] += (int) $part->accepted_quantity;
                 $summary['lines'][] = ['order_line_id' => $part->order_line_id, 'accepted' => $part->accepted_quantity, 'condition' => $part->condition, 'refunded_cents' => $refunded];
             }
+
+            // Last of the locks, after the allowance accounts (see OrderStock).
+            $this->stock->restore($locked->order_id, $resellable, "Return {$return->rma} completed");
 
             AuditRow::write($return, 'return_completed', $staff, [], [
                 'staff_id' => $staff->getKey(), 'order_id' => $locked->order_id, 'rma' => $return->rma, ...$summary,
