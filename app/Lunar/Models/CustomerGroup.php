@@ -2,6 +2,7 @@
 
 namespace App\Lunar\Models;
 
+use App\ContractEngine\ClientIdentity;
 use App\Enums\ContractStatus;
 use App\Exceptions\ContractMismatch;
 use App\Models\Contract;
@@ -28,7 +29,7 @@ final class CustomerGroup extends LunarCustomerGroup implements AuditableContrac
         }
 
         app(ContractContext::class)->run($contract, fn () => self::query()->firstOrCreate([], [
-            'name' => $contract->name,
+            'name' => app(ClientIdentity::class)->legalName($contract),
             'handle' => 'contract-'.$contract->id,
         ]));
     }

@@ -2,6 +2,7 @@
 
 namespace App\Invoicing;
 
+use App\ContractEngine\ClientIdentity;
 use App\Lunar\Models\OrderLine;
 use App\Models\ContractVersion;
 use App\Models\Invoice;
@@ -145,7 +146,7 @@ final class InvoiceGenerator
 
         $draft->forceFill([
             'contract_version_id' => max((int) $draft->contract_version_id, $newest->id),
-            'buyer_name' => (string) ($contract->client_name ?? $contract->name),
+            'buyer_name' => app(ClientIdentity::class)->legalName($contract),
             'recipient_name' => $terms['name'],
             'recipient_email' => $terms['email'],
             'payment_terms_days' => $terms['days'],

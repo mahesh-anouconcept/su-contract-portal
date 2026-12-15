@@ -2,6 +2,7 @@
 
 namespace App\Branding;
 
+use App\ContractEngine\ClientIdentity;
 use App\Models\Contract;
 use Illuminate\Support\Facades\Storage;
 
@@ -29,6 +30,8 @@ final readonly class ContractBrand
         public ?string $helpEmail,
         public ?string $helpPhone,
         public bool $isCustom,
+        public ?string $welcomeHeading = null,
+        public ?string $welcomeMessage = null,
     ) {}
 
     public static function default(): self
@@ -42,21 +45,24 @@ final readonly class ContractBrand
             return self::default();
         }
 
-        $name = trim((string) $contract->getAttribute('brand_name'));
+        $identity = app(ClientIdentity::class);
+        $name = $identity->legalName($contract);
+        $help = $identity->helpContact($contract);
         $primary = self::colour($contract->getAttribute('brand_primary'));
         $logo = $contract->getAttribute('brand_logo_path');
         $logo = is_string($logo) && preg_match(self::LOGO_PATH, $logo) === 1 ? $logo : null;
-        $email = $contract->getAttribute('help_email');
 
         return new self(
-            $name !== '' ? $name : self::DEFAULT_NAME,
+            $name,
             $primary ?? self::DEFAULT_PRIMARY,
             self::colour($contract->getAttribute('brand_accent')),
             $logo,
-            self::text($contract->getAttribute('help_name')),
-            is_string($email) && filter_var($email, FILTER_VALIDATE_EMAIL) !== false ? $email : null,
-            self::text($contract->getAttribute('help_phone')),
-            $name !== '' || $primary !== null || $logo !== null,
+            null,
+            is_string($help['email']) && filter_var($help['email'], FILTER_VALIDATE_EMAIL) !== false ? $help['email'] : null,
+            $help['phone'],
+            $name !== self::DEFAULT_NAME || $primary !== null || $logo !== null,
+            self::text($contract->getAttribute('brand_welcome_heading')),
+            self::text($contract->getAttribute('brand_welcome_message')),
         );
     }
 

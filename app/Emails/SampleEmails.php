@@ -4,6 +4,7 @@ namespace App\Emails;
 
 use App\Auth\Notifications\ClientInvited;
 use App\Auth\Notifications\StaffInvited;
+use App\ContractEngine\ClientIdentity;
 use App\Enums\EmailType;
 use App\Models\Contract;
 use App\Notifications\AccountChanged;
@@ -52,7 +53,7 @@ final class SampleEmails
             EmailType::ReturnDecision => new ReturnDecision(self::need($id), 'SAMPLE-1001', 'RMA-1001-1', true, $url, true),
             EmailType::ReturnReceived => new ReturnReceived(self::need($id), 'SAMPLE-1001', 'RMA-1001-1', $url, true),
             EmailType::ReturnCompleted => new ReturnCompleted(self::need($id), 'SAMPLE-1001', 'RMA-1001-1', 2500, 1, $url, true),
-            EmailType::Invitation => new ClientInvited(self::need($id), $url, $contract === null ? 'Sample contract' : $contract->name, true),
+            EmailType::Invitation => new ClientInvited(self::need($id), $url, $contract === null ? 'Sample contract' : app(ClientIdentity::class)->legalName($contract), true),
             EmailType::AddressReminder => new AddressReminder(self::need($id), $url, true),
             EmailType::PasswordReset => new PasswordReset($url, true),
             EmailType::StaffInvitation => new StaffInvited($url, true),

@@ -3,6 +3,7 @@
 namespace App\Auth;
 
 use App\Audit\AuditRow;
+use App\ContractEngine\ClientIdentity;
 use App\Exceptions\ActingRefused;
 use App\Filament\Staff\Pages\PersonRecord;
 use App\Http\Middleware\ClientPanelAccess;
@@ -292,7 +293,7 @@ final class ActingOnBehalf
 
         return [
             'person' => (string) $session->membership->user->name,
-            'contract' => (string) $session->contract->name,
+            'contract' => app(ClientIdentity::class)->legalName($session->contract),
             'staff' => trim($session->staff->first_name.' '.$session->staff->last_name),
             'started' => $time($session->started_at),
             'ends' => $time($session->expires_at),

@@ -4,6 +4,8 @@ namespace App\Filament\Staff\Pages;
 
 use App\Auth\PanelAccess;
 use App\Auth\StaffContracts;
+use App\Branding\ContractBrand;
+use App\Branding\ContractBranding;
 use App\Branding\SignInBrand;
 use App\ContractEngine\Blocks\BlockRegistry;
 use App\ContractEngine\ContractBlockChanged;
@@ -17,12 +19,15 @@ use App\Enums\ContractPartName;
 use App\Filament\Staff\Support\BlockSummary;
 use App\Models\Contract;
 use App\Models\ContractPart;
+use App\Models\ContractVersion;
 use App\Support\ContractContext;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\ColorPicker;
 use Filament\Forms\Components\Field;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Panel;
 use Filament\Schemas\Components\EmbeddedSchema;
@@ -38,6 +43,8 @@ use Illuminate\Contracts\View\View as ViewContract;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use Livewire\WithFileUploads;
 use LogicException;
 use Lunar\Admin\Models\Staff;
 
@@ -55,6 +62,8 @@ use Lunar\Admin\Models\Staff;
  */
 class ContractEditor extends Page
 {
+    use WithFileUploads;
+
     public const REVIEW = 'review';
 
     /** The groups whose blocks are edited on this page. The others show a summary and a link to the current editor. */
@@ -83,6 +92,13 @@ class ContractEditor extends Page
     /** @var array<string, array{state: string, message: string|null, other: string|null, by: string|null, at: string|null}> how each block's last save went */
     #[Locked]
     public array $status = [];
+
+    /** The logo chosen on the Branding tab, held until Apply branding. */
+    public ?TemporaryUploadedFile $logo = null;
+
+    /** @var array<string, list<string>> Apply branding's refusals, by field */
+    #[Locked]
+    public array $brandErrors = [];
 
     /** The last refusal of Save label, shown under the field. */
     #[Locked]
@@ -220,7 +236,7 @@ class ContractEditor extends Page
     {
         $type = explode('.', (string) $key)[0];
 
-        if ($type !== '' && $type !== 'internal_label') {
+        if ($type !== '' && ! in_array($type, ['internal_label', 'brand'], true)) {
             $this->autosave($type);
         }
     }
@@ -314,7 +330,7 @@ class ContractEditor extends Page
         }
 
         if ($group === ContractGroup::Client) {
-            return [View::make('filament.staff.editor.branding-link')->viewData(fn (): array => ['url' => ContractBrandPage::canAccess() ? ContractBrandPage::getUrl(['contract' => $this->contract()->slug]) : null])];
+            return $this->brandingComponents();
         }
 
         return [View::make('filament.staff.editor.summary')->viewData(fn (): array => $this->summaryView($group))];
@@ -338,6 +354,124 @@ class ContractEditor extends Page
                 ]),
             ])
             ->key('card-internal-label');
+    }
+
+    /** @return list<Section|View> */
+    private function brandingComponents(): array
+    {
+        if (! $this->canSeeBranding()) {
+            return [View::make('filament.staff.editor.reserved')->viewData(['title' => 'Branding', 'text' => 'Your role doesn’t include branding.'])];
+        }
+
+        return [
+            View::make('filament.staff.editor.branding-intro')->viewData(fn (): array => ['firstPublish' => ! app(ContractVersions::class)->live() instanceof ContractVersion]),
+            Section::make('Logo and colours')->description('Used in the client portal’s top bar, emails and the sign-in page.')->icon('heroicon-o-swatch')
+                ->afterHeader([View::make('filament.staff.editor.applies-now')])
+                ->disabled(fn (): bool => ! self::permits(ContractBranding::PERMISSION))
+                ->schema([
+                    Grid::make(['default' => 1, 'md' => 2])->schema([
+                        ColorPicker::make('primary')->label('Primary colour')->helperText('Buttons and links. White text on it must be easy to read.')->regex(ContractBrand::HEX),
+                        ColorPicker::make('accent')->label('Accent colour (optional)')->regex(ContractBrand::HEX),
+                    ])->statePath('brand'),
+                    View::make('filament.staff.editor.branding-logo')->viewData(fn (): array => $this->brandingView()),
+                ])->key('card-branding'),
+            Section::make('Sign-in page')->description('The heading and message people see beside the sign-in form. Plain text.')->icon('heroicon-o-arrow-right-on-rectangle')
+                ->afterHeader([View::make('filament.staff.editor.applies-now')])
+                ->disabled(fn (): bool => ! self::permits(ContractBranding::PERMISSION))
+                ->schema([
+                    Group::make([
+                        TextInput::make('welcome_heading')->label('Sign-in heading')->maxLength(80)->placeholder('Uniforms for the team'),
+                        TextInput::make('welcome_message')->label('Sign-in message')->maxLength(200)->placeholder('Order your staff uniform, see your allowance and track deliveries.'),
+                    ])->statePath('brand')->columns(['default' => 1, 'md' => 2]),
+                    View::make('filament.staff.editor.branding-preview')->viewData(fn (): array => $this->brandingView()),
+                ])->key('card-signin'),
+        ];
+    }
+
+    private function canSeeBranding(): bool
+    {
+        return self::permits(ContractBranding::VIEW_PERMISSION);
+    }
+
+    /** @return array<string, mixed> */
+    private function brandingView(): array
+    {
+        $contract = $this->contract();
+        $saved = ContractBrand::for($contract);
+        $primary = (string) ($this->data['brand']['primary'] ?? '');
+        $valid = preg_match(ContractBrand::HEX, $primary) === 1;
+        $ratio = $valid ? ContractBranding::contrastWithWhite($primary) : null;
+
+        return [
+            'saved' => $saved,
+            'primary' => $valid ? strtoupper($primary) : $saved->primary,
+            'ratio' => $ratio,
+            'passes' => $ratio === null || $ratio >= 4.5,
+            'heading' => $this->data['brand']['welcome_heading'] ?? null,
+            'message' => $this->data['brand']['welcome_message'] ?? null,
+            'name' => $saved->name,
+            'canApply' => self::permits(ContractBranding::PERMISSION),
+            'changed' => $this->brandChanged(),
+            'errors' => $this->brandErrors,
+            'logoName' => $this->logo?->getClientOriginalName(),
+            'hasLogo' => $saved->logoPath !== null,
+        ];
+    }
+
+    private function brandChanged(): bool
+    {
+        return $this->logo !== null || ($this->data['brand']['remove_logo'] ?? false) === true || $this->data['brand'] !== $this->brandFrom($this->contract());
+    }
+
+    /** @return array<string, mixed> */
+    private function brandFrom(Contract $contract): array
+    {
+        return [
+            'primary' => $contract->brand_primary, 'accent' => $contract->brand_accent,
+            'welcome_heading' => $contract->brand_welcome_heading, 'welcome_message' => $contract->brand_welcome_message,
+            'remove_logo' => false,
+        ];
+    }
+
+    /** Writes the branding (colours, sign-in text, logo) in one audited save. Nothing is saved before this. */
+    public function applyBranding(): void
+    {
+        abort_unless(self::permits(ContractBranding::PERMISSION), 403);
+        $this->enterContract();
+        $this->brandErrors = [];
+        $brand = (array) ($this->data['brand'] ?? []);
+
+        try {
+            app(ContractBranding::class)->save($this->contract(), [
+                'brand_primary' => $brand['primary'] ?? null, 'brand_accent' => $brand['accent'] ?? null,
+                'brand_welcome_heading' => $brand['welcome_heading'] ?? null, 'brand_welcome_message' => $brand['welcome_message'] ?? null,
+                'remove_logo' => (bool) ($brand['remove_logo'] ?? false),
+            ], $this->logo, $this->staff());
+        } catch (AuthorizationException) {
+            abort(403);
+        } catch (ValidationException $invalid) {
+            $this->brandErrors = array_map(fn (array $messages): array => array_values($messages), $invalid->errors());
+
+            return;
+        } catch (ContractRulesRefused $refused) {
+            $this->brandErrors = ['form' => [$refused->getMessage()]];
+
+            return;
+        }
+
+        $this->logo = null;
+        $this->enterContract();
+        $this->data['brand'] = $this->brandFrom($this->contract());
+        Notification::make()->success()->title('Branding applied')->send();
+    }
+
+    /** Puts the saved branding back and forgets the chosen logo. */
+    public function discardBranding(): void
+    {
+        $this->enterContract();
+        $this->logo = null;
+        $this->brandErrors = [];
+        $this->data['brand'] = $this->brandFrom($this->contract());
     }
 
     private function labelChanged(): bool
@@ -483,7 +617,7 @@ class ContractEditor extends Page
             'eyebrow' => $group === null ? 'FINAL STEP' : 'GROUP '.$group->number().' OF 9',
             'title' => $group?->label() ?? 'Review and publish',
             'description' => $group?->description() ?? 'Check what is missing, read the contract in plain words, then publish.',
-            'tabs' => $group === ContractGroup::Client ? ['details' => 'Details', 'branding' => 'Branding'] : [],
+            'tabs' => $group === ContractGroup::Client ? ['details' => 'Details', ...($this->canSeeBranding() ? ['branding' => 'Branding'] : [])] : [],
             'tab' => $this->tab,
         ];
     }
@@ -596,6 +730,7 @@ class ContractEditor extends Page
     private function loadBlocks(?string $only = null): void
     {
         $this->data['internal_label'] ??= $this->contract()->name;
+        $this->data['brand'] ??= $this->brandFrom($this->contract());
         $parts = app(ContractParts::class);
         $contract = $this->contract();
 
@@ -639,7 +774,7 @@ class ContractEditor extends Page
 
     private function validTab(string $tab): string
     {
-        return $this->group === ContractGroup::Client->value && $tab === 'branding' ? 'branding' : 'details';
+        return $this->group === ContractGroup::Client->value && $tab === 'branding' && $this->canSeeBranding() ? 'branding' : 'details';
     }
 
     private function sessionKey(): string

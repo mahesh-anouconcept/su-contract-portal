@@ -6,6 +6,7 @@ use App\Allowances\Allowances;
 use App\Auth\Notifications\ClientInvited;
 use App\ContractEngine\AccountLock;
 use App\ContractEngine\AccountTree;
+use App\ContractEngine\ClientIdentity;
 use App\ContractEngine\StructureLimits;
 use App\Models\Account;
 use App\Models\ClientRole;
@@ -283,7 +284,7 @@ final class ClientInvitations
 
         // The link outlives the 72-hour token on purpose: an expired token's page offers a new link.
         $url = URL::temporarySignedRoute('client-invitation.show', now()->addDays(30), ['contract' => $this->context->id(), 'token' => $token]);
-        $user->notify(new ClientInvited($this->context->id(), $url, $this->context->contract()->name));
+        $user->notify(new ClientInvited($this->context->id(), $url, app(ClientIdentity::class)->legalName($this->context->contract())));
     }
 
     /** Takes the contract row lock, the same one ContractPublisher takes. Safe to call again in one transaction. */
@@ -313,7 +314,7 @@ final class ClientInvitations
     public function releaseHeld(): int
     {
         $contractId = $this->context->id();
-        $contractName = $this->context->contract()->name;
+        $contractName = app(ClientIdentity::class)->legalName($this->context->contract());
         $sends = [];
 
         // Contract lock is held by the caller. Then membership, then invitation, as send() does.

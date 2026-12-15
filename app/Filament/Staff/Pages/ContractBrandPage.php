@@ -108,22 +108,19 @@ class ContractBrandPage extends Page
                 $contract = Contract::query()->findOrFail($this->contractId);
 
                 return [
-                    'brand_name' => $contract->brand_name, 'brand_primary' => $contract->brand_primary,
-                    'brand_accent' => $contract->brand_accent, 'help_name' => $contract->help_name,
-                    'help_email' => $contract->help_email, 'help_phone' => $contract->help_phone,
+                    'brand_primary' => $contract->brand_primary, 'brand_accent' => $contract->brand_accent,
+                    'brand_welcome_heading' => $contract->brand_welcome_heading, 'brand_welcome_message' => $contract->brand_welcome_message,
                 ];
             })
             ->schema([
-                TextInput::make('brand_name')->label('Display name')->helperText('For example “Aeralife Uniforms”. Leave empty for Southern Uniforms.')->maxLength(80),
                 ColorPicker::make('brand_primary')->label('Primary colour')->helperText('Buttons and links. White text on it must be easy to read.')->regex(ContractBrand::HEX),
                 ColorPicker::make('brand_accent')->label('Accent colour (optional)')->regex(ContractBrand::HEX),
-                FileUpload::make('logo')->label('Logo')->helperText('PNG, JPG or WebP, up to 1 MB and 2000 by 2000 pixels. SVG is not accepted.')
+                FileUpload::make('logo')->label('Logo')->helperText('PNG, JPG or WebP. 400 pixels wide or more looks best. SVG is not accepted.')
                     ->image()->acceptedFileTypes(['image/png', 'image/jpeg', 'image/webp'])->maxSize(ContractBranding::MAX_KILOBYTES)
                     ->storeFiles(false),
                 Toggle::make('remove_logo')->label('Remove the current logo'),
-                TextInput::make('help_name')->label('Help contact name')->maxLength(80),
-                TextInput::make('help_email')->label('Help contact email')->email()->maxLength(120),
-                TextInput::make('help_phone')->label('Help contact phone')->tel()->maxLength(30),
+                TextInput::make('brand_welcome_heading')->label('Sign-in heading')->maxLength(80),
+                TextInput::make('brand_welcome_message')->label('Sign-in message')->maxLength(200),
             ])
             ->action(function (array $data): void {
                 $by = Filament::auth()->user();

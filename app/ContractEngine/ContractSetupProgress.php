@@ -53,6 +53,6 @@ final class ContractSetupProgress
 
     private function hasBranding(Contract $contract): bool
     {
-        return $contract->brand_logo_path !== null || $contract->brand_primary !== null || $contract->brand_name !== null;
+        return $contract->brand_logo_path !== null || $contract->brand_primary !== null;
     }
 }
