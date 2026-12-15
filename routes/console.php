@@ -59,3 +59,6 @@ Schedule::command('shipstation:sync')->name('shipstation-sync')->everyFiveMinute
 Schedule::command('orders:mark-delivered')->name('orders-mark-delivered')->dailyAt('04:30')->timezone('Australia/Sydney')->withoutOverlapping(60);
 // Task 11C: leavers' saved addresses go after 90 days, their names and emails after 2 years. 03:45 Sydney, clear of the daylight-saving gap.
 Schedule::command('leavers:purge')->name('leavers-purge')->dailyAt('03:45')->timezone('Australia/Sydney')->withoutOverlapping();
+
+// Task G2: contract life cycle. 00:15 Sydney, clear of the daylight-saving gap: contracts move to Ending and Ended on their dates, and ended contracts' open orders are cancelled. Safe to repeat.
+Schedule::command('contracts:advance')->name('contracts-advance')->dailyAt('00:15')->timezone('Australia/Sydney')->withoutOverlapping();

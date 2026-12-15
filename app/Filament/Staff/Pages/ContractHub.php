@@ -9,6 +9,7 @@ use App\Auth\StaffContracts;
 use App\Auth\StaffPins;
 use App\Branding\SignInBrand;
 use App\ContractEngine\AccountTree;
+use App\ContractEngine\ContractLifecycle;
 use App\ContractEngine\ContractPublisher;
 use App\ContractEngine\ContractSetupProgress;
 use App\ContractEngine\ContractVersions;
@@ -24,9 +25,11 @@ use App\Models\ContractVersion;
 use App\Models\Membership;
 use App\Models\OrderDetail;
 use App\Models\UserInvitation;
+use App\Restore\RecycleBin;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Textarea;
 use Filament\Pages\Page;
 use Filament\Panel;
@@ -308,8 +311,67 @@ class ContractHub extends Page implements HasTable
                 ->visible(fn (): bool => ContractBuilder::canAccess())
                 ->url(fn (): string => ContractBuilder::getUrl(['contract' => $this->contract()->slug])),
             $this->invitePeopleAction()->icon('heroicon-o-envelope'),
-            ActionGroup::make([$pin, $this->importAction()])->label('More actions')->icon('heroicon-m-ellipsis-horizontal')->color('gray')->iconButton(),
+            ActionGroup::make([$pin, $this->importAction(), $this->suspendAction(), $this->resumeAction(), $this->endAction()])->label('More actions')->icon('heroicon-m-ellipsis-horizontal')->color('gray')->iconButton(),
         ];
+    }
+
+    /** "Suspend ordering": people keep their sign-in and can look at orders, invoices and returns, but nobody can order. */
+    private function suspendAction(): Action
+    {
+        return Action::make('suspendContract')
+            ->label('Suspend ordering')->icon('heroicon-m-pause-circle')->color('gray')
+            ->authorize(fn (): bool => self::permits(ContractLifecycle::SUSPEND_PERMISSION))
+            ->visible(fn (): bool => in_array($this->contract()->status, [ContractStatus::Live, ContractStatus::Ending], true))
+            ->requiresConfirmation()
+            ->modalHeading('Suspend ordering for this contract?')
+            ->modalDescription('People can still sign in and see their orders, invoices and returns, but nobody can place an order until you resume. Orders already placed carry on.')
+            ->action(fn () => $this->changeLifecycle(fn () => app(ContractLifecycle::class)->suspend($this->staff()), 'Ordering suspended'));
+    }
+
+    /** "Resume ordering": back to Live, or straight to Ending or Ended if the dates say so. */
+    private function resumeAction(): Action
+    {
+        return Action::make('resumeContract')
+            ->label('Resume ordering')->icon('heroicon-m-play-circle')->color('gray')
+            ->authorize(fn (): bool => self::permits(ContractLifecycle::SUSPEND_PERMISSION))
+            ->visible(fn (): bool => $this->contract()->status === ContractStatus::Suspended)
+            ->requiresConfirmation()
+            ->modalHeading('Resume ordering for this contract?')
+            ->modalDescription('People can order again. If the end date has passed, the contract ends instead.')
+            ->action(fn () => $this->changeLifecycle(fn () => app(ContractLifecycle::class)->resume($this->staff()), 'Ordering resumed'));
+    }
+
+    /** "End contract": sets the last day of ordering. Needs a fresh one-time code. */
+    private function endAction(): Action
+    {
+        return Action::make('endContract')
+            ->label('End contract')->icon('heroicon-m-stop-circle')->color('danger')
+            ->authorize(fn (): bool => self::permits(ContractLifecycle::END_PERMISSION))
+            ->visible(fn (): bool => in_array($this->contract()->status, [ContractStatus::Live, ContractStatus::Ending, ContractStatus::Suspended], true))
+            ->modalHeading('End this contract?')
+            ->modalDescription('Orders are taken up to and including the end date (Sydney time). After it the contract is Ended: its people can no longer sign in and orders still waiting for approval or payment are cancelled. Orders already approved carry on to delivery and invoicing. To undo it before then, move the end date later in Basic info.')
+            ->schema([
+                DatePicker::make('ends_on')->label('Last day of ordering')->native(false)->displayFormat('d/m/Y')->required()
+                    ->default(now(TimeWindows::ZONE)->toDateString())->minDate(now(TimeWindows::ZONE)->startOfDay()),
+                Outcome::codeField(fn (): bool => true),
+            ])
+            ->action(function (array $data): void {
+                if (! Outcome::confirmCode(ContractLifecycle::END_STEP_UP, RecycleBin::target($this->openContract()), $data['code'] ?? null)) {
+                    return;
+                }
+
+                $this->changeLifecycle(fn () => app(ContractLifecycle::class)->end((string) $data['ends_on'], $this->staff()), 'Contract end date set');
+            });
+    }
+
+    /** @param  \Closure(): void  $change */
+    private function changeLifecycle(\Closure $change, string $success): void
+    {
+        $this->enterContract();
+
+        if (Outcome::run($change, $success)) {
+            $this->redirect(static::getUrl(['contract' => $this->contract()->slug]));
+        }
     }
 
     /** "Roll back to this version": publishes a copy of a past version as the next one. History is never rewritten. */

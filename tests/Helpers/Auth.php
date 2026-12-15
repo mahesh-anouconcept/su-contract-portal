@@ -152,11 +152,6 @@ function clientWorld(?array $ceiling = null, bool $published = true): array
 {
     $contract = Contract::factory()->create();
     app(ContractContext::class)->set($contract);
-    if ($published) {
-        setCeiling($contract, $ceiling ?? P::all());
-        // Publishing saves the contract again (client name, updated_at), so the instance above is stale.
-        $contract->refresh();
-    }
 
     $main = Account::factory()->create(['name' => 'Head office']);
     $east = Account::factory()->create(['name' => 'East', 'parent_id' => $main->id]);
@@ -166,7 +161,7 @@ function clientWorld(?array $ceiling = null, bool $published = true): array
     ]]);
     $user = ClientRole::factory()->create(['name' => 'User', 'level' => 10, 'permissions' => [P::ORDER_OWN]]);
 
-    return [
+    $world = [
         'contract' => $contract, 'main' => $main, 'east' => $east, 'west' => $west,
         'branchAdminRole' => $branchAdmin, 'userRole' => $user,
         'owner' => clientMember($main, null, mainAdmin: true),
@@ -175,6 +170,16 @@ function clientWorld(?array $ceiling = null, bool $published = true): array
         'westAdmin' => clientMember($west, $branchAdmin),
         'westUser' => clientMember($west, $user),
     ];
+
+    if ($published) {
+        // The first publish needs a main admin and a product (G2), so the people come first.
+        setCeiling($contract, $ceiling ?? P::all());
+        // Publishing saves the contract again (client name, updated_at), so the instance above is stale.
+        $contract->refresh();
+        $world['contract'] = $contract;
+    }
+
+    return $world;
 }
 
 /** An activated client person with MFA, in the current contract. */

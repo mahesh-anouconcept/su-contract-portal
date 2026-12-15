@@ -10,12 +10,12 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
 #[Signature('invoices:bill')]
-#[Description('Queue the daily invoice run for every contract that is running or has ended (orders delivered before it ended are still billed)')]
+#[Description('Queue the daily invoice run for every contract that is running, paused or has ended (orders delivered before it ended are still billed)')]
 class BillInvoicesCommand extends Command
 {
     public function handle(): int
     {
-        $contracts = Contract::query()->whereIn('status', [ContractStatus::Live, ContractStatus::Ending, ContractStatus::Ended])->orderBy('id')->pluck('id');
+        $contracts = Contract::query()->whereIn('status', [ContractStatus::Live, ContractStatus::Ending, ContractStatus::Suspended, ContractStatus::Ended])->orderBy('id')->pluck('id');
 
         foreach ($contracts as $id) {
             BillContract::dispatch((int) $id);

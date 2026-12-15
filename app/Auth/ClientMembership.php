@@ -16,7 +16,7 @@ use App\Models\User;
 final class ClientMembership
 {
     /** Contracts whose portal is open to their people. */
-    public const OPEN = [ContractStatus::Live, ContractStatus::Ending];
+    public const OPEN = ContractStatus::SIGN_IN;
 
     public static function of(User $user): ?Membership
     {

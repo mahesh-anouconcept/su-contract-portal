@@ -15,7 +15,7 @@ class ResetAllowancesCommand extends Command
 {
     public function handle(): int
     {
-        $contracts = Contract::query()->whereIn('status', [ContractStatus::Live, ContractStatus::Ending])->orderBy('id')->pluck('id');
+        $contracts = Contract::query()->whereIn('status', [ContractStatus::Live, ContractStatus::Ending, ContractStatus::Suspended])->orderBy('id')->pluck('id');
 
         foreach ($contracts as $id) {
             ResetAllowances::dispatch((int) $id);

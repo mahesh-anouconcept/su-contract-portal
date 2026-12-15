@@ -123,6 +123,7 @@ class ContractList extends Page implements HasTable
                     ContractStatus::Draft->value => 'Draft',
                     ContractStatus::Live->value => 'Live',
                     ContractStatus::Ending->value => 'Ending',
+                    ContractStatus::Suspended->value => 'Suspended',
                     ContractStatus::Ended->value => 'Ended',
                 ]),
             ])

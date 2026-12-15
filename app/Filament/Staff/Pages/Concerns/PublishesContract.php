@@ -38,7 +38,7 @@ trait PublishesContract
 
     protected function publishAction(): Action
     {
-        $ready = fn (): bool => $this->missing() === [];
+        $ready = fn (): bool => $this->missing() === [] && $this->blockers() === [];
 
         return Action::make('publish')
             ->label('Check and publish')
@@ -51,7 +51,7 @@ trait PublishesContract
                 $schema?->fill();
             })
             ->modalHeading('Check and publish')
-            ->modalDescription(fn (): string => $ready() ? 'Check the summary, then choose when this version starts.' : 'Publishing needs every part to be complete.')
+            ->modalDescription(fn (): string => $ready() ? 'Check the summary, then choose when this version starts.' : 'Publishing needs every part to be complete, a product and a main admin.')
             ->modalContent(fn () => view('filament.staff.contract-publish', $this->publishSummary()))
             ->modalSubmitAction(fn () => $ready() ? null : false)
             ->modalSubmitActionLabel('Publish')
@@ -100,6 +100,7 @@ trait PublishesContract
 
         return [
             'missing' => $missing,
+            'blockers' => $this->blockers(),
             'fields' => $fields,
             'isDraft' => $this->contract()->status === ContractStatus::Draft,
             'people' => Membership::query()->whereNull('deactivated_at')->count(),
@@ -118,6 +119,16 @@ trait PublishesContract
         }
 
         return $this->missing;
+    }
+
+    /**
+     * The publish blockers beyond the rule parts (first publish: a product and a main admin).
+     *
+     * @return list<string>
+     */
+    protected function blockers(): array
+    {
+        return app(ContractPublisher::class)->blockers();
     }
 
     /** Where the “fix this” link for a part goes. The builder opens the part's tab. */

@@ -8,9 +8,11 @@ use App\ContractEngine\Blocks\BlockRegistry;
 use App\Enums\AllowanceMode;
 use App\Enums\ContractPartName;
 use App\Enums\ContractStatus;
+use App\Lunar\Models\ContractProduct;
 use App\Models\Contract;
 use App\Models\ContractPart;
 use App\Models\ContractVersion;
+use App\Models\Membership;
 use App\Support\ContractContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -23,7 +25,7 @@ use Lunar\Admin\Models\Staff;
  * first publish also moves the contract from Draft to Live, in the same transaction: the contract
  * row is locked and the change is audited. The client permission ceiling travels inside the
  * version and applies when the version starts (ClientAccess reads it from ContractVersions::live).
- * Later publishes add a version and leave the status alone. The first publish also releases the
+ * The first publish also needs a product and a main admin (blockers()). Later publishes add a version and leave the status alone. The first publish also releases the
  * invitations held since set-up began (ClientInvitations::releaseHeld): one email per person, after commit.
  *
  * @phpstan-import-type Blocks from ContractSettings
@@ -58,6 +60,35 @@ final class ContractPublisher
         return $missing;
     }
 
+    public function hasProducts(): bool
+    {
+        return ContractProduct::query()->exists();
+    }
+
+    /** A main admin exists, invited or held (the invitation of a contract that is not live yet is held, not lost). */
+    public function hasMainAdmin(): bool
+    {
+        return Membership::query()->where('is_main_admin', true)->whereNull('deactivated_at')->exists();
+    }
+
+    /**
+     * Task G2: what stops the FIRST publish besides the rule parts. A contract with no product or no main
+     * admin would go live with nothing to order and nobody to sign in. Later publishes have neither check.
+     *
+     * @return list<string> plain reasons; empty when nothing blocks
+     */
+    public function blockers(): array
+    {
+        if (ContractVersion::query()->exists()) {
+            return [];
+        }
+
+        return array_values(array_filter([
+            $this->hasProducts() ? null : 'Add at least one product to the contract’s catalogue.',
+            $this->hasMainAdmin() ? null : 'Choose the main admin: invite them or add them to a head office.',
+        ]));
+    }
+
     /**
      * @param  string  $effectiveOn  a Sydney date (Y-m-d), today or later
      * @param  string  $seen  ContractParts::stateToken() when the person's publish dialog opened
@@ -80,6 +111,10 @@ final class ContractPublisher
 
             if ($this->missing() !== []) {
                 throw new ContractRulesRefused('The contract isn’t ready: finish every part first.');
+            }
+
+            if (($blockers = $this->blockers()) !== []) {
+                throw new ContractRulesRefused('The contract can’t go live yet. '.implode(' ', $blockers));
             }
 
             $parts = ContractPart::query()->get()->mapWithKeys(fn (ContractPart $part): array => [$part->part->value => $part->blocks])->all();

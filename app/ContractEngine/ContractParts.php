@@ -70,7 +70,10 @@ final class ContractParts
             StaffActor::require($by, self::UPDATE_PERMISSION);
             $contract = Contract::query()->whereKey($this->context->id())->lockForWrite()->firstOrFail();
 
-            if (in_array($contract->status, [ContractStatus::Ended, ContractStatus::Archived], true)) {
+            // An ended contract may still get a new end date (Basic info), which brings it back to Live.
+            $mayExtend = $contract->status === ContractStatus::Ended && $name === ContractPartName::BasicInfo;
+
+            if ($contract->status === ContractStatus::Archived || ($contract->status === ContractStatus::Ended && ! $mayExtend)) {
                 throw new ContractRulesRefused('This contract has ended, so it can’t be changed.');
             }
 
@@ -85,6 +88,8 @@ final class ContractParts
 
             if ($name === ContractPartName::BasicInfo) {
                 $this->syncContract($contract, $part->blocks);
+                // A new end date takes effect now: Ending or Ended go back to Live (Task G2).
+                app(ContractLifecycle::class)->apply($contract);
             }
 
             return $part;
@@ -103,6 +108,7 @@ final class ContractParts
 
         $contract->forceFill([
             'client_name' => $data['client_details']['client_name'] ?? null,
+            'starts_on' => $data['contract_dates']['starts_on'] ?? null,
             'ends_on' => $data['contract_dates']['ends_on'] ?? null,
         ])->save();
     }

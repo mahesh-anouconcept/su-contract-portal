@@ -34,6 +34,8 @@ return [
                 'ViewAny:ContractVersion' => 'See contract versions',
                 'Publish:Contract' => 'Publish a new contract version',
                 'RollBack:Contract' => 'Roll a contract back to an older version (publishes a copy as a new version)',
+                'Suspend:Contract' => 'Pause ordering for a contract, and resume it',
+                'End:Contract' => 'End a contract on a date (needs a fresh one-time code)',
                 'ViewAny:Account' => 'See branch, site and sub-agent delivery addresses',
                 'Create:Account' => 'Add branches under a contract’s head office',
                 'Update:Account' => 'Rename, move and deactivate branches, change delivery addresses and mark sub-agents',
@@ -42,5 +44,5 @@ return [
             ],
         ],
     ],
-    'action_only' => ['ViewAny:Contract', 'Create:Contract', 'Update:Contract', 'ViewAny:ContractVersion', 'Publish:Contract', 'RollBack:Contract', 'ViewAny:Account', 'Create:Account', 'Update:Account', 'ViewAny:ContractBranding', 'Update:ContractBranding'],
+    'action_only' => ['ViewAny:Contract', 'Create:Contract', 'Update:Contract', 'ViewAny:ContractVersion', 'Publish:Contract', 'RollBack:Contract', 'Suspend:Contract', 'End:Contract', 'ViewAny:Account', 'Create:Account', 'Update:Account', 'ViewAny:ContractBranding', 'Update:ContractBranding'],
 ];

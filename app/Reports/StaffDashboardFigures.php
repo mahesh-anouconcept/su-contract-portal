@@ -140,7 +140,7 @@ final class StaffDashboardFigures
      */
     private function withoutMainAdmin(DashboardPeriod $period, ?Staff $staff): array
     {
-        $contracts = StaffContracts::query($staff)->whereIn('status', [ContractStatus::Live, ContractStatus::Ending, ContractStatus::Draft])
+        $contracts = StaffContracts::query($staff)->whereIn('status', [ContractStatus::Live, ContractStatus::Ending, ContractStatus::Suspended, ContractStatus::Draft])
             ->when($period->contractId !== null, fn ($q) => $q->whereKey($period->contractId))->orderBy('name')->get(['id', 'name']);
         $covered = $this->inbox->contractsWithMainAdmin($contracts->modelKeys());
         $missing = $contracts->reject(fn ($contract): bool => $covered->has($contract->id));
@@ -340,7 +340,7 @@ final class StaffDashboardFigures
      */
     public function contractHealth(DashboardPeriod $period, ?Staff $staff = null, int $limit = 5): array
     {
-        $contracts = StaffContracts::query($staff)->whereIn('status', [ContractStatus::Live, ContractStatus::Ending, ContractStatus::Draft])
+        $contracts = StaffContracts::query($staff)->whereIn('status', [ContractStatus::Live, ContractStatus::Ending, ContractStatus::Suspended, ContractStatus::Draft])
             ->when($period->contractId !== null, fn ($q) => $q->whereKey($period->contractId))
             ->get()->sortBy([fn ($a, $b): int => ($a->ends_on === null) <=> ($b->ends_on === null), fn ($a, $b): int => $a->ends_on <=> $b->ends_on, ['name', 'asc']])->take($limit);
         $waiting = $this->inbox->approvals('us', $period->contractId, $staff)->reorder()->setEagerLoads([])->pluck('order_details.contract_id')->countBy();
