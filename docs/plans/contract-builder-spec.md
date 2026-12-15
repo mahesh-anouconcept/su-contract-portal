@@ -13,7 +13,9 @@
 2. **No setting without an effect.** A block shows only settings that half B really uses. Today about 20 are stored and never read (section 6). Each one is either wired up (this work, or a named later task) or hidden until it is.
 3. **The builder never sends you away.** Groups stay visible on the left. A block opens in place. The catalogue grid, the accounts tree, allowances and branding open inside their group.
 4. **Required blocks start filled in.** A new contract starts with sensible defaults (section 4), so staff adjust settings rather than build from empty.
-5. **One save model.** The draft saves on every change: autosave with a "Saved" status, and one undo. There is no Save button per part.
+5. **One save model.**
+   - **Rule drafts** autosave per block whenever the block is valid. A block that is not valid shows "Not saved".
+   - **Live data** never autosaves. Each change needs an explicit **Apply**, with a before-and-after view and a reason. A mistyped price can never go live by accident.
 6. **Every edit is clearly either "on publish" or "now".** See section 3. The builder labels every item with which one applies, so staff are never surprised.
 
 ## 2. Groups and blocks
@@ -44,11 +46,15 @@ Storage stays as it is (9 parts and their blocks). A group is the screen arrange
 - Products block: the catalogue grid is group 4.
 - The separate Branches entry: the tree is group 2.
 - InvoiceSchedule `frequency`: unused.
-- Contract name versus client name: there is one name. `contracts.name` is set from Client details. A migration copies the current `name` into `client_name` where it is empty.
+- Contract name versus client name: Client details holds the client's legal name, and clients see only that. `contracts.name` becomes a unique **internal label** that only staff see, because one client may hold two contracts. The slug never changes.
 
 **Accounts, the owner's model:** one account module whose switches decide its behaviour.
 - **People under it** on means a branch or manager account. People are linked to it and sign in under it.
-- **People under it** off means a sub-agent: it orders for itself and delivers to its own address.
+- **People under it** off means a sub-agent.
+  - It has exactly one login, its own membership. That login is the wearer and holds any allowance.
+  - It orders for itself and delivers to its own business address, which staff or an admin enters.
+  - The switch cannot be turned off while people are linked to the account.
+  - The current code treats a sub-agent as a delivery point that nobody can sign in to (`AccountTree::allowsSignIn`). L2 changes that to match this model.
 - **Manager:** an optional login that may approve and order for the people in that account's subtree.
 - Accounts link as a tree (a flow chart). The levels and limits block caps the depth and the counts.
 - This is limits L2. It needs per-account switch columns, audited.
@@ -78,15 +84,15 @@ Storage stays as it is (9 parts and their blocks). A group is the screen arrange
 | Help contact | Southern Uniforms' own help details from Business details |
 | Levels and limits | 2 levels (Head office, Branch). Clients may not add branches. No limits |
 | Access ceiling | Template "Standard client admin": people, approvals, reports. No roles, no restore |
-| Staff details to collect | Department, Job title |
+| Staff details to collect | Department, Job title, Employment type (all three lists) |
 | Who can order | People order for themselves. Order edits are off |
 | Approvals | None |
-| Allowance terms | 12 months, anniversary, 0 cover days. Used only if Who pays = allowance |
+| Allowance terms | 12 months, anniversary, 0 cover days. Used by the allowance model **and** the employer model |
 | Checkout fields | One optional "PO or reference" text field, shown on the order form, packing slip and invoice |
-| Who pays | Employer |
-| Delivery | To the person's branch. The default is that branch |
+| Who pays | **Empty and required.** The engine does not choose who pays |
+| Delivery | To the person's branch. The default is that branch. The home-address choice stays hidden until the owner answers Q1 |
 | Returns | 30 days. Reasons: wrong size, faulty, not as described |
-| Invoicing | Every 30 days, to the client contact's email, 30-day terms |
+| Invoicing | Every 30 days. The recipient is **empty and required**. The terms are the owner's standard terms (Q5) |
 
 A **client role template** is seeded on contract creation, with a "Standard staff" and a "Branch manager" role. This closes the gap where staff import failed because no role existed.
 
@@ -154,6 +160,65 @@ A **client role template** is seeded on contract creation, with a "Standard staf
 
 **Permissions** (tested both ways)
 22. Who may edit rules, live data, publish, roll back and roles. Restore and roll back need step-up. A client admin never sees the builder.
+
+## 7b. Decisions from the Fable gap review (15/12/2026)
+These decisions are binding and take precedence over earlier lines.
+1. **Scheduled versions:**
+   - Only one scheduled version may exist at a time.
+   - While one is scheduled, publish and roll back are refused until staff cancel it.
+   - Cancel sets an audited `cancelled_at` field, and `live()` skips any cancelled version.
+   - An urgent fix starts from the live version.
+2. **Invoices:** the recipient, buyer name, ABN and contact are read from the **live** version when the invoice is made. The billing cycle and payment terms stay pinned to the order.
+3. **Spend safety:** Review and publish shows a plain warning when the employer pays, no approval applies and no allowance exists.
+4. **Entitlements:**
+   - Group 5 shows the allowance entitlement table: who, group, starter and replacement.
+   - A publish that removes a staff-details value still used by an allowance rule is refused. The refusal lists the rules and people affected.
+5. **Lifecycle:**
+   - **Copy from a contract.** Copied: rules, products, prices, allowance groups and rules, and role templates. Never copied: people, accounts, addresses and orders. The copy is audited, and staff need access to both contracts.
+   - **Move a person to another branch.** The allowance balance stays until the next reset. Open orders keep their address, with a warning. A pending approval goes to the new branch's manager.
+   - **Merge branches.** A single audited action, "Move everyone to…", moves the people, the allowance rules and the addresses, then deactivates the branch.
+   - **Move a part of the tree.** The depth and the limits are checked again.
+   - **Branch manager leaves.** Approvals go up to the parent manager, then the main admin, then Southern Uniforms.
+   - **Main admin leaves.** The last main admin needs a named successor. Staff can override this, and the hub shows a banner.
+6. **Price changes:**
+   - Each change carries an **effective date** (today or later) and a reason, and is kept in the price history.
+   - Exchanges and order edits use the price stored on the order.
+   - A file as proof is a later option.
+7. **"Restore rules from version N" replaces "Roll back":**
+   - It needs a one-time code.
+   - It lists what it does not restore: prices, roles, allowance amounts and the account tree.
+   - It asks for confirmation to discard draft changes when the draft differs.
+   - It asks again how the allowance terms should apply.
+8. **Allowance changes:**
+   - A change of allowance terms applies once, when its version starts.
+   - A change to an allowance amount (live data) asks "next reset or now", with a reason.
+9. **Lowered ceiling:** permissions are masked when they are read, and roles are never rewritten. The role editor shows "blocked by the ceiling". Adding restore to a ceiling or a role needs a one-time code.
+10. **Precedence:** a table states which switch takes priority over which rule. The builder shows "no effect because…" next to any switch that has no effect.
+11. **Dates:**
+    - There is one start date: the first version's effective date.
+    - The end date is a rule. The G2 job reads it from the live version.
+    - `contracts.ends_on` is retired.
+12. **Hidden or kept:**
+    - `employer_always_pays` is hidden until B4c.
+    - The `products` block type stays registered, because old snapshots hold it.
+13. **User limits:** set in group 2 and shown read-only in group 3.
+14. **Who pays changes:** allowance balances stay, and refunds follow the payer pinned to the order.
+15. **Space reserved in the frames for later work:**
+    - range visibility by job role or branch
+    - a replacement period per allowance group
+    - name embroidery
+    - seasonal dates
+    - cost centre or PO per branch
+    - a notifications block
+    - fixed return-reason types with editable labels
+    - opening allowance accounts for existing people when a group is added to a live contract
+
+## Owner questions (Q1 to Q5)
+1. Does any contract deliver to a person's home address?
+2. Can one client hold two contracts at the same time?
+3. Do clients need invoices or PO numbers split per branch or cost centre?
+4. Do you embroider names, and can a personalised item be returned?
+5. What are your standard payment terms: 14 or 30 days?
 
 ## 8. Build order (one lane, after G2)
 1. Figma frames: group shell, each group screen, block open, drag and drop, review and publish, the live-contract editing state, and the scheduled version banner.
