@@ -90,3 +90,13 @@ it('shows only this contract’s people and hides names from staff without the d
     signedIn(builderStaff(['Create:Membership']));
     peopleEditor($this->a)->assertDontSee('Mia Chen')->assertSee('Names and emails need');
 });
+
+it('keeps a closed staff-details row to one line: no grid gap is reserved around the hidden Edit list input', function () {
+    signedIn(builderStaff());
+    $contract = Contract::factory()->create(['name' => 'Gapless']);
+
+    $html = Livewire::test(ContractEditor::class, ['contract' => $contract->slug])->call('goTo', 'people')->html();
+    $card = substr($html, strpos($html, 'data-test="staff-list-'), 6000);
+
+    expect(substr_count($card, 'fi-sc-has-gap'))->toBe(0);
+});

@@ -29,17 +29,17 @@ function invoicingEditor(Contract $contract): Testable
 it('shows the cycle, recipient and terms with nothing filled in, and the two reserved cards', function () {
     signedIn(builderStaff());
 
-    invoicingEditor($this->a)->assertSee('Invoice schedule and recipient')->assertSeeHtml('data-test="invoice-summary"')
-        ->assertSee('a recipient you have not added')->assertSee('with no payment terms yet')
-        ->assertSeeHtml('data-test="reserved-invoice-grouping"')->assertSeeHtml('data-test="reserved-po-number"')->assertSee('Coming later');
+    invoicingEditor($this->a)->assertSee('Cycle, recipient and payment terms')->assertSee('Billing cycle')->assertSee('Payment terms')->assertSee('Invoice recipient email')->assertSee('Recipient name (optional)')
+        ->assertSee('Required. There is no default; enter the terms agreed with this client.')->assertSee('Back: Returns')->assertSee('Next: Review and publish')
+        ->assertSeeHtml('data-test="reserved-invoice-grouping"')->assertSeeHtml('data-test="reserved-po-number"')->assertSee('Coming later')->assertSee('Per contract')->assertSee('Entered per order');
+    expect(invoicingEditor($this->a)->html())->toContain('disabled')->not->toContain('name="invoice_grouping"');
 });
 
-it('saves the block to the draft, audits it and updates the plain summary line', function () {
+it('saves the block to the draft, audits it ', function () {
     signedIn(builderStaff());
 
     $page = invoicingEditor($this->a)->set('data.invoice_schedule.billing_cycle_days', 30)->assertSet('status.invoice_schedule.state', 'saved')
-        ->set('data.invoice_schedule.recipient_email', 'accounts@bayside.test')->set('data.invoice_schedule.payment_terms_days', 14)
-        ->assertSee('Invoiced every 30 days to accounts@bayside.test, due in 14 days.');
+        ->set('data.invoice_schedule.recipient_email', 'accounts@bayside.test')->set('data.invoice_schedule.payment_terms_days', 14);
 
     $part = ContractPart::query()->where('part', 'invoices')->sole();
     expect($part->blocks[0]['data'])->toMatchArray(['billing_cycle_days' => 30, 'recipient_email' => 'accounts@bayside.test', 'payment_terms_days' => 14])
@@ -51,7 +51,7 @@ it('saves the block to the draft, audits it and updates the plain summary line',
 it('offers no main-contact button while the contact email is empty', function () {
     signedIn(builderStaff());
 
-    expect(invoicingEditor($this->a)->html())->toContain('data-test="invoice-summary"')->not->toContain('data-test="use-main-contact"');
+    expect(invoicingEditor($this->a)->html())->not->toContain('data-test="use-main-contact"');
 });
 
 it('offers the main contact as the recipient when there is one, and fills it on request', function () {

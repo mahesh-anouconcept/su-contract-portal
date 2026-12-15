@@ -15,7 +15,6 @@ use App\ContractEngine\Blocks\ApprovalBlock;
 use App\ContractEngine\Blocks\BlockRegistry;
 use App\ContractEngine\Blocks\ContractProductOptions;
 use App\ContractEngine\Blocks\DecorationBlock;
-use App\ContractEngine\Blocks\InvoiceScheduleBlock;
 use App\ContractEngine\Blocks\StaffDetailsBlock;
 use App\ContractEngine\Blocks\StructureLimitsBlock;
 use App\ContractEngine\Blocks\WhoPaysBlock;
@@ -530,11 +529,11 @@ class ContractEditor extends Page
                     'values' => array_values(array_filter((array) ($this->data['staff_details'][$list] ?? []), 'is_string')),
                 ]),
                 Group::make([$fields[$i]])->extraAttributes(['x-show' => 'open', 'x-cloak' => true]),
-            ])->extraAttributes(['x-data' => '{ open: false }', 'class' => 'gap-0']);
+            ])->gap(false)->extraAttributes(['x-data' => '{ open: false }']);
         }
 
         return [
-            $this->blockCard('people_accounts', 'staff_details', 'heroicon-o-list-bullet', Group::make($rows)->statePath('staff_details')->columnSpanFull()->extraAttributes(['class' => 'gap-0']), summary: fn (): string => $this->staffSummary(), openText: 'Shown on invites, imports and people lists, and used by allowance rules and reports.'),
+            $this->blockCard('people_accounts', 'staff_details', 'heroicon-o-list-bullet', Group::make($rows)->statePath('staff_details')->columnSpanFull()->gap(false), summary: fn (): string => $this->staffSummary(), openText: 'Shown on invites, imports and people lists, and used by allowance rules and reports.'),
             Section::make('Invite or import people')
                 ->description('Add people one by one or from a spreadsheet. Invites wait until the first publish.')
                 ->icon('heroicon-o-user-group')
@@ -641,7 +640,7 @@ class ContractEditor extends Page
     {
         return [
             $this->blockCard('returns', 'returns', 'heroicon-o-arrow-path', Group::make([
-                ...$this->makeLive([TextInput::make('return_days')->label('Return window')->integer()->minValue(0)->maxValue(365)->required()->suffix('days')->helperText('Counted from delivery.')], 'returns', []),
+                ...$this->makeLive([TextInput::make('return_days')->label('Return window')->extraFieldWrapperAttributes(['class' => 'sm:w-1/2'])->integer()->minValue(0)->maxValue(365)->required()->suffix('days')->helperText('Counted from delivery.')], 'returns', []),
                 View::make('filament.staff.editor.return-reasons')->viewData(fn (): array => ['reasons' => array_values(array_filter((array) ($this->data['returns']['reasons'] ?? []), 'is_string'))]),
                 View::make('filament.staff.editor.note')->viewData(['text' => 'On a live contract, a shorter window applies only to new orders. Each order keeps the window it was placed with.']),
                 View::make('filament.staff.editor.plain-note')->viewData(['text' => 'Refund, restock and allowance release happen on the Returns desk.']),
@@ -1034,14 +1033,31 @@ class ContractEditor extends Page
      */
     private function invoicingComponents(): array
     {
+        $fields = app(BlockRegistry::class)->find(ContractPartName::Invoices, 'invoice_schedule')->fields();
+        [$cycle, $name, $email, $terms] = $fields;
+        $cycle->helperText(null);
+        $terms->label('Payment terms')->suffix('days')->placeholder('e.g. 14 days')->helperText(fn (Get $get): ?string => blank($get('payment_terms_days')) ? 'Required. There is no default; enter the terms agreed with this client.' : null);
+        $email->label('Invoice recipient email')->placeholder('accounts@client.com.au')->helperText(null);
+        $name->label('Recipient name (optional)')->placeholder('Accounts payable');
+
         return [
-            View::make('filament.staff.editor.invoice-summary')->viewData(fn (): array => ['text' => $this->invoiceSummary()]),
-            $this->blockCard('invoices', 'invoice_schedule', 'heroicon-o-envelope', Group::make([
-                ...$this->liveFields('invoices', 'invoice_schedule'),
-                View::make('filament.staff.editor.use-main-contact')->viewData(fn (): array => ['email' => $this->mainContactEmail()]),
-            ])),
-            View::make('filament.staff.editor.reserved')->viewData(['title' => 'Invoice grouping', 'text' => 'One invoice per contract, branch or cost centre, or one per person per order.']),
-            View::make('filament.staff.editor.reserved')->viewData(['title' => 'PO number', 'text' => 'Ask for a purchase order number at checkout and print it on the invoice.']),
+            $this->blockCard('invoices', 'invoice_schedule', 'heroicon-o-document-text', Group::make([
+                ...$this->makeLive([$cycle, $terms, $email, $name], 'invoice_schedule', []),
+                View::make('filament.staff.editor.use-main-contact')->viewData(fn (): array => ['email' => $this->mainContactEmail()])->columnSpanFull(),
+                View::make('filament.staff.editor.note')->viewData(['text' => 'Each invoice uses the buyer name, ABN, contact and recipient from the live version when it is made. The billing cycle and payment terms stay as they were when the order was placed.'])->columnSpanFull(),
+            ])->statePath('invoice_schedule')->columnSpanFull()->columns(['default' => 1, 'md' => 2]), openText: 'The billing job invoices dispatched orders on this cycle.', title: 'Cycle, recipient and payment terms'),
+            Section::make('Invoice grouping')
+                ->description('How dispatched lines are split into invoices each cycle.')
+                ->icon('heroicon-o-square-3-stack-3d')->collapsible()
+                ->afterHeader([View::make('filament.staff.editor.coming-badge')])
+                ->schema([View::make('filament.staff.editor.coming-cards')->viewData(['key' => 'invoice-grouping', 'columns' => 2, 'options' => [['Per contract', 'One invoice per cycle.'], ['Per campus or account', 'One invoice per account each cycle.'], ['Per cost centre', 'Uses the cost centre on the person or the account.'], ['Per person, per order', 'Each order is invoiced on its own.']], 'note' => null])])
+                ->id('card-invoice-grouping')->key('card-invoice-grouping'),
+            Section::make('PO number')
+                ->description('Where the purchase order number comes from. It prints on the invoice.')
+                ->icon('heroicon-o-tag')->collapsible()
+                ->afterHeader([View::make('filament.staff.editor.coming-badge')])
+                ->schema([View::make('filament.staff.editor.coming-cards')->viewData(['key' => 'po-number', 'columns' => 3, 'options' => [['Fixed for the contract', 'One PO for every invoice.'], ['Fixed per campus or cost centre', 'Set on each account or cost centre.'], ['Entered per order', 'Uses the checkout field “PO or reference”.']], 'note' => 'The invoice shows the grouping, and the PO for each line or for the whole invoice.'])])
+                ->id('card-po-number')->key('card-po-number'),
         ];
     }
 
@@ -1051,20 +1067,6 @@ class ContractEditor extends Page
         $email = trim((string) ($this->data['client_details']['contact_email'] ?? ''));
 
         return filter_var($email, FILTER_VALIDATE_EMAIL) === false ? null : $email;
-    }
-
-    /** "Invoiced every 30 days to accounts@example.com, due in 14 days." from what is typed now. */
-    private function invoiceSummary(): string
-    {
-        $data = (array) ($this->data['invoice_schedule'] ?? []);
-        $cycle = (int) ($data['billing_cycle_days'] ?? 0);
-        $email = trim((string) ($data['recipient_email'] ?? ''));
-        $terms = $data['payment_terms_days'] ?? null;
-        $terms = $terms === null || $terms === '' ? null : (int) $terms;
-
-        return 'Invoiced '.(isset(InvoiceScheduleBlock::CYCLES[$cycle]) ? 'every '.$cycle.' days' : 'on a cycle you have not set')
-            .' to '.($email === '' ? 'a recipient you have not added' : $email)
-            .', '.($terms === null ? 'with no payment terms yet' : ($terms === 0 ? 'due on receipt' : 'due in '.$terms.' day'.($terms === 1 ? '' : 's'))).'.';
     }
 
     /** Fills the invoice recipient with the main contact's email (the person confirms it by choosing; it starts empty). */
