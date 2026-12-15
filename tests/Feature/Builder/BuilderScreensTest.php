@@ -339,6 +339,25 @@ describe('check and publish', function () {
             ->assertMountedActionModalDontSee('Starts on');
     });
 
+    it('warns, with the start date, that publishing reopens an ended contract, and says nothing for a live one', function () {
+        $by = builderStaff();
+        signedIn($by);
+        app(ContractContext::class)->set($this->a);
+        completeContract($by);
+        app(ContractContext::class)->set($this->a);
+        clientMember(Account::factory()->create(['name' => 'Head office']), null, mainAdmin: true);
+        contractProduct();
+        $on = now('Australia/Sydney')->addDays(3);
+
+        builderPage($this->a)->mountAction('publish')->setActionData(['effective_on' => $on->toDateString(), 'allowance_mode' => 'next_reset'])
+            ->assertMountedActionModalDontSee('This contract has ended');
+
+        Contract::query()->findOrFail($this->a->id)->forceFill(['status' => ContractStatus::Ended, 'ended_at' => now()->subDay(), 'ended_reason' => 'date'])->save();
+
+        builderPage($this->a)->mountAction('publish')->setActionData(['effective_on' => $on->toDateString(), 'allowance_mode' => 'next_reset'])
+            ->assertMountedActionModalSee('This contract has ended. Publishing reopens sign-in and ordering from '.$on->format('d/m/Y').'.');
+    });
+
     it('publishes from the modal once every part is complete, and says who can sign in', function () {
         $by = builderStaff();
         signedIn($by);

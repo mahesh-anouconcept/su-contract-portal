@@ -121,6 +121,21 @@ final class ContractLifecycle
     }
 
     /**
+     * Would a version with this end date, starting on this Sydney date (Y-m-d), reopen this Ended contract?
+     * Publishing or rolling back after it ended always creates a version newer than `ended_at`, so only the end date decides.
+     */
+    public function reopens(Contract $contract, ?string $newEnd, string $effectiveOn): bool
+    {
+        return $contract->status === ContractStatus::Ended && ($newEnd === null || $newEnd >= $effectiveOn);
+    }
+
+    /** Reopening a contract that staff ended with "End now" needs the end permission and a fresh code; one that ended by its date does not. */
+    public function reopenNeedsEndCode(Contract $contract): bool
+    {
+        return $contract->status === ContractStatus::Ended && $contract->ended_reason === self::ENDED_BY_STAFF;
+    }
+
+    /**
      * Sets the status on a locked contract and keeps `ended_at` and `ended_reason` in step: set when it becomes Ended,
      * cleared when it leaves Ended. The caller saves (one save, one audit entry).
      */
@@ -203,12 +218,17 @@ final class ContractLifecycle
         $cancelled = 0;
 
         foreach (OrderDetail::query()->whereIn('state', self::OPEN_ORDER_STATES)->orderBy('order_id')->pluck('order_id') as $orderId) {
-            $cancelled += DB::transaction(function () use ($orderId): int {
-                $locked = $this->states->lock((int) $orderId);
+            // One order that fails to leave must not stop the others: report it and carry on.
+            try {
+                $cancelled += DB::transaction(function () use ($orderId): int {
+                    $locked = $this->states->lock((int) $orderId);
 
-                return in_array($locked->state, self::OPEN_ORDER_STATES, true)
-                    && $this->exits->leave($locked, OrderState::Cancelled, OrderActor::system('contract ended'), 'The contract ended') ? 1 : 0;
-            });
+                    return in_array($locked->state, self::OPEN_ORDER_STATES, true)
+                        && $this->exits->leave($locked, OrderState::Cancelled, OrderActor::system('contract ended'), 'The contract ended') ? 1 : 0;
+                });
+            } catch (Throwable $e) {
+                report($e);
+            }
         }
 
         return $cancelled;

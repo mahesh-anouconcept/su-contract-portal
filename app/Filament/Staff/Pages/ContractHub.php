@@ -325,7 +325,7 @@ class ContractHub extends Page implements HasTable
             ->visible(fn (): bool => in_array($this->contract()->status, [ContractStatus::Live, ContractStatus::Ending], true))
             ->requiresConfirmation()
             ->modalHeading('Suspend ordering for this contract?')
-            ->modalDescription('People can still sign in and see their orders, invoices and returns, but nobody can place an order until you resume. Orders already placed carry on.')
+            ->modalDescription('Ordering is paused. Orders waiting for approval can’t be approved while paused and may expire. Delivery, invoicing and returns of approved orders carry on.')
             ->action(fn () => $this->changeLifecycle(fn () => app(ContractLifecycle::class)->suspend($this->staff()), 'Ordering suspended'));
     }
 
@@ -371,7 +371,7 @@ class ContractHub extends Page implements HasTable
             ->authorize(fn (): bool => self::permits(ContractLifecycle::END_PERMISSION) && ContractBuilder::canAccess())
             ->visible(fn (): bool => in_array($this->contract()->status, [ContractStatus::Live, ContractStatus::Ending, ContractStatus::Suspended], true))
             ->modalHeading('End on a later date')
-            ->modalDescription('Change the end date in the contract rules and publish.')
+            ->modalDescription('To end on a later date, or to extend, change the end date in the contract rules and publish.')
             ->modalSubmitActionLabel('Open the contract rules')
             ->action(fn () => $this->redirect(ContractBuilder::getUrl(['contract' => $this->contract()->slug, 'tab' => 'basic_info'])));
     }
@@ -394,16 +394,16 @@ class ContractHub extends Page implements HasTable
             ->authorize(fn (): bool => self::permits(ContractVersions::ROLL_BACK_PERMISSION) && self::permits(ContractVersions::PUBLISH_PERMISSION))
             ->requiresConfirmation()
             ->modalHeading(fn (array $arguments): string => 'Roll back to version '.$this->versionFor($arguments)->number.'?')
-            ->modalDescription('This publishes a copy of that version as a new version, starting today. Older versions and existing orders are not changed. Held invitations are sent, as a normal publish sends them.')
+            ->modalDescription(fn (array $arguments): string => ($this->rollBackReopens($arguments) ? 'This contract has ended. Rolling back reopens sign-in and ordering from '.now(TimeWindows::ZONE)->format('d/m/Y').'. ' : '').'This publishes a copy of that version as a new version, starting today. Older versions and existing orders are not changed. Held invitations are sent, as a normal publish sends them.')
             ->schema(fn (array $arguments): array => [
                 Textarea::make('reason')->label('Reason')->required()->maxLength(500)->rows(3),
                 // A version that ends the contract sooner than the newest one needs a fresh code, as a publish does (G2).
-                Outcome::codeField(fn (): bool => $this->rollBackMovesEndEarlier($arguments)),
+                Outcome::codeField(fn (): bool => $this->rollBackNeedsCode($arguments)),
             ])
             ->action(function (array $arguments, array $data): void {
                 $version = $this->versionFor($arguments);
 
-                if ($this->rollBackMovesEndEarlier($arguments) && ! Outcome::confirmCode(ContractLifecycle::END_STEP_UP, RecycleBin::target($this->openContract()), $data['code'] ?? null)) {
+                if ($this->rollBackNeedsCode($arguments) && ! Outcome::confirmCode(ContractLifecycle::END_STEP_UP, RecycleBin::target($this->openContract()), $data['code'] ?? null)) {
                     return;
                 }
 
@@ -412,6 +412,26 @@ class ContractHub extends Page implements HasTable
                     'Rolled back: a new version is live from today',
                 );
             });
+    }
+
+    /**
+     * Would rolling back to this version (starting today) bring an Ended contract back?
+     *
+     * @param  array<string, mixed>  $arguments
+     */
+    private function rollBackReopens(array $arguments): bool
+    {
+        return app(ContractLifecycle::class)->reopens($this->openContract(), ContractDates::endsIn($this->versionFor($arguments)->snapshot ?? []), now(TimeWindows::ZONE)->format('Y-m-d'));
+    }
+
+    /**
+     * The roll back needs a code when it ends the contract sooner, or reopens one that staff ended.
+     *
+     * @param  array<string, mixed>  $arguments
+     */
+    private function rollBackNeedsCode(array $arguments): bool
+    {
+        return $this->rollBackMovesEndEarlier($arguments) || ($this->rollBackReopens($arguments) && app(ContractLifecycle::class)->reopenNeedsEndCode($this->openContract()));
     }
 
     /**

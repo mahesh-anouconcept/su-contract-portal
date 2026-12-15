@@ -4,6 +4,7 @@ use App\Auth\StepUp;
 use App\Enums\ContractStatus;
 use App\Jobs\BillContract;
 use App\Models\Contract;
+use App\Models\Invoice;
 use App\Restore\RecycleBin;
 use App\Restore\RestoreRefused;
 use App\Support\ContractContext;
@@ -71,8 +72,7 @@ describe('archive', function () {
         expect(fn () => app(RecycleBin::class)->archiveContract($contract, $this->admin))->toThrow(RestoreRefused::class, 'not invoiced');
         expect(Contract::query()->findOrFail($contract->id)->status)->toBe(ContractStatus::Live);
 
-        inContract($contract, fn () => runBilling());
-        app(ContractContext::class)->clear();
+        lifecycleBillAndClear($contract);
 
         lifecycleArchiveCode($contract, 2);
         app(RecycleBin::class)->archiveContract($contract, $this->admin);
@@ -96,6 +96,25 @@ describe('archive', function () {
         expect(Contract::query()->findOrFail($contract->id)->status)->toBe(ContractStatus::Archived);
     });
 
+    it('is refused while a draft invoice is unsent, then allowed once it is sent', function () {
+        $w = invoiceWorld();
+        $contract = $w['contract'];
+        $draft = draftFor($w);
+        app(ContractContext::class)->clear();
+
+        lifecycleArchiveCode($contract, 1);
+        expect(fn () => app(RecycleBin::class)->archiveContract($contract, $this->admin))->toThrow(RestoreRefused::class, 'Send or discard its draft invoices first.');
+        expect(Contract::query()->findOrFail($contract->id)->status)->toBe(ContractStatus::Live);
+
+        inContract($contract, fn () => asStaffSend($draft));
+        $this->actingAs($this->admin, 'staff');
+        app(ContractContext::class)->clear();
+
+        lifecycleArchiveCode($contract, 2);
+        app(RecycleBin::class)->archiveContract($contract, $this->admin);
+        expect(Contract::query()->findOrFail($contract->id)->status)->toBe(ContractStatus::Archived);
+    });
+
     it('looks only at its own contract: another contract’s open order does not block', function () {
         $w = invoiceWorld();
         inContract($w['contract'], fn () => setLine(lineIdOf($w['orderId']), ['shipped' => 1]));
@@ -113,8 +132,12 @@ describe('archive', function () {
     });
 });
 
+/** Bills the contract and sends every draft invoice, since an unsent draft blocks the archive. */
 function lifecycleBillAndClear(Contract $contract): void
 {
-    inContract($contract, fn () => runBilling());
+    inContract($contract, function () {
+        runBilling();
+        invoicesNow()->each(fn (Invoice $invoice) => $invoice->isDraft() && asStaffSend($invoice));
+    });
     app(ContractContext::class)->clear();
 }

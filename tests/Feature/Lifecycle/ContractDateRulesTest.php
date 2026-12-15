@@ -1,5 +1,6 @@
 <?php
 
+use App\ContractEngine\ContractLifecycle;
 use App\ContractEngine\ContractParts;
 use App\ContractEngine\ContractPublisher;
 use App\ContractEngine\ContractRulesRefused;
@@ -38,6 +39,14 @@ beforeEach(function () {
     $this->base = inContract($this->c, fn () => ContractVersion::query()->max('number'));
     $this->newest = fn () => inContract($this->c, fn () => ContractVersion::query()->max('number'));
 });
+
+/** Ends the contract the way staff do, then moves the clock on so a new version is newer than the end. */
+function lifecycleEndByStaff(Contract $contract): void
+{
+    lifecycleEndNow($contract);
+    test()->travel(5)->seconds();
+    expect(lifecycleStatusOf($contract))->toBe('ended');
+}
 
 describe('the end date of a new version', function () {
     it('can’t be before the day the version starts, in Sydney time', function () {
@@ -137,6 +146,43 @@ describe('roll back', function () {
 
         Contract::query()->findOrFail($this->c->id)->forceFill(['status' => ContractStatus::Archived])->save();
         expect(fn () => inContract($this->c, fn () => app(ContractPublisher::class)->rollBack($second, now('Australia/Sydney')->toDateString(), $staff)))->toThrow(ContractRulesRefused::class, 'archived');
+    });
+});
+
+describe('reopening an ended contract', function () {
+    it('needs End:Contract and a fresh code to publish a later end date after staff ended the contract', function () {
+        lifecycleEndByStaff($this->c);
+
+        expect(fn () => lifecyclePublishAs($this->c, '2028-06-30', [], withCode: false))->toThrow(AuthorizationException::class, 'ended by staff')
+            ->and(fn () => lifecyclePublishAs($this->c, '2028-06-30', ['End:Contract'], withCode: false))->toThrow(ContractRulesRefused::class, 'ended by staff')
+            ->and(lifecycleStatusOf($this->c))->toBe('ended');
+
+        expect(lifecyclePublishAs($this->c, '2028-06-30', ['End:Contract'])->number)->toBe($this->base + 1)
+            ->and(lifecycleStatusOf($this->c))->toBe('live');
+    });
+
+    it('needs the same for a roll back that reopens a contract staff ended', function () {
+        lifecycleEndByStaff($this->c);
+        $old = inContract($this->c, fn () => ContractVersion::query()->where('number', $this->base)->firstOrFail());
+        $today = now('Australia/Sydney')->toDateString();
+        $rollBack = fn ($staff) => inContract($this->c, fn () => app(ContractPublisher::class)->rollBack($old, $today, $staff));
+
+        expect(fn () => $rollBack(signedIn(staffWith(['Publish:Contract', 'RollBack:Contract', 'ViewAny:Contract']))))->toThrow(AuthorizationException::class, 'ended by staff');
+        $holder = signedIn(staffWith(['Publish:Contract', 'RollBack:Contract', 'ViewAny:Contract', 'End:Contract']));
+        expect(fn () => $rollBack($holder))->toThrow(ContractRulesRefused::class, 'ended by staff')
+            ->and(lifecycleStatusOf($this->c))->toBe('ended');
+
+        lifecycleConfirmEndCode($holder, $this->c);
+        $rollBack($holder);
+        expect(lifecycleStatusOf($this->c))->toBe('live');
+    });
+
+    it('needs only Publish:Contract when the contract ended because its date passed', function () {
+        Contract::query()->findOrFail($this->c->id)->forceFill(['status' => ContractStatus::Ended, 'ended_at' => now(), 'ended_reason' => ContractLifecycle::ENDED_BY_DATE])->save();
+        $this->travel(5)->seconds();
+
+        expect(lifecyclePublishAs($this->c, '2028-06-30', [], withCode: false)->number)->toBe($this->base + 1)
+            ->and(lifecycleStatusOf($this->c))->toBe('live');
     });
 });
 

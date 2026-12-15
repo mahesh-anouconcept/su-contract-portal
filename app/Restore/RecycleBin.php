@@ -17,6 +17,7 @@ use App\Models\Account;
 use App\Models\ClientRole;
 use App\Models\Contract;
 use App\Models\Contracts\ContractOwned;
+use App\Models\Invoice;
 use App\Models\Membership;
 use App\Models\OrderDetail;
 use App\Models\PersonAddress;
@@ -247,7 +248,7 @@ final class RecycleBin
 
     /**
      * Task G2: archiving hides a contract and stops its billing, so it is refused while orders are still on
-     * their way or delivered orders are not yet billed. End the contract, let the orders finish, bill, then archive.
+     * their way, delivered orders are not yet billed or a draft invoice is unsent. End the contract, let the orders finish, bill, then archive.
      */
     private function assertNothingStranded(Contract $contract): void
     {
@@ -261,6 +262,10 @@ final class RecycleBin
 
             if (app(Billables::class)->hasUnbilled()) {
                 throw new RestoreRefused('This contract has delivered orders that are not invoiced yet. Run the invoices first.');
+            }
+
+            if (Invoice::query()->where('status', Invoice::DRAFT)->exists()) {
+                throw new RestoreRefused('Send or discard its draft invoices first.');
             }
         });
     }

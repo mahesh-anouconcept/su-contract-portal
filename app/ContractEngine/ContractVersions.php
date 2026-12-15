@@ -114,7 +114,7 @@ final class ContractVersions
      * A publish or roll back can end a contract by moving its end date, so the date is checked here, for both:
      * it can't be before the day the version starts (Sydney). Moving it earlier than the newest version's (or setting
      * one where there was none) needs the End:Contract permission AND a fresh one-time code for `END_STEP_UP`, exactly
-     * as "End now" does: a permission alone is not enough.
+     * as "End now" does: a permission alone is not enough. Reopening a contract that staff ended with "End now" needs the same permission and code.
      *
      * @param  array<mixed>  $snapshot
      * @param  string  $effectiveOn  a Sydney date (Y-m-d)
@@ -126,26 +126,27 @@ final class ContractVersions
     {
         $new = ContractDates::endsIn($snapshot);
 
-        if ($new === null) {
-            return;
-        }
-
-        if ($new < $effectiveOn) {
+        if ($new !== null && $new < $effectiveOn) {
             throw new ContractRulesRefused('The end date can’t be before the day this version starts.');
         }
 
-        if (! $this->endMovesEarlier($new)) {
+        $lifecycle = app(ContractLifecycle::class);
+        $reopensStaffEnded = $lifecycle->reopens($contract, $new, $effectiveOn) && $lifecycle->reopenNeedsEndCode($contract);
+
+        if (! $reopensStaffEnded && ($new === null || ! $this->endMovesEarlier($new))) {
             return;
         }
 
         try {
             StaffActor::require($by, ContractLifecycle::END_PERMISSION);
         } catch (AuthorizationException) {
-            throw new AuthorizationException('Moving the end date earlier can end the contract, so it needs the permission to end a contract.');
+            throw new AuthorizationException($reopensStaffEnded ? 'This contract was ended by staff, so reopening it needs the permission to end a contract.' : 'Moving the end date earlier can end the contract, so it needs the permission to end a contract.');
         }
 
         if (! app(StepUp::class)->consume(StaffRoles::GUARD, ContractLifecycle::END_STEP_UP, RecycleBin::target($contract))) {
-            throw new ContractRulesRefused('Moving the end date earlier can end the contract, so enter a fresh code from your authenticator app. A code works once, for one contract.');
+            throw new ContractRulesRefused($reopensStaffEnded
+                ? 'This contract was ended by staff, so reopening it needs a fresh code from your authenticator app. A code works once, for one contract.'
+                : 'Moving the end date earlier can end the contract, so enter a fresh code from your authenticator app. A code works once, for one contract.');
         }
     }
 

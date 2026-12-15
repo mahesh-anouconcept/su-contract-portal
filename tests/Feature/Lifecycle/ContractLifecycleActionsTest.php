@@ -52,6 +52,14 @@ describe('suspend and resume', function () {
         expect(lifecycleStatus($this->a))->toBe(ContractStatus::Live);
     });
 
+    it('tells staff in the dialog that approvals are paused and may expire', function () {
+        signedIn(staffWith([...LIFECYCLE_VIEW, 'Suspend:Contract']));
+
+        lifecycleHub($this->a)->mountAction('suspendContract')
+            ->assertMountedActionModalSee('Orders waiting for approval can’t be approved while paused and may expire.')
+            ->assertMountedActionModalSee('Delivery, invoicing and returns of approved orders carry on.');
+    });
+
     it('resumes straight to Ending when the end date is near, and to Ended when it has passed', function () {
         lifecycleSetDates($this->a, '2026-12-20');
         Contract::query()->findOrFail($this->a->id)->forceFill(['status' => ContractStatus::Suspended])->save();

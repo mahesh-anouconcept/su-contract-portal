@@ -1,14 +1,17 @@
 <?php
 
 use App\Enums\ContractStatus;
+use App\Enums\OrderState;
 use App\Models\AllowanceEntry;
 use App\Models\Contract;
+use App\Models\OrderDetail;
 use App\Orders\Checkout;
 use App\Orders\OrderApprovals;
 use App\Orders\OrderingWindow;
 use App\Orders\OrderRefused;
 use App\Support\ContractContext;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Str;
 
 /*
@@ -42,6 +45,24 @@ it('gives the stock and the allowance back once when "End now" cancels an open o
         ->and($releasedAtEnd)->toBe($reserved)
         ->and(AllowanceEntry::query()->where('type', 'release')->count())->toBe($releasedAtEnd)
         ->and(lifecycleStatusOf($this->w['contract']))->toBe('ended');
+});
+
+it('keeps cancelling the other open orders when one order fails to leave, and reports the failure', function () {
+    Exceptions::fake();
+    $first = placeShopOrder($this->person, $this->person, $this->w['tops'], 1);
+    $second = placeShopOrder($this->person, $this->person, $this->w['tops'], 1);
+    OrderDetail::saving(function (OrderDetail $order) use ($first): void {
+        if ($order->order_id === $first->order_id && $order->isDirty('state')) {
+            throw new RuntimeException('forced failure for one order');
+        }
+    });
+
+    expect(lifecycleEndNow($this->w['contract']))->toBe(1)
+        ->and(lifecycleStatusOf($this->w['contract']))->toBe('ended');
+    Exceptions::assertReported(fn (RuntimeException $e): bool => $e->getMessage() === 'forced failure for one order');
+
+    expect(OrderDetail::query()->where('order_id', $second->order_id)->value('state'))->toBe(OrderState::Cancelled)
+        ->and(OrderDetail::query()->where('order_id', $first->order_id)->value('state'))->toBe(OrderState::AwaitingApproval);
 });
 
 it('refuses an order placed after "End now", even when the request still holds a copy that says Live', function () {
