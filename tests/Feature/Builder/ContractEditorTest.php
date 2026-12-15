@@ -85,7 +85,7 @@ describe('the shell', function () {
     });
 
     it('opens at the group in the address, falls back from a bad one and remembers the last group', function () {
-        editorFor($this->a, ['group' => 'accounts'])->assertSet('group', 'accounts')->assertSee('This group moves into this page in the next step. Until then, edit it in the current editor. Your changes show here.');
+        editorFor($this->a, ['group' => 'people'])->assertSet('group', 'people')->assertSee('This group moves into this page in the next step. Until then, edit it in the current editor. Your changes show here.');
         session()->forget("contract-editor.group.{$this->a->id}");
         editorFor($this->a, ['group' => 'nonsense'])->assertSet('group', 'client');
 

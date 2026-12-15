@@ -252,38 +252,37 @@ describe('the accounts page', function () {
     it('shows only the chosen contract’s accounts and is limited to granted contracts', function () {
         signedIn(limitedStaff([TREE_VIEW], [$this->a]));
 
-        onAccountsPage($this->a)->assertCanSeeTableRecords([$this->eastA, $this->storeA])->assertCanNotSeeTableRecords([$this->eastB, $this->headB]);
+        onAccountsPage($this->a)->assertSeeHtml('data-test="accounts-tree"')->assertSee('East')->assertSee('Store 1')->assertDontSee('East B');
         Livewire::withQueryParams(['contract' => $this->b->slug])->test(AccountsPage::class)->assertNotFound();
     });
 
-    it('adds, renames, moves and deactivates through the buttons', function () {
+    it('adds, renames, moves and deactivates in the tree rows', function () {
         signedIn(staffWith([TREE_VIEW, TREE_ADD, TREE_EDIT]));
 
-        onAccountsPage($this->a)->callTableAction('move', $this->eastA, ['parent_id' => $this->storeA->id])->assertHasErrors(['mountedActions.0.data.parent_id']);
+        onAccountsPage($this->a)->call('moveAccountInline', $this->eastA->id, $this->storeA->id)->assertNotified('Not changed');
 
         onAccountsPage($this->a)
-            ->callAction('addBranch', ['name' => 'West', 'parent_id' => $this->headA->id])->assertHasNoActionErrors()->assertNotified('Branch added')
-            ->callTableAction('rename', $this->eastA, ['name' => 'East coast'])->assertNotified('Account renamed')
-            ->callTableAction('move', $this->storeA, ['parent_id' => $this->headA->id])->assertNotified('Account moved');
+            ->set('newAccountName', 'West')->call('addAccountInline')->assertNotified('Branch added')
+            ->call('renameAccountInline', $this->eastA->id, 'East coast')->assertNotified('Account renamed')
+            ->call('moveAccountInline', $this->storeA->id, $this->headA->id)->assertNotified('Account moved');
 
-        onAccountsPage($this->a)->callTableAction('deactivate', $this->storeA)->assertNotified('Account deactivated');
+        onAccountsPage($this->a)->call('deactivateAccountInline', $this->storeA->id)->assertNotified('Account deactivated');
 
         inContract($this->a, fn () => expect(Account::query()->where('name', 'West')->exists())->toBeTrue()
             ->and(Account::query()->findOrFail($this->eastA->id)->name)->toBe('East coast')
             ->and(Account::query()->whereKey($this->storeA->id)->exists())->toBeFalse());
     });
 
-    it('refuses each button without its permission, and another contract’s account by id', function () {
+    it('refuses each change without its permission, and another contract’s account by id', function () {
         signedIn(staffWith([TREE_VIEW]));
-        Livewire::withQueryParams(['contract' => $this->a->slug]);
-        assertHeaderActionRefused(AccountsPage::class, 'addBranch', ['name' => 'X', 'parent_id' => $this->headA->id]);
-        assertTableActionRefused(AccountsPage::class, 'rename', $this->eastA, ['name' => 'X']);
-        assertTableActionRefused(AccountsPage::class, 'move', $this->storeA, ['parent_id' => $this->headA->id]);
-        assertTableActionRefused(AccountsPage::class, 'deactivate', $this->storeA);
+        onAccountsPage($this->a)->set('newAccountName', 'X')->call('addAccountInline')->assertForbidden();
+        onAccountsPage($this->a)->call('renameAccountInline', $this->eastA->id, 'X')->assertForbidden();
+        onAccountsPage($this->a)->call('moveAccountInline', $this->storeA->id, $this->headA->id)->assertForbidden();
+        onAccountsPage($this->a)->call('deactivateAccountInline', $this->storeA->id)->assertForbidden();
 
         signedIn(staffWith([TREE_VIEW, TREE_ADD, TREE_EDIT]));
-        assertTableActionRefused(AccountsPage::class, 'rename', $this->eastB, ['name' => 'X']);
-        assertTableActionRefused(AccountsPage::class, 'deactivate', $this->eastB);
+        onAccountsPage($this->a)->call('renameAccountInline', $this->eastB->id, 'X')->assertNotified('Not changed');
+        onAccountsPage($this->a)->call('deactivateAccountInline', $this->eastB->id)->assertNotified('Not changed');
 
         inContract($this->a, fn () => expect(Account::query()->count())->toBe(3)->and(Account::query()->findOrFail($this->eastA->id)->name)->toBe('East'));
         inContract($this->b, fn () => expect(Account::query()->findOrFail($this->eastB->id)->name)->toBe('East B'));
@@ -330,7 +329,7 @@ it('lists a new account as a choice when inviting', function () {
     signedIn(staffWith([TREE_VIEW, TREE_ADD, 'Create:Membership']));
 
     onAccountsPage($this->a)
-        ->callAction('addBranch', ['name' => 'Fresh site', 'parent_id' => $this->eastA->id])
+        ->set('newAccountName', 'Fresh site')->set('newAccountParent', $this->eastA->id)->call('addAccountInline')
         ->mountAction('inviteMainAdmin')
         ->assertSchemaComponentExists('account_id', 'mountedActionSchema0', fn ($select) => collect($select->getOptions())->contains('Head office › East › Fresh site'));
 });

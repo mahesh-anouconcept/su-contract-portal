@@ -36,6 +36,47 @@ use Lunar\Admin\Models\Staff;
  */
 trait ManagesContractAccounts
 {
+    /** The name typed in the inline "Add an account" row of the tree. */
+    public string $newAccountName = '';
+
+    /** The account the inline row adds under; the head office when empty. */
+    public ?int $newAccountParent = null;
+
+    /** The inline "Add an account" row: a new branch, saved at once through AccountTree (permission and contract checked again there). */
+    public function addAccountInline(): void
+    {
+        abort_unless(self::permits(AccountTree::CREATE_PERMISSION), 403);
+        $this->enterContract();
+        $parent = $this->newAccountParent ?? app(AccountTree::class)->headOffice()?->getKey();
+        abort_if($parent === null, 404);
+
+        if (Outcome::run(fn () => app(AccountTree::class)->addBranch((int) $parent, $this->newAccountName, $this->staff()), 'Branch added')) {
+            $this->newAccountName = '';
+            $this->newAccountParent = null;
+        }
+    }
+
+    public function renameAccountInline(int $accountId, string $name): void
+    {
+        abort_unless(self::permits(AccountTree::UPDATE_PERMISSION), 403);
+        $this->enterContract();
+        Outcome::run(fn () => app(AccountTree::class)->rename($accountId, $name, $this->staff()), 'Account renamed');
+    }
+
+    public function moveAccountInline(int $accountId, int $parentId): void
+    {
+        abort_unless(self::permits(AccountTree::UPDATE_PERMISSION), 403);
+        $this->enterContract();
+        Outcome::run(fn () => app(AccountTree::class)->move($accountId, $parentId, $this->staff()), 'Account moved');
+    }
+
+    public function deactivateAccountInline(int $accountId): void
+    {
+        abort_unless(self::permits(AccountTree::UPDATE_PERMISSION), 403);
+        $this->enterContract();
+        Outcome::run(fn () => app(AccountTree::class)->deactivate($accountId, $this->staff()), 'Account deactivated');
+    }
+
     protected function heldOrSent(): string
     {
         return app(ClientInvitations::class)->holdsInvitations() ? 'Invitation saved. It is held until you publish.' : 'Invitation sent';

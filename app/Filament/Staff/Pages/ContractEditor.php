@@ -2,6 +2,8 @@
 
 namespace App\Filament\Staff\Pages;
 
+use App\Auth\ClientInvitations;
+use App\Auth\ClientPermissions;
 use App\Auth\PanelAccess;
 use App\Auth\StaffContracts;
 use App\Branding\ContractBrand;
@@ -9,6 +11,7 @@ use App\Branding\ContractBranding;
 use App\Branding\SignInBrand;
 use App\ContractEngine\Blocks\BlockRegistry;
 use App\ContractEngine\Blocks\InvoiceScheduleBlock;
+use App\ContractEngine\Blocks\StructureLimitsBlock;
 use App\ContractEngine\ContractBlockChanged;
 use App\ContractEngine\ContractGroups;
 use App\ContractEngine\ContractLabel;
@@ -24,12 +27,15 @@ use App\Enums\ContractPartName;
 use App\Enums\ContractStatus;
 use App\Filament\Outcome;
 use App\Filament\Staff\Navigation\SidebarExtras;
+use App\Filament\Staff\Pages\Concerns\ManagesContractAccounts;
 use App\Filament\Staff\Pages\Concerns\PublishesContract;
 use App\Filament\Staff\Support\BlockSummary;
 use App\Filament\Staff\Support\ContractArea;
+use App\Models\ClientRole;
 use App\Models\Contract;
 use App\Models\ContractPart;
 use App\Models\ContractVersion;
+use App\Models\Membership;
 use App\Support\ContractContext;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -77,6 +83,7 @@ use Lunar\Admin\Models\Staff;
  */
 class ContractEditor extends Page
 {
+    use ManagesContractAccounts;
     use PublishesContract;
 
     /** The newest version number Review and publish saw when it opened (a publish after a newer version is refused). */
@@ -88,10 +95,13 @@ class ContractEditor extends Page
     public const REVIEW = 'review';
 
     /** The groups whose blocks are edited on this page. The others show a summary and a link to the current editor. */
-    private const EDITABLE = [ContractGroup::Client, ContractGroup::Invoicing];
+    private const EDITABLE = [ContractGroup::Client, ContractGroup::Accounts, ContractGroup::Invoicing];
 
     #[Locked]
     public int $contractId = 0;
+
+    /** The account chosen in the Accounts group's tree. */
+    public ?int $selected = null;
 
     #[Url(as: 'group')]
     public string $group = 'client';
@@ -149,6 +159,17 @@ class ContractEditor extends Page
     public static function permits(string $permission): bool
     {
         return PanelAccess::staffCan($permission);
+    }
+
+    public static function canSeePeople(): bool
+    {
+        return PeopleDirectory::canAccess();
+    }
+
+    /** The "Import people" button of the accounts tree opens this action. */
+    public function importPeopleAction(): Action
+    {
+        return $this->importAction();
     }
 
     public function mount(string $contract): void
@@ -390,11 +411,71 @@ class ContractEditor extends Page
             return $this->brandingComponents();
         }
 
+        if ($group === ContractGroup::Accounts) {
+            return $this->accountsComponents();
+        }
+
         if ($group === ContractGroup::Invoicing) {
             return $this->invoicingComponents();
         }
 
         return [View::make('filament.staff.editor.summary')->viewData(fn (): array => $this->summaryView($group))];
+    }
+
+    /**
+     * Group 2, as Figma B-04: the accounts tree (live data, applies now), Levels and limits and the Access ceiling (rule blocks
+     * that autosave to the draft) and the client roles (live data, read here; the client's main admin builds them).
+     *
+     * @return list<Section|View>
+     */
+    private function accountsComponents(): array
+    {
+        return [
+            Section::make('Accounts tree')
+                ->description('Click an account to see its switches. Add, rename, move and deactivate in the row.')
+                ->icon('heroicon-o-share')
+                ->collapsible()
+                ->afterHeader([View::make('filament.staff.editor.accounts-actions')->viewData(fn (): array => ['canInvite' => self::permits(ClientInvitations::STAFF_PERMISSION)])])
+                ->schema([View::make('filament.staff.accounts-tree')->viewData(fn (): array => $this->accountsView())])
+                ->id('card-accounts-tree')->key('card-accounts-tree'),
+            $this->blockCard('people_accounts', 'structure_limits', 'heroicon-o-square-3-stack-3d', Group::make($this->liveFields('people_accounts', 'structure_limits')), summary: fn (): string => $this->limitsSummary(), openText: 'How deep the tree may go, and how many branches and people it may hold.'),
+            $this->blockCard('client_access', 'access_ceiling', 'heroicon-o-shield-check', Group::make($this->liveFields('client_access', 'access_ceiling')), summary: fn (): string => 'Clients can: '.count((array) ($this->data['access_ceiling']['permissions'] ?? [])).' of '.count(ClientPermissions::all()).' permissions', openText: 'The most any client role may do. Client admins can never give more.'),
+            Section::make('Client roles')
+                ->description('What each kind of client user may do, inside the access ceiling.')
+                ->icon('heroicon-o-users')
+                ->collapsible()
+                ->afterHeader([View::make('filament.staff.editor.applies-now')])
+                ->schema([View::make('filament.staff.editor.client-roles')->viewData(fn (): array => $this->rolesView())])
+                ->id('card-client-roles')->key('card-client-roles'),
+        ];
+    }
+
+    private function limitsSummary(): string
+    {
+        $limits = (array) ($this->data['structure_limits'] ?? []);
+        $levels = (int) ($limits['levels'] ?? StructureLimitsBlock::MAX_LEVELS);
+        $names = array_slice((array) ($limits['level_names'] ?? StructureLimitsBlock::DEFAULT_NAMES), 0, $levels);
+
+        return collect([
+            $levels.' levels: '.implode(', ', $names),
+            ($limits['max_branches'] ?? null) === null ? 'no branch limit' : 'up to '.$limits['max_branches'].' branches',
+            ($limits['max_users'] ?? null) === null ? 'no user limit' : 'up to '.$limits['max_users'].' users',
+        ])->implode(' · ');
+    }
+
+    /** @return array<string, mixed> every client role of the contract, with how many people hold it and what it may do. */
+    private function rolesView(): array
+    {
+        $ceiling = (array) ($this->data['access_ceiling']['permissions'] ?? []);
+        $held = Membership::query()->whereNull('left_on')->whereNull('deactivated_at')->pluck('client_role_id')->countBy();
+        $roles = ClientRole::query()->where('level', '<', ClientRole::MAIN_ADMIN_LEVEL)->orderByDesc('level')->get()->map(fn (ClientRole $role): array => [
+            'name' => $role->name,
+            'people' => (int) ($held[$role->id] ?? 0),
+            'can' => collect((array) $role->permissions)->map(fn (string $permission): string => ClientPermissions::LABELS[$permission] ?? $permission)->implode(', '),
+            'blocked' => array_diff((array) $role->permissions, $ceiling) !== [],
+        ])->all();
+
+        return ['roles' => $roles, 'mainAdmins' => Membership::query()->where('is_main_admin', true)->whereNull('deactivated_at')->count()];
     }
 
     /**
@@ -698,33 +779,50 @@ class ContractEditor extends Page
     private function liveFields(string $part, string $type, array $spans = []): array
     {
         $fields = app(BlockRegistry::class)->find(ContractPartName::from($part), $type)->fields();
-        $wrapped = [];
-
-        foreach ($fields as $field) {
-            if (! $field instanceof Field) {
-                continue;
-            }
-
-            $name = $field->getName();
-            $textual = $field instanceof TextInput || $field instanceof Textarea;
-            $field->live(onBlur: $textual);
-
-            if (isset($spans[$name])) {
-                $field->columnSpan($spans[$name]);
-            }
-
-            if ($type === 'client_details') {
-                $field->columnSpan(in_array($name, ['client_name', 'abn'], true) ? 3 : 2);
-            }
-
-            if ($type === 'help_contact' && in_array($name, ['email', 'phone', 'hours'], true)) {
-                $field->visible(fn (Get $get): bool => ! $get('use_business_details'));
-            }
-
-            $wrapped[] = $field;
-        }
+        $wrapped = $this->makeLive($fields, $type, $spans);
 
         return [Group::make($wrapped)->statePath($type)->columnSpanFull()->columns(['default' => 1, 'md' => $type === 'client_details' ? 6 : 2])];
+    }
+
+    /**
+     * Makes the block's fields save as the person works, looking inside grids (the limits block lays its fields out in rows).
+     * Text inside a grid stays; text at the top level of a block is not shown here.
+     *
+     * @param  array<int, mixed>  $components
+     * @param  array<string, int>  $spans
+     * @return list<mixed>
+     */
+    private function makeLive(array $components, string $type, array $spans, bool $nested = false): array
+    {
+        $out = [];
+
+        foreach ($components as $component) {
+            if ($component instanceof Field) {
+                $name = $component->getName();
+                $component->live(onBlur: $component instanceof TextInput || $component instanceof Textarea);
+
+                if (isset($spans[$name])) {
+                    $component->columnSpan($spans[$name]);
+                }
+
+                if ($type === 'client_details') {
+                    $component->columnSpan(in_array($name, ['client_name', 'abn'], true) ? 3 : 2);
+                }
+
+                if ($type === 'help_contact' && in_array($name, ['email', 'phone', 'hours'], true)) {
+                    $component->visible(fn (Get $get): bool => ! $get('use_business_details'));
+                }
+
+                $out[] = $component;
+            } elseif ($component instanceof Grid) {
+                $children = $this->makeLive($component->getDefaultChildComponents(), $type, $spans, true);
+                $out[] = $component->schema($children);
+            } elseif ($nested || $type === 'structure_limits') {
+                $out[] = $component;
+            }
+        }
+
+        return $out;
     }
 
     /** @return array<string, mixed> */
@@ -850,7 +948,7 @@ class ContractEditor extends Page
         $rules = fn (ContractPartName $part): array => ContractBuilder::canAccess() ? [['label' => 'Open the current editor', 'url' => ContractBuilder::getUrl(['contract' => $slug, 'tab' => $part->value])]] : [];
 
         return match ($group) {
-            ContractGroup::Accounts => [...(AccountsPage::canAccess() ? [['label' => 'Open accounts', 'url' => AccountsPage::getUrl(['contract' => $slug])]] : []), ...$rules(ContractPartName::PeopleAccounts)],
+            ContractGroup::Accounts => [], // edited in this page now
             ContractGroup::People => $rules(ContractPartName::PeopleAccounts),
             ContractGroup::Catalogue => [...(ContractCatalogue::canAccess() ? [['label' => 'Open the catalogue', 'url' => ContractCatalogue::getUrl(['contract' => $slug])]] : []), ...$rules(ContractPartName::ProductsPrices)],
             ContractGroup::Ordering => [...$rules(ContractPartName::Ordering), ...(AllowanceSetup::canAccess() ? [['label' => 'Open allowances', 'url' => AllowanceSetup::getUrl(['contract' => $slug])]] : [])],
@@ -987,6 +1085,7 @@ class ContractEditor extends Page
     private function withFormDefaults(string $type, array $data): array
     {
         return match (true) {
+            $type === 'structure_limits' && ! array_key_exists('clients_add_branches', $data) => ['levels' => StructureLimitsBlock::MAX_LEVELS, 'clients_add_branches' => true, ...$data],
             $type === 'help_contact' && ! array_key_exists('use_business_details', $data) => [...$data, 'use_business_details' => true],
             // The cycle shows 30 days on a new contract (as ContractDefaults seeds it); the recipient and the terms stay empty.
             $type === 'invoice_schedule' && ! array_key_exists('billing_cycle_days', $data) => [...$data, 'billing_cycle_days' => 30],

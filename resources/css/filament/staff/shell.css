@@ -651,3 +651,9 @@
 .fi-section.fi-collapsible.fi-collapsed .fi-section-collapse-btn {
     rotate: 270deg;
 }
+
+/* Radio buttons and checkboxes in the staff panel use the navy accent. */
+input[type='radio'],
+input[type='checkbox'] {
+    accent-color: #242256;
+}
