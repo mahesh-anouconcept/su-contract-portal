@@ -63,7 +63,7 @@ describe('who can open the pages', function () {
         $this->flushSession();
         signedIn(staffMember());
         $this->get(str_replace('{id}', $this->a->slug, $path))->assertForbidden();
-    })->with(['list' => '/admin/contracts', 'builder' => '/admin/contracts/{id}/rules', 'hub' => '/admin/contracts/{id}']);
+    })->with(['list' => '/admin/contracts', 'builder' => '/admin/contracts/{id}/rules', 'hub' => '/admin/contracts/{id}/overview']);
 
     it('sends guests to sign in and staff without MFA to set it up', function (string $path) {
         $this->get($path)->assertRedirect('/admin');

@@ -241,7 +241,7 @@ it('opens every declared screen for each demo role, and refuses the ones a role 
     $staffRoutes = screenRoutes('staff');
     $result = screenOpenAll(SCREENS_STAFF_PREFIX, ['pages.dashboard', ...$staffRoutes], array_values($records));
     screenAssertRefused('super admin', $result, [], ['pages.invoice-record', 'pages.order-batch-record', 'pages.order-packing-slip-batch']);
-    expect($result['opened'])->toContain('pages.dashboard')->and(count($result['opened']))->toBe(count($staffRoutes)); // every page, the dashboard, less the bulk order page: the demo has no bulk order
+    expect($result['opened'])->toContain('pages.dashboard')->and(count($result["opened"]))->toBe(count($staffRoutes) - 1); // every page, the dashboard, less the bulk order page and its packing slip: the demo has no bulk order
 
     // Client people: each contract's main admin and its first employee.
     $clientRoutes = screenRoutes('client');
