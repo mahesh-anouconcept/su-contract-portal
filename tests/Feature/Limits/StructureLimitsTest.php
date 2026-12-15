@@ -313,3 +313,10 @@ describe('counting under the contract lock', function () {
         expect($results)->toBe(['ok', 'refused'])->and(Membership::query()->count())->toBe(2);
     });
 });
+
+it('counts a held invite before the first publish, so the next invite is refused', function () {
+    setLimits(['max_users' => 1]); // draft only: no live version yet, so invitations are held
+
+    expect(invitePerson('first@example.test'))->toBeInstanceOf(Membership::class)
+        ->and(fn () => invitePerson('second@example.test'))->toThrow(ClientAccessRefused::class, 'allows 1 users');
+});

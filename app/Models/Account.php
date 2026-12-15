@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\ContractEngine\StructureLimits;
 use App\Enums\AustralianState;
 use App\Models\Concerns\BelongsToContract;
 use App\Models\Contracts\ContractOwned;
@@ -90,6 +91,14 @@ class Account extends Model implements AuditableContract, ContractOwned, Recover
     public static function rebuildRules(): array
     {
         return ['name' => ['required', 'string', 'max:255']];
+    }
+
+    /** A branch coming back counts like a new one: the contract lock is already held by the restore. */
+    public function checkRestore(?Membership $by): void
+    {
+        if ($this->parent_id !== null) {
+            app(StructureLimits::class)->assertCanAddBranch((int) $this->parent_id);
+        }
     }
 
     /** @return list<Model|null> */
