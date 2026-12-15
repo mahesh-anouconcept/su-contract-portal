@@ -39,7 +39,7 @@ final class OrderingWindow
         return match (true) {
             $contract->status === ContractStatus::Suspended => self::PAUSED,
             $contract->status === ContractStatus::Ended, $ends !== null && $today > $ends => self::ENDED,
-            $starts !== null && $today < $starts => 'Ordering opens on '.$contract->starts_on?->format('d/m/Y'),
+            $starts !== null && $today < $starts => 'Ordering opens on '.CarbonImmutable::parse($starts)->format('d/m/Y'),
             default => null,
         };
     }

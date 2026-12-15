@@ -22,7 +22,7 @@ beforeEach(function () {
     completeContract($this->by);
 });
 
-function publishFirst(): ContractVersion
+function lifecyclePublishFirst(): ContractVersion
 {
     $by = test()->by;
 
@@ -32,11 +32,11 @@ function publishFirst(): ContractVersion
 it('blocks the first publish while there is no product, then while there is no main admin, and changes nothing', function () {
     expect(app(ContractPublisher::class)->missing())->toBe([])
         ->and(app(ContractPublisher::class)->blockers())->toBe(['Add at least one product to the contract’s catalogue.', 'Choose the main admin: invite them or add them to a head office.'])
-        ->and(fn () => publishFirst())->toThrow(ContractRulesRefused::class, 'at least one product');
+        ->and(fn () => lifecyclePublishFirst())->toThrow(ContractRulesRefused::class, 'at least one product');
 
     builderProduct();
     expect(app(ContractPublisher::class)->blockers())->toBe(['Choose the main admin: invite them or add them to a head office.'])
-        ->and(fn () => publishFirst())->toThrow(ContractRulesRefused::class, 'main admin');
+        ->and(fn () => lifecyclePublishFirst())->toThrow(ContractRulesRefused::class, 'main admin');
 
     expect(ContractVersion::query()->count())->toBe(0)->and($this->contract->fresh()->status)->toBe(ContractStatus::Draft);
 });
@@ -46,7 +46,7 @@ it('publishes once there is a product and a main admin, held or active', functio
     clientMember(Account::factory()->create(['name' => 'Head office']), null, mainAdmin: true);
 
     expect(app(ContractPublisher::class)->blockers())->toBe([]);
-    publishFirst();
+    lifecyclePublishFirst();
 
     expect($this->contract->fresh()->status)->toBe(ContractStatus::Live);
 });
@@ -56,17 +56,17 @@ it('does not count a deactivated main admin', function () {
     $admin = clientMember(Account::factory()->create(['name' => 'Head office']), null, mainAdmin: true);
     $admin->forceFill(['deactivated_at' => now()])->save();
 
-    expect(app(ContractPublisher::class)->blockers())->toHaveCount(1)->and(fn () => publishFirst())->toThrow(ContractRulesRefused::class, 'main admin');
+    expect(app(ContractPublisher::class)->blockers())->toHaveCount(1)->and(fn () => lifecyclePublishFirst())->toThrow(ContractRulesRefused::class, 'main admin');
 });
 
 it('checks the first publish only: later versions publish with the admin gone', function () {
     builderProduct();
     $admin = clientMember(Account::factory()->create(['name' => 'Head office']), null, mainAdmin: true);
-    publishFirst();
+    lifecyclePublishFirst();
 
     Membership::query()->whereKey($admin->id)->firstOrFail()->forceFill(['deactivated_at' => now()])->save();
 
-    expect(app(ContractPublisher::class)->blockers())->toBe([])->and(publishFirst())->toBeInstanceOf(ContractVersion::class);
+    expect(app(ContractPublisher::class)->blockers())->toBe([])->and(lifecyclePublishFirst())->toBeInstanceOf(ContractVersion::class);
 });
 
 it('shows the blockers on the publish screen as things to fix, not as advice', function () {

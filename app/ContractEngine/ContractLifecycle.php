@@ -205,7 +205,7 @@ final class ContractLifecycle
      */
     public function end(string $endsOn, Staff $by): void
     {
-        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $endsOn) !== 1 || CarbonImmutable::createFromFormat('Y-m-d', $endsOn) === false || $endsOn < self::today()) {
+        if (! CarbonImmutable::hasFormat($endsOn, 'Y-m-d') || $endsOn < self::today()) {
             throw new ContractRulesRefused('Choose today or a later date.');
         }
 
@@ -244,7 +244,7 @@ final class ContractLifecycle
         $blocks = $part->blocks;
 
         foreach ($blocks as $index => $block) {
-            if (($block['type'] ?? null) === 'contract_dates') {
+            if ($block['type'] === 'contract_dates') {
                 $blocks[$index]['data']['ends_on'] = $endsOn;
             }
         }

@@ -23,7 +23,7 @@ function lifecycleSetStatus(Contract $contract, ContractStatus $status): void
 }
 
 /** A fresh delete-contract code for this contract, for the signed-in super admin. */
-function archiveCode(Contract $contract, int $steps): void
+function lifecycleArchiveCode(Contract $contract, int $steps): void
 {
     test()->travel($steps * 30)->seconds();
     expect(app(StepUp::class)->confirm('staff', RecycleBin::DELETE_CONTRACT, RecycleBin::target($contract), totp(test()->admin)))->toBeTrue();
@@ -67,14 +67,14 @@ describe('archive', function () {
         inContract($contract, fn () => setLine(lineIdOf($w['orderId']), ['shipped' => 1]));
         app(ContractContext::class)->clear();
 
-        archiveCode($contract, 1);
+        lifecycleArchiveCode($contract, 1);
         expect(fn () => app(RecycleBin::class)->archiveContract($contract, $this->admin))->toThrow(RestoreRefused::class, 'not invoiced');
         expect(Contract::query()->findOrFail($contract->id)->status)->toBe(ContractStatus::Live);
 
         inContract($contract, fn () => runBilling());
         app(ContractContext::class)->clear();
 
-        archiveCode($contract, 2);
+        lifecycleArchiveCode($contract, 2);
         app(RecycleBin::class)->archiveContract($contract, $this->admin);
         expect(Contract::query()->findOrFail($contract->id)->status)->toBe(ContractStatus::Archived);
     });
@@ -86,11 +86,11 @@ describe('archive', function () {
         inContract($contract, fn () => runBilling());
         app(ContractContext::class)->clear();
 
-        archiveCode($contract, 1);
+        lifecycleArchiveCode($contract, 1);
         expect(fn () => app(RecycleBin::class)->archiveContract($contract, $this->admin))->toThrow(RestoreRefused::class, 'open orders');
 
         forceState($inFlight, 'cancelled');
-        archiveCode($contract, 2);
+        lifecycleArchiveCode($contract, 2);
         app(RecycleBin::class)->archiveContract($contract, $this->admin);
 
         expect(Contract::query()->findOrFail($contract->id)->status)->toBe(ContractStatus::Archived);
@@ -100,12 +100,12 @@ describe('archive', function () {
         $w = invoiceWorld();
         inContract($w['contract'], fn () => setLine(lineIdOf($w['orderId']), ['shipped' => 1]));
         inContract($w['contract'], fn () => setLine(lineIdOf($w['orderId']), ['shipped' => 1]));
-        runBillingAndClear($w['contract']);
+        lifecycleBillAndClear($w['contract']);
         $other = orderWorld();
         inContract($other['contract'], fn () => submitOrder($other['eastUser'], $other['eastUser'], [plannedLine($other['product'], 1, group: $other['tops']->id)]));
         app(ContractContext::class)->clear();
 
-        archiveCode($w['contract'], 1);
+        lifecycleArchiveCode($w['contract'], 1);
         app(RecycleBin::class)->archiveContract($w['contract'], $this->admin);
 
         expect(Contract::query()->findOrFail($w['contract']->id)->status)->toBe(ContractStatus::Archived)
@@ -113,7 +113,7 @@ describe('archive', function () {
     });
 });
 
-function runBillingAndClear(Contract $contract): void
+function lifecycleBillAndClear(Contract $contract): void
 {
     inContract($contract, fn () => runBilling());
     app(ContractContext::class)->clear();

@@ -24,12 +24,12 @@ use Tests\Support\FakeSessions;
  * cancel what waits for approval or payment, and ordering is refused before the start, when paused and after the end.
  */
 
-function sydney(string $dateTime): void
+function lifecycleClock(string $dateTime): void
 {
     test()->travelTo(CarbonImmutable::parse($dateTime, 'Australia/Sydney'));
 }
 
-function advance(): string
+function lifecycleAdvance(): string
 {
     Artisan::call('contracts:advance');
 
@@ -37,18 +37,18 @@ function advance(): string
 }
 
 /** @return list<string> */
-function statusOf(Contract $contract): string
+function lifecycleStatusOf(Contract $contract): string
 {
     return Contract::query()->findOrFail($contract->id)->status->value;
 }
 
-function setDates(Contract $contract, ?string $starts, ?string $ends): void
+function lifecycleSetDates(Contract $contract, ?string $starts, ?string $ends): void
 {
     Contract::query()->findOrFail($contract->id)->forceFill(['starts_on' => $starts, 'ends_on' => $ends])->save();
 }
 
 beforeEach(function () {
-    sydney('2026-12-10 10:00');
+    lifecycleClock('2026-12-10 10:00');
     $this->w = orderWorld(approvals: ['mode' => 'su']);
     $this->c = $this->w['contract'];
     FakeSessions::use();
@@ -62,70 +62,70 @@ describe('the daily command', function () {
     });
 
     it('leaves a contract with no end date, or an end date far away, Live', function () {
-        advance();
-        expect(statusOf($this->c))->toBe('live');
+        lifecycleAdvance();
+        expect(lifecycleStatusOf($this->c))->toBe('live');
 
-        setDates($this->c, null, '2027-02-01'); // 53 days away
-        advance();
-        expect(statusOf($this->c))->toBe('live');
+        lifecycleSetDates($this->c, null, '2027-02-01'); // 53 days away
+        lifecycleAdvance();
+        expect(lifecycleStatusOf($this->c))->toBe('live');
     });
 
     it('moves Live to Ending exactly ENDING_DAYS before the end date', function () {
         $ends = CarbonImmutable::parse('2026-12-10')->addDays(ContractLifecycle::ENDING_DAYS + 1)->toDateString();
-        setDates($this->c, null, $ends);
-        advance();
-        expect(statusOf($this->c))->toBe('live');
+        lifecycleSetDates($this->c, null, $ends);
+        lifecycleAdvance();
+        expect(lifecycleStatusOf($this->c))->toBe('live');
 
-        sydney('2026-12-11 10:00'); // now exactly 30 days away
-        advance();
-        expect(statusOf($this->c))->toBe('ending');
+        lifecycleClock('2026-12-11 10:00'); // now exactly 30 days away
+        lifecycleAdvance();
+        expect(lifecycleStatusOf($this->c))->toBe('ending');
     });
 
     it('keeps the end date itself open and ends the contract the Sydney day after', function () {
-        setDates($this->c, null, '2026-12-20');
-        sydney('2026-12-20 23:59');
-        advance();
-        expect(statusOf($this->c))->toBe('ending');
+        lifecycleSetDates($this->c, null, '2026-12-20');
+        lifecycleClock('2026-12-20 23:59');
+        lifecycleAdvance();
+        expect(lifecycleStatusOf($this->c))->toBe('ending');
 
-        sydney('2026-12-21 00:01');
-        advance();
-        expect(statusOf($this->c))->toBe('ended');
+        lifecycleClock('2026-12-21 00:01');
+        lifecycleAdvance();
+        expect(lifecycleStatusOf($this->c))->toBe('ended');
     });
 
     it('reads the date in Sydney, not UTC', function () {
-        setDates($this->c, null, '2026-12-20');
+        lifecycleSetDates($this->c, null, '2026-12-20');
         // 2026-12-20 20:00 UTC is 2026-12-21 07:00 in Sydney (daylight saving): already past the end date.
         $this->travelTo(CarbonImmutable::parse('2026-12-20 20:00', 'UTC'));
-        advance();
+        lifecycleAdvance();
 
-        expect(statusOf($this->c))->toBe('ended');
+        expect(lifecycleStatusOf($this->c))->toBe('ended');
     });
 
     it('brings Ending and Ended back to Live when the end date moves later or is cleared', function () {
-        setDates($this->c, null, '2026-12-20');
-        advance();
-        expect(statusOf($this->c))->toBe('ending');
+        lifecycleSetDates($this->c, null, '2026-12-20');
+        lifecycleAdvance();
+        expect(lifecycleStatusOf($this->c))->toBe('ending');
 
-        setDates($this->c, null, '2027-06-30');
-        advance();
-        expect(statusOf($this->c))->toBe('live');
+        lifecycleSetDates($this->c, null, '2027-06-30');
+        lifecycleAdvance();
+        expect(lifecycleStatusOf($this->c))->toBe('live');
 
-        setDates($this->c, null, '2026-12-01');
-        advance();
-        expect(statusOf($this->c))->toBe('ended');
+        lifecycleSetDates($this->c, null, '2026-12-01');
+        lifecycleAdvance();
+        expect(lifecycleStatusOf($this->c))->toBe('ended');
 
-        setDates($this->c, null, null);
-        advance();
-        expect(statusOf($this->c))->toBe('live');
+        lifecycleSetDates($this->c, null, null);
+        lifecycleAdvance();
+        expect(lifecycleStatusOf($this->c))->toBe('live');
     });
 
     it('is idempotent and writes one audit entry per status change, through the model', function () {
-        setDates($this->c, null, '2026-12-20');
+        lifecycleSetDates($this->c, null, '2026-12-20');
         $before = Audit::query()->count();
 
-        expect(advance())->toContain('Contracts changed: 1');
+        expect(lifecycleAdvance())->toContain('Contracts changed: 1');
         $afterFirst = Audit::query()->count();
-        expect(advance())->toContain('Contracts changed: 0')->and(Audit::query()->count())->toBe($afterFirst)->and($afterFirst)->toBe($before + 1);
+        expect(lifecycleAdvance())->toContain('Contracts changed: 0')->and(Audit::query()->count())->toBe($afterFirst)->and($afterFirst)->toBe($before + 1);
 
         $entry = Audit::query()->where('auditable_type', (new Contract)->getMorphClass())->where('auditable_id', $this->c->id)->latest('id')->first();
         expect($entry->old_values['status'])->toBe('live')->and($entry->new_values['status'])->toBe('ending');
@@ -135,13 +135,13 @@ describe('the daily command', function () {
         $draft = Contract::factory()->create(['status' => ContractStatus::Draft, 'ends_on' => '2026-01-01']);
         $archived = Contract::factory()->archived()->create(['ends_on' => '2026-01-01']);
         $paused = Contract::factory()->create(['status' => ContractStatus::Suspended, 'ends_on' => '2026-12-20']);
-        advance();
+        lifecycleAdvance();
 
-        expect(statusOf($draft))->toBe('draft')->and(statusOf($archived))->toBe('archived')->and(statusOf($paused))->toBe('suspended');
+        expect(lifecycleStatusOf($draft))->toBe('draft')->and(lifecycleStatusOf($archived))->toBe('archived')->and(lifecycleStatusOf($paused))->toBe('suspended');
 
-        sydney('2026-12-21 01:00');
-        advance();
-        expect(statusOf($paused))->toBe('ended');
+        lifecycleClock('2026-12-21 01:00');
+        lifecycleAdvance();
+        expect(lifecycleStatusOf($paused))->toBe('ended');
     });
 
     it('refuses sign-in for an Ended contract and keeps it for Ending and Suspended', function () {
@@ -156,7 +156,7 @@ describe('the daily command', function () {
 
 describe('ordering', function () {
     it('refuses new orders before the start date, still lets people in, and opens on the day', function () {
-        setDates($this->c, '2026-12-15', null);
+        lifecycleSetDates($this->c, '2026-12-15', null);
         $this->c->refresh();
         app(ContractContext::class)->set($this->c);
 
@@ -165,7 +165,7 @@ describe('ordering', function () {
             ->and(fn () => app(WhoMayOrder::class)->assertMayOrder($this->w['eastUser'], $this->w['eastUser'], $this->w['version']))->toThrow(OrderRefused::class, 'Ordering opens on 15/12/2026')
             ->and(fn () => submitOrder($this->w['eastUser'], $this->w['eastUser'], [plannedLine($this->w['product'], 1, group: $this->w['tops']->id)]))->toThrow(OrderRefused::class, 'Ordering opens on 15/12/2026');
 
-        sydney('2026-12-15 00:30');
+        lifecycleClock('2026-12-15 00:30');
         expect(app(OrderingWindow::class)->closedReason())->toBeNull();
         expect(submitOrder($this->w['eastUser'], $this->w['eastUser'], [plannedLine($this->w['product'], 1, group: $this->w['tops']->id)]))->toBeInt();
     });
@@ -180,8 +180,8 @@ describe('ordering', function () {
     });
 
     it('refuses new orders after the end date even before the sweep has run, and when Ended', function () {
-        setDates($this->c, null, '2026-12-20');
-        sydney('2026-12-21 08:00'); // the command has not run yet: the contract still says Live
+        lifecycleSetDates($this->c, null, '2026-12-20');
+        lifecycleClock('2026-12-21 08:00'); // the command has not run yet: the contract still says Live
         app(ContractContext::class)->set(Contract::query()->findOrFail($this->c->id));
 
         expect(fn () => submitOrder($this->w['eastUser'], $this->w['eastUser'], [plannedLine($this->w['product'], 1, group: $this->w['tops']->id)]))
@@ -193,8 +193,8 @@ describe('ordering', function () {
     });
 
     it('keeps ordering open while Ending, and shows the banner', function () {
-        setDates($this->c, null, '2026-12-20');
-        advance();
+        lifecycleSetDates($this->c, null, '2026-12-20');
+        lifecycleAdvance();
         app(ContractContext::class)->set(Contract::query()->findOrFail($this->c->id));
 
         expect(app(OrderingWindow::class)->closedReason())->toBeNull()
@@ -214,23 +214,23 @@ describe('open orders at the end', function () {
         forceState($approved, 'approved');
         expect(figures($this->w['eastUser'], $this->w['tops']))->toBe([0, 2, 0]);
 
-        setDates($this->c, null, '2026-12-11');
-        sydney('2026-12-12 01:00');
-        expect(advance())->toContain('Orders cancelled: 2');
+        lifecycleSetDates($this->c, null, '2026-12-11');
+        lifecycleClock('2026-12-12 01:00');
+        expect(lifecycleAdvance())->toContain('Orders cancelled: 2');
 
-        expect(statusOf($this->c))->toBe('ended')
+        expect(lifecycleStatusOf($this->c))->toBe('ended')
             ->and(stateOf($waiting))->toBe('cancelled')->and(stateOf($payment))->toBe('cancelled')->and(stateOf($approved))->toBe('approved')
             ->and(figures($this->w['eastUser'], $this->w['tops']))->toBe([1, 1, 0])
             ->and(AllowanceEntry::query()->where('type', 'release')->count())->toBe(1);
 
-        expect(advance())->toContain('Orders cancelled: 0'); // a repeat changes nothing
+        expect(lifecycleAdvance())->toContain('Orders cancelled: 0'); // a repeat changes nothing
     });
 
     it('catches an order placed at the moment of the status change on the next run', function () {
-        setDates($this->c, null, '2026-12-11');
-        sydney('2026-12-12 01:00');
-        advance();
-        expect(statusOf($this->c))->toBe('ended');
+        lifecycleSetDates($this->c, null, '2026-12-11');
+        lifecycleClock('2026-12-12 01:00');
+        lifecycleAdvance();
+        expect(lifecycleStatusOf($this->c))->toBe('ended');
 
         // An order that committed just after the status flipped (its request began before): the gate checks the old state.
         app(ContractContext::class)->set(Contract::query()->findOrFail($this->c->id)->forceFill(['status' => ContractStatus::Live, 'ends_on' => null]));
@@ -238,7 +238,7 @@ describe('open orders at the end', function () {
         expect(stateOf($late))->toBe('awaiting_approval');
         DB::table('contracts')->where('id', $this->c->id)->update(['status' => 'ended', 'ends_on' => '2026-12-11']);
 
-        expect(advance())->toContain('Orders cancelled: 1')->and(stateOf($late))->toBe('cancelled')->and(figures($this->w['eastUser'], $this->w['tops']))->toBe([2, 0, 0]);
+        expect(lifecycleAdvance())->toContain('Orders cancelled: 1')->and(stateOf($late))->toBe('cancelled')->and(figures($this->w['eastUser'], $this->w['tops']))->toBe([2, 0, 0]);
     });
 
     it('never touches another contract’s orders', function () {
@@ -246,11 +246,11 @@ describe('open orders at the end', function () {
         $theirs = submitOrder($other['eastUser'], $other['eastUser'], [plannedLine($other['product'], 1, group: $other['tops']->id)]);
         app(ContractContext::class)->clear();
 
-        setDates($this->c, null, '2026-12-11');
-        sydney('2026-12-12 01:00');
-        advance();
+        lifecycleSetDates($this->c, null, '2026-12-11');
+        lifecycleClock('2026-12-12 01:00');
+        lifecycleAdvance();
 
-        expect(statusOf($this->c))->toBe('ended')->and(statusOf($other['contract']))->toBe('live')->and(stateOf($theirs))->toBe('awaiting_approval');
+        expect(lifecycleStatusOf($this->c))->toBe('ended')->and(lifecycleStatusOf($other['contract']))->toBe('live')->and(stateOf($theirs))->toBe('awaiting_approval');
     });
 });
 
