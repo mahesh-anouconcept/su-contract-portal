@@ -237,6 +237,53 @@ These decisions are binding and take precedence over earlier lines.
 4. **Payment terms and name embroidery differ from contract to contract.**
    - Payment terms are **required, with no default**.
    - Name personalisation is a per-contract block. It includes "may personalised items be returned" (reserved in the frames, built in G10).
+## 7c. Precedence table (Fable review, 15/12/2026; binding)
+The "What overrides what" panel (Figma B-23) shows these rows. Each row needs a test that proves the winning setting and its "No effect because…" hint.
+
+| # | This wins | Over this | What staff and clients see |
+|---|---|---|---|
+| 1 | Contract not yet published | All live data | Invites are held and the shop is closed. The builder labels live data "Held until first publish". |
+| 2 | Contract suspended | Who can order, allowances, carts | "Ordering is paused for this contract. Contact Southern Uniforms." Sign-in still works. Billing, approval expiry and allowance resets carry on. |
+| 3 | Contract ended (end date or End now) | Everything on the client side, including orders awaiting approval or payment | Sign-in is refused. Orders awaiting approval or payment are cancelled: allowance released, card refunded. Approved and later orders carry on to delivery, invoice and returns. |
+| 4 | Start date not reached (the first version's effective date) | Who can order | "Ordering opens on DD/MM/YYYY". |
+| 5 | A scheduled version | Publish and Restore rules | Both are refused until staff cancel the scheduled version. |
+| 6 | Rules pinned to a placed order | Later rule changes | The order keeps its approval rule and expiry, who pays, refund payer, return window, delivery address, stored price, billing cycle and payment terms. |
+| 7 | Live version at invoice time | The order's pinned version, for invoice recipient, buyer name, ABN and contact | The invoice uses the current recipient and legal name. |
+| 8 | Today's account tree | The approver at the time the order was placed | After a move, a pending approval goes to the new branch's manager. If a manager leaves, it goes to the parent manager, then the main admin, then Southern Uniforms. |
+| 9 | Leaver rule | The leaver's open orders and allowance | Open orders are cancelled and the allowance is released. |
+| 10 | Approvals: None | Manager "approves orders" | "No effect on approvals because approvals are off." The manager can still order for the subtree. |
+| 11 | People under it: off (sub-agent) | Manager switch and people limits on that account | "No effect because nobody is under this account." |
+| 12 | People linked to an account | Turning "People under it" off, or removing the branch | Refused until the people are moved. |
+| 13 | Access ceiling | Any client role permission above it | "Blocked by the ceiling". The portal hides the action. Roles are not rewritten, so raising the ceiling brings the permission back. |
+| 14 | Levels and limits | Adding or moving accounts or people; "Clients may add branches" | Refused above a limit or depth. Nobody is removed. "Add branch" hides at the maximum. |
+| 15 | Last main admin rule | Removing or deactivating that admin | Refused without a named successor. Staff may override; the hub shows a banner. |
+| 16 | Contract catalogue | Allowance entitlements and open carts | Only contract products at contract prices. A withdrawn product is flagged in the cart and refused at checkout. |
+| 17 | A price change at its effective date | Open carts and checkouts | "Prices changed", and the buyer confirms. Placed orders use the stored price. |
+| 18 | Mandatory decoration | The buyer's choice | The product cannot be ordered without it. |
+| 19 | An allowance rule in use | Removing a staff-details value it depends on | Publish is refused, with the rules and people affected. |
+| 20 | Allowance reserves on placed orders | Allowance terms, amount or who-pays changes | Reserves never move. A terms change applies once when its version starts. An amount change asks "next reset or now". |
+| 21 | Home delivery: off | A home address on a profile | Only the contract's delivery choices, with the default preselected. No home option and no nudge. A sub-agent's order goes to its business address. |
+| 22 | Narrowed delivery choices | The choice in an open cart | The buyer chooses again. Placed orders keep their address. |
+| 23 | Return window of 0 days | Return reasons | No change-of-mind returns. A faulty item may be reported on the delivery day only; after that, "Contact Southern Uniforms". |
+| 24 | Restore rules from version N | The current draft | The draft is discarded after confirmation. Prices, roles, allowance amounts and the tree are not restored. |
+
+**Rows reserved until their feature is built (not shown):**
+- Decoration "employer always pays" over Who pays (B4c).
+- "Personalised items may not be returned" over the return window (G10).
+- Range visibility by job role or branch over entitlement.
+- The order edit window (G8).
+
+**Open: decide before B3 (Ordering, Payment and Delivery groups):**
+1. Who pays set to "person" while an allowance exists.
+2. "People order for themselves" versus a manager ordering for the subtree.
+3. A fixed PO per contract or branch versus a PO entered per order.
+4. Per-person prices (none in scope now).
+5. Staff overriding client admin settings beyond the ceiling and the successor rule.
+
+**Other decisions:**
+- **A client admin opening a staff builder URL** is redirected to the staff sign-in at `/admin`, the same response whether the contract exists or not. No builder or refusal page is shown. B-25's "You can't open this page" is for signed-in staff without the permission (403, decided before any record loads). Staff limited to other contracts get 404. Scenario 22 tests the client admin case.
+- **Merge reversal:** a deactivated branch can be reactivated by staff. The merge audit entry lists every person, allowance rule and address it moved. B-21 copy: "A merge can't be undone in one step. To reverse it, reactivate the branch, then move people, allowance rules and addresses back. The audit log lists everything that moved."
+
 ## 8. Build order (one lane, after G2)
 1. Figma frames: group shell, each group screen, block open, drag and drop, review and publish, the live-contract editing state, and the scheduled version banner.
 2. Owner approval.
