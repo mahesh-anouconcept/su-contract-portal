@@ -23,7 +23,7 @@ it('has every expected schedule entry', function () {
         'backup-run', 'backup-clean', 'backup-monitor',
         'model-prune', 'prune-failed-jobs', 'exports-prune',
         'allowances-reset', 'invoices-bill', 'orders-expire', 'payments-send-refunds', 'payments-sweep', 'leavers-purge',
-        'shipstation-push', 'shipstation-sync', 'orders-mark-delivered',
+        'shipstation-push', 'shipstation-sync', 'orders-mark-delivered', 'contracts-advance',
     ]);
 });
 

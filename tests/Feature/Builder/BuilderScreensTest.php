@@ -313,6 +313,7 @@ describe('plain text only', function () {
             ['type' => 'invoice_schedule', 'data' => builderBlocks()['invoices'][0]['data']],
             ['type' => 'custom_fields', 'data' => ['fields' => [['label' => $this->evil, 'type' => 'text', 'filled_by' => 'orderer']]]],
         ]]);
+        inContract($this->a, fn () => ensurePublishable());
 
         builderPage($this->a)
             ->mountAction('publish')
@@ -346,6 +347,7 @@ describe('check and publish', function () {
         $account = Account::factory()->create(['name' => 'Head office']);
         clientMember($account, null, mainAdmin: true);
         clientMember($account, ClientRole::factory()->create(['name' => 'User', 'level' => 10, 'permissions' => []]));
+        contractProduct(); // the first publish needs a product (G2)
 
         builderPage($this->a)
             ->mountAction('publish')

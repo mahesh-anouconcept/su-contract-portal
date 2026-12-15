@@ -136,6 +136,7 @@ describe('products', function () {
 
     it('refuses a client person and validates every input', function () {
         $world = clientWorld();
+        $before = Product::query()->count(); // the world's first publish added one product (G2)
         actAs($world['owner']);
         expect(fn () => app(ProductWrites::class)->create(productData()))->toThrow(AuthorizationException::class);
 
@@ -143,7 +144,7 @@ describe('products', function () {
         foreach ([['name' => ''], ['name' => str_repeat('x', 256)], ['status' => 'hidden'], ['product_type_id' => 999], ['collection_ids' => [999]], ['description' => str_repeat('x', 5001)]] as $bad) {
             expect(fn () => app(ProductWrites::class)->create(productData($bad)))->toThrow(ValidationException::class);
         }
-        expect(Product::query()->count())->toBe(0);
+        expect(Product::query()->count())->toBe($before);
     });
 
     it('changes nothing when the audit cannot be written', function () {

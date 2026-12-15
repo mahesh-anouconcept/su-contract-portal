@@ -522,6 +522,7 @@ final class DemoSeeder extends Seeder
                 $this->branding($contract, $setup);
                 $this->contractCatalogue($contract, $setup, $catalogue);
                 $this->accounts($setup);
+                $this->invitedAdmin($contract, $setup);
                 $this->settings($key, $setup);
                 $this->people($key, $contract, $setup, $catalogue);
             });
@@ -699,11 +700,11 @@ final class DemoSeeder extends Seeder
         $branch = (int) Account::query()->where('name', $setup['branch'][0])->value('id');
         [$adminName, $adminLocal] = $setup['admin'];
         $adminEmail = $adminLocal.'@'.self::DOMAIN;
-        $admin = $this->membershipOf($adminEmail);
+        $admin = $this->membershipOf($adminEmail) ?? throw new RuntimeException("The main admin {$adminEmail} was not invited.");
+        $user = User::query()->findOrFail($admin->user_id);
 
-        if ($admin === null) {
-            $this->signInStaff();
-            $admin = app(ClientInvitations::class)->inviteMainAdmin($contract, $adminName, $adminEmail, $head, $this->staff());
+        // The invitation was held until the publish (G2: a contract goes live with a main admin), and the publish sent it.
+        if ($user->getAttribute('activated_at') === null && Notification::sent($user, ClientInvited::class)->isNotEmpty()) {
             $this->accept($admin, 'Contract admin ('.$contract->name.')');
         } elseif ($this->resetPasswords) {
             $this->resetPassword($admin, 'Contract admin ('.$contract->name.')');
@@ -766,6 +767,23 @@ final class DemoSeeder extends Seeder
         $this->created[] = [$role.' (password reset)', (string) $user->name, (string) $user->email];
 
         return true;
+    }
+
+    /**
+     * The main admin is invited before the first publish, which the publish needs (the invitation is held until then).
+     *
+     * @param  array<string, mixed>  $setup
+     */
+    private function invitedAdmin(Contract $contract, array $setup): void
+    {
+        [$adminName, $adminLocal] = $setup['admin'];
+        $adminEmail = $adminLocal.'@'.self::DOMAIN;
+
+        if ($this->membershipOf($adminEmail) === null) {
+            $this->signInStaff();
+            $head = (int) Account::query()->where('name', $setup['address'][0])->value('id');
+            app(ClientInvitations::class)->inviteMainAdmin($contract, $adminName, $adminEmail, $head, $this->staff());
+        }
     }
 
     /**

@@ -162,6 +162,18 @@ function ensurePublishable(): void
 }
 
 /**
+ * Publishes the first version, then deactivates the main admin the publish needed (G2), for a test about
+ * a live contract that has no main admin.
+ */
+function publishWithoutMainAdmin(): ContractVersion
+{
+    $version = publishContractVersion();
+    Membership::query()->where('is_main_admin', true)->get()->each(fn (Membership $admin) => $admin->forceFill(['deactivated_at' => now()])->save());
+
+    return $version;
+}
+
+/**
  * Publishes a version (starting today) whose Access ceiling is these permissions; null or an empty
  * list publishes no ceiling at all. The ceiling is read from the live version, so this is how a
  * test changes what a contract's clients may do.

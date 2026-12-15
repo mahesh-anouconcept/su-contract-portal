@@ -70,24 +70,7 @@ it('takes a new client from a staff-created contract to a signed-up employee', f
     expect($contract->status)->toBe(ContractStatus::Draft);
     $head = inContract($contract, fn () => Account::query()->whereNull('parent_id')->sole());
 
-    // 2. Staff fill in every part with ContractParts::save and publish with ContractPublisher.
-    // The employer pays for what people order, and the client's admin approves it. Invoices go out 14 days after delivery.
-    $setup = [
-        'client_access' => [['type' => 'access_ceiling', 'data' => ['permissions' => P::all()]]],
-        'payments' => [['type' => 'who_pays', 'data' => ['payer_model' => 'employer', 'card_extras_allowed' => false]]],
-        'ordering' => [['type' => 'who_can_order', 'data' => ['who_orders' => 'both', 'order_edit_hours' => 24]], ['type' => 'approval', 'data' => ['mode' => 'client_admin', 'expiry_days' => 14]]],
-        'invoices' => [['type' => 'invoice_schedule', 'data' => ['billing_cycle_days' => 14, 'recipient_name' => 'Accounts', 'recipient_email' => 'accounts@harbour.test', 'payment_terms_days' => 14]]],
-    ];
-    $version = inContract($contract, function () use ($setup, $staff) {
-        foreach (builderBlocks($setup) as $part => $blocks) {
-            $name = ContractPartName::from($part);
-            app(ContractParts::class)->save($name, $blocks, $staff, app(ContractParts::class)->token($name));
-        }
-
-        return app(ContractPublisher::class)->publish(now('Australia/Sydney')->toDateString(), AllowanceMode::NextReset, $staff, app(ContractParts::class)->stateToken());
-    });
-    expect($version->contract_id)->toBe($contract->id)->and($contract->fresh()->status)->toBe(ContractStatus::Live);
-
+    // The first publish needs a product and a main admin (the invitation stays held until then), so staff stock the shop and invite the admin first.
     // 2b. Staff stock the shop through the catalogue services: a product, a size, stock, the contract's selection and its price,
     //     and the head office's delivery address.
     $variant = inContract($contract, function () use ($contract, $head, $staff) {
@@ -109,7 +92,27 @@ it('takes a new client from a staff-created contract to a signed-up employee', f
     // 3. Staff invite the main admin into the head office.
     Livewire::withQueryParams(['contract' => $contract->slug])->test(AccountsPage::class)
         ->callAction('inviteMainAdmin', ['name' => 'Mia Manager', 'email' => 'mia@harbour.test', 'account_id' => $head->id])
-        ->assertNotified('Invitation sent');
+        ->assertNotified('Invitation saved. It is held until you publish.');
+
+    // 2. Staff fill in every part with ContractParts::save and publish with ContractPublisher.
+    // The employer pays for what people order, and the client's admin approves it. Invoices go out 14 days after delivery.
+    $setup = [
+        // The builder's default start date (1 January 2027) is in the future, and G2 refuses orders before it: this journey orders today.
+        'basic_info' => [['type' => 'client_details', 'data' => ['client_name' => 'Harbour Hotels 2027']], ['type' => 'contract_dates', 'data' => ['starts_on' => null, 'ends_on' => null]]],
+        'client_access' => [['type' => 'access_ceiling', 'data' => ['permissions' => P::all()]]],
+        'payments' => [['type' => 'who_pays', 'data' => ['payer_model' => 'employer', 'card_extras_allowed' => false]]],
+        'ordering' => [['type' => 'who_can_order', 'data' => ['who_orders' => 'both', 'order_edit_hours' => 24]], ['type' => 'approval', 'data' => ['mode' => 'client_admin', 'expiry_days' => 14]]],
+        'invoices' => [['type' => 'invoice_schedule', 'data' => ['billing_cycle_days' => 14, 'recipient_name' => 'Accounts', 'recipient_email' => 'accounts@harbour.test', 'payment_terms_days' => 14]]],
+    ];
+    $version = inContract($contract, function () use ($setup, $staff) {
+        foreach (builderBlocks($setup) as $part => $blocks) {
+            $name = ContractPartName::from($part);
+            app(ContractParts::class)->save($name, $blocks, $staff, app(ContractParts::class)->token($name));
+        }
+
+        return app(ContractPublisher::class)->publish(now('Australia/Sydney')->toDateString(), AllowanceMode::NextReset, $staff, app(ContractParts::class)->stateToken());
+    });
+    expect($version->contract_id)->toBe($contract->id)->and($contract->fresh()->status)->toBe(ContractStatus::Live);
 
     $adminUser = User::query()->where('email', 'mia@harbour.test')->firstOrFail();
     $adminLink = null;

@@ -282,7 +282,7 @@ describe('inviting people', function () {
     });
 
     it('invites the main admin once, then other people into a role', function () {
-        inContract($this->a, fn () => publishContractVersion());
+        inContract($this->a, fn () => publishWithoutMainAdmin());
         signedIn(staffWith(HUB_PEOPLE));
 
         hub($this->a)->callAction('invitePeople', ['name' => 'Ada Admin', 'email' => 'Ada@Example.test', 'account_id' => $this->headA->id, 'role' => 'main'])->assertNotified('Invitation sent');
