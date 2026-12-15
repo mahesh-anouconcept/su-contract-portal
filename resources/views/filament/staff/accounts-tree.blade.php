@@ -27,6 +27,7 @@
                 @php($isSelected = $selected !== null && $selected->id === $account->id)
                 <li class="flex items-center" style="padding-left: {{ $row['depth'] * 24 }}px" data-account="{{ $account->id }}" x-data="{ renaming: false, moving: false, ancestors: @js($ancestors) }" x-show="! ancestors.some((id) => collapsed.includes(id))">
                     <div @class(['flex min-w-0 flex-1 flex-wrap items-center gap-2.5 rounded-[10px] bg-white px-3 py-2.5 dark:bg-gray-900', 'border border-[#e4e7ec]' => ! $isSelected, 'border-2 border-[#242256]' => $isSelected])>
+                        <span class="shrink-0 cursor-not-allowed text-[#d0d5dd]" aria-hidden="true" data-test="drag-handle-placeholder"><x-filament::icon icon="heroicon-m-bars-2" class="size-4" /></span>
                         @if ($hasChildren)
                             <button type="button" class="flex size-5 shrink-0 items-center justify-center text-[#667085]" aria-label="Show or hide the accounts under {{ $account->name }}" data-chevron="{{ $account->id }}" x-on:click="collapsed.includes({{ $account->id }}) ? collapsed = collapsed.filter((id) => id !== {{ $account->id }}) : collapsed.push({{ $account->id }})">
                                 <x-filament::icon icon="heroicon-m-chevron-down" class="size-4 transition" x-bind:class="collapsed.includes({{ $account->id }}) && '-rotate-90'" />
@@ -126,9 +127,18 @@
                 <span class="flex min-h-9 items-center rounded-lg border border-[#d0d5dd] bg-white px-3 text-sm text-[#0e1726]">{{ $selected->hasAddress() ? collect([$selected->address_line_one, $selected->address_suburb, $selected->address_state?->value, $selected->address_postcode])->filter()->implode(', ') : 'No address yet' }}</span>
                 @if ($addressUrl)<a href="{{ $addressUrl }}" class="text-xs font-medium text-[#2451c2] hover:underline">Edit addresses</a>@endif
             </div>
+            <div class="flex flex-col gap-1.5" data-test="placeholder-manager-login">
+                <span class="flex items-center gap-2 text-[13px] font-medium text-[#0e1726]">Manager login (optional) <x-filament::badge color="gray" icon="heroicon-m-lock-closed" size="sm">Coming later</x-filament::badge></span>
+                <input type="text" disabled aria-disabled="true" placeholder="Name or email of the manager" class="h-9 cursor-not-allowed rounded-lg border border-[#e4e7ec] bg-[#f6f7f9] px-3 text-sm text-[#98a2b3]">
+            </div>
+            <div class="flex items-center gap-3" data-test="placeholder-manager-approves">
+                <span class="flex min-w-0 flex-1 flex-col"><span class="flex items-center gap-2 text-[13px] font-medium text-[#0e1726]">Manager approves orders <x-filament::badge color="gray" icon="heroicon-m-lock-closed" size="sm">Coming later</x-filament::badge></span><span class="text-xs leading-4 text-[#667085]">Orders from this account wait for the manager's yes.</span></span>
+                <button type="button" role="switch" aria-checked="false" disabled class="relative h-5 w-[34px] shrink-0 cursor-not-allowed rounded-full bg-[#e4e7ec]"><span class="absolute left-0.5 top-0.5 size-4 rounded-full bg-white shadow"></span></button>
+            </div>
             @if ($canInvite && ! $selected->is_sub_agent)
                 <button type="button" @disabled($limits['users_full']) @if (! $limits['users_full']) wire:click="mountAction('invitePeople', { account: {{ $selected->id }} })" @endif class="{{ $button }} border border-[#d0d5dd] bg-white text-[#0e1726] disabled:text-[#98a2b3]" data-test="invite-button"><x-filament::icon icon="heroicon-m-user-plus" class="size-4" />Invite a person here</button>
             @endif
+            <button type="button" disabled aria-disabled="true" class="{{ $button }} cursor-not-allowed border border-[#e4e7ec] bg-[#f6f7f9] text-[#98a2b3]" data-test="placeholder-move-everyone">Move everyone to… <x-filament::badge color="gray" icon="heroicon-m-lock-closed" size="sm">Coming later</x-filament::badge></button>
             <p class="text-xs leading-4 text-[#667085]">Every change here is audited and applies now.</p>
         </div>
     @endif

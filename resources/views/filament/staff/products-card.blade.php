@@ -24,7 +24,10 @@
                 @endforelse
             </div>
         @endif
-        <input type="search" wire:model.live.debounce.300ms="productFilter" placeholder="Search {{ $productCount }} {{ $productCount === 1 ? 'product' : 'products' }}" aria-label="Search the contract's products" class="h-10 rounded-lg border border-[#d0d5dd] px-3 text-sm">
+        <div class="flex items-center gap-3">
+            <input type="search" wire:model.live.debounce.300ms="productFilter" placeholder="Search {{ $productCount }} {{ $productCount === 1 ? 'product' : 'products' }}" aria-label="Search the contract's products" class="h-10 min-w-0 flex-1 rounded-lg border border-[#d0d5dd] px-3 text-sm">
+            <label class="flex shrink-0 items-center gap-2 text-sm text-[#98a2b3]" data-test="placeholder-category-filter">Category: <select disabled aria-disabled="true" class="h-10 cursor-not-allowed rounded-lg border border-[#e4e7ec] bg-[#f6f7f9] px-3 text-sm"><option>All</option></select><x-filament::badge color="gray" icon="heroicon-m-lock-closed" size="sm">Coming later</x-filament::badge></label>
+        </div>
         <div class="grid items-start gap-4 {{ $changes !== [] ? 'lg:grid-cols-[minmax(0,1fr)_320px]' : '' }}">
             <div class="overflow-hidden rounded-lg border border-[#e4e7ec]">
                 <table class="w-full text-left text-[13px] leading-[18px]" data-test="product-rows">
@@ -84,6 +87,7 @@
                     @foreach ($changes as $change)
                         <p class="rounded-lg bg-[#f6f7f9] px-3 py-2 text-[13px] text-[#344054]">{{ $change['label'] }}<br>Before {{ $change['before'] !== null ? '$'.$change['before'] : 'base price' }} → After ${{ $change['after'] }}</p>
                     @endforeach
+                    <div class="flex flex-col gap-1" data-test="placeholder-effective-date"><span class="flex items-center gap-2 text-sm font-medium text-[#0e1726]">Effective date <x-filament::badge color="gray" icon="heroicon-m-lock-closed" size="sm">Coming later</x-filament::badge></span><input type="text" disabled aria-disabled="true" value="{{ now('Australia/Sydney')->format('d/m/Y') }} (today)" class="h-9 cursor-not-allowed rounded-lg border border-[#e4e7ec] bg-[#f6f7f9] px-3 text-sm text-[#98a2b3]"><span class="text-xs text-[#667085]">A price applies as soon as it is applied. Choosing a later date is not available yet.</span></div>
                     <label class="text-sm font-medium text-[#0e1726]" for="price-reason">Reason (required)</label>
                     <input id="price-reason" type="text" wire:model="priceReason" maxlength="200" placeholder="Agreed in the 2027 price review" class="h-9 rounded-lg border border-[#d0d5dd] px-3 text-sm">
                     @error('priceReason')<span class="text-xs text-[#b42318]">{{ $message }}</span>@enderror

@@ -537,6 +537,13 @@ class ContractEditor extends Page
                 ->afterHeader([View::make('filament.staff.editor.read-only')])
                 ->schema([View::make('filament.staff.editor.user-limits')->viewData(fn (): array => ['limits' => app(StructureLimits::class)->usage()])])
                 ->id('card-user-limits')->key('card-user-limits'),
+            Section::make('Leaver rule')
+                ->description('What happens when someone is marked as a leaver.')
+                ->icon('heroicon-o-user')
+                ->collapsible()
+                ->afterHeader([View::make('filament.staff.editor.coming-later')])
+                ->schema([View::make('filament.staff.editor.leaver-rule')])
+                ->id('card-leaver-rule')->key('card-leaver-rule'),
         ];
     }
 
@@ -760,7 +767,8 @@ class ContractEditor extends Page
             $this->blockCard('products_prices', 'decoration', 'heroicon-o-swatch', Group::make([
                 View::make('filament.staff.editor.decoration-table')->viewData(fn (): array => ['rows' => $this->decorationRows()]),
                 Group::make([$fields['decorations'], $fields['applies']])->extraAttributes(['x-show' => 'open', 'x-cloak' => true, 'class' => 'flex flex-col gap-4']),
-                Grid::make(['default' => 1, 'md' => 2])->schema([$fields['lead_time_days'], $fields['no_change_of_mind_returns']]),
+                Grid::make(['default' => 1, 'md' => 2])->schema([$fields['lead_time_days'], View::make('filament.staff.editor.product-note')]),
+                $fields['no_change_of_mind_returns'],
                 $reserved('Decoration price and “employer always pays”', 'Charge for decoration and always bill it to the employer.', 'Coming later · B4c'),
             ])->statePath('decoration')->columnSpanFull()->extraAttributes(['x-data' => '{ open: false }', 'class' => 'flex flex-col gap-4']), summary: fn (): string => count($this->decorationRows()).' products carry a decoration', openText: 'How each product is decorated. Shown on the product page and the packing slip.'),
             View::make('filament.staff.editor.more-blocks')->viewData(['title' => 'More blocks for this group', 'blocks' => [

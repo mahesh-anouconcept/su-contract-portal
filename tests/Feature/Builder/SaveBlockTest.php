@@ -198,7 +198,7 @@ describe('groups', function () {
 
         expect(ContractGroup::Client->holds(ContractPartName::BasicInfo, 'client_details'))->toBeTrue()
             ->and(ContractGroup::Client->holds(ContractPartName::BasicInfo, 'who_pays'))->toBeFalse()
-            ->and(ContractGroup::Payment->holds(ContractPartName::Payments, 'who_pays'))->toBeFalse()
+            ->and(ContractGroup::Payment->holds(ContractPartName::Payments, 'who_pays'))->toBeTrue()->and(ContractGroup::Delivery->holds(ContractPartName::Delivery, 'delivery'))->toBeFalse()
             ->and(ContractGroup::Invoicing->holds(ContractPartName::Invoices, 'invoice_schedule'))->toBeTrue();
     });
 
