@@ -3,6 +3,7 @@
 use App\Auth\ClientInvitations;
 use App\Auth\Notifications\ClientInvited;
 use App\ContractEngine\ContractVersions;
+use App\Enums\ContractStatus;
 use App\Filament\Staff\Pages\ContractList;
 use App\Filament\Staff\Pages\ContractSetup;
 use App\Models\Account;
@@ -153,6 +154,7 @@ describe('the account menus', function () {
 describe('the Client step', function () {
     it('saves the client name and dates through the contract parts, audited', function () {
         signedIn(staffWith(SETUP_STAFF));
+        $this->a->forceFill(['status' => ContractStatus::Draft])->save(); // a live contract keeps its contact (CB1), and the guided set-up is for drafts
 
         setupPage($this->a, 'client')->fillForm(['client_name' => 'Alpha Schools Ltd', 'ends_on' => null])->call('saveClient')->assertNotified('Client saved');
 
