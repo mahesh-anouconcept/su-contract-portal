@@ -52,7 +52,7 @@ describe('the returns desk', function () {
             $this->flushSession();
             signedIn($refused);
             $this->get('/admin/returns-desk')->assertForbidden();
-            $this->get("/admin/returns-desk/return?return={$this->return->id}")->assertForbidden();
+            $this->get("/admin/contracts/{$this->w['contract']->slug}/returns/{$this->return->id}")->assertForbidden();
         }
 
         $this->flushSession();
@@ -73,10 +73,10 @@ describe('the returns desk', function () {
     it('gives limited staff a 404 for another contract’s return record, by id, and for a missing one', function () {
         signedIn(limitedStaff(['ViewAny:OrderReturn', 'Approve:OrderReturn'], [$this->w['contract']]));
 
-        $this->get("/admin/returns-desk/return?return={$this->bReturn->id}")->assertNotFound();
-        $this->get('/admin/returns-desk/return?return=999999')->assertNotFound();
+        $this->get("/admin/contracts/{$this->b['contract']->slug}/returns/{$this->bReturn->id}")->assertNotFound();
+        $this->get("/admin/contracts/{$this->w['contract']->slug}/returns/999999")->assertNotFound();
         $this->get('/admin/returns-desk/return')->assertNotFound();
-        $this->get("/admin/returns-desk/return?return={$this->return->id}")->assertOk()->assertSee($this->return->rma);
+        $this->get("/admin/contracts/{$this->w['contract']->slug}/returns/{$this->return->id}")->assertOk()->assertSee($this->return->rma);
     });
 });
 
@@ -127,7 +127,7 @@ describe('the return record', function () {
 
 describe('staff without MFA', function () {
     it('are sent to set up MFA, and see nothing of the returns desk or a return record', function () {
-        foreach (['/admin/returns-desk', "/admin/returns-desk/return?return={$this->return->id}"] as $path) {
+        foreach (['/admin/returns-desk', "/admin/contracts/{$this->w['contract']->slug}/returns/{$this->return->id}"] as $path) {
             $this->flushSession();
             signedIn(staffMember(mfa: false, roles: ['super_admin']));
             $this->get($path)->assertRedirect('/admin/multi-factor-authentication/set-up');

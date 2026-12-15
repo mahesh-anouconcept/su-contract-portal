@@ -510,7 +510,7 @@ class ContractHub extends Page implements HasTable
                     ->action(fn (Membership $record) => Outcome::run(fn () => app(ClientInvitations::class)->cancelHeld($this->openContract(), (int) $record->getKey(), $this->staff()), 'Held invitation cancelled')),
                 Action::make('openPerson')->label('Open')->icon('heroicon-m-arrow-right')->color('gray')
                     ->visible(fn (): bool => PersonRecord::canAccess())
-                    ->url(fn (Membership $record): string => PersonRecord::getUrl(['membership' => $record->id])),
+                    ->url(fn (Membership $record): string => PersonRecord::getUrl(['contract' => ContractArea::slugOf($record->contract_id), 'personId' => $record->id])),
             ])
             ->emptyStateHeading('Nobody here yet')
             ->emptyStateDescription('Invite the main admin, or import a list of people.')

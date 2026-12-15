@@ -31,14 +31,19 @@ const SCREENS_CLIENT_PREFIX = 'filament.portal.';
 
 /** Record parameters that pages read from the query string, by route name after the panel prefix. */
 const SCREENS_QUERY_RECORDS = [
-    'pages.order-desk.order' => 'order',
-    'pages.order-desk.packing-slip' => 'order',
-    'pages.order-desk.bulk' => 'batch',
-    'pages.invoices.record' => 'invoice',
-    'pages.returns-desk.return' => 'return',
-    'pages.people-directory.person' => 'membership',
-    'pages.people-directory.acting-session' => 'session',
     'pages.returns.slip' => 'return',
+];
+
+/** Record pages whose address is inside the contract (`/contracts/{contract}/orders/{order}`): route name => address parameter => seeded record key. */
+const SCREENS_PATH_RECORDS = [
+    'pages.order-desk-record' => ['orderId' => 'order'],
+    'pages.order-packing-slip' => ['orderId' => 'order'],
+    'pages.order-packing-slip-batch' => ['batchId' => 'batch'],
+    'pages.order-batch-record' => ['batchId' => 'batch'],
+    'pages.invoice-record' => ['invoiceId' => 'invoice'],
+    'pages.return-record' => ['returnId' => 'return'],
+    'pages.person-record' => ['personId' => 'membership'],
+    'pages.acting-session-record' => ['sessionId' => 'session'],
 ];
 
 /**
@@ -100,6 +105,9 @@ function screenUrl(string $prefix, string $name, array $records): string
     expect($route)->not->toBeNull("$prefix$name is declared but not served");
 
     $paths = ['contract' => $prefix === SCREENS_STAFF_PREFIX ? $records['slug'] : $records['contract'], 'orderId' => $records['order'], 'productId' => $records['product']];
+    foreach (SCREENS_PATH_RECORDS[$name] ?? [] as $parameter => $key) {
+        $paths[$parameter] = $records[$key];
+    }
     $parameters = [];
 
     foreach ($route->parameterNames() as $parameter) {
@@ -158,7 +166,7 @@ function screenOpenAll(string $prefix, array $routes, array $recordSets): array
 
     foreach ($recordSets as $records) {
         foreach ($routes as $name) {
-            $needs = SCREENS_QUERY_RECORDS[$name] ?? null;
+            $needs = SCREENS_QUERY_RECORDS[$name] ?? (array_values(SCREENS_PATH_RECORDS[$name] ?? [])[0] ?? null);
             $route = Route::getRoutes()->getByName($prefix.$name);
             $needsOrder = $route !== null && in_array('orderId', $route->parameterNames(), true);
 
@@ -232,7 +240,7 @@ it('opens every declared screen for each demo role, and refuses the ones a role 
     screenSignIn($admin, 'staff');
     $staffRoutes = screenRoutes('staff');
     $result = screenOpenAll(SCREENS_STAFF_PREFIX, ['pages.dashboard', ...$staffRoutes], array_values($records));
-    screenAssertRefused('super admin', $result, [], ['pages.invoices.record', 'pages.order-desk.bulk']);
+    screenAssertRefused('super admin', $result, [], ['pages.invoice-record', 'pages.order-batch-record', 'pages.order-packing-slip-batch']);
     expect($result['opened'])->toContain('pages.dashboard')->and(count($result['opened']))->toBe(count($staffRoutes)); // every page, the dashboard, less the bulk order page: the demo has no bulk order
 
     // Client people: each contract's main admin and its first employee.
@@ -272,7 +280,7 @@ it('opens every declared screen for each demo role, and refuses the ones a role 
             foreach ($contracts->where('id', '!=', $contract->id) as $other) {
                 $theirs = $records[$other->id];
                 screenGet(route(SCREENS_CLIENT_PREFIX.'pages.order-confirmation-page', ['orderId' => $theirs['order']]))->assertNotFound();
-                screenGet(route(SCREENS_CLIENT_PREFIX.'pages.returns.slip', ['return' => $theirs['return']]))->assertNotFound();
+                screenGet(route(SCREENS_CLIENT_PREFIX.'pages.returns.slip', ['returnId' => $theirs['return']]))->assertNotFound();
             }
 
             // Nobody on the client panel reaches the staff panel.

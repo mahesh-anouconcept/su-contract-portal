@@ -313,7 +313,7 @@ final class ActingOnBehalf
     /** The staff member's own return address after the session ends: the person's record. */
     public static function returnUrl(ActingSession $session): string
     {
-        return PersonRecord::getUrl(['membership' => $session->membership_id], panel: PanelAccess::STAFF_PANEL);
+        return PersonRecord::getUrl(['contract' => $session->contract->slug, 'personId' => $session->membership_id], panel: PanelAccess::STAFF_PANEL);
     }
 
     /** @return ActingSession|null the open session, without end checks */

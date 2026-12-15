@@ -4,6 +4,7 @@ namespace App\Filament\Staff\Pages;
 
 use App\Allowances\StaffActor;
 use App\Auth\StaffContracts;
+use App\Filament\Staff\Support\ContractArea;
 use App\Models\OrderReturn;
 use App\Reports\DashboardPeriod;
 use App\Reports\StaffInboxReader;
@@ -98,7 +99,7 @@ class ReturnsDesk extends Page implements HasTable
                     ->options(['requested' => 'Requested', 'approved' => 'Approved', 'received' => 'Received', 'completed' => 'Completed', 'rejected' => 'Rejected'])
                     ->query(fn (Builder $query, array $data): Builder => filled($data['value'] ?? null) ? $query->where('order_returns.status', (string) $data['value']) : $query),
             ])
-            ->recordUrl(fn (OrderReturn $record): string => ReturnRecord::getUrl(['return' => $record->id]))
+            ->recordUrl(fn (OrderReturn $record): string => ReturnRecord::getUrl(['contract' => ContractArea::slugOf($record->contract_id), 'returnId' => $record->id]))
             ->emptyStateHeading('No returns to show')
             ->emptyStateDescription('Returns in the contracts you may see appear here.');
     }

@@ -61,7 +61,7 @@ final class StaffSearchProvider implements GlobalSearchProvider
         $reader = app(StaffOrderReader::class);
 
         return $reader->matching($reader->orders(), $term)->orderByDesc('order_details.order_id')->limit(self::PER_KIND)->get()
-            ->map(fn (OrderDetail $order): GlobalSearchResult => new GlobalSearchResult('Order #'.$order->order_id, OrderDeskRecord::getUrl(['order' => $order->order_id]), [
+            ->map(fn (OrderDetail $order): GlobalSearchResult => new GlobalSearchResult('Order #'.$order->order_id, OrderDeskRecord::getUrl(['contract' => $order->contract->slug, 'orderId' => $order->order_id]), [
                 'Contract' => (string) $order->contract?->name,
                 'Placed by' => (string) $order->buyer?->user?->name,
             ]))->all();
@@ -77,7 +77,7 @@ final class StaffSearchProvider implements GlobalSearchProvider
         $reader = app(StaffOrderReader::class);
 
         return $reader->matchingPeople($reader->memberships(), $term)->orderBy('contract_user.id', 'desc')->limit(self::PER_KIND)->get()
-            ->map(fn (Membership $person): GlobalSearchResult => new GlobalSearchResult((string) $person->user?->name, PersonRecord::getUrl(['membership' => $person->id]), [
+            ->map(fn (Membership $person): GlobalSearchResult => new GlobalSearchResult((string) $person->user?->name, PersonRecord::getUrl(['contract' => $person->contract->slug, 'personId' => $person->id]), [
                 'Contract' => (string) $person->contract?->name,
             ]))->all();
     }

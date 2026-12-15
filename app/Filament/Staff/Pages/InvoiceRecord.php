@@ -4,6 +4,7 @@ namespace App\Filament\Staff\Pages;
 
 use App\Allowances\StaffActor;
 use App\Filament\Outcome;
+use App\Filament\Staff\Pages\Concerns\LivesInContract;
 use App\Invoicing\InvoicePayments;
 use App\Invoicing\InvoicePdf;
 use App\Invoicing\InvoiceSender;
@@ -12,6 +13,7 @@ use App\Invoicing\InvoiceVoids;
 use App\Lunar\Staff\Cents;
 use App\Models\Invoice;
 use App\Models\InvoicePayment;
+use App\Support\ContractContext;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\DatePicker;
@@ -37,8 +39,7 @@ class InvoiceRecord extends Page
 {
     use ChecksDeskAccess;
     use InStaffContract;
-
-    protected static ?string $slug = 'invoices/record';
+    use LivesInContract;
 
     protected static ?string $title = 'Invoice';
 
@@ -51,6 +52,11 @@ class InvoiceRecord extends Page
     #[Locked]
     public ?int $invoiceId = null;
 
+    protected static function pathInContract(): string
+    {
+        return 'invoices/{invoiceId}';
+    }
+
     public static function canAccess(): bool
     {
         return StaffActor::allows(Filament::auth()->user(), InvoicesPage::PERMISSION);
@@ -60,7 +66,9 @@ class InvoiceRecord extends Page
     {
         abort_unless(static::canAccess(), 403);
 
-        $this->invoiceId = request()->integer('invoice') ?: null;
+        $this->invoiceId = $this->addressedId('invoiceId', 'invoice');
+        abort_if($this->contractId === null, 404);
+        $this->settleAddress(app(ContractContext::class)->contract(), ['invoiceId' => $this->invoiceId]);
     }
 
     public function getTitle(): string

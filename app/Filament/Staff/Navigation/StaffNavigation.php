@@ -45,13 +45,13 @@ final class StaffNavigation
                 self::item('Products', ProductResource::class, 'products', ['resources.catalogue-products.*', 'pages.sizes-and-options']),
             ],
             'Work' => [
-                self::item('Orders', OrdersDesk::class, 'orders', ['pages.order-desk', 'pages.order-desk.*']),
+                self::item('Orders', OrdersDesk::class, 'orders', ['pages.order-desk', 'pages.order-desk-record', 'pages.order-batch-record', 'pages.order-packing-slip*', 'pages.old.order-desk-*']),
                 self::item('Approvals', OrderApprovalsPage::class, 'approvals', ['pages.order-approvals'], badge: fn (): int => self::counts()['us']),
                 self::item('Allowance requests', AllowanceRequestsPage::class, 'approvals', ['pages.allowances.requests']),
-                self::item('Returns', ReturnsDesk::class, 'returns', ['pages.returns-desk', 'pages.returns-desk.*'], badge: fn (): int => self::counts()['returns_to_inspect']),
-                self::item('Invoices', InvoicesPage::class, 'invoices', ['pages.invoices', 'pages.invoices.*']),
+                self::item('Returns', ReturnsDesk::class, 'returns', ['pages.returns-desk', 'pages.return-record', 'pages.old.returns-desk-*'], badge: fn (): int => self::counts()['returns_to_inspect']),
+                self::item('Invoices', InvoicesPage::class, 'invoices', ['pages.invoices', 'pages.invoice-record', 'pages.old.invoices-*']),
                 self::item('Dispatch', DispatchPage::class, 'orders', ['pages.dispatch']),
-                self::item('People', PeopleDirectory::class, 'contracts', ['pages.people-directory', 'pages.people-directory.*']),
+                self::item('People', PeopleDirectory::class, 'contracts', ['pages.people-directory', 'pages.person-record', 'pages.acting-session-record', 'pages.old.people-directory-*']),
             ],
             ' ' => [
                 self::item('Reports', StaffReports::class, 'reports', ['pages.reports', 'pages.contract-overview']),

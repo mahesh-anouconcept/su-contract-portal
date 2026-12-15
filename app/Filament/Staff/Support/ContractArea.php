@@ -5,6 +5,7 @@ namespace App\Filament\Staff\Support;
 use App\Auth\StaffContracts;
 use App\Filament\Staff\Pages\AccountAddresses;
 use App\Filament\Staff\Pages\AccountsPage;
+use App\Filament\Staff\Pages\ActingSessionRecord;
 use App\Filament\Staff\Pages\AllowanceRequestsPage;
 use App\Filament\Staff\Pages\AllowanceSetup;
 use App\Filament\Staff\Pages\ContractBrandPage;
@@ -14,12 +15,18 @@ use App\Filament\Staff\Pages\ContractEmailsPage;
 use App\Filament\Staff\Pages\ContractHub;
 use App\Filament\Staff\Pages\ContractList;
 use App\Filament\Staff\Pages\ContractVersionHistory;
+use App\Filament\Staff\Pages\InvoiceRecord;
 use App\Filament\Staff\Pages\InvoicesPage;
 use App\Filament\Staff\Pages\OrderApprovalsPage;
+use App\Filament\Staff\Pages\OrderBatchRecord;
+use App\Filament\Staff\Pages\OrderDeskRecord;
+use App\Filament\Staff\Pages\OrderPackingSlip;
 use App\Filament\Staff\Pages\OrdersDesk;
 use App\Filament\Staff\Pages\PeopleAddresses;
 use App\Filament\Staff\Pages\PeopleAllowances;
 use App\Filament\Staff\Pages\PeopleDirectory;
+use App\Filament\Staff\Pages\PersonRecord;
+use App\Filament\Staff\Pages\ReturnRecord;
 use App\Filament\Staff\Pages\ReturnsDesk;
 use App\Filament\Staff\Pages\StaffContractAccessPage;
 use App\Models\Contract;
@@ -144,14 +151,31 @@ final class ContractArea
     }
 
     /** The route name of an old address, e.g. `/accounts` => `pages.old.accounts` (declared in the contracts manifest). */
+    /** The readable key of a contract the person may see, for a link to a record in it (404 for any other). */
+    public static function slugOf(int $contractId): string
+    {
+        return StaffContracts::slugs()[$contractId] ?? abort(404);
+    }
+
     public static function oldRouteName(string $old): string
     {
         return 'pages.old.'.str_replace('/', '-', trim($old, '/'));
     }
 
+    /** Old record addresses (the record in the query), each answered by its page with a 302 to the record inside its contract. */
+    private const OLD_RECORD_ADDRESSES = [
+        '/order-desk/order' => OrderDeskRecord::class, '/order-desk/bulk' => OrderBatchRecord::class, '/order-desk/packing-slip' => OrderPackingSlip::class,
+        '/invoices/record' => InvoiceRecord::class, '/returns-desk/return' => ReturnRecord::class,
+        '/people-directory/person' => PersonRecord::class, '/people-directory/acting-session' => ActingSessionRecord::class,
+    ];
+
     /** Every old single-contract address and the page that answers it by redirecting (302) into the contract area. */
     public static function registerOldAddresses(): void
     {
+        foreach (self::OLD_RECORD_ADDRESSES as $old => $page) {
+            Route::get($old, $page)->name(self::oldRouteName($old));
+        }
+
         foreach ([
             '/accounts' => AccountsPage::class, '/people-addresses' => PeopleAddresses::class, '/delivery-addresses' => AccountAddresses::class,
             '/allowances/setup' => AllowanceSetup::class, '/allowances/people' => PeopleAllowances::class, '/contract-emails' => ContractEmailsPage::class,

@@ -11,7 +11,7 @@ return [
     'staff' => [
         'pages' => [
             PeopleAddresses::class => ['routes' => ['pages.people-addresses', 'pages.old.people-addresses'], 'shield_exclude' => true],
-            ActingSessionRecord::class => ['routes' => ['pages.people-directory.acting-session'], 'shield_exclude' => true],
+            ActingSessionRecord::class => ['routes' => ['pages.acting-session-record', 'pages.old.people-directory-acting-session'], 'shield_exclude' => true],
         ],
     ],
     'client' => [

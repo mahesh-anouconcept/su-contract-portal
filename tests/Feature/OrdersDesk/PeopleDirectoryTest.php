@@ -33,7 +33,7 @@ describe('who may open it (both directions)', function () {
             $this->flushSession();
             signedIn($allowed);
             $this->get('/admin/people-directory')->assertOk()->assertSee('People directory');
-            $this->get("/admin/people-directory/person?membership={$this->personA->id}")->assertOk();
+            $this->get("/admin/contracts/{$this->a->slug}/people/{$this->personA->id}")->assertOk();
         }
     });
 
@@ -45,7 +45,7 @@ describe('who may open it (both directions)', function () {
             $this->flushSession();
             signedIn($refused);
             expect($this->get('/admin/people-directory')->status())->not->toBe(200)
-                ->and($this->get("/admin/people-directory/person?membership={$this->personA->id}")->status())->not->toBe(200);
+                ->and($this->get("/admin/contracts/{$this->a->slug}/people/{$this->personA->id}")->status())->not->toBe(200);
         }
 
         $this->flushSession();
@@ -67,9 +67,9 @@ describe('what it lists', function () {
 
         Livewire::test(PeopleDirectory::class)->assertCanSeeTableRecords([memberRecord($this->personA->id)])->assertCanNotSeeTableRecords([memberRecord($this->personB->id)])
             ->assertDontSee($this->personB->user->name)->assertDontSee($this->b->name);
-        $this->get("/admin/people-directory/person?membership={$this->personA->id}")->assertOk()->assertSee($this->personA->user->name);
-        $this->get("/admin/people-directory/person?membership={$this->personB->id}")->assertNotFound();
-        $this->get('/admin/people-directory/person?membership=999999')->assertNotFound();
+        $this->get("/admin/contracts/{$this->a->slug}/people/{$this->personA->id}")->assertOk()->assertSee($this->personA->user->name);
+        $this->get("/admin/contracts/{$this->b->slug}/people/{$this->personB->id}")->assertNotFound();
+        $this->get("/admin/contracts/{$this->a->slug}/people/999999")->assertNotFound();
         $this->get('/admin/people-directory/person')->assertNotFound();
     });
 
@@ -77,7 +77,7 @@ describe('what it lists', function () {
         signedIn(limitedStaff(['ViewAny:Membership']));
 
         Livewire::test(PeopleDirectory::class)->assertCanNotSeeTableRecords([memberRecord($this->personA->id), memberRecord($this->personB->id)]);
-        $this->get("/admin/people-directory/person?membership={$this->personA->id}")->assertNotFound();
+        $this->get("/admin/contracts/{$this->a->slug}/people/{$this->personA->id}")->assertNotFound();
     });
 
     it('keeps filters and search inside the person’s contracts', function () {
@@ -106,7 +106,7 @@ describe('the person page', function () {
     it('shows the person inside their own contract, with their orders and links to addresses and allowance', function () {
         signedIn(staffWith(['ViewAny:Membership', OrdersDesk::PERMISSION, 'Adjust:Allowance', 'ViewAny:PersonAddress']));
 
-        $page = $this->get("/admin/people-directory/person?membership={$this->personA->id}")->assertOk()
+        $page = $this->get("/admin/contracts/{$this->a->slug}/people/{$this->personA->id}")->assertOk()
             ->assertSee($this->personA->user->name)->assertSee($this->a->name)->assertSee('Order #'.$this->w['orderA'])->assertSee('Allowance');
         expect(app(ContractContext::class)->id())->toBe($this->a->id);
         $page->assertDontSee('Order #'.$this->w['orderB']);
@@ -117,7 +117,7 @@ describe('the person page', function () {
     it('hides the links the person may not open', function () {
         signedIn(staffWith(['ViewAny:Membership']));
 
-        $this->get("/admin/people-directory/person?membership={$this->personA->id}")->assertOk()->assertDontSee('/admin/allowances/people')->assertDontSee('/admin/people-addresses');
+        $this->get("/admin/contracts/{$this->a->slug}/people/{$this->personA->id}")->assertOk()->assertDontSee('/admin/allowances/people')->assertDontSee('/admin/people-addresses');
     });
 
     it('ends the page when access is taken away mid-session', function () {

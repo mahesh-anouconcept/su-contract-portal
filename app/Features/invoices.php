@@ -11,7 +11,7 @@ return [
         'pages' => [
             // Each page checks its own permission (canAccess) and asks again on every Livewire request.
             InvoicesPage::class => ['routes' => ['pages.invoices'], 'shield_exclude' => true],
-            InvoiceRecord::class => ['routes' => ['pages.invoices.record'], 'shield_exclude' => true],
+            InvoiceRecord::class => ['routes' => ['pages.invoice-record', 'pages.old.invoices-record'], 'shield_exclude' => true],
             // Super admin, or a holder of Update:BusinessDetails.
             BusinessDetailsPage::class => ['routes' => ['pages.business-details'], 'shield_exclude' => true],
         ],

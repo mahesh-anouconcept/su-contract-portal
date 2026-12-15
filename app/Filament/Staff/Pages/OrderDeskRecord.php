@@ -10,6 +10,7 @@ use App\Filament\Concerns\HasOrderComments;
 use App\Filament\Concerns\RequestsReturns;
 use App\Filament\OrderScreens;
 use App\Filament\Outcome;
+use App\Filament\Staff\Pages\Concerns\LivesInContract;
 use App\Lunar\Staff\Cents;
 use App\Models\Membership;
 use App\Models\OrderApproval;
@@ -54,10 +55,9 @@ class OrderDeskRecord extends Page
 {
     use ChecksDeskAccess;
     use HasOrderComments;
+    use LivesInContract;
     use RequestsReturns;
     use StaffAllowanceActor;
-
-    protected static ?string $slug = 'order-desk/order';
 
     protected static ?string $title = 'Order';
 
@@ -74,6 +74,11 @@ class OrderDeskRecord extends Page
     #[Locked]
     public ?string $refundToken = null;
 
+    protected static function pathInContract(): string
+    {
+        return 'orders/{orderId}';
+    }
+
     public static function canAccess(): bool
     {
         return StaffActor::allows(Filament::auth()->user(), OrdersDesk::PERMISSION);
@@ -83,8 +88,9 @@ class OrderDeskRecord extends Page
     {
         abort_unless(static::canAccess(), 403);
 
-        $this->orderId = request()->integer('order') ?: null;
+        $this->orderId = $this->addressedId('orderId', 'order');
         $this->enterOrder();
+        $this->settleAddress(app(ContractContext::class)->contract(), ['orderId' => $this->orderId]);
         $this->commentAudience = $this->commentViewData()['audiences'][0]->value ?? 'internal';
     }
 
@@ -101,7 +107,7 @@ class OrderDeskRecord extends Page
 
     public function getHeading(): string|Htmlable
     {
-        return new HtmlString(view('filament.staff.order-heading', ['order' => $this->detail(), 'title' => $this->getTitle(), 'backUrl' => OrdersDesk::getUrl(), 'bulkUrl' => $this->detail()->order_batch_id === null ? null : OrderBatchRecord::getUrl(['batch' => $this->detail()->order_batch_id])])->render());
+        return new HtmlString(view('filament.staff.order-heading', ['order' => $this->detail(), 'title' => $this->getTitle(), 'backUrl' => OrdersDesk::getUrl(), 'bulkUrl' => $this->detail()->order_batch_id === null ? null : OrderBatchRecord::getUrl(['batchId' => $this->detail()->order_batch_id])])->render());
     }
 
     /** "Placed 02/12/2026 at 9:14 am by Jess Taylor · Coastal Care Health · Penrith branch" */
@@ -144,7 +150,7 @@ class OrderDeskRecord extends Page
     {
         return [
             Action::make('packingSlip')->label('Packing slip')->icon('heroicon-m-printer')->color('gray')
-                ->url(fn (): string => OrderPackingSlip::getUrl(['order' => $this->orderId])),
+                ->url(fn (): string => OrderPackingSlip::getUrl(['orderId' => $this->orderId])),
             $this->approveAction(),
             $this->rejectAction(),
             ActionGroup::make([$this->refundAction(), $this->alternativeAction(), $this->returnItemsAction(), $this->cancelAction()])->label('More')->icon('heroicon-m-ellipsis-horizontal')->color('gray')->button(),

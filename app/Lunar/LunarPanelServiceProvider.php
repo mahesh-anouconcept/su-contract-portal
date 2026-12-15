@@ -13,6 +13,7 @@ use App\Filament\Auth\ResetPassword;
 use App\Filament\Auth\SetUpAuthenticator;
 use App\Filament\Staff\Navigation\StaffNavigation;
 use App\Filament\Staff\Pages\ContractHub;
+use App\Filament\Staff\Pages\OrderPackingSlip;
 use App\Filament\Staff\Pages\ProductOptionsPage;
 use App\Filament\Staff\Search\StaffSearchProvider;
 use App\Filament\Staff\Support\ContractArea;
@@ -103,6 +104,11 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
 
     public function register(): void
     {
+        // A record's id in a contract address is a whole number, so `/people/addresses` is never read as a person.
+        foreach (['orderId', 'batchId', 'invoiceId', 'returnId', 'personId', 'sessionId'] as $record) {
+            Route::pattern($record, '[0-9]+');
+        }
+
         parent::register();
 
         // Lunar's panel without its own staff screens: staff and roles are ours, audited.
@@ -165,6 +171,7 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
             ->authenticatedRoutes(function (): void {
                 ContractHub::registerOldAddress();
                 ContractArea::registerOldAddresses();
+                Route::get('/contracts/{contract}/orders/batches/{batchId}/packing-slip', OrderPackingSlip::class)->name('pages.order-packing-slip-batch');
                 Route::get('/sizes-and-options', ProductOptionsPage::class)->name('pages.old.sizes-and-options');
             })
             ->passwordReset(RequestPasswordReset::class, ResetPassword::class)
