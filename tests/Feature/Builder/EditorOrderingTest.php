@@ -96,3 +96,43 @@ it('refuses another contract’s group, a missing amount, and staff without the 
     orderingEditor($this->a)->set('newGroupName', 'Sneaky')->call('addAllowanceGroupInline')->assertForbidden();
     expect(inContract($this->a, fn () => AllowanceGroup::query()->where('name', 'Sneaky')->exists()))->toBeFalse();
 });
+
+it('presents the ordering controls as the frame does: radio cards, one approval select, one row of allowance terms', function () {
+    signedIn(orderingStaff());
+
+    orderingEditor($this->a)->assertSeeHtml('data-test="who-orders-cards"')->assertSee('People order for themselves')->assertSee('Admins may also order for others')->assertSee('Approval rule')
+        ->assertSee('Resets on')->assertSee('Start anniversary')->assertSee('Days of grace after a reset.')->assertSee('Add field')->assertDontSee('Add a field');
+
+    orderingEditor($this->a)->set('data.approval.mode', 'none')->assertSet('status.approval.state', 'saved')->assertDontSee('Request expires after (days)')
+        ->set('data.approval.mode', 'su')->assertSee('Request expires after (days)');
+    orderingEditor($this->a)->set('data.allowance.reset_basis', 'fixed_date')->assertSee('Fixed reset date');
+});
+
+it('adds, edits, reorders and removes a checkout field inline, saving to the draft', function () {
+    signedIn(orderingStaff());
+
+    $page = orderingEditor($this->a)->call('addCheckoutField')->assertSeeHtml('data-test="checkout-field-form"');
+    $page->set('fieldForm.label', 'Cost centre')->set('fieldForm.type', 'text')->set('fieldForm.filled_by', 'orderer')->set('fieldForm.shows_on', ['order_form'])->call('saveCheckoutField')
+        ->assertSet('editingField', null)->assertSee('Cost centre')->assertSee('optional')->assertSee('filled by the person ordering');
+    expect(storedOrderingBlock('custom_fields')['data']['fields'])->toHaveCount(1);
+
+    $page->call('addCheckoutField')->set('fieldForm.label', 'PO number')->set('fieldForm.filled_by', 'orderer')->call('saveCheckoutField');
+    $page->call('moveCheckoutField', 1, 0);
+    expect(storedOrderingBlock('custom_fields')['data']['fields'][0]['label'])->toBe('PO number');
+
+    $page->call('editCheckoutField', 0)->set('fieldForm.required', true)->call('saveCheckoutField')->assertSee('required');
+    $page->call('removeCheckoutField', 0);
+    expect(storedOrderingBlock('custom_fields')['data']['fields'])->toHaveCount(1);
+});
+
+it('keeps a bad checkout field open and unsaved, and refuses it without the permission or outside the group', function () {
+    signedIn(orderingStaff());
+    orderingEditor($this->a)->call('addCheckoutField')->set('fieldForm.label', '')->call('saveCheckoutField')->assertSet('status.custom_fields.state', 'not_saved')->assertSet('editingField', 0);
+    expect(ContractPart::query()->where('part', 'ordering')->exists() ? count(storedOrderingBlock('custom_fields')['data']['fields'] ?? []) : 0)->toBe(0);
+
+    Livewire::test(ContractEditor::class, ['contract' => $this->a->slug])->call('goTo', 'client')->call('addCheckoutField')->assertNotFound();
+
+    $this->flushSession();
+    signedIn(staffWith(['ViewAny:Contract']));
+    orderingEditor($this->a)->call('addCheckoutField')->set('fieldForm.label', 'Sneaky')->call('saveCheckoutField')->assertForbidden();
+});

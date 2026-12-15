@@ -18,7 +18,6 @@ use App\ContractEngine\Blocks\DecorationBlock;
 use App\ContractEngine\Blocks\InvoiceScheduleBlock;
 use App\ContractEngine\Blocks\StaffDetailsBlock;
 use App\ContractEngine\Blocks\StructureLimitsBlock;
-use App\ContractEngine\Blocks\WhoCanOrderBlock;
 use App\ContractEngine\ContractBlockChanged;
 use App\ContractEngine\ContractGroups;
 use App\ContractEngine\ContractLabel;
@@ -30,9 +29,12 @@ use App\ContractEngine\ContractVersions;
 use App\ContractEngine\StructureLimits;
 use App\ContractEngine\TimeWindows;
 use App\Enums\AllowanceMode;
+use App\Enums\CheckoutFieldType;
 use App\Enums\ContractGroup;
 use App\Enums\ContractPartName;
 use App\Enums\ContractStatus;
+use App\Enums\FieldFilledBy;
+use App\Enums\FieldShowsOn;
 use App\Filament\Outcome;
 use App\Filament\Staff\Navigation\SidebarExtras;
 use App\Filament\Staff\Pages\Concerns\ManagesContractAccounts;
@@ -56,6 +58,7 @@ use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Field;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -108,6 +111,13 @@ class ContractEditor extends Page
     public const REVIEW = 'review';
 
     /** The groups whose blocks are edited on this page. The others show a summary and a link to the current editor. */
+    /** @var array<string, array{string, string}> the "Who can order" cards: stored value => title and description */
+    private const WHO_ORDERS = [
+        'people' => ['People order for themselves', 'The default. Each person orders their own uniform.'],
+        'both' => ['Admins may also order for others', 'People still order for themselves. Admins can also place orders for other people.'],
+        'others' => ['Only admins order, for others', 'People cannot order for themselves. Admins place every order.'],
+    ];
+
     private const EDITABLE = [ContractGroup::Client, ContractGroup::Accounts, ContractGroup::People, ContractGroup::Catalogue, ContractGroup::Ordering, ContractGroup::Invoicing];
 
     #[Locked]
@@ -128,6 +138,12 @@ class ContractEditor extends Page
     /** @var array<string, string> the stored key of each block that exists, by block type */
     #[Locked]
     public array $keys = [];
+
+    /** The checkout field open in the editor: its position in the list (the list's length for a new one). */
+    public ?int $editingField = null;
+
+    /** @var array<string, mixed> the open checkout field as typed */
+    public array $fieldForm = [];
 
     /** @var array<string, string> what each block held when this screen loaded it (ContractParts::blockToken), by block type */
     #[Locked]
@@ -531,12 +547,24 @@ class ContractEditor extends Page
         $reserved = fn (string $title, string $text): View => View::make('filament.staff.editor.reserved')->viewData(['title' => $title, 'text' => $text]);
 
         return [
-            $this->blockCard('ordering', 'who_can_order', 'heroicon-o-user', Group::make($this->liveFields('ordering', 'who_can_order')), summary: fn (): string => WhoCanOrderBlock::OPTIONS[$this->data['who_can_order']['who_orders'] ?? 'both'] ?? '', openText: 'Who may place orders, and for whom.'),
-            $this->blockCard('ordering', 'approval', 'heroicon-o-check-circle', Group::make($this->liveFields('ordering', 'approval')), summary: fn (): string => ApprovalBlock::MODES[$this->data['approval']['mode'] ?? 'over_allocation_only'] ?? '', openText: 'Which orders wait for a yes before they are sent.', title: 'Approvals'),
+            $this->blockCard('ordering', 'who_can_order', 'heroicon-o-user', Group::make([
+                View::make('filament.staff.editor.who-orders-cards')->viewData(['options' => self::WHO_ORDERS]),
+                ...$this->makeLive([TextInput::make('order_edit_hours')->label('Order can be changed for (hours)')->integer()->minValue(0)->maxValue(720)->required()->helperText('After this, or once the order is dispatched, it can no longer be changed. 0 means never.')->extraInputAttributes(['class' => 'max-w-32'])], 'who_can_order', []),
+            ])->statePath('who_can_order')->columnSpanFull(), summary: fn (): string => self::WHO_ORDERS[$this->data['who_can_order']['who_orders'] ?? 'both'][0] ?? '', openText: 'Who may place orders, and for whom.'),
+            $this->blockCard('ordering', 'approval', 'heroicon-o-check-circle', Group::make($this->makeLive([
+                Select::make('mode')->label('Approval rule')->options(ApprovalBlock::MODES)->selectablePlaceholder(false)->required()->live()->helperText('Choose a rule to make orders wait for the person’s manager, or for an amount.'),
+                Radio::make('over_allocation_approver')->label('Who approves an order past the allowance?')->options(ApprovalBlock::APPROVERS)->visible(fn (Get $get): bool => $get('mode') === 'over_allocation_only')->required(fn (Get $get): bool => $get('mode') === 'over_allocation_only'),
+                TextInput::make('expiry_days')->label('Request expires after (days)')->integer()->minValue(1)->maxValue(90)->required()->visible(fn (Get $get): bool => $get('mode') !== 'none')->helperText('An approval request nobody answers lapses after this long.')->extraInputAttributes(['class' => 'max-w-32']),
+            ], 'approval', []))->statePath('approval')->columnSpanFull(), summary: fn (): string => ApprovalBlock::MODES[$this->data['approval']['mode'] ?? 'over_allocation_only'] ?? '', openText: 'Which orders wait for a yes before they are sent.', title: 'Approvals'),
             $this->blockCard('ordering', 'allowance', 'heroicon-o-calendar', Group::make([
-                ...$this->liveFields('ordering', 'allowance'),
+                Grid::make(['default' => 1, 'md' => 3])->schema($this->makeLive([
+                    Select::make('period_months')->label('Period')->options(AllowanceBlock::PERIODS)->selectablePlaceholder(false)->required(),
+                    Select::make('reset_basis')->label('Resets on')->options(['anniversary' => 'Start anniversary', 'fixed_date' => 'Fixed date'])->selectablePlaceholder(false)->required()->live(),
+                    TextInput::make('cover_days')->label('Cover days')->integer()->minValue(0)->maxValue(365)->required()->helperText('Days of grace after a reset.'),
+                ], 'allowance', [])),
+                ...$this->makeLive([DatePicker::make('fixed_reset_date')->label('Fixed reset date')->native(false)->displayFormat('j M Y')->visible(fn (Get $get): bool => $get('reset_basis') === 'fixed_date')->required(fn (Get $get): bool => $get('reset_basis') === 'fixed_date')], 'allowance', []),
                 View::make('filament.staff.editor.note')->viewData(['text' => 'A change to these terms applies once, when its version starts. Money already reserved for orders never moves.']),
-            ]), summary: fn (): string => (AllowanceBlock::PERIODS[(int) ($this->data['allowance']['period_months'] ?? 12)] ?? '').' · resets '.(($this->data['allowance']['reset_basis'] ?? 'anniversary') === 'fixed_date' ? 'on a fixed date' : 'on each start anniversary'), openText: 'How allowance periods work. Used by the allowance model and the employer model.', title: 'Allowance terms'),
+            ])->statePath('allowance')->columnSpanFull()->extraAttributes(['class' => 'flex flex-col gap-4']), summary: fn (): string => (AllowanceBlock::PERIODS[(int) ($this->data['allowance']['period_months'] ?? 12)] ?? '').' · resets '.(($this->data['allowance']['reset_basis'] ?? 'anniversary') === 'fixed_date' ? 'on a fixed date' : 'on each start anniversary'), openText: 'How allowance periods work. Used by the allowance model and the employer model.', title: 'Allowance terms'),
             Section::make('Allowance groups and entitlements')
                 ->description('Who gets what. Amounts are live data and change with Apply.')
                 ->icon('heroicon-o-currency-dollar')
@@ -548,9 +576,125 @@ class ContractEditor extends Page
                     $reserved('Open allowances for existing people', 'When a group is added to a live contract, open accounts for people already there.'),
                 ])
                 ->id('card-entitlements')->key('card-entitlements'),
-            $this->blockCard('ordering', 'custom_fields', 'heroicon-o-pencil', Group::make($this->liveFields('ordering', 'custom_fields')), summary: fn (): string => count((array) ($this->data['custom_fields']['fields'] ?? [])).' fields', openText: 'What people fill in when they order.', title: 'Checkout fields'),
+            $this->blockCard('ordering', 'custom_fields', 'heroicon-o-pencil', Group::make([View::make('filament.staff.editor.checkout-fields')->viewData(fn (): array => $this->checkoutFieldsView())])->columnSpanFull(), summary: fn (): string => count((array) ($this->data['custom_fields']['fields'] ?? [])).' fields', openText: 'What people fill in when they order.', title: 'Checkout fields', headerBefore: [View::make('filament.staff.editor.checkout-header')]),
             $reserved('Notifications', 'Choose who gets which emails for this contract.'),
         ];
+    }
+
+    /** The checkout fields as rows: what each says in one line, and the form of the one being edited. @return array<string, mixed> */
+    private function checkoutFieldsView(): array
+    {
+        $types = CheckoutFieldType::options();
+        $by = FieldFilledBy::options();
+        $on = FieldShowsOn::options();
+        $rows = [];
+
+        foreach (array_values((array) ($this->data['custom_fields']['fields'] ?? [])) as $i => $field) {
+            $shows = array_map(fn (string $where): string => mb_strtolower($on[$where] ?? $where), (array) ($field['shows_on'] ?? []));
+            $rows[] = [
+                'index' => $i,
+                'label' => (string) ($field['label'] ?? ''),
+                'line' => implode(' · ', array_filter([
+                    $types[$field['type'] ?? ''] ?? '',
+                    ($field['required'] ?? false) ? 'required' : 'optional',
+                    'filled by '.mb_strtolower($by[$field['filled_by'] ?? ''] ?? ''),
+                    $shows === [] ? '' : 'shown on '.implode(', ', $shows),
+                ])),
+            ];
+        }
+
+        return ['rows' => $rows, 'editing' => $this->editingField, 'fieldForm' => $this->fieldForm, 'types' => $types, 'filledBy' => $by, 'showsOn' => $on, 'canEdit' => self::permits(ContractParts::UPDATE_PERMISSION)];
+    }
+
+    /** "Add field": opens an empty field inline under the last row. Nothing is saved until it is named and saved. */
+    public function addCheckoutField(): void
+    {
+        $this->openCheckoutFields();
+        $this->editingField = count((array) ($this->data['custom_fields']['fields'] ?? []));
+        $this->fieldForm = ['label' => '', 'type' => 'text', 'filled_by' => array_key_first(FieldFilledBy::options()), 'shows_on' => [], 'required' => false, 'choices' => ''];
+    }
+
+    public function editCheckoutField(int $index): void
+    {
+        $this->openCheckoutFields();
+        $field = array_values((array) ($this->data['custom_fields']['fields'] ?? []))[$index] ?? abort(404);
+        $this->editingField = $index;
+        $this->fieldForm = [
+            'label' => (string) ($field['label'] ?? ''), 'type' => (string) ($field['type'] ?? 'text'), 'filled_by' => (string) ($field['filled_by'] ?? ''),
+            'shows_on' => array_values((array) ($field['shows_on'] ?? [])), 'required' => (bool) ($field['required'] ?? false), 'choices' => implode(', ', (array) ($field['choices'] ?? [])),
+        ];
+    }
+
+    public function cancelCheckoutField(): void
+    {
+        $this->editingField = null;
+        $this->fieldForm = [];
+    }
+
+    /** Saves the open field: into the block's list, then to the draft through the same autosave as every rule block. */
+    public function saveCheckoutField(): void
+    {
+        $this->openCheckoutFields();
+        abort_if($this->editingField === null, 404);
+        $form = $this->fieldForm;
+        $choices = array_values(array_filter(array_map('trim', explode(',', (string) ($form['choices'] ?? '')))));
+        $fields = array_values((array) ($this->data['custom_fields']['fields'] ?? []));
+        $fields[$this->editingField] = [
+            'key' => $fields[$this->editingField]['key'] ?? null,
+            'label' => trim((string) ($form['label'] ?? '')),
+            'type' => (string) ($form['type'] ?? ''),
+            'filled_by' => (string) ($form['filled_by'] ?? ''),
+            'shows_on' => array_values((array) ($form['shows_on'] ?? [])),
+            'required' => (bool) ($form['required'] ?? false),
+            'choices' => ($form['type'] ?? '') === 'choice' ? $choices : [],
+        ];
+
+        if ($this->saveCheckoutList($fields)) {
+            $this->cancelCheckoutField();
+        }
+    }
+
+    public function removeCheckoutField(int $index): void
+    {
+        $this->openCheckoutFields();
+        $fields = array_values((array) ($this->data['custom_fields']['fields'] ?? []));
+        abort_unless(isset($fields[$index]), 404);
+        unset($fields[$index]);
+        $this->cancelCheckoutField();
+        $this->saveCheckoutList(array_values($fields));
+    }
+
+    /** Dragging a row: the field at `$from` moves to position `$to`. */
+    public function moveCheckoutField(int $from, int $to): void
+    {
+        $this->openCheckoutFields();
+        $fields = array_values((array) ($this->data['custom_fields']['fields'] ?? []));
+        abort_unless(isset($fields[$from]), 404);
+        $moved = array_splice($fields, $from, 1);
+        array_splice($fields, max(0, min($to, count($fields))), 0, $moved);
+        $this->saveCheckoutList($fields);
+    }
+
+    /** @param list<array<string, mixed>> $fields */
+    private function saveCheckoutList(array $fields): bool
+    {
+        $before = $this->data['custom_fields'] ?? [];
+        $this->data['custom_fields'] = [...$before, 'fields' => $fields];
+        $this->autosave('custom_fields');
+
+        if (($this->status['custom_fields']['state'] ?? '') === 'saved') {
+            return true;
+        }
+
+        $this->data['custom_fields'] = $before;
+
+        return false;
+    }
+
+    private function openCheckoutFields(): void
+    {
+        abort_unless($this->group === ContractGroup::Ordering->value, 404);
+        $this->enterContract();
     }
 
     /**
@@ -918,7 +1062,7 @@ class ContractEditor extends Page
     /**
      * A block as a collapsible card with its badges, its not-saved alert and its fields.
      */
-    private function blockCard(string $part, string $type, string $icon, Group|Grid $fields, ?Closure $summary = null, ?string $openText = null, ?string $title = null): Section
+    private function blockCard(string $part, string $type, string $icon, Group|Grid $fields, ?Closure $summary = null, ?string $openText = null, ?string $title = null, array $headerBefore = []): Section
     {
         $block = app(BlockRegistry::class)->find(ContractPartName::from($part), $type);
 
@@ -927,7 +1071,7 @@ class ContractEditor extends Page
             ->icon($icon)
             ->collapsible()
             ->collapsed(fn (): bool => ! in_array($type, ['client_details', 'staff_details', 'decoration', 'who_can_order', 'approval', 'allowance', 'custom_fields'], true) && ! isset($this->status[$type]) && $this->blockProblems($part, $type) === [])
-            ->afterHeader([View::make('filament.staff.editor.badges')->viewData(fn (): array => [
+            ->afterHeader([...$headerBefore, View::make('filament.staff.editor.badges')->viewData(fn (): array => [
                 'required' => $block->required(),
                 'stored' => isset($this->keys[$type]),
                 'status' => $this->status[$type] ?? null,
