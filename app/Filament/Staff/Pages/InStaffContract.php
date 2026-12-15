@@ -26,7 +26,7 @@ trait InStaffContract
 
     public function mountInStaffContract(): void
     {
-        $slug = request()->query('contract');
+        $slug = request()->route('contract') ?? request()->query('contract');
         $found = is_string($slug) && $slug !== '' ? StaffContracts::findBySlug($slug) : null;
         $this->contractId = $found !== null && $this->openContract($found->id) !== null ? $found->id : null;
         $this->enterContract();

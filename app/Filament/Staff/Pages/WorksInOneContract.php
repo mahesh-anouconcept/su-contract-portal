@@ -24,7 +24,7 @@ trait WorksInOneContract
 
     public function mountWorksInOneContract(): void
     {
-        $asked = request()->query('contract');
+        $asked = request()->route('contract') ?? request()->query('contract');
         $contract = $asked === null ? StaffContracts::query()->orderBy('name')->first() : StaffContracts::findBySlug($asked);
 
         abort_if($contract === null && $asked !== null, 404);

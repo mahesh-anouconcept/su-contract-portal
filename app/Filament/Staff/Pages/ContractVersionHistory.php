@@ -2,14 +2,18 @@
 
 namespace App\Filament\Staff\Pages;
 
+use App\Auth\StaffContracts;
 use App\ContractEngine\ContractSnapshot;
 use App\ContractEngine\ContractVersions;
 use App\ContractEngine\TimeWindows;
 use App\Enums\AllowanceMode;
+use App\Filament\Staff\Pages\Concerns\ShowsContractArea;
+use App\Models\Contract;
 use App\Models\ContractVersion;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Pages\Page;
+use Filament\Panel;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\Text;
 use Filament\Schemas\Schema;
@@ -27,6 +31,7 @@ use UnitEnum;
 class ContractVersionHistory extends Page implements HasTable
 {
     use InteractsWithTable;
+    use ShowsContractArea;
     use WorksInOneContract;
 
     protected static ?string $slug = 'contract-versions';
@@ -115,5 +120,20 @@ class ContractVersionHistory extends Page implements HasTable
                     ->modalSubmitAction(false)
                     ->modalCancelActionLabel('Close'),
             ]);
+    }
+
+    public static function getRoutePath(Panel $panel): string
+    {
+        return '/contracts/{contract}/history';
+    }
+
+    protected function areaSection(): string
+    {
+        return 'history';
+    }
+
+    protected function areaContract(): ?Contract
+    {
+        return $this->contractId === null ? null : StaffContracts::query()->find($this->contractId);
     }
 }

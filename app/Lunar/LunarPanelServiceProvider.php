@@ -14,6 +14,7 @@ use App\Filament\Auth\SetUpAuthenticator;
 use App\Filament\Staff\Navigation\StaffNavigation;
 use App\Filament\Staff\Pages\ContractHub;
 use App\Filament\Staff\Search\StaffSearchProvider;
+use App\Filament\Staff\Support\ContractArea;
 use App\Http\Controllers\OldSignInAddressController;
 use App\Http\Controllers\SignedOutController;
 use App\Http\Middleware\RedirectOldContractIds;
@@ -159,7 +160,10 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
                 Route::get('/signed-out', SignedOutController::class)->name('auth.signed-out');
             })
             ->homeUrl(fn (): string => route('filament.'.PanelAccess::STAFF_PANEL.'.pages.dashboard'))
-            ->authenticatedRoutes(fn () => ContractHub::registerOldAddress())
+            ->authenticatedRoutes(function (): void {
+                ContractHub::registerOldAddress();
+                ContractArea::registerOldAddresses();
+            })
             ->passwordReset(RequestPasswordReset::class, ResetPassword::class)
             ->authPasswordBroker('staff')
             ->registration(null)

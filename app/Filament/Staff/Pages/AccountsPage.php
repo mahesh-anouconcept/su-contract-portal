@@ -7,8 +7,10 @@ use App\Auth\StaffContracts;
 use App\ContractEngine\AccountTree;
 use App\Enums\ContractGroup;
 use App\Filament\Outcome;
+use App\Filament\Staff\Pages\Concerns\ShowsContractArea;
 use App\Filament\Staff\Support\BackToEditor;
 use App\Models\Account;
+use App\Models\Contract;
 use App\Models\Membership;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -16,6 +18,7 @@ use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Pages\Page;
+use Filament\Panel;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\Text;
 use Filament\Schemas\Schema;
@@ -35,6 +38,7 @@ use UnitEnum;
 class AccountsPage extends Page implements HasTable
 {
     use InteractsWithTable;
+    use ShowsContractArea;
     use WorksInOneContract;
 
     public const VIEW_PERMISSION = 'ViewAny:Account';
@@ -166,5 +170,20 @@ class AccountsPage extends Page implements HasTable
         abort_unless($by instanceof Staff, 403);
 
         return $by;
+    }
+
+    public static function getRoutePath(Panel $panel): string
+    {
+        return '/contracts/{contract}/people';
+    }
+
+    protected function areaSection(): string
+    {
+        return 'people';
+    }
+
+    protected function areaContract(): ?Contract
+    {
+        return $this->contractId === null ? null : StaffContracts::query()->find($this->contractId);
     }
 }

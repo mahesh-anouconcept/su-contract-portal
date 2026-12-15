@@ -4,11 +4,14 @@ namespace App\Filament\Staff\Pages;
 
 use App\Allowances\AllowanceRules;
 use App\Allowances\StaffActor;
+use App\Auth\StaffContracts;
 use App\Filament\Outcome;
+use App\Filament\Staff\Pages\Concerns\ShowsContractArea;
 use App\Lunar\Models\ContractProduct;
 use App\Models\Account;
 use App\Models\AllowanceGroup;
 use App\Models\AllowanceRule;
+use App\Models\Contract;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
@@ -16,6 +19,7 @@ use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Pages\Page;
+use Filament\Panel;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
@@ -37,6 +41,7 @@ class AllowanceSetup extends Page implements HasTable
 {
     use InStaffContract;
     use InteractsWithTable;
+    use ShowsContractArea;
     use StaffAllowanceActor;
 
     protected static ?string $slug = 'allowances/setup';
@@ -160,5 +165,20 @@ class AllowanceSetup extends Page implements HasTable
             ->push($rule->account?->name)->filter()->implode(', ');
 
         return ($rule->kind === AllowanceRule::STARTER ? 'Starter: ' : 'Each period: ').$rule->quantity.' for '.($who === '' ? 'everyone' : $who);
+    }
+
+    public static function getRoutePath(Panel $panel): string
+    {
+        return '/contracts/{contract}/allowances';
+    }
+
+    protected function areaSection(): string
+    {
+        return 'allowances';
+    }
+
+    protected function areaContract(): ?Contract
+    {
+        return $this->contractId === null ? null : StaffContracts::query()->find($this->contractId);
     }
 }

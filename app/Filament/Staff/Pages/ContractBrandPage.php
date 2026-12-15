@@ -2,10 +2,12 @@
 
 namespace App\Filament\Staff\Pages;
 
+use App\Auth\StaffContracts;
 use App\Branding\ContractBrand;
 use App\Branding\ContractBranding;
 use App\Branding\SignInBrand;
 use App\Filament\Outcome;
+use App\Filament\Staff\Pages\Concerns\ShowsContractArea;
 use App\Models\Contract;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -15,6 +17,7 @@ use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Pages\Page;
+use Filament\Panel;
 use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
@@ -31,6 +34,7 @@ use UnitEnum;
  */
 class ContractBrandPage extends Page
 {
+    use ShowsContractArea;
     use WorksInOneContract;
 
     protected static ?string $slug = 'contract-branding';
@@ -136,5 +140,20 @@ class ContractBrandPage extends Page
                     ), 'Branding saved');
                 }
             });
+    }
+
+    public static function getRoutePath(Panel $panel): string
+    {
+        return '/contracts/{contract}/branding';
+    }
+
+    protected function areaSection(): string
+    {
+        return 'edit';
+    }
+
+    protected function areaContract(): ?Contract
+    {
+        return $this->contractId === null ? null : StaffContracts::query()->find($this->contractId);
     }
 }
