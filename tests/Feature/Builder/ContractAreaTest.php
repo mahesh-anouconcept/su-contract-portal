@@ -68,19 +68,19 @@ it('shows the shared header and tabs on every contract page, marks the current t
     signedIn(superAdmin());
 
     $html = $this->get('/admin/contracts/'.$this->a->slug.$path)->assertOk()
-        ->assertSeeHtml('data-test="area-tabs"')->assertSeeHtml('data-test="area-breadcrumb"')
-        ->assertSee('Alpha Schools Ltd')->assertSee('Alpha 2027')
+        ->assertSeeHtml('data-test="area-tabs"')->assertDontSeeHtml('data-test="area-breadcrumb"')
+        ->assertSee('Alpha 2027')
         ->getContent();
+    // The overview header, as Figma B-18, shows the contract name; the other pages also show the client.
+    $current === 'overview' || expect($html)->toContain('Alpha Schools Ltd');
 
     // The emails and products pages hold their own contract picker, so the other contract is checked inside the header and tab bar only.
-    preg_match('~data-test="area-breadcrumb".*?</nav>~s', $html, $breadcrumb);
     preg_match('~data-test="area-tabs".*?</nav>~s', $html, $tabs);
-    $header = ($breadcrumb[0] ?? '').($tabs[0] ?? '');
+    $header = $tabs[0] ?? '';
     expect($header)->not->toBe('')->not->toContain('Bravo')->not->toContain($this->b->slug);
     expect($html)->toMatch('~data-tab="'.$current.'"[^>]*aria-current="page"~');
 })->with([
     'overview' => ['/overview', 'overview'],
-    'edit' => ['/edit', 'edit'],
     'people' => ['/people', 'people'],
     'allowances' => ['/allowances', 'allowances'],
     'emails' => ['/emails', 'emails'],
@@ -115,8 +115,7 @@ it('shows the contract header, tabs and sub-tabs on a desk filtered to one contr
         expect($html)->toContain('data-test="area-subtabs"')->toContain('>'.$label.'</a>');
     }
 
-    preg_match('~data-test="area-breadcrumb".*?</nav>~s', $html, $breadcrumb);
-    expect($breadcrumb[0] ?? '')->not->toContain('Bravo');
+    expect($html)->not->toContain('data-test="area-breadcrumb"');
 })->with([
     'orders' => ['/admin/order-desk', 'orders', ['Orders', 'Approvals', 'Returns']],
     'approvals' => ['/admin/order-approvals', 'orders', ['Orders', 'Approvals', 'Returns']],

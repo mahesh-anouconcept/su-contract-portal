@@ -307,15 +307,10 @@ class ContractHub extends Page implements HasTable
                 ->label('Preview portal')->icon('heroicon-o-eye')->color('gray')
                 ->visible(fn (): bool => $this->portalUrl() !== null)
                 ->url(fn (): ?string => $this->portalUrl())->openUrlInNewTab(),
-            Action::make('guidedSetup')
-                ->label('Guided set-up')->icon('heroicon-m-list-bullet')->color('gray')
-                ->visible(fn (): bool => ContractSetup::canAccess() && $this->contract()->status === ContractStatus::Draft)
-                ->url(fn (): string => ContractSetup::getUrl(['contract' => $this->contract()->slug])),
-            Action::make('editRules')
-                ->label('Edit rules')->icon('heroicon-o-pencil-square')->color('gray')
-                ->visible(fn (): bool => ContractBuilder::canAccess())
-                ->url(fn (): string => ContractBuilder::getUrl(['contract' => $this->contract()->slug])),
-            $this->invitePeopleAction()->icon('heroicon-o-envelope'),
+            Action::make('editContract')
+                ->label('Edit contract')->icon('heroicon-o-pencil-square')
+                ->visible(fn (): bool => ContractEditor::canAccess())
+                ->url(fn (): string => ContractEditor::getUrl(['contract' => $this->contract()->slug, 'group' => 'client'])),
             ActionGroup::make([$pin, $this->importAction(), $this->suspendAction(), $this->resumeAction(), $this->endLaterAction(), $this->endAction()])->label('More actions')->icon('heroicon-m-ellipsis-horizontal')->color('gray')->iconButton(),
         ];
     }

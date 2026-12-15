@@ -9,7 +9,6 @@
     [$pillBg, $pillText, $pillDot] = $tones[$contract->status->color()] ?? $tones['gray'];
 @endphp
 <div class="flex flex-col gap-3" data-test="contract-area-header">
-    @include('filament.staff.contract-area.breadcrumb')
     <div class="flex flex-wrap items-center gap-3.5">
         <div class="flex size-10 shrink-0 items-center justify-center rounded-xl text-sm font-semibold text-white" style="background: {{ $tile }}" aria-hidden="true">{{ $initials }}</div>
         <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1">

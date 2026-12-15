@@ -29,7 +29,11 @@ use App\Filament\Staff\Pages\PersonRecord;
 use App\Filament\Staff\Pages\ReturnRecord;
 use App\Filament\Staff\Pages\ReturnsDesk;
 use App\Filament\Staff\Pages\StaffContractAccessPage;
+use App\Lunar\Models\ContractProduct;
+use App\Models\Account;
 use App\Models\Contract;
+use App\Models\Membership;
+use App\Models\OrderDetail;
 use App\Support\ContractContext;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\RedirectResponse;
@@ -55,30 +59,56 @@ final class ContractArea
     ];
 
     private const LABELS = [
-        'overview' => 'Overview', 'edit' => 'Edit contract', 'products' => 'Products', 'people' => 'People',
-        'allowances' => 'Allowances', 'orders' => 'Orders', 'invoices' => 'Invoices', 'emails' => 'Emails', 'history' => 'History',
+        'overview' => 'Overview', 'people' => 'People', 'products' => 'Catalogue and prices', 'allowances' => 'Allowances', 'orders' => 'Orders',
+        'invoices' => 'Invoices', 'addresses' => 'Addresses', 'branding' => 'Branding', 'emails' => 'Emails', 'history' => 'History',
     ];
 
-    /** @return list<array{key: string, label: string, url: string, current: bool}> */
+    /**
+     * The contract tabs, as Figma B-18: Overview, People, Catalogue and prices, Allowances, Orders, Invoices, Addresses, Branding,
+     * Emails, History. A tab shows only when the person may open its page; four carry a count. "Edit contract" is a button, not a tab.
+     *
+     * @return list<array{key: string, label: string, url: string, current: bool, count: int|null}>
+     */
     public static function tabs(Contract $contract, string $current): array
     {
+        $counts = null;
         $tabs = [];
 
         foreach (self::LABELS as $key => $label) {
-            $page = self::PAGES[$key] ?? ($key === 'orders' ? OrdersDesk::class : InvoicesPage::class);
+            $page = match ($key) {
+                'orders' => OrdersDesk::class,
+                'invoices' => InvoicesPage::class,
+                'addresses' => PeopleAddresses::class,
+                'branding' => ContractBrandPage::class,
+                default => self::PAGES[$key],
+            };
 
             if (! $page::canAccess()) {
                 continue;
             }
 
-            $url = isset(self::PAGES[$key])
-                ? $page::getUrl(['contract' => $contract->slug])
-                : self::filteredUrl($page, $contract);
+            $url = match (true) {
+                $key === 'branding' => ContractEditor::getUrl(['contract' => $contract->slug, 'group' => 'client', 'tab' => 'branding']),
+                isset(self::PAGES[$key]) || $key === 'addresses' => $page::getUrl(['contract' => $contract->slug]),
+                default => self::filteredUrl($page, $contract),
+            };
+            $counts ??= self::counts($contract);
 
-            $tabs[] = ['key' => $key, 'label' => $label, 'url' => $url, 'current' => $key === $current];
+            $tabs[] = ['key' => $key, 'label' => $label, 'url' => $url, 'current' => $key === $current, 'count' => $counts[$key] ?? null];
         }
 
         return $tabs;
+    }
+
+    /** @return array<string, int> the number beside a tab: people, products, orders and addresses in this contract */
+    private static function counts(Contract $contract): array
+    {
+        return app(ContractContext::class)->run($contract, fn (): array => [
+            'people' => Membership::query()->where('is_recipient', false)->whereNull('left_on')->whereNull('deactivated_at')->count(),
+            'products' => ContractProduct::query()->count(),
+            'orders' => OrderDetail::query()->count(),
+            'addresses' => Account::query()->whereNotNull('address_line_one')->count(),
+        ]);
     }
 
     /** The address of a global desk, already filtered to the contract. */
