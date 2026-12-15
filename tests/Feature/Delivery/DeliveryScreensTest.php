@@ -35,9 +35,18 @@ function onContractPage(string $page, Contract $contract): Testable
     return Livewire::withQueryParams(['contract' => $contract->slug])->test($page);
 }
 
-it('opens each page only with its permission', function (string $path, string $permission) {
+it('opens each page only with its permission: the loose address now leads into the contract area', function (string $path, string $permission, string $inside) {
     signedIn(staffWith([$permission]));
-    $this->get($path)->assertOk();
+    // The first contract this person may use (alphabetically) is Alpha: the loose address redirects to that contract's own page.
+    $this->get($path)->assertRedirect(url("/admin/contracts/{$this->a->slug}/{$inside}"));
+    $this->get("/admin/contracts/{$this->a->slug}/{$inside}")->assertOk()->assertSee('Alpha')->assertDontSee('Bravo');
+
+    // A person who may use only Bravo is led to Bravo's page, never Alpha's.
+    $this->flushSession();
+    signedIn(limitedStaff([$permission], [$this->b]));
+    $this->get($path)->assertRedirect(url("/admin/contracts/{$this->b->slug}/{$inside}"));
+    $this->get("/admin/contracts/{$this->a->slug}/{$inside}")->assertNotFound();
+    $this->get("/admin/contracts/{$this->b->slug}/{$inside}")->assertOk()->assertSee('Bravo');
 
     $this->flushSession();
     signedIn(staffWith(['ViewAny:Staff', ...array_diff([ContractVersions::VIEW_PERMISSION, AccountAddresses::VIEW_PERMISSION], [$permission])]));
@@ -47,8 +56,8 @@ it('opens each page only with its permission', function (string $path, string $p
     signedIn(staffMember());
     $this->get($path)->assertForbidden();
 })->with([
-    'contract versions' => ['/admin/contract-versions', ContractVersions::VIEW_PERMISSION],
-    'delivery addresses' => ['/admin/delivery-addresses', AccountAddresses::VIEW_PERMISSION],
+    'contract versions' => ['/admin/contract-versions', ContractVersions::VIEW_PERMISSION, 'history'],
+    'delivery addresses' => ['/admin/delivery-addresses', AccountAddresses::VIEW_PERMISSION, 'people/delivery-addresses'],
 ]);
 
 it('sends guests to sign in and refuses staff without MFA', function (string $path) {

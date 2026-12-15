@@ -1,6 +1,7 @@
 <?php
 
 use App\Auth\StaffRoles;
+use App\Enums\ContractGroup;
 use App\Enums\ContractStatus;
 use App\Filament\Staff\Pages\ContractEditor;
 use App\Filament\Staff\Pages\ContractList;
@@ -85,7 +86,7 @@ describe('the shell', function () {
     });
 
     it('opens at the group in the address, falls back from a bad one and remembers the last group', function () {
-        editorFor($this->a, ['group' => 'returns'])->assertSet('group', 'returns')->assertSee('This group moves into this page in the next step. Until then, edit it in the current editor. Your changes show here.');
+        editorFor($this->a, ['group' => 'returns'])->assertSet('group', 'returns')->assertSee('Window and reasons');
         session()->forget("contract-editor.group.{$this->a->id}");
         editorFor($this->a, ['group' => 'nonsense'])->assertSet('group', 'client');
 
@@ -116,8 +117,10 @@ describe('the shell', function () {
         editorFor($this->a)->assertSeeHtml('data-state="done"');
     });
 
-    it('shows the group summaries for groups that have not moved in, with a link to the current editor', function () {
-        editorFor($this->a, ['group' => 'returns'])->assertSee('Returns')->assertSee('Open the current editor')->assertSee('On publish');
+    it('edits every group inside the editor: no group is left as a summary with a link to the current editor', function () {
+        foreach (ContractGroup::cases() as $group) {
+            editorFor($this->a, ['group' => $group->value])->assertSet('group', $group->value)->assertSee('On publish')->assertDontSee('Open the current editor')->assertDontSee('This group moves into this page in the next step');
+        }
     });
 });
 

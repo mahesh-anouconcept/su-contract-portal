@@ -121,7 +121,7 @@ class ContractEditor extends Page
         'others' => ['Only admins order, for others', 'People cannot order for themselves. Admins place every order.'],
     ];
 
-    private const EDITABLE = [ContractGroup::Client, ContractGroup::Accounts, ContractGroup::People, ContractGroup::Catalogue, ContractGroup::Ordering, ContractGroup::Payment, ContractGroup::Delivery, ContractGroup::Invoicing];
+    private const EDITABLE = [ContractGroup::Client, ContractGroup::Accounts, ContractGroup::People, ContractGroup::Catalogue, ContractGroup::Ordering, ContractGroup::Payment, ContractGroup::Delivery, ContractGroup::Returns, ContractGroup::Invoicing];
 
     #[Locked]
     public int $contractId = 0;
@@ -141,6 +141,9 @@ class ContractEditor extends Page
     /** @var array<string, string> the stored key of each block that exists, by block type */
     #[Locked]
     public array $keys = [];
+
+    /** The return reason typed in the inline row. */
+    public string $newReason = '';
 
     /** The checkout field open in the editor: its position in the list (the list's length for a new one). */
     public ?int $editingField = null;
@@ -447,6 +450,10 @@ class ContractEditor extends Page
             return $this->accountsComponents();
         }
 
+        if ($group === ContractGroup::Returns) {
+            return $this->returnsComponents();
+        }
+
         if ($group === ContractGroup::Delivery) {
             return $this->deliveryComponents();
         }
@@ -592,6 +599,7 @@ class ContractEditor extends Page
                     View::make('filament.staff.editor.entitlements')->viewData(fn (): array => $this->entitlementsView()),
                     $reserved('Replacement period per group', 'Let each allowance group have its own replacement period.'),
                     $reserved('Open allowances for existing people', 'When a group is added to a live contract, open accounts for people already there.'),
+                    $reserved('Dollar allowances', 'Give each person a spend amount instead of an item count.'),
                 ])
                 ->id('card-entitlements')->key('card-entitlements'),
             $this->blockCard('ordering', 'custom_fields', 'heroicon-o-pencil', Group::make([View::make('filament.staff.editor.checkout-fields')->viewData(fn (): array => $this->checkoutFieldsView())])->columnSpanFull(), summary: fn (): string => count((array) ($this->data['custom_fields']['fields'] ?? [])).' fields', openText: 'What people fill in when they order.', title: 'Checkout fields', headerBefore: [View::make('filament.staff.editor.checkout-header')]),
@@ -621,6 +629,71 @@ class ContractEditor extends Page
             ])->statePath('who_pays')->columnSpanFull()->extraAttributes(['class' => 'flex flex-col gap-3']), summary: fn (): string => ($this->data['who_pays']['card_extras_allowed'] ?? true) ? 'Card payments for extras allowed' : 'Card payments for extras not allowed', openText: 'Let people pay by card for anything their allowance or the employer does not cover.', title: 'Card for extras', id: 'card-card-extras', required: false),
             View::make('filament.staff.editor.note')->viewData(['text' => 'On a live contract, a change of payer applies to the next checkout. Earlier orders keep the payer they were placed with, and refunds go back to that payer. Allowance balances stay.']),
         ];
+    }
+
+    /**
+     * Group 8, as Figma B-11: the return window and the reasons (a required rule block that autosaves), the notes, and the
+     * blocks that are not built yet.
+     *
+     * @return list<Section|View>
+     */
+    private function returnsComponents(): array
+    {
+        return [
+            $this->blockCard('returns', 'returns', 'heroicon-o-arrow-path', Group::make([
+                ...$this->makeLive([TextInput::make('return_days')->label('Return window')->integer()->minValue(0)->maxValue(365)->required()->suffix('days')->helperText('Counted from delivery.')], 'returns', []),
+                View::make('filament.staff.editor.return-reasons')->viewData(fn (): array => ['reasons' => array_values(array_filter((array) ($this->data['returns']['reasons'] ?? []), 'is_string'))]),
+                View::make('filament.staff.editor.note')->viewData(['text' => 'On a live contract, a shorter window applies only to new orders. Each order keeps the window it was placed with.']),
+                View::make('filament.staff.editor.plain-note')->viewData(['text' => 'Refund, restock and allowance release happen on the Returns desk.']),
+            ])->statePath('returns')->columnSpanFull()->extraAttributes(['class' => 'flex flex-col gap-4']), summary: fn (): string => ($this->data['returns']['return_days'] ?? 30).' days · '.count((array) ($this->data['returns']['reasons'] ?? [])).' reasons', openText: 'Shown on each order. Returns after the window are refused.', title: 'Window and reasons'),
+            View::make('filament.staff.editor.more-blocks')->viewData(['title' => 'More blocks for this group', 'blocks' => [
+                ['Size exchanges', 'Swap an item for another size without a refund.', 'Coming later · G8'],
+                ['Fixed return-reason types', 'Set reason types with labels you can rename.', 'Coming later'],
+            ]]),
+        ];
+    }
+
+    /** Adds a return reason typed in the inline row, saved to the draft at once. */
+    public function addReturnReason(): void
+    {
+        $this->openReturnReasons();
+        $reason = trim($this->newReason);
+        $reasons = array_values((array) ($this->data['returns']['reasons'] ?? []));
+
+        if ($reason !== '' && $this->saveReturnReasons([...$reasons, $reason])) {
+            $this->newReason = '';
+        }
+    }
+
+    public function removeReturnReason(int $index): void
+    {
+        $this->openReturnReasons();
+        $reasons = array_values((array) ($this->data['returns']['reasons'] ?? []));
+        abort_unless(isset($reasons[$index]), 404);
+        unset($reasons[$index]);
+        $this->saveReturnReasons(array_values($reasons));
+    }
+
+    /** @param list<string> $reasons */
+    private function saveReturnReasons(array $reasons): bool
+    {
+        $before = $this->data['returns'] ?? [];
+        $this->data['returns'] = [...$before, 'reasons' => $reasons];
+        $this->autosave('returns');
+
+        if (($this->status['returns']['state'] ?? '') === 'saved') {
+            return true;
+        }
+
+        $this->data['returns'] = $before;
+
+        return false;
+    }
+
+    private function openReturnReasons(): void
+    {
+        abort_unless($this->group === ContractGroup::Returns->value, 404);
+        $this->enterContract();
     }
 
     /**
@@ -1207,7 +1280,7 @@ class ContractEditor extends Page
             ->description($summary === null ? ($openText ?? $block->description()) : fn (): HtmlString => $this->summaryLines($summary(), $openText ?? $block->description()))
             ->icon($icon)
             ->collapsible()
-            ->collapsed(fn (): bool => ! in_array($type, ['client_details', 'staff_details', 'decoration', 'who_can_order', 'approval', 'allowance', 'custom_fields', 'who_pays', 'delivery'], true) && ! isset($this->status[$type]) && $this->blockProblems($part, $type) === [])
+            ->collapsed(fn (): bool => ! in_array($type, ['client_details', 'staff_details', 'decoration', 'who_can_order', 'approval', 'allowance', 'custom_fields', 'who_pays', 'delivery', 'returns'], true) && ! isset($this->status[$type]) && $this->blockProblems($part, $type) === [])
             ->afterHeader([...$headerBefore, View::make('filament.staff.editor.badges')->viewData(fn (): array => [
                 'required' => $required ?? $block->required(),
                 'stored' => isset($this->keys[$type]),
@@ -1433,7 +1506,7 @@ class ContractEditor extends Page
             ContractGroup::Ordering => [], // edited in this page now
             ContractGroup::Payment => [], // edited in this page now
             ContractGroup::Delivery => [], // edited in this page now
-            ContractGroup::Returns => $rules(ContractPartName::Returns),
+            ContractGroup::Returns => [], // edited in this page now
             ContractGroup::Invoicing => $rules(ContractPartName::Invoices),
             ContractGroup::Client => [],
         };
@@ -1565,6 +1638,7 @@ class ContractEditor extends Page
     {
         return match (true) {
             $type === 'structure_limits' && ! array_key_exists('clients_add_branches', $data) => ['levels' => 2, 'level_names' => ['Head office', 'Branch'], 'clients_add_branches' => false, ...$data],
+            $type === 'returns' => ['return_days' => 30, 'reasons' => ['Wrong size', 'Faulty item'], ...$data],
             $type === 'delivery' => ['destinations' => ['branch'], 'default_destination' => 'branch', ...$data],
             $type === 'who_pays' => ['card_extras_allowed' => true, ...$data],
             $type === 'who_can_order' => ['who_orders' => 'both', 'order_edit_hours' => 24, ...$data],
