@@ -18,6 +18,7 @@ use App\ContractEngine\Blocks\DecorationBlock;
 use App\ContractEngine\Blocks\InvoiceScheduleBlock;
 use App\ContractEngine\Blocks\StaffDetailsBlock;
 use App\ContractEngine\Blocks\StructureLimitsBlock;
+use App\ContractEngine\Blocks\WhoPaysBlock;
 use App\ContractEngine\ContractBlockChanged;
 use App\ContractEngine\ContractGroups;
 use App\ContractEngine\ContractLabel;
@@ -61,6 +62,7 @@ use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Panel;
@@ -118,7 +120,7 @@ class ContractEditor extends Page
         'others' => ['Only admins order, for others', 'People cannot order for themselves. Admins place every order.'],
     ];
 
-    private const EDITABLE = [ContractGroup::Client, ContractGroup::Accounts, ContractGroup::People, ContractGroup::Catalogue, ContractGroup::Ordering, ContractGroup::Invoicing];
+    private const EDITABLE = [ContractGroup::Client, ContractGroup::Accounts, ContractGroup::People, ContractGroup::Catalogue, ContractGroup::Ordering, ContractGroup::Payment, ContractGroup::Invoicing];
 
     #[Locked]
     public int $contractId = 0;
@@ -444,6 +446,10 @@ class ContractEditor extends Page
             return $this->accountsComponents();
         }
 
+        if ($group === ContractGroup::Payment) {
+            return $this->paymentComponents();
+        }
+
         if ($group === ContractGroup::Ordering) {
             return $this->orderingComponents();
         }
@@ -578,6 +584,40 @@ class ContractEditor extends Page
                 ->id('card-entitlements')->key('card-entitlements'),
             $this->blockCard('ordering', 'custom_fields', 'heroicon-o-pencil', Group::make([View::make('filament.staff.editor.checkout-fields')->viewData(fn (): array => $this->checkoutFieldsView())])->columnSpanFull(), summary: fn (): string => count((array) ($this->data['custom_fields']['fields'] ?? [])).' fields', openText: 'What people fill in when they order.', title: 'Checkout fields', headerBefore: [View::make('filament.staff.editor.checkout-header')]),
             $reserved('Notifications', 'Choose who gets which emails for this contract.'),
+        ];
+    }
+
+    /**
+     * Group 6, as Figma B-09: who pays (a required rule block, with no answer until one is chosen) and the card for extras
+     * (the same block's second setting), both autosaved to the draft. Nothing here is live data.
+     *
+     * @return list<Section|View>
+     */
+    private function paymentComponents(): array
+    {
+        $client = (string) ($this->contract()->client_name ?? $this->contract()->name);
+        $chosen = fn (): bool => isset($this->keys['who_pays']) && ($this->data['who_pays']['payer_model'] ?? null) !== null;
+
+        return [
+            $this->blockCard('payments', 'who_pays', 'heroicon-o-currency-dollar', Group::make([
+                View::make('filament.staff.editor.who-pays-cards')->viewData(fn (): array => ['options' => self::WHO_PAYS($client), 'chosen' => $chosen()]),
+            ])->columnSpanFull(), summary: fn (): string => WhoPaysBlock::MODELS[$this->data['who_pays']['payer_model'] ?? ''] ?? 'Not chosen', openText: 'Required. Decides the payer for each line at checkout.', headerBefore: [View::make('filament.staff.editor.not-chosen')->viewData(fn (): array => ['chosen' => $chosen()])])
+                ->extraAttributes(fn (): array => $chosen() ? [] : ['class' => 'ring-1 ring-[#d92d20]']),
+            $this->blockCard('payments', 'who_pays', 'heroicon-o-credit-card', Group::make([
+                ...$this->makeLive([Toggle::make('card_extras_allowed')->label('Allow card payments for extras')->helperText('Uses Stripe at checkout.')], 'who_pays', []),
+                View::make('filament.staff.editor.note')->viewData(['text' => 'No effect until you choose who pays. With “The person pays by card”, every line is already paid by card.', 'tone' => 'warning']),
+            ])->statePath('who_pays')->columnSpanFull()->extraAttributes(['class' => 'flex flex-col gap-3']), summary: fn (): string => ($this->data['who_pays']['card_extras_allowed'] ?? true) ? 'Card payments for extras allowed' : 'Card payments for extras not allowed', openText: 'Let people pay by card for anything their allowance or the employer does not cover.', title: 'Card for extras', id: 'card-card-extras', required: false),
+            View::make('filament.staff.editor.note')->viewData(['text' => 'On a live contract, a change of payer applies to the next checkout. Earlier orders keep the payer they were placed with, and refunds go back to that payer. Allowance balances stay.']),
+        ];
+    }
+
+    /** @return array<string, array{string, string}> the "Who pays" cards: stored value => title and description */
+    private static function WHO_PAYS(string $client): array
+    {
+        return [
+            'employer' => ['The employer pays', "Every line is invoiced to {$client} on the billing cycle."],
+            'person' => ['The person pays by card', 'Each person pays at checkout. No invoice to the client.'],
+            'allowance' => ['Allowance first, then the person pays by card', 'The allowance covers what it can. The person pays the rest at checkout.'],
         ];
     }
 
@@ -1062,7 +1102,7 @@ class ContractEditor extends Page
     /**
      * A block as a collapsible card with its badges, its not-saved alert and its fields.
      */
-    private function blockCard(string $part, string $type, string $icon, Group|Grid $fields, ?Closure $summary = null, ?string $openText = null, ?string $title = null, array $headerBefore = []): Section
+    private function blockCard(string $part, string $type, string $icon, Group|Grid $fields, ?Closure $summary = null, ?string $openText = null, ?string $title = null, array $headerBefore = [], ?string $id = null, ?bool $required = null): Section
     {
         $block = app(BlockRegistry::class)->find(ContractPartName::from($part), $type);
 
@@ -1070,15 +1110,15 @@ class ContractEditor extends Page
             ->description($summary === null ? ($openText ?? $block->description()) : fn (): HtmlString => $this->summaryLines($summary(), $openText ?? $block->description()))
             ->icon($icon)
             ->collapsible()
-            ->collapsed(fn (): bool => ! in_array($type, ['client_details', 'staff_details', 'decoration', 'who_can_order', 'approval', 'allowance', 'custom_fields'], true) && ! isset($this->status[$type]) && $this->blockProblems($part, $type) === [])
+            ->collapsed(fn (): bool => ! in_array($type, ['client_details', 'staff_details', 'decoration', 'who_can_order', 'approval', 'allowance', 'custom_fields', 'who_pays'], true) && ! isset($this->status[$type]) && $this->blockProblems($part, $type) === [])
             ->afterHeader([...$headerBefore, View::make('filament.staff.editor.badges')->viewData(fn (): array => [
-                'required' => $block->required(),
+                'required' => $required ?? $block->required(),
                 'stored' => isset($this->keys[$type]),
                 'status' => $this->status[$type] ?? null,
             ])])
             ->schema([$fields, View::make('filament.staff.editor.refused')->viewData(fn (): array => ['status' => $this->status[$type] ?? null, 'type' => $type, 'label' => $block->label()])])
-            ->id("card-{$type}")
-            ->key("card-{$type}");
+            ->id($id ?? "card-{$type}")
+            ->key($id ?? "card-{$type}");
     }
 
     /** A card's description: the one-line summary while it is closed, the plain description while it is open. */
@@ -1294,7 +1334,7 @@ class ContractEditor extends Page
             ContractGroup::People => [], // edited in this page now
             ContractGroup::Catalogue => [], // edited in this page now
             ContractGroup::Ordering => [], // edited in this page now
-            ContractGroup::Payment => $rules(ContractPartName::Payments),
+            ContractGroup::Payment => [], // edited in this page now
             ContractGroup::Delivery => $rules(ContractPartName::Delivery),
             ContractGroup::Returns => $rules(ContractPartName::Returns),
             ContractGroup::Invoicing => $rules(ContractPartName::Invoices),
@@ -1428,6 +1468,7 @@ class ContractEditor extends Page
     {
         return match (true) {
             $type === 'structure_limits' && ! array_key_exists('clients_add_branches', $data) => ['levels' => 2, 'level_names' => ['Head office', 'Branch'], 'clients_add_branches' => false, ...$data],
+            $type === 'who_pays' => ['card_extras_allowed' => true, ...$data],
             $type === 'who_can_order' => ['who_orders' => 'both', 'order_edit_hours' => 24, ...$data],
             $type === 'approval' => ['mode' => 'over_allocation_only', 'over_allocation_approver' => 'su', 'expiry_days' => 14, ...$data],
             $type === 'allowance' => ['period_months' => 12, 'reset_basis' => 'anniversary', 'cover_days' => 60, ...$data],

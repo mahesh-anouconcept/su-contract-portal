@@ -76,7 +76,7 @@ enum ContractGroup: string
     /** Is this group's content edited inside the new editor (CB1), not only summarised? */
     public function editsHere(): bool
     {
-        return in_array($this, [self::Client, self::Accounts, self::People, self::Catalogue, self::Ordering, self::Invoicing], true);
+        return in_array($this, [self::Client, self::Accounts, self::People, self::Catalogue, self::Ordering, self::Payment, self::Invoicing], true);
     }
 
     /** Can the editor save this block, in this group? The allow-list an autosave is checked against. */
