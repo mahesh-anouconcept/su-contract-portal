@@ -121,6 +121,20 @@ describe('end contract', function () {
         expect(lifecycleStatus($this->a))->toBe(ContractStatus::Live);
     });
 
+    it('asks in a centred danger dialog like the other confirmations, with a code field and clear labels', function () {
+        signedIn(staffWith([...LIFECYCLE_VIEW, 'End:Contract']));
+
+        $dialog = lifecycleHub($this->a)->mountAction('endContract')
+            ->assertMountedActionModalSee('End this contract now?')->assertMountedActionModalSee('Cancel')->assertMountedActionModalSee('End contract');
+        $action = $dialog->instance()->getMountedAction();
+
+        expect($action->isConfirmationRequired())->toBeTrue()
+            ->and($action->getModalIcon())->toBe('heroicon-o-exclamation-triangle')
+            ->and($action->getModalIconColor())->toBe('danger')
+            ->and($action->getModalSubmitActionLabel())->toBe('End contract');
+        $dialog->assertSchemaComponentExists('code', 'mountedActionSchema0');
+    });
+
     it('needs a fresh one-time code: none, or a wrong one, ends nothing', function () {
         signedIn(staffWith([...LIFECYCLE_VIEW, 'End:Contract']));
 

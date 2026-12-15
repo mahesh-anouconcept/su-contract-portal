@@ -349,7 +349,10 @@ class ContractHub extends Page implements HasTable
             ->label('End contract now')->icon('heroicon-m-stop-circle')->color('danger')
             ->authorize(fn (): bool => self::permits(ContractLifecycle::END_PERMISSION))
             ->visible(fn (): bool => in_array($this->contract()->status, [ContractStatus::Live, ContractStatus::Ending, ContractStatus::Suspended], true))
+            ->requiresConfirmation()
+            ->modalIcon('heroicon-o-exclamation-triangle')->modalIconColor('danger')
             ->modalHeading('End this contract now?')
+            ->modalSubmitActionLabel('End contract')
             ->modalDescription('The contract is Ended at once: its people can no longer sign in and orders still waiting for approval or payment are cancelled. Orders already approved carry on to delivery and invoicing. To bring it back, publish a new version with a later end date.')
             ->schema([Outcome::codeField(fn (): bool => true)])
             ->action(function (array $data): void {
@@ -393,6 +396,7 @@ class ContractHub extends Page implements HasTable
             ->label('Roll back to this version')->icon('heroicon-m-arrow-uturn-left')->color('gray')
             ->authorize(fn (): bool => self::permits(ContractVersions::ROLL_BACK_PERMISSION) && self::permits(ContractVersions::PUBLISH_PERMISSION))
             ->requiresConfirmation()
+            ->modalSubmitActionLabel('Roll back')
             ->modalHeading(fn (array $arguments): string => 'Roll back to version '.$this->versionFor($arguments)->number.'?')
             ->modalDescription(fn (array $arguments): string => ($this->rollBackReopens($arguments) ? 'This contract has ended. Rolling back reopens sign-in and ordering from '.now(TimeWindows::ZONE)->format('d/m/Y').'. ' : '').'This publishes a copy of that version as a new version, starting today. Older versions and existing orders are not changed. Held invitations are sent, as a normal publish sends them.')
             ->schema(fn (array $arguments): array => [

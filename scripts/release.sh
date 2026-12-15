@@ -64,9 +64,10 @@ echo "-- 4. composer install --no-dev"
 "$COMPOSER" install --no-dev --optimize-autoloader --no-interaction
 
 # 5. Never change the database without a database backup (a dump, or a confirmed Neon branch).
-echo "-- 5. Backup plan check, then migrate"
+echo "-- 5. Backup plan check, migrate, then staff roles"
 "$PHP" artisan ops:check-backup-plan
 "$PHP" artisan migrate --force
+"$PHP" artisan staff:seed-roles   # gives new staff permissions to super_admin
 
 # 6. Rebuild the caches.
 echo "-- 6. Caches"

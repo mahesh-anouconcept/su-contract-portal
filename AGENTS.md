@@ -181,8 +181,9 @@ These stay central, because the lead owns them: the dashboard and pre-MFA routes
   1. Take a backup or Neon branch first.
   2. `composer install --no-dev --optimize-autoloader`
   3. `php artisan migrate --force`
-  4. `php artisan config:cache route:cache view:cache event:cache`
-  5. `php artisan queue:restart`
+  4. `php artisan staff:seed-roles`
+  5. `php artisan config:cache route:cache view:cache event:cache`
+  6. `php artisan queue:restart`
 - **Never in production:** `composer setup`, `key:generate` or migrations run by hand.
 - **Dev tools never in production:** `--no-dev` keeps Boost, Pest and Larastan off the server.
   - Production and any shared host also set `BOOST_ENABLED=false` and `APP_DEBUG=false`. If dev packages ever slipped in, debug mode would expose Boost's browser-log endpoint.

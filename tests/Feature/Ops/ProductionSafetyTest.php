@@ -56,6 +56,13 @@ it('takes the backup before any code changes, and checks the backup plan before 
         ->and(strrpos($script, 'ops:check-backup-plan'))->toBeLessThan(strpos($script, 'artisan migrate'));
 });
 
+it('seeds the staff roles right after migrating, so new permissions reach super_admin', function () {
+    $script = file_get_contents(base_path('scripts/release.sh'));
+
+    expect(strpos($script, 'artisan staff:seed-roles'))->toBeGreaterThan(strpos($script, 'artisan migrate'))
+        ->and(strpos($script, 'artisan staff:seed-roles'))->toBeLessThan(strpos($script, 'artisan config:cache'));
+});
+
 it('is run by the release script before the site comes back up', function () {
     $script = file_get_contents(base_path('scripts/release.sh'));
 
