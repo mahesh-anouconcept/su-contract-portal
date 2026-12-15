@@ -1,0 +1,627 @@
+<?php
+
+namespace App\Filament\Staff\Pages;
+
+use App\Auth\PanelAccess;
+use App\Auth\StaffContracts;
+use App\Branding\SignInBrand;
+use App\ContractEngine\Blocks\BlockRegistry;
+use App\ContractEngine\ContractBlockChanged;
+use App\ContractEngine\ContractGroups;
+use App\ContractEngine\ContractParts;
+use App\ContractEngine\ContractRulesRefused;
+use App\ContractEngine\ContractVersions;
+use App\Enums\ContractGroup;
+use App\Enums\ContractPartName;
+use App\Filament\Staff\Support\BlockSummary;
+use App\Models\Contract;
+use App\Models\ContractPart;
+use App\Support\ContractContext;
+use Filament\Actions\Action;
+use Filament\Facades\Filament;
+use Filament\Forms\Components\Field;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\Pages\Page;
+use Filament\Panel;
+use Filament\Schemas\Components\EmbeddedSchema;
+use Filament\Schemas\Components\Flex;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Group;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\View;
+use Filament\Schemas\Schema;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Contracts\View\View as ViewContract;
+use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
+use Livewire\Attributes\Url;
+use LogicException;
+use Lunar\Admin\Models\Staff;
+
+/**
+ * The contract editor (`/admin/contracts/{slug}/edit?group=client`): nine groups on the left, the open group on the right,
+ * Review and publish at the end. Rule blocks autosave one at a time to the draft (ContractParts::saveBlock); nothing
+ * reaches clients until a version is published.
+ *
+ * Safety (the same as the older builder):
+ * - The contract id is locked. The contract context is set on the first request and on every Livewire request, before any
+ *   record loads, and a contract the person may no longer see ends the page with a 404.
+ * - Which group, which block and which block key are saved comes from allow-lists on the server (ContractGroup), never from the
+ *   browser. The keys and tokens are locked; the token is worked out on the server only.
+ * - The form is a convenience. Every save goes to ContractParts, which checks the permission again.
+ */
+class ContractEditor extends Page
+{
+    public const REVIEW = 'review';
+
+    /** The groups whose blocks are edited on this page. The others show a summary and a link to the current editor. */
+    private const EDITABLE = [ContractGroup::Client];
+
+    #[Locked]
+    public int $contractId = 0;
+
+    #[Url(as: 'group')]
+    public string $group = 'client';
+
+    #[Url(as: 'tab')]
+    public string $tab = 'details';
+
+    /** @var array<string, array<string, mixed>> the form: each block's values, by block type */
+    public array $data = [];
+
+    /** @var array<string, string> the stored key of each block that exists, by block type */
+    #[Locked]
+    public array $keys = [];
+
+    /** @var array<string, string> what each block held when this screen loaded it (ContractParts::blockToken), by block type */
+    #[Locked]
+    public array $tokens = [];
+
+    /** @var array<string, array{state: string, message: string|null, other: string|null, by: string|null, at: string|null}> how each block's last save went */
+    #[Locked]
+    public array $status = [];
+
+    protected static ?string $slug = 'contracts/editor';
+
+    protected static ?string $title = 'Contract editor';
+
+    protected static bool $shouldRegisterNavigation = false;
+
+    public static function getRoutePath(Panel $panel): string
+    {
+        return '/contracts/{contract}/edit';
+    }
+
+    public static function getRelativeRouteName(Panel $panel): string
+    {
+        return 'contract-editor';
+    }
+
+    public static function canAccess(): bool
+    {
+        return PanelAccess::staffCan(ContractList::VIEW_PERMISSION);
+    }
+
+    public static function permits(string $permission): bool
+    {
+        return PanelAccess::staffCan($permission);
+    }
+
+    public function mount(string $contract): void
+    {
+        $found = StaffContracts::findBySlug($contract);
+        abort_if($found === null, 404);
+
+        $this->contractId = $found->id;
+        $this->enterContract();
+        $asked = request()->query('group');
+        $this->group = $this->validGroup(is_string($asked) ? $asked : (string) session($this->sessionKey(), ContractGroup::Client->value), ContractGroup::Client->value);
+        $this->tab = $this->validTab($this->tab);
+        session([$this->sessionKey() => $this->group]);
+        $this->loadBlocks();
+        $this->formSchema()->fill($this->data);
+    }
+
+    public function hydrate(): void
+    {
+        abort_unless(static::canAccess(), 403);
+        $this->enterContract();
+    }
+
+    public function getTitle(): string
+    {
+        return $this->contract()->client_name ?? $this->contract()->name;
+    }
+
+    public function getBreadcrumbs(): array
+    {
+        return [ContractList::getUrl() => 'Contracts', $this->getTitle()];
+    }
+
+    /** The page draws its own header: tile, name, status, internal label, save state and the actions. */
+    public function getHeader(): ?ViewContract
+    {
+        $contract = $this->contract();
+        $notSaved = count(array_filter($this->status, fn (array $status): bool => $status['state'] !== 'saved'));
+        $latest = ContractPart::query()->max('updated_at');
+
+        return view('filament.staff.editor.header', [
+            'contract' => $contract,
+            'title' => $this->getTitle(),
+            'tile' => $contract->brand_primary ?? '#242256',
+            'initials' => collect(preg_split('/\s+/', trim($this->getTitle())) ?: [])->filter()->take(2)->map(fn (string $word): string => mb_strtoupper(mb_substr($word, 0, 1)))->implode(''),
+            'notSaved' => $notSaved,
+            'saved' => $latest !== null,
+            'actions' => $this->getCachedHeaderActions(),
+        ]);
+    }
+
+    /** @return list<Action> */
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('previewPortal')
+                ->label('Preview portal')->icon('heroicon-o-eye')->color('gray')
+                ->visible(fn (): bool => $this->portalUrl() !== null)
+                ->url(fn (): ?string => $this->portalUrl())->openUrlInNewTab(),
+            Action::make('reviewAndPublish')
+                ->label('Review and publish')->icon('heroicon-m-paper-airplane')
+                ->action(fn () => $this->goTo(self::REVIEW)),
+        ];
+    }
+
+    public function content(Schema $schema): Schema
+    {
+        return $schema->components([
+            Flex::make([
+                View::make('filament.staff.editor.nav')->viewData(fn (): array => $this->navView())->grow(false),
+                Group::make([
+                    View::make('filament.staff.editor.heading')->viewData(fn (): array => $this->headingView()),
+                    EmbeddedSchema::make('form'),
+                    View::make('filament.staff.editor.footer')->viewData(fn (): array => $this->footerView()),
+                ])->extraAttributes(['class' => 'min-w-0 flex-1']),
+            ])->from('lg'),
+        ]);
+    }
+
+    public function form(Schema $schema): Schema
+    {
+        return $schema
+            ->statePath('data')
+            ->disabled(fn (): bool => ! self::permits(ContractParts::UPDATE_PERMISSION))
+            ->components(fn (): array => $this->formComponents());
+    }
+
+    /**
+     * Switches group. The group and tab come from allow-lists; the last group is remembered in the session and in the address.
+     */
+    public function goTo(string $group, string $tab = 'details'): void
+    {
+        $this->enterContract();
+        $this->group = $this->validGroup($group, ContractGroup::Client->value);
+        $this->tab = $this->validTab($tab);
+        session([$this->sessionKey() => $this->group]);
+    }
+
+    public function setTab(string $tab): void
+    {
+        $this->tab = $this->validTab($tab);
+    }
+
+    /** Livewire hook for `data.<block type>.<field>`: a changed field saves its block. */
+    public function updatedData(mixed $value, ?string $key = null): void
+    {
+        $type = explode('.', (string) $key)[0];
+
+        if ($type !== '') {
+            $this->autosave($type);
+        }
+    }
+
+    /**
+     * Saves one block of the open group to the draft. The block must belong to the open, editable group; the contract, the
+     * block key and its token are the ones the server gave this screen.
+     */
+    public function autosave(string $type): void
+    {
+        $group = ContractGroup::tryFrom($this->group);
+        abort_unless($group !== null && in_array($group, self::EDITABLE, true), 404);
+        $part = $this->partOf($group, $type) ?? abort(404);
+        abort_unless(self::permits(ContractParts::UPDATE_PERMISSION), 403);
+        $this->enterContract();
+        $by = $this->staff();
+        $values = (array) ($this->data[$type] ?? []);
+
+        try {
+            $saved = app(ContractParts::class)->saveBlock($this->contract(), $part, $this->keys[$type] ?? null, $type, $values, $by, $this->tokens[$type] ?? '');
+        } catch (AuthorizationException) {
+            abort(403);
+        } catch (ContractBlockChanged $changed) {
+            $stored = $this->storedBlock($part, $type);
+            $this->status[$type] = [
+                'state' => 'conflict',
+                'message' => $changed->getMessage(),
+                'other' => $stored === null ? null : BlockSummary::of(app(BlockRegistry::class)->find($part, $type), $stored['data']),
+                'by' => $changed->savedBy,
+                'at' => $changed->savedAt?->timezone('Australia/Sydney')->format('d/m/Y H:i'),
+            ];
+
+            return;
+        } catch (ValidationException $invalid) {
+            $this->refuse($type, (string) collect($invalid->errors())->flatten()->first());
+
+            return;
+        } catch (ContractRulesRefused $refused) {
+            $this->refuse($type, str_starts_with($refused->getMessage(), 'A live contract keeps') ? 'Not saved: a live contract needs this.' : $refused->getMessage());
+
+            return;
+        }
+
+        $this->keys[$type] = $saved['key'];
+        $this->tokens[$type] = $saved['token'];
+        $this->data[$type] = $this->withFormDefaults($type, $saved['data']);
+        $this->status[$type] = ['state' => 'saved', 'message' => null, 'other' => null, 'by' => null, 'at' => null];
+    }
+
+    /** Throws away what this person typed in a block and shows what is saved now. */
+    public function reloadBlock(string $type): void
+    {
+        $group = ContractGroup::tryFrom($this->group);
+        abort_unless($group !== null && in_array($group, self::EDITABLE, true) && $this->partOf($group, $type) !== null, 404);
+        $this->enterContract();
+        $this->loadBlocks($type);
+        $this->formSchema()->fill($this->data);
+        unset($this->status[$type]);
+    }
+
+    private function refuse(string $type, string $message): void
+    {
+        $this->status[$type] = ['state' => 'not_saved', 'message' => $message, 'other' => null, 'by' => null, 'at' => null];
+    }
+
+    /** @return list<Group|Section|View> */
+    private function formComponents(): array
+    {
+        if ($this->group === self::REVIEW) {
+            return [View::make('filament.staff.editor.review')->viewData(fn (): array => ['items' => $this->reviewItems()])];
+        }
+
+        $group = ContractGroup::tryFrom($this->group);
+
+        if ($group === null) {
+            return [];
+        }
+
+        if ($group === ContractGroup::Client && $this->tab === 'details') {
+            return [
+                View::make('filament.staff.editor.intro'),
+                $this->blockCard('basic_info', 'client_details', 'heroicon-o-building-office', Grid::make(['default' => 1, 'md' => 3])->schema($this->liveFields('basic_info', 'client_details', ['client_name' => 3]))),
+                $this->blockCard('basic_info', 'contract_dates', 'heroicon-o-calendar', Group::make([
+                    View::make('filament.staff.editor.start-date')->viewData(fn (): array => $this->startDateView()),
+                    ...$this->liveFields('basic_info', 'contract_dates'),
+                    View::make('filament.staff.editor.reserved')->viewData(['title' => 'Seasonal dates', 'text' => 'Open ordering only in set weeks, for example before term starts.']),
+                ])),
+                $this->blockCard('basic_info', 'help_contact', 'heroicon-o-question-mark-circle', Grid::make(['default' => 1, 'md' => 2])->schema($this->liveFields('basic_info', 'help_contact'))),
+            ];
+        }
+
+        if ($group === ContractGroup::Client) {
+            return [View::make('filament.staff.editor.branding-link')->viewData(fn (): array => ['url' => ContractBrandPage::canAccess() ? ContractBrandPage::getUrl(['contract' => $this->contract()->slug]) : null])];
+        }
+
+        return [View::make('filament.staff.editor.summary')->viewData(fn (): array => $this->summaryView($group))];
+    }
+
+    /**
+     * A block as a collapsible card with its badges, its not-saved alert and its fields.
+     */
+    private function blockCard(string $part, string $type, string $icon, Group|Grid $fields): Section
+    {
+        $block = app(BlockRegistry::class)->find(ContractPartName::from($part), $type);
+
+        return Section::make($block->label())
+            ->description($block->description())
+            ->icon($icon)
+            ->collapsible()
+            ->collapsed(fn (): bool => $type !== 'client_details' && ! isset($this->status[$type]) && $this->blockProblems($part, $type) === [])
+            ->afterHeader([View::make('filament.staff.editor.badges')->viewData(fn (): array => [
+                'required' => $block->required(),
+                'stored' => isset($this->keys[$type]),
+                'status' => $this->status[$type] ?? null,
+            ])])
+            ->schema([$fields, View::make('filament.staff.editor.refused')->viewData(fn (): array => ['status' => $this->status[$type] ?? null, 'type' => $type, 'label' => $block->label()])])
+            ->key("card-{$type}");
+    }
+
+    /**
+     * The block's own form fields, saving as the person works: text on leaving the field, choices and switches at once.
+     * Fields of the help block that only apply with the switch off hide while it is on.
+     *
+     * @param  array<string, int>  $spans  column spans by field name
+     * @return list<Group>
+     */
+    private function liveFields(string $part, string $type, array $spans = []): array
+    {
+        $fields = app(BlockRegistry::class)->find(ContractPartName::from($part), $type)->fields();
+        $wrapped = [];
+
+        foreach ($fields as $field) {
+            if (! $field instanceof Field) {
+                continue;
+            }
+
+            $name = $field->getName();
+            $textual = $field instanceof TextInput || $field instanceof Textarea;
+            $field->live(onBlur: $textual);
+
+            if (isset($spans[$name])) {
+                $field->columnSpan($spans[$name]);
+            }
+
+            if ($type === 'help_contact' && in_array($name, ['email', 'phone', 'hours'], true)) {
+                $field->visible(fn (Get $get): bool => ! $get('use_business_details'));
+            }
+
+            $wrapped[] = $field;
+        }
+
+        return [Group::make($wrapped)->statePath($type)->columnSpanFull()->columns(['default' => 1, 'md' => $type === 'client_details' ? 3 : 2])];
+    }
+
+    /** @return array<string, mixed> */
+    private function startDateView(): array
+    {
+        $live = app(ContractVersions::class)->live();
+
+        return ['text' => $live === null ? 'Starts when you publish' : 'Started '.$live->effective_from->timezone('Australia/Sydney')->format('d/m/Y')];
+    }
+
+    /** @return list<string> what is missing from this block, for opening its card */
+    private function blockProblems(string $part, string $type): array
+    {
+        $group = ContractGroup::tryFrom($this->group);
+
+        return $group === null ? [] : array_column(array_filter(app(ContractGroups::class)->all()[$group->value]['items'], fn (array $item): bool => $item['type'] === $type), 'reason');
+    }
+
+    /** @return array<string, mixed> */
+    private function navView(): array
+    {
+        $states = app(ContractGroups::class)->all();
+        $registry = app(BlockRegistry::class);
+        $toFinish = array_sum(array_map(fn (array $state): int => count($state['items']), $states));
+        $groups = [];
+
+        foreach (ContractGroup::cases() as $group) {
+            $unsaved = [];
+
+            foreach ($this->status as $type => $status) {
+                $part = $status['state'] === 'saved' ? null : $this->partOf($group, (string) $type);
+
+                if ($part !== null) {
+                    $unsaved[] = $registry->find($part, (string) $type)->label();
+                }
+            }
+
+            $groups[] = [
+                'value' => $group->value,
+                'number' => $group->number(),
+                'label' => $group->label(),
+                'state' => $states[$group->value]['state'],
+                'summary' => $unsaved === [] ? $states[$group->value]['summary'] : 'Not saved: '.implode(', ', $unsaved),
+                'current' => $this->group === $group->value,
+            ];
+        }
+
+        return [
+            'groups' => $groups,
+            'review' => ['current' => $this->group === self::REVIEW, 'summary' => $toFinish === 0 ? 'Ready to check' : $toFinish.' '.($toFinish === 1 ? 'item' : 'items').' to finish'],
+            'previewUrl' => $this->portalUrl(),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function headingView(): array
+    {
+        $group = ContractGroup::tryFrom($this->group);
+
+        return [
+            'eyebrow' => $group === null ? 'FINAL STEP' : 'GROUP '.$group->number().' OF 9',
+            'title' => $group?->label() ?? 'Review and publish',
+            'description' => $group?->description() ?? 'Check what is missing, read the contract in plain words, then publish.',
+            'tabs' => $group === ContractGroup::Client ? ['details' => 'Details', 'branding' => 'Branding'] : [],
+            'tab' => $this->tab,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function footerView(): array
+    {
+        $group = ContractGroup::tryFrom($this->group);
+        $next = $group === null ? null : ($group->next() === null ? self::REVIEW : $group->next()->value);
+        $previous = $group === null ? ContractGroup::Invoicing : $group->previous();
+        $nextLabel = $next === self::REVIEW ? 'Review and publish' : ($group?->next()?->label());
+
+        return [
+            'previous' => $previous?->value,
+            'next' => $this->group === self::REVIEW ? null : $next,
+            'nextLabel' => $nextLabel,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function summaryView(ContractGroup $group): array
+    {
+        $registry = app(BlockRegistry::class);
+        $parts = ContractPart::query()->get()->keyBy(fn (ContractPart $part): string => $part->part->value);
+        $state = app(ContractGroups::class)->all()[$group->value];
+        $cards = [];
+
+        foreach ($group->blocks() as $partValue => $types) {
+            $part = ContractPartName::from($partValue);
+            $stored = collect($parts->get($partValue)->blocks ?? [])->keyBy('type');
+
+            foreach ($types as $type) {
+                $block = $registry->forPart($part)[$type] ?? null;
+
+                if ($block === null) {
+                    continue;
+                }
+
+                $cards[] = [
+                    'label' => $block->label(),
+                    'description' => $block->description(),
+                    'summary' => $stored->has($type) ? BlockSummary::of($block, $stored->get($type)['data']) : 'Not filled in yet.',
+                    'problems' => array_column(array_filter($state['items'], fn (array $item): bool => $item['type'] === $type), 'reason'),
+                ];
+            }
+        }
+
+        return ['cards' => $cards, 'links' => $this->legacyLinks($group), 'problems' => array_column(array_filter($state['items'], fn (array $item): bool => $item['type'] === ''), 'reason'), 'editsHere' => $group->editsHere()];
+    }
+
+    /**
+     * Where each group's content is edited until it moves into this page: the older rules editor, or the page for live data.
+     *
+     * @return list<array{label: string, url: string}>
+     */
+    private function legacyLinks(ContractGroup $group): array
+    {
+        $slug = $this->contract()->slug;
+        $rules = fn (ContractPartName $part): array => ContractBuilder::canAccess() ? [['label' => 'Open the current editor', 'url' => ContractBuilder::getUrl(['contract' => $slug, 'tab' => $part->value])]] : [];
+
+        return match ($group) {
+            ContractGroup::Accounts => [...(AccountsPage::canAccess() ? [['label' => 'Open accounts', 'url' => AccountsPage::getUrl(['contract' => $slug])]] : []), ...$rules(ContractPartName::PeopleAccounts)],
+            ContractGroup::People => $rules(ContractPartName::PeopleAccounts),
+            ContractGroup::Catalogue => [...(ContractCatalogue::canAccess() ? [['label' => 'Open the catalogue', 'url' => ContractCatalogue::getUrl(['contract' => $slug])]] : []), ...$rules(ContractPartName::ProductsPrices)],
+            ContractGroup::Ordering => [...$rules(ContractPartName::Ordering), ...(AllowanceSetup::canAccess() ? [['label' => 'Open allowances', 'url' => AllowanceSetup::getUrl(['contract' => $slug])]] : [])],
+            ContractGroup::Payment => $rules(ContractPartName::Payments),
+            ContractGroup::Delivery => $rules(ContractPartName::Delivery),
+            ContractGroup::Returns => $rules(ContractPartName::Returns),
+            ContractGroup::Invoicing => $rules(ContractPartName::Invoices),
+            ContractGroup::Client => [],
+        };
+    }
+
+    /** @return list<array{group: string, label: string, reason: string}> */
+    private function reviewItems(): array
+    {
+        $items = [];
+
+        foreach (app(ContractGroups::class)->all() as $value => $state) {
+            foreach ($state['items'] as $item) {
+                $items[] = ['group' => $value, 'label' => ContractGroup::from($value)->label(), 'reason' => $item['reason']];
+            }
+        }
+
+        return $items;
+    }
+
+    private function partOf(ContractGroup $group, string $type): ?ContractPartName
+    {
+        foreach ($group->blocks() as $part => $types) {
+            if (in_array($type, $types, true)) {
+                return ContractPartName::from($part);
+            }
+        }
+
+        return null;
+    }
+
+    /** @return array{type: string, key: string, data: array<string, mixed>}|null */
+    private function storedBlock(ContractPartName $part, string $type): ?array
+    {
+        $row = ContractPart::query()->where('part', $part->value)->first();
+
+        return collect($row->blocks ?? [])->firstWhere('type', $type);
+    }
+
+    /**
+     * Fills the form from the stored blocks of the group's editable blocks; a block not saved yet shows the defaults a new contract gets.
+     */
+    private function loadBlocks(?string $only = null): void
+    {
+        $parts = app(ContractParts::class);
+        $contract = $this->contract();
+
+        foreach (self::EDITABLE as $group) {
+            foreach ($group->blocks() as $partValue => $types) {
+                $part = ContractPartName::from($partValue);
+
+                foreach ($types as $type) {
+                    if ($only !== null && $only !== $type) {
+                        continue;
+                    }
+
+                    $stored = $this->storedBlock($part, $type);
+                    $this->keys = $stored === null ? array_diff_key($this->keys, [$type => true]) : [...$this->keys, $type => $stored['key']];
+                    $this->tokens[$type] = $parts->blockToken($part, $stored['key'] ?? null, $type);
+                    $this->data[$type] = $this->withFormDefaults($type, $stored['data'] ?? ($type === 'client_details' ? ['client_name' => $contract->client_name ?? $contract->name] : []));
+                }
+            }
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function withFormDefaults(string $type, array $data): array
+    {
+        return $type === 'help_contact' && ! array_key_exists('use_business_details', $data) ? [...$data, 'use_business_details' => true] : $data;
+    }
+
+    private function validGroup(string $asked, string $fallback): string
+    {
+        foreach ([$asked, $fallback] as $candidate) {
+            if ($candidate === self::REVIEW || ContractGroup::tryFrom($candidate) !== null) {
+                return $candidate;
+            }
+        }
+
+        return ContractGroup::Client->value;
+    }
+
+    private function validTab(string $tab): string
+    {
+        return $this->group === ContractGroup::Client->value && $tab === 'branding' ? 'branding' : 'details';
+    }
+
+    private function sessionKey(): string
+    {
+        return "contract-editor.group.{$this->contractId}";
+    }
+
+    private function portalUrl(): ?string
+    {
+        return SignInBrand::signInUrl($this->contract());
+    }
+
+    private function contract(): Contract
+    {
+        return app(ContractContext::class)->contract();
+    }
+
+    /** Checked on every request: a contract the person may no longer see, or that is gone, is a 404. */
+    private function enterContract(): void
+    {
+        $found = StaffContracts::query()->whereKey($this->contractId)->first();
+        abort_if($found === null, 404);
+        app(ContractContext::class)->set($found);
+    }
+
+    private function staff(): Staff
+    {
+        $by = Filament::auth()->user();
+        abort_unless($by instanceof Staff, 403);
+
+        return $by;
+    }
+
+    private function formSchema(): Schema
+    {
+        return $this->getSchema('form') ?? throw new LogicException('The editor form is missing.');
+    }
+}
