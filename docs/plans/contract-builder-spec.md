@@ -90,9 +90,9 @@ Storage stays as it is (9 parts and their blocks). A group is the screen arrange
 | Allowance terms | 12 months, anniversary, 0 cover days. Used by the allowance model **and** the employer model |
 | Checkout fields | One optional "PO or reference" text field, shown on the order form, packing slip and invoice |
 | Who pays | **Empty and required.** The engine does not choose who pays |
-| Delivery | To the person's branch. The default is that branch. The home-address choice stays hidden until the owner answers Q1 |
+| Delivery | To the person's branch. The default is that branch. The builder never offers home delivery |
 | Returns | 30 days. Reasons: wrong size, faulty, not as described |
-| Invoicing | Every 30 days. The recipient is **empty and required**. The terms are the owner's standard terms (Q5) |
+| Invoicing | Every 30 days, invoice grouping per contract. The recipient and the payment terms are **empty and required** |
 
 A **client role template** is seeded on contract creation, with a "Standard staff" and a "Branch manager" role. This closes the gap where staff import failed because no role existed.
 
@@ -213,13 +213,29 @@ These decisions are binding and take precedence over earlier lines.
     - fixed return-reason types with editable labels
     - opening allowance accounts for existing people when a group is added to a live contract
 
-## Owner questions (Q1 to Q5)
-1. Does any contract deliver to a person's home address?
-2. Can one client hold two contracts at the same time?
-3. Do clients need invoices or PO numbers split per branch or cost centre?
-4. Do you embroider names, and can a personalised item be returned?
-5. What are your standard payment terms: 14 or 30 days?
+## Owner answers (15/12/2026)
+1. **Home delivery: not for now.** This was already decided on 09/12/2026 ("never deliver to an employee's home address").
+   - The builder does not offer the home-address choice.
+   - The engine code stays, unused, for a possible future change.
+2. **One client can hold two contracts: yes.**
+   - Each contract keeps a unique internal label that only staff see.
+   - Clients see their legal name.
+   - People and orders never cross between contracts.
+3. **Invoice and PO split: every way, chosen per contract.** The Invoicing group has an **invoice grouping** setting:
+   - **per contract** (one invoice per cycle)
+   - **per branch or account**
+   - **per cost centre** (a cost-centre field on the person or the account)
+   - **per person, per order** (each order invoiced on its own)
 
+   The PO number can be set at the same levels:
+   - fixed per contract
+   - fixed per branch or cost centre
+   - entered per order (a checkout field)
+
+   The billing job groups billable lines by the chosen key. The invoice shows the grouping, and the PO for each line or each invoice.
+4. **Payment terms and name embroidery differ from contract to contract.**
+   - Payment terms are **required, with no default**.
+   - Name personalisation is a per-contract block. It includes "may personalised items be returned" (reserved in the frames, built in G10).
 ## 8. Build order (one lane, after G2)
 1. Figma frames: group shell, each group screen, block open, drag and drop, review and publish, the live-contract editing state, and the scheduled version banner.
 2. Owner approval.
