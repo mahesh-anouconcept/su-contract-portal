@@ -44,6 +44,7 @@ $catalogueRole = ['ViewAny:Product', 'Update:Product', 'ViewAny:ProductVariant',
 it('shows the one-page editor with the size by colour grid, options, base price and recent changes', function () {
     signedIn(superAdmin());
     ['product' => $product, 'variants' => $variants] = editorProduct('Scrub top · Navy', ['XS', 'S'], ['Navy', 'Black']);
+    DB::table('lunar_product_variants')->where('product_id', $product->id)->update(['purchasable' => 'in_stock']); // only a tracked size warns when low
     app(StockWrites::class)->set($variants['Navy XS'], 3, 'Count');
     app(StockWrites::class)->set($variants['Black S'], 0, 'Count');
 
@@ -208,6 +209,7 @@ it('filters the list by status and low stock, and shows the thumbnail row detail
     ['product' => $active, 'variants' => $variants] = editorProduct('Alpha', ['S'], ['Navy']);
     $draft = editorProduct('Beta', ['S'], ['Black'])['product'];
     app(ProductWrites::class)->update($draft, ['name' => 'Beta', 'description' => '', 'status' => 'draft', 'product_type_id' => $draft->product_type_id]);
+    DB::table('lunar_product_variants')->where('sku', 'ST-NAVY-S')->update(['purchasable' => 'in_stock']); // only tracked sizes count as low stock
     app(StockWrites::class)->set(ProductVariant::query()->where('sku', 'ST-NAVY-S')->firstOrFail(), 2, 'Count');
 
     Livewire::test(ListProducts::class)->assertCanSeeTableRecords([$active, $draft])

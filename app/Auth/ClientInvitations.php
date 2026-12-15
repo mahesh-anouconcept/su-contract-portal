@@ -6,6 +6,7 @@ use App\Allowances\Allowances;
 use App\Auth\Notifications\ClientInvited;
 use App\ContractEngine\AccountLock;
 use App\ContractEngine\AccountTree;
+use App\ContractEngine\StructureLimits;
 use App\Models\Account;
 use App\Models\ClientRole;
 use App\Models\Contract;
@@ -81,6 +82,8 @@ final class ClientInvitations
                 throw new ClientAccessRefused('This contract already has a main admin.');
             }
 
+            app(StructureLimits::class)->assertCanAddUser($accountId);
+
             if (User::query()->where('email', $email)->exists()) {
                 throw new ClientAccessRefused('We can’t invite this email. Contact Southern Uniforms if you need help.');
             }
@@ -121,6 +124,8 @@ final class ClientInvitations
             if ($role === null) {
                 throw new ClientAccessRefused('Choose one of this contract’s roles.');
             }
+
+            app(StructureLimits::class)->assertCanAddUser($accountId);
 
             if (User::query()->where('email', $email)->exists()) {
                 throw new ClientAccessRefused('We can’t invite this email. Contact Southern Uniforms if you need help.');

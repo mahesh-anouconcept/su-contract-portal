@@ -7,6 +7,7 @@ use App\Lunar\Models\ContractProduct;
 use App\Lunar\Models\ContractProductVariant;
 use App\Lunar\Models\CustomerGroup;
 use App\Lunar\Models\Price;
+use App\Lunar\Models\ProductVariant;
 use App\Models\Contract;
 use App\Support\ContractContext;
 use Illuminate\Database\Eloquent\Builder;
@@ -14,7 +15,6 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Lunar\Models\Currency;
 use Lunar\Models\Product;
-use Lunar\Models\ProductVariant;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
 /** For trusted callers with an already resolved contract. HTTP entry points stay closed in Phase A. */

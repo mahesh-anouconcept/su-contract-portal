@@ -50,7 +50,7 @@ class ListProducts extends ListRecords
             'all' => Tab::make('All products'),
             'active' => Tab::make('Active')->modifyQueryUsing(fn (Builder $query) => $query->where('status', 'published')),
             'draft' => Tab::make('Draft')->modifyQueryUsing(fn (Builder $query) => $query->where('status', 'draft')),
-            'low' => Tab::make('Low stock')->modifyQueryUsing(fn (Builder $query) => $query->whereIn('id', ProductVariant::query()->where('stock', '<', ProductScreen::LOW_STOCK_BELOW)->select('product_id')->toBase())),
+            'low' => Tab::make('Low stock')->modifyQueryUsing(fn (Builder $query) => $query->whereIn('id', ProductVariant::query()->where('purchasable', ProductVariant::TRACKED)->where('stock', '<', ProductScreen::LOW_STOCK_BELOW)->select('product_id')->toBase())),
             'archived' => Tab::make('Archived'),
         ];
     }

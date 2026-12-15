@@ -160,7 +160,7 @@ final class ProductScreen
      * The grid: the option with the most values runs down, the next across (Figma "size down, colour
      * across"). A product with one option, or none, gets a single column.
      *
-     * @return array{rowOption: string, columnOption: string, columns: list<string>, swatches: list<?string>, rows: list<array{label: string, cells: list<?array{id: int, sku: string, stock: int, price: ?string, priceCents: ?int, state: string}>}>, low: int, out: int}
+     * @return array{rowOption: string, columnOption: string, columns: list<string>, swatches: list<?string>, rows: list<array{label: string, cells: list<?array{id: int, sku: string, stock: int, price: ?string, priceCents: ?int, state: string, selling: string}>}>, low: int, out: int}
      */
     public function grid(): array
     {
@@ -184,7 +184,8 @@ final class ProductScreen
             $row = $rowOption === null ? '' : (string) ($names[$rowOption['id']] ?? '');
             $column = $columnOption === null ? '' : (string) ($names[$columnOption['id']] ?? '');
             $stock = (int) $variant->stock;
-            $state = $stock <= 0 ? 'out' : ($stock < self::LOW_STOCK_BELOW ? 'low' : 'in');
+            // Only a count the portal tracks can run low; a warehouse-held size shows its number but never warns.
+            $state = $variant->isWithdrawn() ? 'out' : (! $variant->tracksStock() ? 'in' : ($stock <= 0 ? 'out' : ($stock < self::LOW_STOCK_BELOW ? 'low' : 'in')));
             $low += $state === 'low' ? 1 : 0;
             $out += $state === 'out' ? 1 : 0;
             $cells[$row][$column] = [
@@ -194,6 +195,7 @@ final class ProductScreen
                 'price' => ($cents = $variant->basePriceCents()) === null ? null : Cents::format($cents),
                 'priceCents' => $cents,
                 'state' => $state,
+                'selling' => $variant->isWithdrawn() ? 'unavailable' : ($variant->tracksStock() ? 'tracked' : 'warehouse'),
             ];
         }
 
