@@ -4,6 +4,7 @@ namespace App\Orders;
 
 use App\Allowances\Allowances;
 use App\Allowances\StaffActor;
+use App\Audit\AuditChain;
 use App\Auth\ClientAccess;
 use App\Enums\OrderState;
 use App\Enums\Payer;
@@ -32,6 +33,7 @@ use Throwable;
  * - the rest of a partly shipped order (cancelRest): the unshipped units are released and refunded, a
  *   `cancelled` count is written on each line, and the order ends in `shipped`, not `cancelled`, so it is
  *   still delivered and billed for what shipped.
+ * Every exit also gives the unshipped units of tracked variants back to stock (OrderStock::restore), after the accounts.
  * Cancelling or expiring a payment also expires the open Checkout Session (task 14), after commit.
  */
 final class OrderExits
@@ -50,6 +52,7 @@ final class OrderExits
         private readonly ClientAccess $access,
         private readonly ShipStationOrders $shipStation,
         private readonly ShippingAlerts $alerts,
+        private readonly OrderStock $stock,
     ) {}
 
     /**
@@ -115,6 +118,9 @@ final class OrderExits
             $accountIds = AllowanceEntry::query()->whereIn('order_line_id', array_map(fn (PlacedLine $line): int => $line->id, $lines))
                 ->where('type', AllowanceEntry::RESERVE)->distinct()->pluck('allowance_account_id')->map(fn (mixed $id): int => (int) $id)->all();
 
+            // The audit head before the accounts and variants, as the first audited write takes it everywhere else.
+            app(AuditChain::class)->lockHead();
+
             if ($accountIds !== []) {
                 $this->allowances->lockAccounts($accountIds);
             }
@@ -134,6 +140,9 @@ final class OrderExits
                 $cancelledUnits[$line->id] = $line->openUnits();
                 OrderLine::query()->findOrFail($line->id)->forceFill(['cancelled' => $line->cancelled + $line->openUnits()])->save();
             }
+
+            // Last of the locks, after the allowance accounts (see OrderStock): the units that will never ship go back on the shelf.
+            $this->stock->restore($orderId, $cancelledUnits, "Rest of order #{$orderId} cancelled");
 
             $unlinked = [];
 
@@ -236,6 +245,10 @@ final class OrderExits
                 $this->allowances->release($line->id, 'Order '.str_replace('_', ' ', $to->value));
             }
         }
+
+        // Last of the locks, after the allowance accounts (see OrderStock): every unit that did not ship goes back.
+        $this->stock->restore($locked->order_id, collect($lines)->filter(fn (PlacedLine $line): bool => $line->type === 'product')
+            ->mapWithKeys(fn (PlacedLine $line): array => [$line->id => $line->openUnits()])->all(), 'Order #'.$locked->order_id.' '.str_replace('_', ' ', $to->value));
 
         if ($locked->card_paid_at !== null) {
             foreach ($lines as $line) {

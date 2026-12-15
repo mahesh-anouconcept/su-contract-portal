@@ -50,7 +50,7 @@ final class ProductList
                     ->state(fn (Product $record): string => self::priceRange($record))->color('gray'),
                 TextColumn::make('stock')->label('Stock')->alignEnd()
                     ->state(fn (Product $record): string => self::variantsOf($record) === [] ? '—' : number_format(array_sum(array_map(fn (ProductVariant $variant): int => (int) $variant->stock, self::variantsOf($record)))).' in stock')
-                    ->color(fn (Product $record): string => array_filter(self::variantsOf($record), fn (ProductVariant $variant): bool => $variant->stock < ProductScreen::LOW_STOCK_BELOW) !== [] ? 'warning' : 'gray'),
+                    ->color(fn (Product $record): string => array_filter(self::variantsOf($record), fn (ProductVariant $variant): bool => $variant->tracksStock() && $variant->stock < ProductScreen::LOW_STOCK_BELOW) !== [] ? 'warning' : 'gray'),
                 TextColumn::make('status')->label('Status')->badge()
                     ->state(fn (Product $record): string => $record->trashed() ? 'archived' : $record->status)
                     ->formatStateUsing(fn (string $state): string => ['published' => 'Active', 'draft' => 'Draft', 'archived' => 'Archived'][$state] ?? ucfirst($state))

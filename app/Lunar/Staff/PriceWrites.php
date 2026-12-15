@@ -2,6 +2,7 @@
 
 namespace App\Lunar\Staff;
 
+use App\Audit\AuditChain;
 use App\Lunar\Models\Product;
 use App\Lunar\Models\ProductVariant;
 use Illuminate\Support\Facades\DB;
@@ -31,7 +32,9 @@ final class PriceWrites
         $clean = $this->validated(['cents' => $cents], ['cents' => ['required', 'integer', 'min:1', 'max:'.self::MAX_CENTS]]);
 
         DB::transaction(function () use ($product, $clean): void {
+            // Product, then the audit head, then the variants: the global order (see OrderStock).
             $product = Product::query()->whereKey($product->getKey())->lockForWrite()->firstOrFail();
+            app(AuditChain::class)->lockHead();
             $variants = ProductVariant::query()->where('product_id', $product->getKey())->orderBy('id')->lockForWrite()->get();
             $priced = $variants->map(fn (ProductVariant $variant): ?int => $variant->basePriceCents())->filter()->all();
             $shift = $priced === [] ? 0 : $clean['cents'] - min($priced);
@@ -55,6 +58,7 @@ final class PriceWrites
         $clean = $this->validated(['cents' => $cents], ['cents' => ['required', 'integer', 'min:1', 'max:'.self::MAX_CENTS]]);
 
         DB::transaction(function () use ($variant, $clean): void {
+            app(AuditChain::class)->lockHead();
             $this->store(ProductVariant::query()->whereKey($variant->getKey())->lockForWrite()->firstOrFail(), $clean['cents']);
         });
     }

@@ -97,13 +97,13 @@ final class StaffDashboardFigures
     }
 
     /**
-     * Variants below the low-stock line (shared by every contract), with the first product's name and sizes.
+     * Tracked variants (the portal counts them; the warehouse holds the rest) below the low-stock line (shared by every contract), with the first product's name and sizes.
      *
      * @return array{count: int, note: string}
      */
     private function lowStock(): array
     {
-        $low = ProductVariant::query()->with('values')->where('stock', '<', ProductScreen::LOW_STOCK_BELOW)->orderBy('product_id')->orderBy('id');
+        $low = ProductVariant::query()->with('values')->where('purchasable', ProductVariant::TRACKED)->where('stock', '<', ProductScreen::LOW_STOCK_BELOW)->orderBy('product_id')->orderBy('id');
         $count = (clone $low)->count();
 
         if ($count === 0) {

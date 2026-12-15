@@ -61,6 +61,7 @@ final class Checkout
         private readonly TermsAcceptance $terms,
         private readonly PaymentIntentService $payments,
         private readonly WhoMayOrder $whoMayOrder,
+        private readonly OrderStock $stock,
     ) {}
 
     /**
@@ -99,20 +100,26 @@ final class Checkout
     /**
      * Places the order. $fields are the contract's checkout field values as typed.
      *
+     * $previewFingerprint is the hash of the preview the person saw (CheckoutPreview::fingerprint()). When it is given
+     * and the totals or who pays each line now differ, nothing is placed and the person is told to check again. The
+     * bulk order has no preview to compare, so it passes none. The browser never sends an amount.
+     *
      * @param  array<mixed>  $fields
      *
      * @throws AuthorizationException when this person may not order for the wearer, or hasn't accepted the terms
      * @throws OrderRefused|CartRefused|ContractRulesRefused with a reason the person can read
      */
-    public function place(int $wearerId, string $deliveryKey, array $fields, string $checkoutKey): OrderDetail
+    public function place(int $wearerId, string $deliveryKey, array $fields, string $checkoutKey, ?string $previewFingerprint = null): OrderDetail
     {
         if (preg_match('/^[0-9a-f-]{36}$/', $checkoutKey) !== 1) {
             throw new OrderRefused('This checkout is no longer valid. Reload the page and try again.');
         }
 
-        $orderId = DB::transaction(function () use ($wearerId, $deliveryKey, $fields, $checkoutKey): int {
+        $orderId = DB::transaction(function () use ($wearerId, $deliveryKey, $fields, $checkoutKey, $previewFingerprint): int {
             // One checkout at a time per person: a double click waits here, then finds the first order.
-            $buyer = $this->buyer(lock: true);
+            // For someone else's order the wearer is locked in the same statement, so a leaver being
+            // marked at this moment is either seen as inactive or finished first (see lockPeople).
+            [$buyer, $lockedWearer] = $this->lockPeople($wearerId);
             $existing = OrderDetail::query()->where('checkout_key', $checkoutKey)->first();
 
             if ($existing !== null) {
@@ -121,10 +128,14 @@ final class Checkout
 
             $cart = $this->carts->assertCheckoutReady();
             $version = $this->liveVersion();
-            $wearer = Membership::query()->findOrFail($wearerId);
+            $wearer = $lockedWearer ?? throw new ModelNotFoundException;
             $this->whoMayOrder->assertMayOrder($buyer, $wearer, $version);
             $choice = $this->delivery->resolve($wearer, $deliveryKey, $version);
             $plan = $this->split->plan($wearer, $this->items($cart), $version);
+
+            if ($previewFingerprint !== null && ! hash_equals(CheckoutPreview::fingerprintOf($plan, PayerSplit::totals($plan)), $previewFingerprint)) {
+                throw new OrderRefused('Prices or who pays changed. Check your order again.');
+            }
 
             if (PayerSplit::totals($plan)['card_cents'] > 0 && ActingOnBehalf::active()) {
                 throw new OrderRefused('Card payments are turned off while you act for this person. Remove the items over their allowance, or ask them to order.');
@@ -133,6 +144,8 @@ final class Checkout
             $order = $this->writer->write($wearer, $plan, $version, $choice, $this->billingAddress($buyer, $choice, PayerSplit::totals($plan)['card_cents'] > 0));
             $this->versions->pinOrder($order->getKey(), $fields, $checkoutKey, $version);
             $this->submission->submit($order->getKey(), $wearer);
+            // Last of the locks (after the allowance accounts, which submit() took): see OrderStock.
+            $this->stock->take($order->getKey());
             $this->complete($cart);
 
             return $order->getKey();
@@ -162,8 +175,8 @@ final class Checkout
         }
     }
 
-    /** The signed-in buyer: active, with the terms accepted. Locked for the rest of the transaction when asked. */
-    private function buyer(bool $lock = false): Membership
+    /** The signed-in buyer: active, with the terms accepted. */
+    private function buyer(): Membership
     {
         $buyer = $this->access->current();
         $user = Auth::guard(ClientAccess::GUARD)->user();
@@ -176,7 +189,31 @@ final class Checkout
             throw new AuthorizationException('Accept the terms of use and privacy notice before you order.');
         }
 
-        return $lock ? Membership::query()->whereKey($buyer->getKey())->lockForWrite()->firstOrFail() : $buyer;
+        return $buyer;
+    }
+
+    /**
+     * Locks the buyer and, when the order is for someone else, the wearer, in one statement in ascending
+     * id. That is the order Leavers (ClientAccess::lockActorAndTarget) uses, so the two cannot deadlock, and a
+     * wearer marked as a leaver a moment ago is read here as inactive, so assertMayOrder refuses. The wearer is
+     * null when no such person exists in this contract (the caller refuses).
+     *
+     * @return array{Membership, Membership|null}
+     */
+    private function lockPeople(int $wearerId): array
+    {
+        $buyer = $this->buyer();
+        $ids = array_values(array_unique([$buyer->getKey(), $wearerId]));
+        $locked = Membership::query()->whereKey($ids)->orderBy('id')->lockForWrite()->get()->keyBy('id');
+        $lockedBuyer = $locked->get($buyer->getKey());
+
+        if (! $lockedBuyer instanceof Membership || ! $lockedBuyer->isActive()) {
+            throw new AuthorizationException('You don’t have permission to do that.');
+        }
+
+        $wearer = $locked->get($wearerId);
+
+        return [$lockedBuyer, $wearer instanceof Membership ? $wearer : null];
     }
 
     private function liveVersion(): ContractVersion

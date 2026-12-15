@@ -7,6 +7,7 @@ use App\Exceptions\ContractMismatch;
 use App\Lunar\Catalogue;
 use App\Lunar\Models\Cart;
 use App\Lunar\Models\CartLine;
+use App\Lunar\Models\ProductVariant;
 use App\Models\Membership;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Auth;
@@ -15,7 +16,6 @@ use Illuminate\Support\Facades\Gate;
 use Lunar\Models\Channel;
 use Lunar\Models\Currency;
 use Lunar\Models\Product;
-use Lunar\Models\ProductVariant;
 use Lunar\Models\TaxZone;
 
 /**
@@ -226,6 +226,15 @@ final class ContractCart
 
         if (! $variant instanceof ProductVariant || ! $product instanceof Product || $product->status !== 'published') {
             return self::UNAVAILABLE;
+        }
+
+        if ($variant->isWithdrawn()) {
+            return 'This size is no longer available.';
+        }
+
+        // Only a variant the portal tracks has a count to run out of; the warehouse holds the rest.
+        if ($variant->tracksStock() && (int) $variant->stock < $line->quantity) {
+            return (int) $variant->stock <= 0 ? 'This item is out of stock.' : "Only {$variant->stock} left. Lower the quantity to continue.";
         }
 
         try {

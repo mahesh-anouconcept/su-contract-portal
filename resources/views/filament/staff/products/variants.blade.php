@@ -45,7 +45,7 @@
                                         @else
                                             <span class="flex-1 text-[13px] leading-[18px] text-[#0e1726]">{{ $c['stock'] }}</span>
                                         @endif
-                                        <span class="shrink-0 text-xs font-medium leading-4 {{ $c['state'] === 'out' ? 'text-[#b42323]' : ($c['state'] === 'low' ? 'text-[#a15c07]' : 'text-[#667085]') }}">{{ ['in' => 'in stock', 'low' => 'Low', 'out' => 'Out'][$c['state']] }}</span>
+                                        <span class="shrink-0 text-xs font-medium leading-4 {{ $c['state'] === 'out' ? 'text-[#b42323]' : ($c['state'] === 'low' ? 'text-[#a15c07]' : 'text-[#667085]') }}">{{ $c['selling'] === 'unavailable' ? 'Unavailable' : ($c['selling'] === 'warehouse' ? 'Warehouse' : ['in' => 'in stock', 'low' => 'Low', 'out' => 'Out'][$c['state']]) }}</span>
                                     </div>
                                 @elseif ($tab === 'price')
                                     @if ($canPrice)
