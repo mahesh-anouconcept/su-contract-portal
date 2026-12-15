@@ -611,7 +611,43 @@
     margin-inline-start: 6px;
 }
 
-/* The "Preview a client portal" card sits at the bottom of the sidebar. */
+/* The "Preview a client portal" card is pinned to the bottom of the sidebar on every page. */
 .fi-sidebar-footer {
-    margin-top: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.su-preview {
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    padding-top: 12px;
+    background-color: var(--bg-subtle);
+}
+
+.fi-sidebar-nav {
+    padding-bottom: 96px;
+}
+
+/* A section's header: badges and chevron sit on the title row. The chevron points right when closed and down when open. */
+.fi-section.fi-collapsible .fi-section-header-content {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.fi-section.fi-collapsible .fi-section-header-text-ctn {
+    flex: 1 1 0%;
+    min-width: 0;
+}
+
+.fi-section.fi-collapsible .fi-section-collapse-btn {
+    rotate: 180deg;
+    transform: none;
+}
+
+.fi-section.fi-collapsible.fi-collapsed .fi-section-collapse-btn {
+    rotate: 270deg;
 }

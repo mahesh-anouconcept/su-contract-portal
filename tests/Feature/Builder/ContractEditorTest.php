@@ -3,6 +3,7 @@
 use App\Auth\StaffRoles;
 use App\Enums\ContractStatus;
 use App\Filament\Staff\Pages\ContractEditor;
+use App\Filament\Staff\Pages\ContractList;
 use App\Models\Audit;
 use App\Models\Contract;
 use App\Models\ContractPart;
@@ -291,4 +292,12 @@ it('has no contract tab bar and no second breadcrumb, and collapses the secondar
     editorFor($this->a)->assertDontSeeHtml('data-test="area-tabs"')->assertDontSeeHtml('data-test="area-breadcrumb"')
         ->assertSee('Legal name')->assertSee('11 digits')->assertSee('Required. The default invoice recipient.')
         ->assertSee('Starts on publish · no end date (default)')->assertSee('Uses Southern Uniforms’ help details from Business details');
+});
+
+it('shows Contracts then the client name in the top bar trail', function () {
+    signedIn(builderStaff());
+    $this->a->forceFill(['client_name' => 'Alpha Schools Ltd'])->save();
+
+    expect(ContractEditor::trail($this->a->slug))->toBe(['label' => 'Contracts', 'url' => ContractList::getUrl(), 'current' => 'Alpha Schools Ltd'])
+        ->and(ContractEditor::trail('nope'))->toBeNull();
 });

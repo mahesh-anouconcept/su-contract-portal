@@ -172,6 +172,18 @@ class ContractEditor extends Page
         $this->enterContract();
     }
 
+    /**
+     * The top bar's trail, "Contracts › client name" (only a contract the person may see gives a name).
+     *
+     * @return array{label: string, url: string, current: string}|null
+     */
+    public static function trail(?string $contract): ?array
+    {
+        $found = $contract === null ? null : StaffContracts::findBySlug($contract);
+
+        return $found === null ? null : ['label' => 'Contracts', 'url' => ContractList::getUrl(), 'current' => $found->client_name ?? $found->name];
+    }
+
     public function getTitle(): string
     {
         return $this->contract()->client_name ?? $this->contract()->name;
