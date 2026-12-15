@@ -21,6 +21,7 @@ use App\Enums\ContractStatus;
 use App\Enums\DeliveryDestination;
 use App\Filament\Outcome;
 use App\Filament\Staff\Pages\Concerns\PublishesContract;
+use App\Filament\Staff\Support\BackToEditor;
 use App\Filament\Staff\Support\BlockSummary;
 use App\Models\Contract;
 use App\Models\ContractPart;
@@ -44,6 +45,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Contracts\View\View as ViewContract;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\HtmlString;
@@ -143,11 +145,12 @@ class ContractBuilder extends Page
         return $this->contract()->name;
     }
 
-    public function getSubheading(): ?string
+    public function getSubheading(): string|Htmlable|null
     {
         $contract = $this->contract();
+        $text = ($contract->client_name === null ? '' : $contract->client_name.' · ').ucfirst($contract->status->value).(($ends = ContractDates::endDateOf($contract)) === null ? '' : ' · ends '.CarbonImmutable::parse($ends)->format('j M Y'));
 
-        return ($contract->client_name === null ? '' : $contract->client_name.' · ').ucfirst($contract->status->value).(($ends = ContractDates::endDateOf($contract)) === null ? '' : ' · ends '.CarbonImmutable::parse($ends)->format('j M Y'));
+        return BackToEditor::subheading($contract->slug, BackToEditor::groupOfPart(is_string(request()->query('tab')) ? request()->query('tab') : null), $text);
     }
 
     public function getBreadcrumbs(): array
