@@ -259,6 +259,20 @@ function saveBuilderPart(string $part, array $blocks, Staff $by, ?string $loaded
     ));
 }
 
+/**
+ * Saves one block of a part of the current contract the way the editor's autosave does, as the given staff member.
+ *
+ * @param  array<string, mixed>  $data
+ * @return array{key: string, token: string, data: array<string, mixed>}
+ */
+function saveBuilderBlock(string $part, ?string $key, string $type, array $data, Staff $by, ?string $loaded = null): array
+{
+    $name = ContractPartName::from($part);
+    $contract = Contract::query()->findOrFail(app(ContractContext::class)->id());
+
+    return asStaff($by, fn () => app(ContractParts::class)->saveBlock($contract, $name, $key, $type, $data, $by, $loaded ?? app(ContractParts::class)->blockToken($name, $key, $type)));
+}
+
 /** Fills every part of the current contract, as the given staff member. */
 function completeContract(Staff $by, array $overrides = []): void
 {
