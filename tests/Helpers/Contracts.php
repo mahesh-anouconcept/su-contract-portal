@@ -8,9 +8,12 @@ use App\ContractEngine\ContractSnapshot;
 use App\ContractEngine\ContractVersions;
 use App\Enums\AllowanceMode;
 use App\Enums\ContractPartName;
+use App\Lunar\Models\ContractProduct;
+use App\Models\Account;
 use App\Models\Contract;
 use App\Models\ContractPart;
 use App\Models\ContractVersion;
+use App\Models\Membership;
 use App\Support\ContractContext;
 use Lunar\Admin\Models\Staff;
 
@@ -73,11 +76,12 @@ function orderField(string $key, string $type = 'text', bool $required = false, 
 function publishContractVersion(?array $parts = null, array $windows = [], ?string $on = null, AllowanceMode $mode = AllowanceMode::NextReset, ?Staff $by = null, bool $withDefaults = false): ContractVersion
 {
     $by ??= builderStaff();
+    ensurePublishable();
     $registry = app(BlockRegistry::class);
     $contract = Contract::query()->findOrFail(app(ContractContext::class)->id());
     $defaults = builderBlocks(['basic_info' => [
         ['type' => 'client_details', 'data' => ['client_name' => $contract->client_name ?: $contract->name]],
-        ['type' => 'contract_dates', 'data' => ['starts_on' => null, 'ends_on' => $contract->ends_on?->toDateString()]],
+        ['type' => 'contract_dates', 'data' => ['ends_on' => null]],
     ]]);
     $given = $parts ?? contractParts();
     $blocksByPart = [];
@@ -139,6 +143,37 @@ function publishContractVersion(?array $parts = null, array $windows = [], ?stri
 }
 
 /**
+ * The first publish of a contract needs a product and a main admin (Task G2). Adds the cheapest ones
+ * the current contract lacks, so a test that is not about the gate can still publish.
+ */
+function ensurePublishable(): void
+{
+    if (ContractVersion::query()->exists()) {
+        return;
+    }
+
+    if (! ContractProduct::query()->exists()) {
+        contractProduct();
+    }
+
+    if (! Membership::query()->where('is_main_admin', true)->whereNull('deactivated_at')->exists()) {
+        clientMember(Account::query()->whereNull('parent_id')->first() ?? Account::factory()->create(['name' => 'Head office']), null, mainAdmin: true);
+    }
+}
+
+/**
+ * Publishes the first version, then deactivates the main admin the publish needed (G2), for a test about
+ * a live contract that has no main admin.
+ */
+function publishWithoutMainAdmin(): ContractVersion
+{
+    $version = publishContractVersion();
+    Membership::query()->where('is_main_admin', true)->get()->each(fn (Membership $admin) => $admin->forceFill(['deactivated_at' => now()])->save());
+
+    return $version;
+}
+
+/**
  * Publishes a version (starting today) whose Access ceiling is these permissions; null or an empty
  * list publishes no ceiling at all. The ceiling is read from the live version, so this is how a
  * test changes what a contract's clients may do.
@@ -176,7 +211,7 @@ function builderBlocks(array $overrides = []): array
     return [
         'basic_info' => [
             ['type' => 'client_details', 'data' => ['client_name' => 'Harbour Hotels']],
-            ['type' => 'contract_dates', 'data' => ['starts_on' => '2027-01-01', 'ends_on' => '2028-12-31']],
+            ['type' => 'contract_dates', 'data' => ['ends_on' => '2028-12-31']],
         ],
         'people_accounts' => [
             ['type' => 'staff_details', 'data' => ['departments' => ['Kitchen'], 'job_titles' => [], 'employment_types' => []]],

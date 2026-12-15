@@ -154,7 +154,7 @@ describe('the Client step', function () {
     it('saves the client name and dates through the contract parts, audited', function () {
         signedIn(staffWith(SETUP_STAFF));
 
-        setupPage($this->a, 'client')->fillForm(['client_name' => 'Alpha Schools Ltd', 'starts_on' => '2027-02-01', 'ends_on' => null])->call('saveClient')->assertNotified('Client saved');
+        setupPage($this->a, 'client')->fillForm(['client_name' => 'Alpha Schools Ltd', 'ends_on' => null])->call('saveClient')->assertNotified('Client saved');
 
         expect($this->a->fresh()->client_name)->toBe('Alpha Schools Ltd')
             ->and(Audit::query()->where('auditable_type', ContractPart::class)->where('contract_id', $this->a->id)->exists())->toBeTrue();
@@ -177,7 +177,10 @@ describe('publish from the guided set-up', function () {
     it('publishes a complete contract, then sends the held invitation exactly once', function () {
         $staff = signedIn(staffWith(SETUP_STAFF));
         app(ClientInvitations::class)->inviteMainAdmin($this->a, 'Karen Lowe', 'karen@example.test', $this->headA->id, $staff);
-        inContract($this->a, fn () => completeContract($staff));
+        inContract($this->a, function () use ($staff) {
+            completeContract($staff);
+            contractProduct();
+        });
         $page = setupPage($this->a, 'publish');
         Notification::assertNothingSent();
 

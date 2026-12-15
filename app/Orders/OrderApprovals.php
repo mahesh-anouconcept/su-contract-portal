@@ -10,13 +10,16 @@ use App\ContractEngine\TimeWindows;
 use App\Emails\EmailLink;
 use App\Emails\OrderEmails;
 use App\Enums\ApprovalMode;
+use App\Enums\ContractStatus;
 use App\Enums\OrderState;
 use App\Lunar\Models\OrderLine;
 use App\Models\Account;
+use App\Models\Contract;
 use App\Models\Membership;
 use App\Models\OrderApproval;
 use App\Models\OrderDetail;
 use App\Notifications\ApprovalPassedToStaff;
+use App\Support\ContractContext;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -232,6 +235,12 @@ final class OrderApprovals
         }
 
         DB::transaction(function () use ($orderId, $by, $approve, $text): void {
+            // The contract row comes first, as in checkout and as People changes take it: lock order is contract, then people (G2).
+            // Only an approval needs it: a rejection must still work after the contract ended.
+            $contract = $approve && app(ContractContext::class)->has()
+                ? Contract::query()->whereKey(app(ContractContext::class)->id())->sharedLock()->firstOrFail()
+                : null;
+
             if ($by instanceof Staff) {
                 $staff = StaffActor::assert($by, self::APPROVE_PERMISSION);
                 $member = null;
@@ -246,6 +255,16 @@ final class OrderApprovals
 
             if ($locked->state !== OrderState::AwaitingApproval) {
                 throw new OrderRefused('This order isn’t waiting for approval.');
+            }
+
+            // An order that waited through the end or a pause is not approved: the same window checkout uses, on the locked row (G2).
+            if ($approve) {
+                $contract ??= throw new \LogicException('Approving needs the contract locked before the order: set the contract context first.');
+                $closed = app(OrderingWindow::class)->reasonFor($contract);
+
+                if ($closed !== null || ! in_array($contract->status, [ContractStatus::Live, ContractStatus::Ending], true)) {
+                    throw new OrderRefused('This contract isn’t taking orders, so this order can’t be approved.'.($closed === null ? '' : ' '.$closed));
+                }
             }
 
             $step = $this->currentStep($locked) ?? throw new OrderRefused('This order has no open approval step.');

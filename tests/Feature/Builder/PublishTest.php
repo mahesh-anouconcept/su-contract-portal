@@ -15,6 +15,7 @@ use App\Models\Contract;
 use App\Models\ContractVersion;
 use App\Support\ContractContext;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Lunar\Admin\Models\Staff;
 
@@ -29,6 +30,7 @@ beforeEach(function () {
 function publishContract(?Staff $by = null, ?string $on = null): ContractVersion
 {
     $by ??= test()->by;
+    ensurePublishable();
 
     return asStaff($by, fn () => app(ContractPublisher::class)->publish($on ?? now('Australia/Sydney')->toDateString(), AllowanceMode::NextReset, $by, app(ContractParts::class)->stateToken()));
 }
@@ -182,11 +184,15 @@ it('refuses a start date in the past or a bad date, and stays a draft', function
         ->and(ContractVersion::query()->count())->toBe(0);
 });
 
-it('refuses an ended contract', function () {
+it('refuses an archived contract, and lets an ended one publish so staff can extend it', function () {
     completeContract($this->by);
-    $this->contract->forceFill(['status' => ContractStatus::Ended])->save();
+    $this->contract->forceFill(['status' => ContractStatus::Archived])->save();
 
-    expect(fn () => publishContract())->toThrow(ContractRulesRefused::class);
+    // An archived contract is out of reach altogether: the publish finds nothing to lock.
+    expect(fn () => publishContract())->toThrow(ModelNotFoundException::class);
+
+    $this->contract->forceFill(['status' => ContractStatus::Ended])->save();
+    expect(publishContract())->not->toBeNull();
 });
 
 it('publishes the contract in context only, never another contract’s parts', function () {

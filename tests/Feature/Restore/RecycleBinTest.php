@@ -304,10 +304,10 @@ it('refuses a client code made for another record or action, and a missing code'
 });
 
 it('keeps catalogue records staff only', function () {
-    Language::factory()->create(['code' => 'en', 'default' => true]);
+    Language::query()->firstOr(fn () => Language::factory()->create(['code' => 'en', 'default' => true]));
     $variant = ProductVariant::factory()->create();
     $selection = inContract($this->a['contract'], fn () => catalogueSelection($variant));
-    $product = inContract($this->a['contract'], fn () => ContractProduct::query()->sole());
+    $product = inContract($this->a['contract'], fn () => ContractProduct::query()->where('product_id', $variant->product_id)->sole());
     trash($this->a, $selection);
     $owner = restorerWith($this->a);
 

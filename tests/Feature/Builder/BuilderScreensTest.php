@@ -91,8 +91,9 @@ describe('the contracts list', function () {
 
         Livewire::test(ContractList::class)->searchTable('no such contract at all')->assertSee('No contracts yet')->assertSee('Create the first one');
 
-        $live = Contract::factory()->create(['name' => 'Harbour', 'status' => ContractStatus::Live, 'ends_on' => '2028-06-30']);
+        $live = Contract::factory()->create(['name' => 'Harbour', 'status' => ContractStatus::Live]);
         DB::table('contracts')->where('id', $live->id)->update(['client_name' => 'Harbour Hotels Pty Ltd']);
+        inContract($live, fn () => publishContractVersion([...orderRuleParts(), 'basic_info' => [['type' => 'client_details', 'data' => ['client_name' => 'Harbour Hotels Pty Ltd']], ['type' => 'contract_dates', 'data' => ['ends_on' => '2028-06-30']]]]));
 
         Livewire::test(ContractList::class)->assertSee('Harbour Hotels Pty Ltd')->assertSee('Live')->assertSee('30 Jun 2028')->assertCanSeeTableRecords([$live]);
     });
@@ -313,6 +314,7 @@ describe('plain text only', function () {
             ['type' => 'invoice_schedule', 'data' => builderBlocks()['invoices'][0]['data']],
             ['type' => 'custom_fields', 'data' => ['fields' => [['label' => $this->evil, 'type' => 'text', 'filled_by' => 'orderer']]]],
         ]]);
+        inContract($this->a, fn () => ensurePublishable());
 
         builderPage($this->a)
             ->mountAction('publish')
@@ -337,6 +339,25 @@ describe('check and publish', function () {
             ->assertMountedActionModalDontSee('Starts on');
     });
 
+    it('warns, with the start date, that publishing reopens an ended contract, and says nothing for a live one', function () {
+        $by = builderStaff();
+        signedIn($by);
+        app(ContractContext::class)->set($this->a);
+        completeContract($by);
+        app(ContractContext::class)->set($this->a);
+        clientMember(Account::factory()->create(['name' => 'Head office']), null, mainAdmin: true);
+        contractProduct();
+        $on = now('Australia/Sydney')->addDays(3);
+
+        builderPage($this->a)->mountAction('publish')->setActionData(['effective_on' => $on->toDateString(), 'allowance_mode' => 'next_reset'])
+            ->assertMountedActionModalDontSee('This contract has ended');
+
+        Contract::query()->findOrFail($this->a->id)->forceFill(['status' => ContractStatus::Ended, 'ended_at' => now()->subDay(), 'ended_reason' => 'date'])->save();
+
+        builderPage($this->a)->mountAction('publish')->setActionData(['effective_on' => $on->toDateString(), 'allowance_mode' => 'next_reset'])
+            ->assertMountedActionModalSee('This contract has ended. Publishing reopens sign-in and ordering from '.$on->format('d/m/Y').'.');
+    });
+
     it('publishes from the modal once every part is complete, and says who can sign in', function () {
         $by = builderStaff();
         signedIn($by);
@@ -346,6 +367,7 @@ describe('check and publish', function () {
         $account = Account::factory()->create(['name' => 'Head office']);
         clientMember($account, null, mainAdmin: true);
         clientMember($account, ClientRole::factory()->create(['name' => 'User', 'level' => 10, 'permissions' => []]));
+        contractProduct(); // the first publish needs a product (G2)
 
         builderPage($this->a)
             ->mountAction('publish')
@@ -361,11 +383,41 @@ describe('check and publish', function () {
         expect($version->number)->toBe(1)->and($this->a->fresh()->status)->toBe(ContractStatus::Live);
     });
 
+    it('asks for a fresh code only when the draft moves the end date earlier, and refuses without it', function () {
+        $by = builderStaff(['End:Contract']);
+        signedIn($by);
+        app(ContractContext::class)->set($this->a);
+        completeContract($by);
+        app(ContractContext::class)->set($this->a);
+        $account = Account::factory()->create(['name' => 'Head office']);
+        clientMember($account, null, mainAdmin: true);
+        contractProduct();
+        $publish = fn (array $data) => builderPage($this->a)->mountAction('publish')->setActionData(['effective_on' => now('Australia/Sydney')->toDateString(), 'allowance_mode' => 'next_reset', ...$data])->callMountedAction();
+
+        // The first publish ends on 31/12/2028 and needs no code.
+        $publish([])->assertNotified('Contract published');
+
+        // A draft with the same end date needs none either.
+        builderPage($this->a)->mountAction('publish')->assertFormFieldIsHidden('code');
+
+        // An earlier end date does.
+        saveBuilderPart('basic_info', [builderBlocks()['basic_info'][0], ['type' => 'contract_dates', 'data' => ['ends_on' => '2027-06-30']]], $by);
+        builderPage($this->a)->mountAction('publish')->assertFormFieldIsVisible('code');
+        $publish([])->assertHasActionErrors(['code' => 'required']);
+        $publish(['code' => '000000'])->assertNotified('Code not accepted');
+        expect(inContract($this->a, fn () => ContractVersion::query()->max('number')))->toBe(1);
+
+        $this->travel(30)->seconds();
+        $publish(['code' => totp($by)])->assertNotified('Contract published');
+        expect(inContract($this->a, fn () => ContractVersion::query()->max('number')))->toBe(2);
+    });
+
     it('refuses to publish when a part changed after the modal opened', function () {
         $by = builderStaff();
         signedIn($by);
         app(ContractContext::class)->set($this->a);
         completeContract($by);
+        ensurePublishable();
 
         $page = builderPage($this->a)->mountAction('publish');
 
@@ -394,10 +446,13 @@ describe('check and publish', function () {
             ->and($this->a->fresh()->status)->toBe(ContractStatus::Draft);
     });
 
-    it('offers no publish on an ended contract', function () {
-        $this->a->forceFill(['status' => ContractStatus::Ended])->save();
+    it('offers publish on an ended contract (to extend it), but not on an archived one', function () {
         signedIn(builderStaff());
 
+        $this->a->forceFill(['status' => ContractStatus::Ended])->save();
+        builderPage($this->a)->assertActionVisible('publish');
+
+        $this->a->forceFill(['status' => ContractStatus::Archived])->save();
         builderPage($this->a)->assertActionHidden('publish');
     });
 });

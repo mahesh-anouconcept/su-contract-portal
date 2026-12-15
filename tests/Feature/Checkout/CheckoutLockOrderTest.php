@@ -12,47 +12,9 @@ use Illuminate\Support\Str;
 
 /*
  * G1: the global lock order, proved from the row-lock statements themselves.
- * Staff writes: product, then audit head, then variants. Orders: people, then audit head, then allowance
- * accounts, then variants. No path may take them the other way round (that is how two of them deadlock).
+ * Staff writes: product, then audit head, then variants. Orders: the contract row (shared, G2), then people, then audit
+ * head, then allowance accounts, then variants. No path may take them the other way round (that is how two of them deadlock).
  */
-
-const LOCK_LABELS = [
-    'lunar_products' => 'product', 'audit_chain_head' => 'head', 'lunar_product_variants' => 'variants',
-    'allowance_accounts' => 'accounts', 'contract_user' => 'people', 'order_details' => 'order',
-];
-
-/**
- * The first position of each kind of row lock a callback takes, in order.
- *
- * @return list<string> labels in order of first lock
- */
-function locksTaken(Closure $callback): array
-{
-    $seen = [];
-    DB::listen(function ($query) use (&$seen) {
-        $sql = strtolower($query->sql);
-
-        if (! str_contains($sql, ' for update') && ! str_contains($sql, ' for no key update')) {
-            return;
-        }
-
-        if (preg_match('/from "(\w+)"/', $sql, $table) === 1 && isset(LOCK_LABELS[$table[1]])) {
-            $seen[] = LOCK_LABELS[$table[1]];
-        }
-    });
-    $callback();
-
-    return array_values(array_unique($seen));
-}
-
-/** Asserts the labels appear in this order (others may appear between). */
-function expectLockOrder(array $taken, array $expected): void
-{
-    $positions = array_map(fn (string $label) => array_search($label, $taken, true), $expected);
-
-    expect($positions)->each->not->toBeFalse();
-    expect($positions)->toBe(collect($positions)->sort()->values()->all(), 'locks taken in the order '.implode(', ', $taken));
-}
 
 beforeEach(function () {
     $this->w = shopWorld();
@@ -88,7 +50,7 @@ it('takes the audit head before the variant when staff set one size price', func
     expectLockOrder(locksTaken(fn () => app(PriceWrites::class)->setVariantPrice($variant, 1234)), ['head', 'variants']);
 });
 
-it('locks the variants inside checkout, after the people, the audit head and the allowance accounts', function () {
+it('locks the contract first inside checkout, then the people, the audit head, the allowance accounts and the variants', function () {
     stockCart($this->person, $this->w['tops'], 1);
     actAs($this->person);
 
@@ -98,7 +60,8 @@ it('locks the variants inside checkout, after the people, the audit head and the
     });
     $taken = locksTaken(fn () => app(Checkout::class)->place($this->person->id, 'branch:'.$this->w['east']->id, [], (string) Str::uuid()));
 
-    expectLockOrder($taken, ['people', 'head', 'accounts', 'variants']);
+    expectLockOrder($taken, ['contract', 'people', 'head', 'accounts', 'variants']);
+    expect($taken[0])->toBe('contract');
 
     // OrderStock's own lock (a batch lock over the ordered ids) must come before the stock is written.
     // An audited save also locks its own row, so a plain "variants were locked" check would not prove this.

@@ -4,6 +4,7 @@ namespace App\Reports;
 
 use App\Audit\ActivityLog;
 use App\Auth\StaffContracts;
+use App\ContractEngine\ContractDates;
 use App\Enums\ContractStatus;
 use App\Filament\Staff\Resources\Products\ProductScreen;
 use App\Lunar\Models\Product;
@@ -140,7 +141,7 @@ final class StaffDashboardFigures
      */
     private function withoutMainAdmin(DashboardPeriod $period, ?Staff $staff): array
     {
-        $contracts = StaffContracts::query($staff)->whereIn('status', [ContractStatus::Live, ContractStatus::Ending, ContractStatus::Draft])
+        $contracts = StaffContracts::query($staff)->whereIn('status', [ContractStatus::Live, ContractStatus::Ending, ContractStatus::Suspended, ContractStatus::Draft])
             ->when($period->contractId !== null, fn ($q) => $q->whereKey($period->contractId))->orderBy('name')->get(['id', 'name']);
         $covered = $this->inbox->contractsWithMainAdmin($contracts->modelKeys());
         $missing = $contracts->reject(fn ($contract): bool => $covered->has($contract->id));
@@ -340,9 +341,12 @@ final class StaffDashboardFigures
      */
     public function contractHealth(DashboardPeriod $period, ?Staff $staff = null, int $limit = 5): array
     {
-        $contracts = StaffContracts::query($staff)->whereIn('status', [ContractStatus::Live, ContractStatus::Ending, ContractStatus::Draft])
+        $contracts = StaffContracts::query($staff)->whereIn('status', [ContractStatus::Live, ContractStatus::Ending, ContractStatus::Suspended, ContractStatus::Draft])
             ->when($period->contractId !== null, fn ($q) => $q->whereKey($period->contractId))
-            ->get()->sortBy([fn ($a, $b): int => ($a->ends_on === null) <=> ($b->ends_on === null), fn ($a, $b): int => $a->ends_on <=> $b->ends_on, ['name', 'asc']])->take($limit);
+            ->get();
+        // The end date is a rule of the live version (G2), not a column.
+        $endDates = ContractDates::endDatesFor($contracts);
+        $contracts = $contracts->sortBy([fn ($a, $b): int => ($endDates[$a->id] === null) <=> ($endDates[$b->id] === null), fn ($a, $b): int => $endDates[$a->id] <=> $endDates[$b->id], ['name', 'asc']])->take($limit);
         $waiting = $this->inbox->approvals('us', $period->contractId, $staff)->reorder()->setEagerLoads([])->pluck('order_details.contract_id')->countBy();
         $overdue = $this->inbox->invoices('overdue', $period->contractId, $staff)->reorder()->setEagerLoads([])->pluck('invoices.contract_id')->countBy();
         $progress = $this->inbox->setupProgress($contracts->modelKeys(), $staff);
@@ -356,8 +360,8 @@ final class StaffDashboardFigures
             'id' => (int) $contract->id,
             'name' => $contract->name,
             'status' => $contract->status,
-            'ends_on' => $contract->ends_on === null ? null : CarbonImmutable::parse($contract->ends_on->toDateString(), DashboardPeriod::TZ),
-            'days_left' => $contract->ends_on === null ? null : (int) $today->diffInDays(CarbonImmutable::parse($contract->ends_on->toDateString(), DashboardPeriod::TZ), false),
+            'ends_on' => $endDates[$contract->id] === null ? null : CarbonImmutable::parse($endDates[$contract->id], DashboardPeriod::TZ),
+            'days_left' => $endDates[$contract->id] === null ? null : (int) $today->diffInDays(CarbonImmutable::parse($endDates[$contract->id], DashboardPeriod::TZ), false),
             'waiting' => (int) ($waiting[$contract->id] ?? 0),
             'overdue' => (int) ($overdue[$contract->id] ?? 0),
             'progress' => $progress[$contract->id] ?? 0,

@@ -9,13 +9,17 @@ use App\Auth\StaffRoles;
 use App\Auth\StepUp;
 use App\Auth\SuperAdminFloor;
 use App\Enums\ContractStatus;
+use App\Enums\OrderState;
+use App\Invoicing\Billables;
 use App\Lunar\Models\ContractProduct;
 use App\Lunar\Models\ContractProductVariant;
 use App\Models\Account;
 use App\Models\ClientRole;
 use App\Models\Contract;
 use App\Models\Contracts\ContractOwned;
+use App\Models\Invoice;
 use App\Models\Membership;
+use App\Models\OrderDetail;
 use App\Models\PersonAddress;
 use App\Models\User;
 use App\Models\UserInvitation;
@@ -232,12 +236,37 @@ final class RecycleBin
                 throw new RestoreRefused('This contract is already archived.');
             }
 
+            $this->assertNothingStranded($locked);
             $this->consume(StaffRoles::GUARD, self::DELETE_CONTRACT, self::target($locked), 'archive');
             $locked->forceFill([
                 'archived_from' => $locked->status->value,
                 'archived_at' => now(),
                 'status' => ContractStatus::Archived,
             ])->save();
+        });
+    }
+
+    /**
+     * Task G2: archiving hides a contract and stops its billing, so it is refused while orders are still on
+     * their way, delivered orders are not yet billed or a draft invoice is unsent. End the contract, let the orders finish, bill, then archive.
+     */
+    private function assertNothingStranded(Contract $contract): void
+    {
+        $this->context->run($contract, function (): void {
+            // A Draft order never stays: Checkout writes it and OrderSubmission moves it on inside one transaction, so none can be left here.
+            $closed = [OrderState::Delivered, OrderState::Rejected, OrderState::ApprovalExpired, OrderState::PaymentExpired, OrderState::Cancelled];
+
+            if (OrderDetail::query()->whereNotIn('state', $closed)->exists()) {
+                throw new RestoreRefused('This contract still has open orders. Let them finish or cancel them first.');
+            }
+
+            if (app(Billables::class)->hasUnbilled()) {
+                throw new RestoreRefused('This contract has delivered orders that are not invoiced yet. Run the invoices first.');
+            }
+
+            if (Invoice::query()->where('status', Invoice::DRAFT)->exists()) {
+                throw new RestoreRefused('Send or discard its draft invoices first.');
+            }
         });
     }
 

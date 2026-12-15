@@ -50,10 +50,16 @@ describe('publishing', function () {
     })->with(['yesterday in Sydney' => '2027-01-04', 'not a date' => '2027-02-30', 'garbage' => 'soon'])
         ->throws(ContractRulesRefused::class);
 
-    it('refuses publishing an ended or archived contract', function (ContractStatus $status) {
-        $this->world['contract']->forceFill(['status' => $status])->save();
+    it('refuses publishing an archived contract', function () {
+        $this->world['contract']->forceFill(['status' => ContractStatus::Archived])->save();
         publishSnapshotDirect();
-    })->with([ContractStatus::Ended, ContractStatus::Archived])->throws(ContractRulesRefused::class, 'ended');
+    })->throws(ContractRulesRefused::class, 'archived');
+
+    it('lets a contract that ended on its date publish a new version, so staff can extend it (G2)', function () {
+        $this->world['contract']->forceFill(['status' => ContractStatus::Ended, 'ended_at' => now(), 'ended_reason' => 'date'])->save();
+
+        expect(publishSnapshotDirect()->number)->toBe(1);
+    });
 
     it('lets only signed-in active staff with MFA and the publish permission publish', function () {
         $allowed = staffWith([ContractVersions::PUBLISH_PERMISSION]);

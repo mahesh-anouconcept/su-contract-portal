@@ -26,6 +26,7 @@ use App\Http\Controllers\SignedOutController;
 use App\Http\Middleware\ClientPanelAccess;
 use App\Http\Middleware\RequireTermsAccepted;
 use App\Http\Middleware\UsePanelGuard;
+use App\Orders\OrderingWindow;
 use App\Support\ContractContext;
 use App\Support\FeatureManifests;
 use App\Support\ShellTheme;
@@ -186,10 +187,12 @@ class ClientPanelProvider extends PanelProvider
             ->renderHook(PanelsRenderHook::HEAD_END, fn (): string => '<link rel="stylesheet" href="'.e(asset('css/storefront.css')).'?v=1">'.$this->brandTokens())
             ->renderHook(PanelsRenderHook::CONTENT_START, function (): string {
                 $me = app(ClientAccess::class)->current();
+                $notice = app(OrderingWindow::class)->banner();
 
-                return $me !== null && app(PersonAddresses::class)->needsAddress($me)
-                    ? view('filament.client.address-banner', ['url' => MyDetails::getUrl()])->render()
-                    : '';
+                return ($notice === null ? '' : view('filament.client.contract-banner', $notice)->render())
+                    .($me !== null && app(PersonAddresses::class)->needsAddress($me)
+                        ? view('filament.client.address-banner', ['url' => MyDetails::getUrl()])->render()
+                        : '');
             })
             // The brand panel and sign-in notes of Figma 27:205 and 27:258, for people who are not signed in.
             ->renderHook(PanelsRenderHook::SIMPLE_LAYOUT_START, fn (): string => filament()->auth()->check() ? '' : view('filament.auth.brand-panel', [

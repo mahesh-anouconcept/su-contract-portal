@@ -64,7 +64,7 @@ final class SetupOverview
         $clientDone = ! isset($missing[ContractPartName::BasicInfo->value]) && trim((string) $contract->client_name) !== '';
         $heads = Account::query()->whereNull('parent_id')->count();
         $branches = Account::query()->whereNotNull('parent_id')->count();
-        $admin = Membership::query()->where('is_main_admin', true)->whereNull('deactivated_at')->exists();
+        $admin = $this->publisher->hasMainAdmin();
         $products = ContractProduct::query()->count();
         $branding = $contract->brand_logo_path !== null || $contract->brand_primary !== null || $contract->brand_name !== null;
         $published = ContractVersion::query()->exists();

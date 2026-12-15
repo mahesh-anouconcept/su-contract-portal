@@ -129,8 +129,10 @@ describe('basic info', function () {
     it('needs a client name, a sensible end date and a real contact email', function () {
         expect(fn () => tidy(ContractPartName::BasicInfo, 'client_details', ['client_name' => '']))->toThrow(ValidationException::class)
             ->and(fn () => tidy(ContractPartName::BasicInfo, 'client_details', ['client_name' => 'A', 'contact_email' => 'nope']))->toThrow(ValidationException::class)
-            ->and(fn () => tidy(ContractPartName::BasicInfo, 'contract_dates', ['starts_on' => '2027-06-01', 'ends_on' => '2027-01-01']))->toThrow(ValidationException::class)
-            ->and(tidy(ContractPartName::BasicInfo, 'contract_dates', ['starts_on' => '2027-01-01', 'ends_on' => '']))->toBe(['starts_on' => '2027-01-01', 'ends_on' => null]);
+            ->and(fn () => tidy(ContractPartName::BasicInfo, 'contract_dates', ['ends_on' => '01/01/2027']))->toThrow(ValidationException::class)
+            ->and(tidy(ContractPartName::BasicInfo, 'contract_dates', ['ends_on' => '']))->toBe(['ends_on' => null])
+            // An older block that still holds a start date is read without error: the start date is dropped.
+            ->and(tidy(ContractPartName::BasicInfo, 'contract_dates', ['starts_on' => '2027-01-01', 'ends_on' => '2027-06-30']))->toBe(['ends_on' => '2027-06-30']);
     });
 });
 
@@ -275,10 +277,16 @@ it('saves a part only for staff who may change contracts', function () {
         ->and(saveBuilderPart('returns', $blocks, $this->by)->blocks[0]['data']['return_days'])->toBe(30);
 });
 
-it('refuses to change an ended contract', function () {
-    $this->contract->forceFill(['status' => ContractStatus::Ended])->save();
-
+it('refuses to change an archived contract, and lets an ended one be drafted for an extension', function () {
+    $this->contract->forceFill(['status' => ContractStatus::Archived])->save();
     expect(fn () => saveBuilderPart('returns', builderBlocks()['returns'], $this->by))->toThrow(ContractRulesRefused::class);
+
+    $this->contract->forceFill(['status' => ContractStatus::Ended])->save();
+    $saved = saveBuilderPart('returns', builderBlocks()['returns'], $this->by);
+
+    // The stored JSON may order a block's keys differently (jsonb), so compare the part and the block's type and data, not the arrays.
+    $stored = ContractPart::query()->where('part', 'returns')->firstOrFail()->blocks;
+    expect($stored)->toHaveCount(count($saved->blocks))->and($stored[0]['type'])->toBe($saved->blocks[0]['type'])->and($stored[0]['data'])->toEqual($saved->blocks[0]['data']);
 });
 
 describe('approval block', function () {

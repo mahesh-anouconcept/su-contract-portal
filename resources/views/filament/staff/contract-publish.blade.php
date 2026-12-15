@@ -1,6 +1,6 @@
 {{-- Everything shown here is plain text, escaped by {{ }}. --}}
 <div class="space-y-5 text-sm">
-    @if ($missing === [])
+    @if ($missing === [] && $blockers === [])
         <p class="font-medium text-success-600 dark:text-success-400">Every part is complete.</p>
 
         <section>
@@ -32,6 +32,17 @@
         @endif
     @else
         <p class="font-medium text-warning-600 dark:text-warning-400">The contract can’t go live yet. Finish these first:</p>
+
+        @if ($blockers !== [])
+            <section>
+                <h3 class="font-semibold">Before the first publish</h3>
+                <ul class="mt-1 list-disc space-y-1 ps-5" data-publish-blockers>
+                    @foreach ($blockers as $blocker)
+                        <li>{{ $blocker }}</li>
+                    @endforeach
+                </ul>
+            </section>
+        @endif
 
         @foreach ($missing as $part)
             <section>

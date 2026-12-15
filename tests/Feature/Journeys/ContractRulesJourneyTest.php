@@ -332,9 +332,13 @@ describe('what the builder and the engine refuse', function () {
                 saveBuilderPart($part, $blocks, $this->by);
             }
         };
-        $this->publish = fn () => asStaff($this->by, fn () => app(ContractPublisher::class)->publish(
-            now('Australia/Sydney')->toDateString(), AllowanceMode::NextReset, $this->by, app(ContractParts::class)->stateToken(),
-        ));
+        $this->publish = function () {
+            ensurePublishable(); // the first publish needs a product and a main admin (G2)
+
+            return asStaff($this->by, fn () => app(ContractPublisher::class)->publish(
+                now('Australia/Sydney')->toDateString(), AllowanceMode::NextReset, $this->by, app(ContractParts::class)->stateToken(),
+            ));
+        };
     });
 
     it('refuses to publish a contract without an approval block', function () {

@@ -46,7 +46,7 @@ class ContractPart extends Model implements AuditableContract, ContractOwned
             $status = Contract::query()->whereKey($part->contract_id)->value('status');
             $status = $status === null ? null : ContractStatus::from($status instanceof ContractStatus ? $status->value : (string) $status);
 
-            if (in_array($status, [ContractStatus::Live, ContractStatus::Ending], true)) {
+            if (in_array($status, [ContractStatus::Live, ContractStatus::Ending, ContractStatus::Suspended], true)) {
                 $missing = app(BlockRegistry::class)->missing($part->part, $part->blocks);
 
                 if ($missing !== []) {

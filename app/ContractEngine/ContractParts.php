@@ -70,8 +70,9 @@ final class ContractParts
             StaffActor::require($by, self::UPDATE_PERMISSION);
             $contract = Contract::query()->whereKey($this->context->id())->lockForWrite()->firstOrFail();
 
-            if (in_array($contract->status, [ContractStatus::Ended, ContractStatus::Archived], true)) {
-                throw new ContractRulesRefused('This contract has ended, so it can’t be changed.');
+            // An ended contract's draft can still be edited: staff extend it by publishing a version with a later end date (G2).
+            if ($contract->status === ContractStatus::Archived) {
+                throw new ContractRulesRefused('This contract is archived, so it can’t be changed.');
             }
 
             $part = ContractPart::query()->where('part', $name->value)->lockForWrite()->first();
@@ -92,8 +93,8 @@ final class ContractParts
     }
 
     /**
-     * Basic info feeds two contract columns: the client's name and the end date (empty means the
-     * contract continues).
+     * Basic info feeds the contract's client name. The dates stay in the draft until a version is published
+     * (ContractDates reads them from the live version).
      *
      * @param  list<array{type: string, key: string, data: array<string, mixed>}>  $blocks
      */
@@ -103,7 +104,6 @@ final class ContractParts
 
         $contract->forceFill([
             'client_name' => $data['client_details']['client_name'] ?? null,
-            'ends_on' => $data['contract_dates']['ends_on'] ?? null,
         ])->save();
     }
 }

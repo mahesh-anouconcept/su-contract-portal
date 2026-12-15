@@ -13,6 +13,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 /**
  * The one server rule for who may order. It runs, in this order:
  *
+ * 0. the contract is open for orders today (OrderingWindow: start and end dates, paused, ended);
  * 1. the contract's `who_can_order` block (read through OrderRules): people order for themselves,
  *    admins order for others, or both;
  * 2. the access ceiling and the person's role (ClientAccess::can applies both);
@@ -23,12 +24,16 @@ use Illuminate\Auth\Access\AuthorizationException;
  */
 final class WhoMayOrder
 {
-    public function __construct(private readonly ClientAccess $access) {}
+    public function __construct(private readonly ClientAccess $access, private readonly OrderingWindow $window) {}
 
     /** May this person start a cart at all? They need a way to order that the block allows: the
      * own-order permission under people, the for-others permission under others, either under both. */
     public function mayUseCart(Membership $person, ContractVersion $version): bool
     {
+        if ($this->window->closedReason() !== null) {
+            return false;
+        }
+
         try {
             $who = OrderRules::whoOrders($version);
         } catch (ContractRulesRefused) {
@@ -72,6 +77,10 @@ final class WhoMayOrder
     {
         $allowed = $this->kindsAllowedBy($version);
 
+        if ($this->window->closedReason() !== null) {
+            return ['own' => false, 'others' => false];
+        }
+
         return [
             'own' => $allowed['own'] && $this->access->can($person, ClientPermissions::ORDER_OWN),
             'others' => $allowed['others'] && $this->access->can($person, ClientPermissions::ORDER_FOR_OTHERS),
@@ -103,6 +112,8 @@ final class WhoMayOrder
      */
     public function assertBlockAllows(ContractVersion $version, bool $forOthers): void
     {
+        $this->window->assertOpen();
+
         try {
             $who = OrderRules::whoOrders($version);
         } catch (ContractRulesRefused $damaged) {

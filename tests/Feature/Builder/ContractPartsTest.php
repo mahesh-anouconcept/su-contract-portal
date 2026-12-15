@@ -74,17 +74,10 @@ describe('storage and audit', function () {
 });
 
 describe('basic info feeds the contract', function () {
-    it('copies the client name and end date to the contract, and clears the end date when the block goes', function () {
+    it('copies the client name to the contract, but keeps the dates in the draft until published', function () {
         saveBuilderPart('basic_info', builderBlocks()['basic_info'], $this->by);
 
-        expect($this->a->fresh())->client_name->toBe('Harbour Hotels')->and($this->a->fresh()->ends_on->toDateString())->toBe('2028-12-31');
-
-        saveBuilderPart('basic_info', [builderBlocks()['basic_info'][0]], $this->by);
-
-        expect($this->a->fresh()->ends_on)->toBeNull();
-
-        $update = Audit::query()->where('auditable_type', $this->a->getMorphClass())->where('event', 'updated')->latest('id')->first();
-        expect($update->old_values)->toHaveKey('ends_on');
+        expect($this->a->fresh())->client_name->toBe('Harbour Hotels')->and(Schema::hasColumn('contracts', 'ends_on'))->toBeFalse();
     });
 
     it('writes the part and the contract together or not at all', function () {

@@ -72,6 +72,29 @@ final class Billables
         return $this->delivered()->filter(fn (DueOrder $due): bool => $due->cycleDays === null)->values();
     }
 
+    /**
+     * Is any delivered order still owed an invoice line? True when some line has units the employer owes
+     * that no draft or sent invoice covers and no write-off clears, whatever the billing cycle says.
+     * Task G2 reads it before a contract is archived, so billing is never stranded.
+     */
+    public function hasUnbilled(): bool
+    {
+        foreach ($this->delivered() as $due) {
+            $lines = OrderLine::query()->where('order_id', $due->order->order_id)->orderBy('id')->get();
+            $ledger = $this->ledger($lines->pluck('id')->map(fn (mixed $id): int => (int) $id)->all());
+
+            foreach ($lines as $line) {
+                $have = $ledger[$line->id];
+
+                if ($this->targetUnits($line) - $have['draft'] - $have['sent'] - $have['written_off'] > 0) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     /** The units of this order line the employer owes for in total, now. */
     public function targetUnits(OrderLine $line): int
     {

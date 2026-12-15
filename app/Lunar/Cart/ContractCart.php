@@ -9,6 +9,7 @@ use App\Lunar\Models\Cart;
 use App\Lunar\Models\CartLine;
 use App\Lunar\Models\ProductVariant;
 use App\Models\Membership;
+use App\Orders\OrderingWindow;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -61,6 +62,8 @@ final class ContractCart
 
     public function add(int $variantId, int $quantity): Cart
     {
+        app(OrderingWindow::class)->assertOpen();
+
         return DB::transaction(function () use ($variantId, $quantity): Cart {
             $membership = $this->member(lock: true);
             $variant = ProductVariant::query()->findOrFail($this->catalogue->variant($variantId)['id']);

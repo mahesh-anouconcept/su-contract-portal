@@ -116,6 +116,8 @@ final class Checkout
         }
 
         $orderId = DB::transaction(function () use ($wearerId, $deliveryKey, $fields, $checkoutKey, $previewFingerprint): int {
+            // First lock of all: the contract row, shared, and the ordering window checked on that fresh row (G2). Then people, and so on.
+            app(OrderingWindow::class)->lockAndAssertOpen();
             // One checkout at a time per person: a double click waits here, then finds the first order.
             // For someone else's order the wearer is locked in the same statement, so a leaver being
             // marked at this moment is either seen as inactive or finished first (see lockPeople).

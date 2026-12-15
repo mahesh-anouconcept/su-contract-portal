@@ -8,9 +8,11 @@ use App\ContractEngine\Blocks\BlockRegistry;
 use App\Enums\AllowanceMode;
 use App\Enums\ContractPartName;
 use App\Enums\ContractStatus;
+use App\Lunar\Models\ContractProduct;
 use App\Models\Contract;
 use App\Models\ContractPart;
 use App\Models\ContractVersion;
+use App\Models\Membership;
 use App\Support\ContractContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -23,7 +25,7 @@ use Lunar\Admin\Models\Staff;
  * first publish also moves the contract from Draft to Live, in the same transaction: the contract
  * row is locked and the change is audited. The client permission ceiling travels inside the
  * version and applies when the version starts (ClientAccess reads it from ContractVersions::live).
- * Later publishes add a version and leave the status alone. The first publish also releases the
+ * The first publish also needs a product and a main admin (blockers()). Later publishes add a version and leave the status alone. The first publish also releases the
  * invitations held since set-up began (ClientInvitations::releaseHeld): one email per person, after commit.
  *
  * @phpstan-import-type Blocks from ContractSettings
@@ -58,6 +60,35 @@ final class ContractPublisher
         return $missing;
     }
 
+    public function hasProducts(): bool
+    {
+        return ContractProduct::query()->exists();
+    }
+
+    /** A main admin exists, invited or held (the invitation of a contract that is not live yet is held, not lost). */
+    public function hasMainAdmin(): bool
+    {
+        return Membership::query()->where('is_main_admin', true)->whereNull('deactivated_at')->exists();
+    }
+
+    /**
+     * Task G2: what stops the FIRST publish besides the rule parts. A contract with no product or no main
+     * admin would go live with nothing to order and nobody to sign in. Later publishes have neither check.
+     *
+     * @return list<string> plain reasons; empty when nothing blocks
+     */
+    public function blockers(): array
+    {
+        if (ContractVersion::query()->exists()) {
+            return [];
+        }
+
+        return array_values(array_filter([
+            $this->hasProducts() ? null : 'Add at least one product to the contract’s catalogue.',
+            $this->hasMainAdmin() ? null : 'Choose the main admin: invite them or add them to a head office.',
+        ]));
+    }
+
     /**
      * @param  string  $effectiveOn  a Sydney date (Y-m-d), today or later
      * @param  string  $seen  ContractParts::stateToken() when the person's publish dialog opened
@@ -66,12 +97,14 @@ final class ContractPublisher
      */
     public function publish(string $effectiveOn, AllowanceMode $allowanceMode, Staff $by, string $seen): ContractVersion
     {
-        return DB::transaction(function () use ($effectiveOn, $allowanceMode, $by, $seen): ContractVersion {
+        $endedNow = false;
+        $version = DB::transaction(function () use ($effectiveOn, $allowanceMode, $by, $seen, &$endedNow): ContractVersion {
             StaffActor::require($by, ContractVersions::PUBLISH_PERMISSION);
             $contract = Contract::query()->whereKey($this->context->id())->lockForWrite()->firstOrFail();
 
-            if (in_array($contract->status, [ContractStatus::Ended, ContractStatus::Archived], true)) {
-                throw new ContractRulesRefused('This contract has ended, so it can’t be published.');
+            // An ended contract may be published: a version with a later end date brings it back (G2).
+            if ($contract->status === ContractStatus::Archived) {
+                throw new ContractRulesRefused('This contract is archived, so it can’t be published.');
             }
 
             if (! hash_equals($this->contractParts->stateToken(), $seen)) {
@@ -82,6 +115,10 @@ final class ContractPublisher
                 throw new ContractRulesRefused('The contract isn’t ready: finish every part first.');
             }
 
+            if (($blockers = $this->blockers()) !== []) {
+                throw new ContractRulesRefused('The contract can’t go live yet. '.implode(' ', $blockers));
+            }
+
             $parts = ContractPart::query()->get()->mapWithKeys(fn (ContractPart $part): array => [$part->part->value => $part->blocks])->all();
             $parts = $this->recheck($parts);
             $version = $this->versions->publish($parts, $this->windows($parts), $effectiveOn, $allowanceMode, $by);
@@ -90,6 +127,8 @@ final class ContractPublisher
                 $contract->forceFill(['status' => ContractStatus::Live]);
             }
 
+            // A version that has started with a later end date brings an Ended contract back to Live, and a new one may start the Ending phase.
+            $endedNow = $this->settle($contract);
             $contract->save();
 
             // Last step, in the same transaction: a refusal above (or a rollback) leaves every invitation held. Emails go out after commit.
@@ -97,6 +136,13 @@ final class ContractPublisher
 
             return $version;
         });
+
+        // A publish that ended the contract at once cancels its open orders, exactly as "End now" does.
+        if ($endedNow) {
+            app(ContractLifecycle::class)->sweepOpenOrders();
+        }
+
+        return $version;
     }
 
     /**
@@ -111,20 +157,42 @@ final class ContractPublisher
      */
     public function rollBack(ContractVersion $target, string $effectiveOn, Staff $by, ?string $reason = null): ContractVersion
     {
-        return DB::transaction(function () use ($target, $effectiveOn, $by, $reason): ContractVersion {
+        $endedNow = false;
+        $version = DB::transaction(function () use ($target, $effectiveOn, $by, $reason, &$endedNow): ContractVersion {
             StaffActor::require($by, ContractVersions::PUBLISH_PERMISSION);
             StaffActor::require($by, ContractVersions::ROLL_BACK_PERMISSION);
-            Contract::query()->whereKey($this->context->id())->lockForWrite()->firstOrFail();
+            $contract = Contract::query()->whereKey($this->context->id())->lockForWrite()->firstOrFail();
 
             $source = ContractVersion::query()->whereKey($target->getKey())->first()
                 ?? throw new ContractRulesRefused('That version isn’t one of this contract’s.');
 
             $this->recheckFrozen($source->snapshot['parts'] ?? []);
             $version = $this->versions->rollBackTo($source, $effectiveOn, $by, $reason);
+            $endedNow = $this->settle($contract);
+            $contract->save();
             app(ClientInvitations::class)->releaseHeld();
 
             return $version;
         });
+
+        if ($endedNow) {
+            app(ContractLifecycle::class)->sweepOpenOrders();
+        }
+
+        return $version;
+    }
+
+    /**
+     * Moves the locked contract to the status its dates now give (a new version may bring it back, or end it).
+     *
+     * @return bool true if the contract became Ended in this step
+     */
+    private function settle(Contract $contract): bool
+    {
+        $was = $contract->status;
+        app(ContractLifecycle::class)->apply($contract);
+
+        return $contract->status === ContractStatus::Ended && $was !== ContractStatus::Ended;
     }
 
     /**

@@ -5,6 +5,9 @@ namespace App\Models;
 use App\Enums\AllowanceMode;
 use App\Models\Concerns\BelongsToContract;
 use App\Models\Contracts\ContractOwned;
+use Carbon\CarbonImmutable;
+use DateTimeInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
@@ -68,6 +71,18 @@ class ContractVersion extends Model implements AuditableContract, ContractOwned
     public function publisher(): BelongsTo
     {
         return $this->belongsTo(Staff::class, 'published_by');
+    }
+
+    /**
+     * The one definition of "in force" (the highest-numbered version that has started), newest first. Every reader of the
+     * live version uses it, so a rule about which versions count (for example a cancelled one) lands in one place.
+     *
+     * @param  Builder<ContractVersion>  $query
+     * @return Builder<ContractVersion>
+     */
+    public function scopeLiveAt(Builder $query, ?DateTimeInterface $at = null): Builder
+    {
+        return $query->where('effective_from', '<=', $at === null ? now() : CarbonImmutable::instance($at)->utc())->orderByDesc('number');
     }
 
     /** Has its effective-from time passed? */
