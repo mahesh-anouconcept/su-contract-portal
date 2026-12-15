@@ -5,6 +5,7 @@ namespace App\Filament\Staff\Support;
 use App\Auth\StaffContracts;
 use App\Filament\Staff\Pages\AccountAddresses;
 use App\Filament\Staff\Pages\AccountsPage;
+use App\Filament\Staff\Pages\AllowanceRequestsPage;
 use App\Filament\Staff\Pages\AllowanceSetup;
 use App\Filament\Staff\Pages\ContractBrandPage;
 use App\Filament\Staff\Pages\ContractCatalogue;
@@ -14,9 +15,13 @@ use App\Filament\Staff\Pages\ContractHub;
 use App\Filament\Staff\Pages\ContractList;
 use App\Filament\Staff\Pages\ContractVersionHistory;
 use App\Filament\Staff\Pages\InvoicesPage;
+use App\Filament\Staff\Pages\OrderApprovalsPage;
 use App\Filament\Staff\Pages\OrdersDesk;
 use App\Filament\Staff\Pages\PeopleAddresses;
 use App\Filament\Staff\Pages\PeopleAllowances;
+use App\Filament\Staff\Pages\PeopleDirectory;
+use App\Filament\Staff\Pages\ReturnsDesk;
+use App\Filament\Staff\Pages\StaffContractAccessPage;
 use App\Models\Contract;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\RedirectResponse;
@@ -60,7 +65,7 @@ final class ContractArea
 
             $url = isset(self::PAGES[$key])
                 ? $page::getUrl(['contract' => $contract->slug])
-                : $page::getUrl().'?'.http_build_query(['tableFilters' => ['contract' => ['value' => $contract->id]]]);
+                : self::filteredUrl($page, $contract);
 
             $tabs[] = ['key' => $key, 'label' => $label, 'url' => $url, 'current' => $key === $current];
         }
@@ -68,8 +73,46 @@ final class ContractArea
         return $tabs;
     }
 
+    /** The address of a global desk, already filtered to the contract. */
+    public static function filteredUrl(string $page, Contract $contract): string
+    {
+        return $page::getUrl().'?'.http_build_query(['contract' => $contract->slug]);
+    }
+
+    /**
+     * The sub-tabs of a section: People (Accounts, People, Addresses, Delivery addresses, Staff access), Allowances
+     * (Set-up, People, Requests) and Orders (Orders, Approvals, Returns). A sub-tab shows only when the person may open its page.
+     *
+     * @return list<array{label: string, url: string, current: bool}>
+     */
+    public static function subTabs(Contract $contract, string $section, ?string $current): array
+    {
+        $own = fn (string $page): string => $page::getUrl(['contract' => $contract->slug]);
+        $filtered = fn (string $page): string => self::filteredUrl($page, $contract);
+
+        $definitions = match ($section) {
+            'people' => [
+                ['Accounts', AccountsPage::class, $own], ['People', PeopleDirectory::class, $filtered], ['Addresses', PeopleAddresses::class, $own],
+                ['Delivery addresses', AccountAddresses::class, $own], ['Staff access', StaffContractAccessPage::class, fn (string $page): string => $page::getUrl()],
+            ],
+            'allowances' => [['Set-up', AllowanceSetup::class, $own], ['People', PeopleAllowances::class, $own], ['Requests', AllowanceRequestsPage::class, $filtered]],
+            'orders' => [['Orders', OrdersDesk::class, $filtered], ['Approvals', OrderApprovalsPage::class, $filtered], ['Returns', ReturnsDesk::class, $filtered]],
+            default => [],
+        };
+
+        $tabs = [];
+
+        foreach ($definitions as [$label, $page, $url]) {
+            if ($page::canAccess()) {
+                $tabs[] = ['label' => $label, 'url' => $url($page), 'current' => $page === $current];
+            }
+        }
+
+        return $tabs;
+    }
+
     /** The header's data: breadcrumb, client name, status, internal label and the tabs. @return array<string, mixed> */
-    public static function headerData(Contract $contract, string $current, ?string $section = null): array
+    public static function headerData(Contract $contract, string $current, ?string $section = null, ?string $page = null): array
     {
         $client = $contract->client_name ?? $contract->name;
 
@@ -83,6 +126,7 @@ final class ContractArea
             'tile' => $contract->brand_primary ?? '#242256',
             'initials' => collect(preg_split('/\s+/', trim($client)) ?: [])->filter()->take(2)->map(fn (string $word): string => mb_strtoupper(mb_substr($word, 0, 1)))->implode(''),
             'tabs' => self::tabs($contract, $current),
+            'subTabs' => self::subTabs($contract, $current, $page),
         ];
     }
 

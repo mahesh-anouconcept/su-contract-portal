@@ -103,3 +103,36 @@ it('shows a back link to the editor group on the rules page, and none to a contr
 
     $this->get('/admin/contracts/'.$this->a->slug.'/people')->assertOk()->assertSee('Back to Alpha Schools Ltd contract');
 });
+
+it('shows the contract header, tabs and sub-tabs on a desk filtered to one contract, with the right tab marked', function (string $path, string $current, array $subLabels) {
+    signedIn(superAdmin());
+    $filter = '?contract=';
+
+    $html = $this->get($path.$filter.$this->a->slug)->assertOk()->assertSeeHtml('data-test="area-tabs"')->assertSee('Alpha Schools Ltd')->getContent();
+
+    expect($html)->toMatch('~data-tab="'.$current.'"[^>]*aria-current="page"~');
+    foreach ($subLabels as $label) {
+        expect($html)->toContain('data-test="area-subtabs"')->toContain('>'.$label.'</a>');
+    }
+
+    preg_match('~data-test="area-breadcrumb".*?</nav>~s', $html, $breadcrumb);
+    expect($breadcrumb[0] ?? '')->not->toContain('Bravo');
+})->with([
+    'orders' => ['/admin/order-desk', 'orders', ['Orders', 'Approvals', 'Returns']],
+    'approvals' => ['/admin/order-approvals', 'orders', ['Orders', 'Approvals', 'Returns']],
+    'returns' => ['/admin/returns-desk', 'orders', ['Orders', 'Approvals', 'Returns']],
+    'invoices' => ['/admin/invoices', 'invoices', []],
+    'allowance requests' => ['/admin/allowances/requests', 'allowances', ['Set-up', 'People', 'Requests']],
+]);
+
+it('shows no contract header on a desk when its contract filter names a contract the person may not see', function () {
+    signedIn(limitedStaff(['ViewAny:OrderDetail'], [$this->a]));
+
+    $this->get('/admin/order-desk?contract='.$this->b->slug)->assertDontSee('Bravo Foods Ltd')->assertDontSeeHtml('data-test="area-tabs"');
+});
+
+it('shows the People sub-tabs inside a contract', function () {
+    signedIn(superAdmin());
+
+    $this->get('/admin/contracts/'.$this->a->slug.'/people')->assertOk()->assertSeeHtml('data-test="area-subtabs"')->assertSee('Accounts')->assertSee('Staff access');
+});

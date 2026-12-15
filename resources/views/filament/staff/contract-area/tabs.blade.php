@@ -8,3 +8,6 @@
         ]) @if ($tab['current']) aria-current="page" @endif>{{ $tab['label'] }}</a>
     @endforeach
 </nav>
+@if (! empty($subTabs))
+    @include('filament.staff.contract-area.subtabs', ['subTabs' => $subTabs])
+@endif

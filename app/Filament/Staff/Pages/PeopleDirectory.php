@@ -29,6 +29,7 @@ use UnitEnum;
 class PeopleDirectory extends Page implements HasTable
 {
     use ChecksDeskAccess;
+    use FiltersByContract;
     use InteractsWithTable;
 
     public const PERMISSION = 'ViewAny:Membership';

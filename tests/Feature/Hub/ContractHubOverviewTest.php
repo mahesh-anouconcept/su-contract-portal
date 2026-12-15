@@ -68,7 +68,7 @@ describe('recent orders', function () {
 
         $html = overview($this->a)->assertSee('Recent orders')->assertSee('#'.$this->w['orderA'])->assertSee('All 1 order')->html();
 
-        expect(urldecode($html))->toContain('/admin/order-desk?tableFilters[contract][value]='.$this->a->id);
+        expect(urldecode($html))->toContain('/admin/order-desk?contract='.$this->a->slug);
     });
 
     it('never shows another contract’s order (two-client)', function () {

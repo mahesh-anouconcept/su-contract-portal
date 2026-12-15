@@ -621,7 +621,7 @@ class ContractHub extends Page implements HasTable
 
     private function filtered(string $url): string
     {
-        return $url.'?'.http_build_query(['tableFilters' => ['contract' => ['value' => $this->contractId]], 'tableSearch' => '']);
+        return $url.'?'.http_build_query(['contract' => $this->contract()->slug]);
     }
 
     // ---- helpers ----

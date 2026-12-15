@@ -39,7 +39,7 @@ trait ShowsContractArea
         $contract = $this->areaContract();
 
         return View::make('filament.staff.contract-area.page-header', [
-            'area' => $contract === null ? null : ContractArea::headerData($contract, $this->areaSection()),
+            'area' => $contract === null ? null : ContractArea::headerData($contract, $this->areaSection(), null, static::class),
             'back' => $contract === null || ! ContractEditor::canAccess() ? null : $this->backLink($contract),
             'title' => $this->getTitle(),
             'subheading' => $this->getSubheading(),

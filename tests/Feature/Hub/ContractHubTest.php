@@ -121,9 +121,9 @@ describe('opening the hub', function () {
         signedIn(superAdmin());
 
         $html = hub($this->a)->call('setTab', 'orders')->html();
-        expect(urldecode($html))->toContain('/admin/order-desk?tableFilters[contract][value]='.$this->a->id);
+        expect(urldecode($html))->toContain('/admin/order-desk?contract='.$this->a->slug);
 
-        expect(urldecode(hub($this->a)->call('setTab', 'invoices')->html()))->toContain('/admin/invoices?tableFilters[contract][value]='.$this->a->id);
+        expect(urldecode(hub($this->a)->call('setTab', 'invoices')->html()))->toContain('/admin/invoices?contract='.$this->a->slug);
     });
 
     it('keeps every page that left the sidebar reachable, from the hub and by its old address', function () {
