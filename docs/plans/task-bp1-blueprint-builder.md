@@ -55,15 +55,25 @@ No package fits our stack: Filament 4, PHP 8.3 (cPanel), a free licence, well kn
 | Reused | What for |
 |---|---|
 | `ContractParts::save()` | Locking, permission re-check, stale token, audit |
-| `ContractPublisher` and `ContractVersions` | Publish and frozen versions |
-| `CheckoutFields` | Reads `custom_fields` from the snapshot |
+| `ContractVersions` | Frozen versions |
+| `CheckoutFields` | Checkout fields; it reads `ContractSnapshot::customFields()` (edited below) |
+| `BlockRegistry::missing()` | The Blueprint check: what publishing still needs. Reused, not rebuilt. |
 | `ContractContext` and the contract scope | Client separation |
 | The existing engine `Block` classes | Each one's settings form and rules, shown as is in the editor |
 
 **Backend, small named edits (reuse with a change, not a rewrite):**
-- `BlockRegistry`: register `blueprint_block`. The 30-fields-per-part limit counts `custom_fields` and `blueprint_block` fields together.
-- `ContractSnapshot::block()`: a strict arm for `blueprint_block`, like `custom_fields`. `assertFieldLimit` counts both.
-- `ContractParts`: one new method, `saveBlueprint()`. It saves one part, then checks relations across the whole contract under the same contract lock. The same check runs again at publish.
+- **`BlockRegistry`:**
+  - Register `blueprint_block`.
+  - The 30-fields-per-part limit counts `custom_fields` and `blueprint_block` fields together.
+  - `forPart()` leaves `blueprint_block` out by default; the new page asks for it with `forPart($part, withBlueprint: true)`. The old `ContractBuilder` picker therefore never shows it, and the old page itself is not edited.
+- **`ContractSnapshot`:**
+  - A new strict arm, `blueprintBlock()`, with its own field rules (3.2). It does not reuse `field()`, which refuses `relation` and drops `unit`.
+  - `assertFieldLimit` counts both types.
+  - `customFields()` also returns `blueprint_block` fields, skipping `relation` fields, in the exact `Field` shape that `CheckoutFields` already expects. This is how blueprint fields reach checkout.
+- **`ContractParts::save()`:** after saving a part, it checks relations across the whole contract under the same contract lock. This is the only save path, so the old builder cannot break a relation either. There is no separate save method.
+- **`ContractPublisher`:**
+  - `recheckAcrossBlocks()` runs the same contract-wide relation check at publish.
+  - `recheckFrozen()` runs it on rollback.
 
 **Front end, reused:**
 - The Filament page shell, header, tabs and back link: the same contract area as today.
@@ -82,6 +92,7 @@ No package fits our stack: Filament 4, PHP 8.3 (cPanel), a free licence, well kn
 | Open a contract's Blueprint | `ViewAny:Contract`, plus staff access to that contract, after MFA |
 | Change it (the draft) | `Update:Contract`, re-checked on the server on every save |
 | Publish | Unchanged: the existing publish permission and dialog |
+| "Keep in my library" on the Blueprint page | `Manage:BlockLibrary`. Without it the button is hidden and the server refuses. |
 | Block library | New permission, `Manage:BlockLibrary`, declared in `app/Features/contracts.php`. Super admin by default; it can be granted to others. Both pages define `canAccess()`. |
 | Client users | Refused (403 or 404) |
 
@@ -91,15 +102,16 @@ No package fits our stack: Filament 4, PHP 8.3 (cPanel), a free licence, well kn
 
 | Table | Columns | Notes |
 |---|---|---|
-| `library_blocks` | `id`, `name`, `icon`, `part`, `retired_at`, timestamps | **Audited** with owen-it. Retire, never delete. |
+| `library_blocks` | `id`, `name`, `icon`, `retired_at`, timestamps (no part: a custom block fits any part) | **Audited** with owen-it. Retire, never delete. |
 | `library_block_versions` | `id`, `library_block_id`, `number`, `fields` (jsonb), `created_by`, `created_at` | **Append-only:** triggers and revoked grants, like `contract_versions`. Editing a library block adds a version. |
 
 **Ready-made blocks are not stored as rows.** They come from `BlockRegistry` in code, and the library column lists them first.
 
-**"Keep in my library" removes client data before saving.**
+**"Keep in my library" needs `Manage:BlockLibrary`, and it removes client data before saving.**
 - It keeps field names, types and Required.
 - It drops pick-list choices (cost centres, site names) and relations, because the library is global and visible across clients.
-- A test proves this.
+- Block names and field labels are kept. An ⓘ warns that they must not name the client.
+- Tests: the strip, and refusal without the permission.
 
 ### 3.2 A contract's blueprint lives in `contract_parts`, as a new `blueprint_block` type
 
@@ -129,7 +141,15 @@ Each part's `blocks` list may hold `blueprint_block` entries. Their data:
 | Yes or no | `yes_no` | yes or no |
 | Relation | `relation` | Not a checkout field in BP1: stored only |
 
-`filled_by` and `shows_on` keep the same meaning as in `custom_fields`, so `CheckoutFields` reads both the same way. Labels are capped at 60 characters (`Block::MAX_TEXT`).
+**Field shape, checked by `blueprintBlock()`:**
+- **Block:** `name` (required, 60 characters at most), `icon` (one of a fixed list), `source` (optional: `library_block_id` and `version`, both integers) and `fields`.
+- **Every field:** `key` (a server ULID), `label` (60 characters at most), `type`, `required`.
+- **Fields that are not relations also need** `filled_by` and `shows_on`, with the same values as in `custom_fields`. A pick list also needs `choices`, at most 50.
+- **Money:** `unit` is `cents`. Number fields may carry it.
+- **Relation:** `relation.block`, `relation.field` and `relation.kind` (`one`, `many` or `many_to_many`). It has no `filled_by` or `shows_on`, and never reaches checkout in BP1.
+- **Anything else is refused:** unknown keys or types.
+
+**What `unit: cents` changes:** only the definition. Checkout shows a Money field as a dollar input. The value handling (cents in, dollars out) is defined and tested in BP2. BP1 tests only that the definition is stored and validated.
 
 **Engine blocks are unchanged in BP1.** They do not gain `fields` or `links`; `Block::validate()` keeps only the keys in `rules()`.
 
@@ -156,13 +176,13 @@ Each part's `blocks` list may hold `blueprint_block` entries. Their data:
   - 50 choices per pick list;
   - plain text, escaped, 60 characters.
 - **Relation guards:** as in 3.3.
-- **The Blueprint check** lists the ready-made blocks that publishing needs, such as Who pays. Publish refuses until they are there.
+- **The Blueprint check** reuses `BlockRegistry::missing()`, which publish already uses. It lists the ready-made blocks still needed, such as Who pays.
 - **Autosave:**
-  - Debounced, about 1 second after the last change.
-  - Saves one part at a time through `saveBlueprint()`, with the stale token.
+  - Saves when a field loses focus and after each add, move or remove. It does not save on every key press, because each save writes one row to the append-only audit table.
+  - Saves one part at a time through `ContractParts::save()`, with the stale token.
   - A refused save shows "Someone else changed this part. Reload to see their change."
 - **Guards against Fill data and live orders move to BP2,** because there is no Fill data before then. Live versions are frozen, and orders keep a copy of each label.
-- **Validation:** Livewire has no Form Request, so one rules class, `BlueprintBlockRules`, is used by the registry and the screen.
+- **Validation:** Livewire has no Form Request, so the same rules class is used by the registry and the screen: `BlueprintBlock::rules()`, the block's own `rules()`.
 
 ## 5. Screen
 
@@ -172,7 +192,7 @@ One Filament page under the contract: `/staff/contracts/{slug}/blueprint`. It is
 1. **Block library:** search, "+ Create block", "Ready-made" (from the registry) and "Your blocks". There is no "used in N contracts" count: it would read across contracts.
 2. **The contract's blueprint:** the 9 parts. Each part's drop zone accepts only blocks of that part; a custom block can go in any part. Each card shows its relations.
 3. **Block editor:**
-   - for custom blocks: the name and the field list (Filament `Builder`, whose block picker is "+ Add another field"), the relation dialog, "Keep in my library" and "Remove from this contract";
+   - for custom blocks: the name and the field list (Filament `Builder` with `blockPreviews()`, so its add action opens a dialog: pick a type, then fill the settings. That is "+ Add another field".), the relation dialog, "Keep in my library" and "Remove from this contract";
    - for ready-made blocks: their existing settings form.
 
 **Interaction rules:**
@@ -209,7 +229,15 @@ The old builder tabs (PR #84, CB1) are not linked from or to this screen. They a
   - a library edit leaves contracts unchanged;
   - save back strips choices and relations;
   - library tables are audited.
-- **Blueprint data:** each field type is validated; Money is stored in cents; the 30-field cap counts both block types; labels are capped at 60.
+- **Blueprint data:**
+  - each field type's definition is validated, including Money's `unit: cents`;
+  - the 30-field cap counts both block types;
+  - labels are capped at 60;
+  - unknown keys are refused.
+- **Checkout:** non-relation blueprint fields appear through `customFields()`; relation fields never reach `CheckoutFieldType::from()`.
+- **Old save path:** a save through the old builder that removes a relation target is refused.
+- **The old picker:** does not list `blueprint_block`.
+- **Publish and rollback:** both re-check relations.
 - **Relations:** valid, self, cycle, missing target, cross-contract, and removing a target.
 - **Snapshot and publish:** `blueprint_block` is frozen strictly, and the Blueprint check blocks a missing required block. Existing `custom_fields` checkout is unchanged (regression test).
 - **Browser walk** (Pest browser), with screenshots compared to the mock:
@@ -225,7 +253,7 @@ The old builder tabs (PR #84, CB1) are not linked from or to this screen. They a
 | Slice | Content |
 |---|---|
 | **BP0** | A small PR to `main`: the CB1 security fixes only (`SecurityHeaders` exact nonce list, `StructureLimits::settings()` resolver), so BP1 does not depend on PR #84. |
-| **BP1a** | `blueprint_block` type, `BlueprintBlockRules`, `saveBlueprint()` with relation checks, the snapshot arm, the library tables and permission. Backend and tests. |
+| **BP1a** | `blueprint_block` type, the snapshot arm and `customFields()`, relation checks in `save()` and in publish and rollback, the library tables and permission. Backend and tests. |
 | **BP1b** | The Blueprint page: three columns, drag and keyboard, the `Builder` field editor, the relation dialog, autosave. |
 | **BP1c** | The block library page, save back, the Blueprint check and publish. |
 | **BP2** | Fill, planned separately. It covers: accounts; dynamic staff fields and the people import template; catalogue bulk-tick with price override; quick-add product; per-contract categories; allowances in items or money, per linked values; approval by level and by spend; cost centre per level; contacts; guards on data in use. |
@@ -234,3 +262,11 @@ The old builder tabs (PR #84, CB1) are not linked from or to this screen. They a
 
 - **16/12/2026, Fable review 1:** CHANGES NEEDED. It confirmed `contract_parts` as the store and copy on add. Its fixes are applied above: no `custom_fields` migration, no engine block edits, a field-type mapping, a shared field cap, ULID keys, a contract-wide relation check, a strict snapshot arm, the correct permission names, library audit and the strip on save back, no cross-contract count, 9 parts, and engine relation behaviour and data guards moved to BP2.
 - **16/12/2026, package search:** no package fits (see "Packages checked first"). We use Filament's built-in `Builder`.
+- **16/12/2026, Fable review 2:** CHANGES NEEDED. Its five fixes are applied:
+  1. `customFields()` returns blueprint fields without relations, as a named edit.
+  2. The new snapshot arm has its own field shape.
+  3. The relation check runs inside `save()`, and the registry hides the new type from the old picker.
+  4. Publish and rollback both re-check relations.
+  5. Money is a definition-only change in BP1.
+
+  Optional notes, also applied: reuse `missing()`; no part column on library blocks; save on blur instead of every key press; save back needs `Manage:BlockLibrary` and shows an ⓘ warning; `blockPreviews()` is named in section 5.
