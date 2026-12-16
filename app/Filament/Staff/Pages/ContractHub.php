@@ -228,6 +228,7 @@ class ContractHub extends Page implements HasTable
         }
 
         foreach ([
+            'blueprint' => ['Blueprint', ContractBlueprint::canAccess()],
             'catalogue' => ['Catalogue and prices', ContractCatalogue::canAccess()],
             'allowances' => ['Allowances', AllowanceSetup::canAccess() || PeopleAllowances::canAccess()],
             'orders' => ['Orders', OrdersDesk::canAccess()],
@@ -593,6 +594,7 @@ class ContractHub extends Page implements HasTable
     {
         $id = $this->contract()->slug;
         $links = match ($tab) {
+            'blueprint' => ['text' => 'The structure of this contract: its blocks, their fields and how they link.', 'items' => [['Open the blueprint', ContractBlueprint::canAccess() ? ContractBlueprint::getUrl(['contract' => $id]) : null]]],
             'catalogue' => ['text' => 'Choose which products this contract sells and set contract prices in the price grid.', 'items' => [['Open the price grid', ContractCatalogue::canAccess() ? ContractCatalogue::getUrl(['contract' => $id]) : null]]],
             'allowances' => ['text' => 'Set the allowance rules and see what each person has left.', 'items' => [
                 ['Allowance set-up', AllowanceSetup::canAccess() ? AllowanceSetup::getUrl(['contract' => $id]) : null],

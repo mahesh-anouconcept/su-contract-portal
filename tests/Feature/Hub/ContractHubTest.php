@@ -104,10 +104,10 @@ describe('opening the hub', function () {
 
     it('shows every tab to a super admin and only the allowed ones to others', function () {
         signedIn(superAdmin());
-        expect(array_keys(hub($this->a)->instance()->tabs()))->toBe(['overview', 'people', 'catalogue', 'allowances', 'orders', 'invoices', 'addresses', 'branding', 'emails', 'history']);
+        expect(array_keys(hub($this->a)->instance()->tabs()))->toBe(['overview', 'people', 'blueprint', 'catalogue', 'allowances', 'orders', 'invoices', 'addresses', 'branding', 'emails', 'history']);
 
         signedIn(staffWith(['ViewAny:Contract', 'ViewAny:Account', 'ViewAny:ContractVersion']));
-        expect(array_keys(hub($this->a)->instance()->tabs()))->toBe(['overview', 'people', 'addresses', 'history']);
+        expect(array_keys(hub($this->a)->instance()->tabs()))->toBe(['overview', 'people', 'blueprint', 'addresses', 'history']);
     });
 
     it('ignores a tab the person may not open', function () {
