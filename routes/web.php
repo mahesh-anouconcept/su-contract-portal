@@ -8,6 +8,7 @@ use App\Http\Controllers\EmailLinkController;
 use App\Http\Controllers\ShipStationWebhookController;
 use App\Http\Controllers\StaffInvitationController;
 use App\Http\Controllers\StripeWebhookController;
+use App\Http\Controllers\UnknownAddressController;
 use App\Http\Middleware\ClientPanelAccess;
 use App\Http\Middleware\UsePanelGuard;
 use Illuminate\Support\Facades\Route;
@@ -75,3 +76,7 @@ Route::controller(BrandedSignInController::class)
         Route::get('/login', 'show')->name('brand.signin');
         Route::get('/logo', 'logo')->name('brand.signin-logo');
     });
+
+// An address that matches no route: signed-out visitors get the sign-in page, exactly as for a real
+// page, so they cannot learn which addresses exist (OWASP WSTG-INFO-04). Signed-in people get a 404.
+Route::fallback(UnknownAddressController::class)->middleware(['web', 'throttle:60,1']);
