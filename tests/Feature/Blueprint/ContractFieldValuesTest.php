@@ -140,11 +140,24 @@ describe('values of added fields on Details', function () {
         expect(cfValues($this->a))->toBe([]);
     });
 
-    it('shows a per-person line with a link on the Staff details step', function () {
+    it('says where people are added when the contract has none yet, naming the import column', function () {
         signedIn($this->admin);
 
-        cfStep($this->a, 'staff_details')->assertSee('Signed contract: Filled in for each person on People')->assertSee('Badge number: Filled in for each person on People')
-            ->assertSee('Open People');
+        cfStep($this->a, 'staff_details')->assertSee('This contract has no people yet')->assertSee('“Badge number”')
+            ->assertSee('Go to People and sites');
+    });
+
+    it('lists each person on the Staff details step with a box per field, and Save and continue stores it on the person', function () {
+        $person = cfPerson($this->a);
+        $badge = cfField2($this->a, 'Badge number');
+        $card = inContract($this->a, fn () => collect(ContractPart::query()->where('part', 'people_accounts')->first()->blocks)
+            ->first(fn ($block) => $block['type'] === 'blueprint_block' && collect($block['data']['fields'])->contains('key', $badge))['key']);
+
+        signedIn($this->admin);
+        cfStep($this->a, 'staff_details')->assertSee('Badge number')->assertSee($person->user->name)
+            ->set("data.values.$card.people.{$person->id}.$badge", 'B-9')->call('saveStep')->assertHasNoErrors();
+
+        expect(inContract($this->a, fn () => Membership::query()->find($person->id)->field_values[$badge] ?? null))->toBe('B-9');
     });
 });
 

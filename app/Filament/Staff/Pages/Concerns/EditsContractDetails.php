@@ -21,13 +21,17 @@ use App\Filament\Staff\Pages\ContractCatalogue;
 use App\Filament\Staff\Pages\PeopleDirectory;
 use App\Models\ContractPart;
 use App\Models\ContractVersion;
+use App\Models\Membership;
+use App\People\PersonFieldValues;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Text;
 use Filament\Schemas\Schema;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -39,6 +43,9 @@ use Illuminate\Validation\ValidationException;
  */
 trait EditsContractDetails
 {
+    /** How many people the Staff details step lists for per-person fields. */
+    private const PEOPLE_ROWS = 100;
+
     /** @var array<string, mixed>|null the form state: one entry for each block type, its values */
     public ?array $data = [];
 
@@ -129,6 +136,7 @@ trait EditsContractDetails
 
             foreach ($step['added'] as $group) {
                 $group['editable'] === [] || $this->storeValues($group);
+                $group['person'] === [] || $this->storePeople($group);
             }
         }, "{$step['label']} saved");
 
@@ -296,6 +304,7 @@ trait EditsContractDetails
 
         $perPerson = ($block['data']['component'] ?? null) === FieldValues::PEOPLE_COMPONENT;
         $editable = [];
+        $person = [];
         $lines = [];
         $link = false;
 
@@ -310,8 +319,7 @@ trait EditsContractDetails
             } elseif ($home === FieldValues::ORDER_FORM) {
                 $lines[] = $label.': '.(FieldSettings::askedAtCheckout($field) ? 'Asked on the order form' : 'Asked on the order form in a later step');
             } elseif ($home === FieldValues::PERSON) {
-                $lines[] = $label.': Filled in for each person on People';
-                $link = true;
+                $person[] = $field;
             } else {
                 $editable[] = $field;
             }
@@ -319,7 +327,7 @@ trait EditsContractDetails
 
         return [
             'card' => (string) $card['id'], 'part' => ContractPartName::from((string) $card['part']), 'blockKey' => (string) $block['key'], 'title' => (string) $card['name'],
-            'hasEngine' => (ComponentCatalogue::find($card['component'])['block'] ?? null) !== null, 'editable' => $editable, 'lines' => $lines, 'link' => $link,
+            'hasEngine' => (ComponentCatalogue::find($card['component'])['block'] ?? null) !== null, 'editable' => $editable, 'person' => $person, 'lines' => $lines, 'link' => $link,
             'values' => (array) ($block['data']['values'] ?? []),
         ];
     }
@@ -338,9 +346,91 @@ trait EditsContractDetails
             ->statePath('values.'.$group['card'])
             ->schema([
                 ...array_map(fn (array $field): Component => FieldValueInputs::make($field, $canEdit), $group['editable']),
+                ...$this->peopleRows($group, $canEdit),
                 ...array_map(fn (string $line): Text => Text::make($line)->color('gray'), $group['lines']),
                 ...($people === null ? [] : [Actions::make([Action::make('openPeople'.$group['card'])->label('Open People')->icon('heroicon-m-arrow-top-right-on-square')->color('gray')->url($people)])]),
             ]);
+    }
+
+    /**
+     * Per-person fields, entered right here: one row for each person of the contract, one input for each field. With no people yet,
+     * a line says where people are added.
+     *
+     * @param  array<string, mixed>  $group
+     * @return list<Component>
+     */
+    private function peopleRows(array $group, bool $canEdit): array
+    {
+        if ($group['person'] === []) {
+            return [];
+        }
+
+        $labels = implode(', ', array_column($group['person'], 'label'));
+        $people = $this->contractPeople();
+
+        if ($people->isEmpty()) {
+            return [
+                Text::make("{$labels}: filled in for each person. This contract has no people yet. Add them on People and sites, one by one or by importing a file with a column called ".implode(', ', array_map(fn (array $field): string => '“'.$field['label'].'”', $group['person'])).'.'),
+                Actions::make([Action::make('addPeople'.$group['card'])->label('Go to People and sites')->color('gray')->url(static::getUrl(['contract' => $this->contract()->slug, 'tab' => 'people']))]),
+            ];
+        }
+
+        $columns = ['default' => 1, 'md' => count($group['person']) + 1];
+        $rows = [Grid::make($columns)->schema([
+            Text::make('Person')->weight('semibold'),
+            ...array_map(fn (array $field): Text => Text::make((string) $field['label'])->weight('semibold'), $group['person']),
+        ])];
+
+        foreach ($people as $membership) {
+            $rows[] = Grid::make($columns)
+                ->statePath('people.'.$membership->getKey())
+                ->schema([
+                    Text::make((string) ($membership->user->name ?? $membership->user->email ?? 'Person')),
+                    ...array_map(fn (array $field): Component => FieldValueInputs::make($field, $canEdit)->hiddenLabel(), $group['person']),
+                ]);
+        }
+
+        if ($people->count() === self::PEOPLE_ROWS) {
+            $rows[] = Text::make('The first '.self::PEOPLE_ROWS.' people are shown. For more, open each person on People or import a file.')->color('gray');
+        }
+
+        return $rows;
+    }
+
+    /** @return Collection<int, Membership> the contract's people, by name, at most PEOPLE_ROWS */
+    private function contractPeople(): Collection
+    {
+        return Membership::query()->with('user')->orderBy('id')->limit(self::PEOPLE_ROWS)->get();
+    }
+
+    /**
+     * Saves the per-person values typed on this step, one person at a time, through the same checks as the People record.
+     *
+     * @param  array<string, mixed>  $group
+     */
+    private function storePeople(array $group): void
+    {
+        $raw = (array) ($this->getSchema('form')?->getRawState()['values'][$group['card']]['people'] ?? []);
+        $service = app(PersonFieldValues::class);
+
+        foreach ($this->contractPeople() as $membership) {
+            $given = (array) ($raw[$membership->getKey()] ?? []);
+            $values = [];
+
+            foreach ($group['person'] as $field) {
+                $values[$field['key']] = FieldValueInputs::value($field, $given[$field['key']] ?? null);
+            }
+
+            try {
+                $service->save($membership, $values, $this->staff());
+            } catch (ValidationException $invalid) {
+                foreach ($invalid->errors() as $key => $messages) {
+                    $this->addError("data.values.{$group['card']}.people.{$membership->getKey()}.{$key}", (string) $messages[0]);
+                }
+
+                throw $invalid;
+            }
+        }
     }
 
     /**
@@ -355,6 +445,12 @@ trait EditsContractDetails
 
         foreach ($group['editable'] as $field) {
             $state[$field['key']] = FieldValueInputs::state($field, $group['values'][$field['key']] ?? null);
+        }
+
+        foreach (($group['person'] ?? []) === [] ? [] : $this->contractPeople() as $membership) {
+            foreach ($group['person'] as $field) {
+                $state['people'][$membership->getKey()][$field['key']] = FieldValueInputs::state($field, ((array) $membership->field_values)[$field['key']] ?? null);
+            }
         }
 
         return $state;
