@@ -4,7 +4,6 @@ namespace App\Filament\Staff\Navigation;
 
 use App\Auth\PanelAccess;
 use App\Filament\Staff\Pages\ContractBuilderList;
-use App\Filament\Staff\Pages\ContractList;
 use App\Filament\Staff\Pages\InvoicesPage;
 use App\Filament\Staff\Pages\OrderApprovalsPage;
 use App\Filament\Staff\Pages\OrdersDesk;
@@ -42,7 +41,8 @@ final class StaffNavigation
                 self::item('Invoices', InvoicesPage::class, 'invoices', ['pages.invoices', 'pages.invoices.*']),
             ],
             'Manage' => [
-                self::item('Contracts', ContractList::class, 'contracts', ['pages.contracts', 'pages.contract-hub', 'pages.contract-hub-old', 'pages.contract-builder', 'pages.contract-setup', 'pages.contract-versions', 'pages.contract-branding', 'pages.contract-overview', 'pages.contract-emails', 'pages.accounts', 'pages.delivery-addresses', 'pages.people-addresses', 'pages.allowances.setup', 'pages.allowances.people', 'pages.staff-contract-access']),
+                // Hidden on the owner's instruction (16/12/2026): the old contract screens stay reachable by
+                // address for running contracts, but the menu shows only the Contract builder until Fill replaces them.
                 self::item('Contract builder', ContractBuilderList::class, 'contract-builder', ['pages.contract-builder-list', 'pages.contract-blueprint', 'pages.contract-component']),
                 self::item('Products', ProductResource::class, 'products', ['resources.catalogue-products.*']),
                 self::item('Reports', StaffReports::class, 'reports', ['pages.reports']),
