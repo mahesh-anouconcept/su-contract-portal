@@ -75,6 +75,29 @@ Strapi is fully liberal. Our users need to be guided, so the package is: **guide
 | 8 | **Two levels and LK.** Structure tab only with the contract-structure permission and a one-time code; unlock locked fields; delete a field group with restore; "created by" on everything. | Control and history |
 | 9 | **Your own lists in rules:** allowance or approval different for each of your own pick lists. | Fully dynamic contracts |
 
+## 5a. What real contracts need (owner decisions, 17/12/2026)
+
+The two real test contracts are kept on the owner's Mac only and are never committed. These are their needs in general terms.
+
+| Need | Decision |
+|---|---|
+| **First bulk order** (closing date, deposit) | **Out of scope here.** It is a separate element. |
+| **One-off fees** (portal, set-up) | **A note only for now.** A proper field comes later. |
+| **Returns** | **Must fit properly.** That means: <br>• the window to ask, counted from delivery or despatch <br>• approval by the client's admin <br>• the window to send the item back after approval <br>• who pays return freight <br>• items that can't be returned (for example branded items), and size swaps only for unworn items <br>• a return authorisation number <br>• a value cap. |
+| **Late payment** | **A setting, run automatically.** It covers: <br>• interest on overdue invoices, at a set rate <br>• reminders and written notice <br>• pausing orders and portal access after notice until paid <br>• passing an unpaid branch invoice to the head account after a set number of days. |
+| **Freight handling fee** | Actual freight **plus a % handling fee**. |
+| **Fields for chosen products** | A field asked on the order form only for certain products, for example a name for name-tag products. |
+| **Franchise-style contracts** | Head office plus branches. <br>• Only managers log in; staff have no login and are ordered for. <br>• **Each branch is invoiced separately, itemised per site.** <br>• Deliveries go to each site on set dates. <br>To check against what exists before building. |
+
+These are added to the build order as pieces 10–13, after piece 9:
+
+| # | Piece |
+|---|---|
+| 10 | Returns fit the rules above |
+| 11 | Late payment setting, automated |
+| 12 | Freight handling fee (%); fields on the order form for chosen products only |
+| 13 | Franchise needs: people without logins, invoice per branch itemised by site, set delivery dates |
+
 ## 6. How each piece is accepted
 
 1. It works on **Grace Care** (the owner's own data), not only on the demo.
