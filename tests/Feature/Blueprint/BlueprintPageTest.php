@@ -12,6 +12,7 @@ use App\Models\LibraryBlock;
 use App\Models\LibraryBlockVersion;
 use App\Support\ContractContext;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Builder;
 use Illuminate\Support\Str;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -303,6 +304,25 @@ describe('what the page shows', function () {
 
         $page->set('data.settings.payer_model', 'person')->call('saveEditor');
         $page->assertSeeHtml('aria-label="Open the Who pays block in Payments"');
+    });
+
+    it('offers the Relation type only when another block has a field to link to', function () {
+        signedIn($this->editor);
+        $types = fn (Testable $page): array => array_map(fn ($block) => $block->getName(), collect($page->instance()->getSchema('form')->getComponents())->first(fn ($component) => $component instanceof Builder)->getBlocks());
+
+        $page = newBlock(blueprintPage($this->a), 'payments');
+        expect($types($page))->not->toContain('relation')->and($types($page))->toContain('text');
+
+        addBlueprintBlock('delivery', 'Site', [bpField('Site code')], $this->editor);
+        $page = blueprintPage($this->a)->call('select', 'payments', storedBlocks('payments')[0]['key']);
+        expect($types($page))->toContain('relation');
+    });
+
+    it('shows each field as one row: name, type and detail', function () {
+        saveBlueprintPart('ordering', [bpBlock('Levels', [bpField('Grade', 'choice', ['choices' => ['A', 'B'], 'required' => true])])], $this->editor);
+        signedIn($this->editor);
+
+        blueprintPage($this->a)->call('select', 'ordering', storedBlocks('ordering')[0]['key'])->assertSeeHtml('Grade')->assertSeeHtml('· Pick list')->assertSeeHtml('Required · 2 options');
     });
 
     it('gives the keyboard route: an "Add to this part" list for every part', function () {

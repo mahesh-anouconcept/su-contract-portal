@@ -43,6 +43,7 @@ use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\View\View as ViewContract;
+use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
@@ -367,7 +368,8 @@ class ContractBlueprint extends Page
         }
 
         return [
-            TextInput::make('name')->label('Name')->required()->maxLength(Block::MAX_TEXT),
+            TextInput::make('name')->label('Name')->required()->maxLength(Block::MAX_TEXT)
+                ->extraInputAttributes($selection['stored'] === null ? ['x-init' => '$nextTick(() => { $el.focus(); $el.select() })'] : []),
             Select::make('icon')->label('Icon')->options(array_combine(BlueprintBlock::ICONS, array_map('ucfirst', BlueprintBlock::ICONS)))->required(),
             Builder::make('fields')
                 ->label('Fields')
@@ -381,6 +383,9 @@ class ContractBlueprint extends Page
                 ->reorderableWithDragAndDrop(false)
                 ->maxItems(BlockRegistry::MAX_FIELDS_PER_PART)
                 ->addActionLabel('+ Add another field')
+                ->extraAttributes(['class' => '[&_.fi-fo-builder-item-content]:hidden'])
+                ->addAction(fn (Action $action): Action => $action->modalHeading(fn (array $arguments): string => 'Add '.(['text' => 'a text', 'choice' => 'a pick list', 'number' => 'a number', 'money' => 'a money', 'date' => 'a date', 'yes_no' => 'a yes or no', 'relation' => 'a relation'][$arguments['block'] ?? ''] ?? 'a').' field'))
+                ->editAction(fn (Action $action): Action => $action->modalHeading(fn (array $arguments, Builder $component): string => 'Edit '.(string) (($component->getRawState()[$arguments['item'] ?? '']['data']['label'] ?? null) ?: 'field')))
                 ->afterStateUpdated(fn () => $this->saveEditor())
                 ->deleteAction(fn (Action $action): Action => $action->requiresConfirmation()->modalHeading('Remove this field?')->modalDescription('Anything that links to it must be changed first.')),
         ];
@@ -398,20 +403,26 @@ class ContractBlueprint extends Page
             Select::make('filled_by')->label('Who fills it in')->options(FieldFilledBy::options())->default(FieldFilledBy::Orderer->value)->required(),
             CheckboxList::make('shows_on')->label('Where it shows')->options(FieldShowsOn::options())->default([FieldShowsOn::OrderForm->value])->columns(3),
         ];
-        $simple = fn (string $type, string $label, string $icon): BuilderBlock => BuilderBlock::make($type)->label($label)->icon($icon)->preview('filament.staff.blueprint.field-preview')->schema([...$common(), ...$fill()]);
+        $field = fn (string $type, string $typeLabel, string $icon, array $schema): BuilderBlock => BuilderBlock::make($type)->icon($icon)
+            ->label(fn (?array $state): string|HtmlString => $state === null ? $typeLabel : self::fieldRow($typeLabel, $state))
+            ->preview('filament.staff.blueprint.field-preview')->schema($schema);
 
-        return [
-            $simple('text', 'Text', 'heroicon-m-pencil'),
-            BuilderBlock::make('choice')->label('Pick list')->icon('heroicon-m-list-bullet')->preview('filament.staff.blueprint.field-preview')->schema([
+        $blocks = [
+            $field('text', 'Text', 'heroicon-m-pencil', [...$common(), ...$fill()]),
+            $field('choice', 'Pick list', 'heroicon-m-list-bullet', [
                 ...$common(),
                 TagsInput::make('choices')->label('Options')->required()->placeholder('Type one and press Enter')->hintIcon('heroicon-m-information-circle', tooltip: 'Up to '.BlueprintBlock::MAX_CHOICES.' options. Values can be added in Fill too.'),
                 ...$fill(),
             ]),
-            $simple('number', 'Number', 'heroicon-m-hashtag'),
-            $simple('money', 'Money', 'heroicon-m-currency-dollar'),
-            $simple('date', 'Date', 'heroicon-m-calendar-days'),
-            $simple('yes_no', 'Yes or no', 'heroicon-m-check-circle'),
-            BuilderBlock::make('relation')->label('Relation')->icon('heroicon-m-link')->preview('filament.staff.blueprint.field-preview')->schema([
+            $field('number', 'Number', 'heroicon-m-hashtag', [...$common(), ...$fill()]),
+            $field('money', 'Money', 'heroicon-m-currency-dollar', [...$common(), ...$fill()]),
+            $field('date', 'Date', 'heroicon-m-calendar-days', [...$common(), ...$fill()]),
+            $field('yes_no', 'Yes or no', 'heroicon-m-check-circle', [...$common(), ...$fill()]),
+        ];
+
+        // A relation needs another block with a field to link to. Never offered with nothing to pick (a field already linked keeps its type).
+        if ($this->relationTargets() !== [] || $this->hasRelationField()) {
+            $blocks[] = $field('relation', 'Relation', 'heroicon-m-link', [
                 Hidden::make('key'),
                 TextInput::make('label')->label('Name')->required()->maxLength(Block::MAX_TEXT),
                 ToggleButtons::make('kind')->label('How many')->options(['one' => '1 → 1', 'many' => '1 → ∞', 'many_to_many' => '∞ ↔ ∞'])->default('one')->inline()->required()
@@ -419,8 +430,33 @@ class ContractBlueprint extends Page
                 Select::make('block')->label('Links to block')->options(fn (): array => $this->relationTargets())->required()->live(),
                 Select::make('field')->label('Field')->options(fn (Get $get): array => $this->relationFields((string) $get('block')))->required(),
                 Toggle::make('required')->label('Required'),
-            ]),
-        ];
+            ]);
+        }
+
+        return $blocks;
+    }
+
+    private function hasRelationField(): bool
+    {
+        return collect((array) ($this->data['fields'] ?? []))->contains(fn (mixed $item): bool => ($item['type'] ?? null) === 'relation');
+    }
+
+    /**
+     * One field as one row in its box: name, type and detail. Everything is escaped.
+     *
+     * @param  array<string, mixed>  $state
+     */
+    private static function fieldRow(string $type, array $state): HtmlString
+    {
+        $detail = array_filter([
+            ! empty($state['required']) ? 'Required' : null,
+            ! empty($state['choices']) ? count((array) $state['choices']).' '.(count((array) $state['choices']) === 1 ? 'option' : 'options') : null,
+            ['one' => '1 → 1', 'many' => '1 → ∞', 'many_to_many' => '∞ ↔ ∞'][$state['kind'] ?? ''] ?? null,
+        ]);
+        $name = filled($state['label'] ?? null) ? (string) $state['label'] : 'Unnamed field';
+
+        return new HtmlString('<span class="flex min-w-0 flex-wrap items-center gap-x-1.5 whitespace-normal text-[13px]"><span class="font-semibold">'.e($name).'</span><span class="text-[#6b6b80]">· '.e($type).'</span>'
+            .($detail === [] ? '' : '<span class="text-[#6b6b80]">· '.e(implode(' · ', $detail)).'</span>').'</span>');
     }
 
     /**
@@ -434,7 +470,7 @@ class ContractBlueprint extends Page
 
         foreach ($this->blocks() as $blocks) {
             foreach ($blocks as $block) {
-                if ($block['type'] === BlueprintBlock::TYPE && $block['key'] !== $this->selKey) {
+                if ($block['type'] === BlueprintBlock::TYPE && $block['key'] !== $this->selKey && array_filter($block['data']['fields'], fn (array $field): bool => $field['type'] !== BlueprintBlock::RELATION) !== []) {
                     $targets[$block['key']] = (string) $block['data']['name'];
                 }
             }
