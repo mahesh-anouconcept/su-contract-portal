@@ -3,10 +3,8 @@
 use App\Auth\StaffRoles;
 use App\Enums\ContractStatus;
 use App\Filament\Staff\Pages\ContractBlueprint;
-use App\Filament\Staff\Pages\ContractBuilderList;
 use App\Models\Contract;
 use Filament\Facades\Filament;
-use Livewire\Livewire;
 
 beforeEach(function () {
     app(StaffRoles::class)->seedRoles();
@@ -19,9 +17,8 @@ describe('the Contract builder area', function () {
     it('opens for staff who can see contracts, and lists each contract with a Build link', function () {
         signedIn(staffWith(['ViewAny:Contract']));
 
-        $this->get('/admin/contract-builder')->assertOk()->assertSee('Contract builder')->assertSee('Alpha Hotels')->assertSee('+ New contract');
-        Livewire::test(ContractBuilderList::class)->assertCanSeeTableRecords([$this->a, $this->b])
-            ->assertTableActionHasUrl('build', ContractBlueprint::urlFor($this->a->slug), $this->a);
+        $this->get('/admin/contract-builder')->assertOk()->assertSee('Contract builder')->assertSee('Alpha Hotels')->assertSee('Bravo Hospital')
+            ->assertSeeHtml('href="'.ContractBlueprint::urlFor($this->a->slug).'"')->assertSee('COMPONENTS')->assertSee('Client and contract');
     });
 
     it('is refused for staff without "See contracts"', function () {
@@ -41,7 +38,7 @@ describe('the Contract builder area', function () {
         $staff = limitedStaff(['ViewAny:Contract'], [$this->a]);
         signedIn($staff);
 
-        Livewire::test(ContractBuilderList::class)->assertCanSeeTableRecords([$this->a])->assertCanNotSeeTableRecords([$this->b]);
+        $this->get('/admin/contract-builder')->assertOk()->assertSee('Alpha Hotels')->assertDontSee('Bravo Hospital');
         $this->get("/admin/contract-builder/{$this->a->slug}")->assertOk();
         $this->get("/admin/contract-builder/{$this->b->slug}")->assertNotFound();
     });
@@ -49,7 +46,7 @@ describe('the Contract builder area', function () {
     it('keeps "+ New contract" as a disabled placeholder until BP2d', function () {
         signedIn(staffWith(['ViewAny:Contract', 'Create:Contract']));
 
-        Livewire::test(ContractBuilderList::class)->assertActionDisabled('newContract');
+        $this->get('/admin/contract-builder')->assertOk()->assertSee('New contract (coming later)');
         expect(Contract::query()->count())->toBe(2);
     });
 

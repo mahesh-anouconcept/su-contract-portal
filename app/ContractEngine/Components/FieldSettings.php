@@ -217,7 +217,11 @@ final class FieldSettings
         return $extensions;
     }
 
-    /** Does checkout ask this field today? Only the types it can check, one answer, and not staff-only. */
+    /**
+     * Does checkout ask this field today? Only the types it can check, one answer, and not staff-only.
+     *
+     * @param  array<string, mixed>  $field
+     */
     public static function askedAtCheckout(array $field): bool
     {
         return in_array($field['type'], self::CHECKOUT_TYPES, true)

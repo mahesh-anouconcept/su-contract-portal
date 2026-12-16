@@ -235,7 +235,7 @@ final class ComponentLibrary
                 throw new ContractRulesRefused('That component isn’t in the library.');
             }
 
-            if ($block === null && $key !== null) {
+            if ($block === null) {
                 $definition = ComponentCatalogue::find($key) ?? throw new ContractRulesRefused('That component isn’t in the library.');
                 $block = new LibraryBlock(['name' => $definition['label'], 'icon' => $definition['icon'], 'component' => $key]);
                 $block->save();
@@ -247,7 +247,7 @@ final class ComponentLibrary
                 throw new ContractRulesRefused('Someone else changed this component. Reload to see their change.');
             }
 
-            [$fields, $touched] = $edit($current === null ? [] : array_values($current->fields), $block->name);
+            [$fields, $touched] = $edit($current === null ? [] : $current->fields, $block->name);
             $fields = $this->validated($block->name, $fields);
             (new LibraryBlockVersion(['library_block_id' => $block->getKey(), 'number' => $loaded + 1, 'fields' => $fields, 'created_by' => $by->getKey()]))->save();
 

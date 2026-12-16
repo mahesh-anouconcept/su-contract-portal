@@ -483,3 +483,5 @@ Guided, storing derived cards, Like another contract, and an Undo that spans par
   - "Where used" for each component.
   - Lock a component for one contract or for one staff user, so it can't be edited there.
   - Locks are audited, super admin only, and checked on the server for every write. Tests cover both directions.
+
+- **TODO (owner, 16/12/2026; not built in BP2b):** "Where used" for each component, and locks (per contract or per staff user), as described above. MFA §14.x stays deferred.

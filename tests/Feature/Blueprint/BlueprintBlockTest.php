@@ -79,7 +79,7 @@ describe('the block and its fields', function () {
     })->with([
         'a label over 60 characters' => [bpField(str_repeat('x', 61))],
         'an empty label' => [bpField('')],
-        'an unknown type' => [bpField('Code', 'file')],
+        'an unknown type' => [bpField('Code', 'password')],
         'a unit that is not cents' => [bpField('Code', 'number', ['unit' => 'dollars'])],
         'more than 50 choices' => [bpField('Code', 'choice', ['choices' => ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9', 'c10', 'c11', 'c12', 'c13', 'c14', 'c15', 'c16', 'c17', 'c18', 'c19', 'c20', 'c21', 'c22', 'c23', 'c24', 'c25', 'c26', 'c27', 'c28', 'c29', 'c30', 'c31', 'c32', 'c33', 'c34', 'c35', 'c36', 'c37', 'c38', 'c39', 'c40', 'c41', 'c42', 'c43', 'c44', 'c45', 'c46', 'c47', 'c48', 'c49', 'c50', 'c51']])],
         'an answer with a key it should not have' => [bpField('Pick', 'choice', ['from' => ['block' => 'abc', 'field' => 'def', 'x' => 1]])],

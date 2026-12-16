@@ -346,7 +346,7 @@ describe('library tables', function () {
     });
 
     it('uses explicit fillable lists', function () {
-        expect((new LibraryBlock)->getFillable())->toBe(['name', 'icon', 'component', 'retired_at'])
+        expect((new LibraryBlock)->getFillable())->toBe(['name', 'slug', 'icon', 'component', 'retired_at'])
             ->and((new LibraryBlockVersion)->getFillable())->toBe(['library_block_id', 'number', 'fields', 'created_by']);
     });
 });

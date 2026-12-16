@@ -362,17 +362,18 @@ class ContractHub extends Page implements HasTable
             });
     }
 
-    /** "End on a later date": the end date is a contract rule, so this points to the Blueprint's Contract basics. */
+    /**
+     * "End on a later date": the end date is a value of the contract's Contract period component, which is entered in the Fill step (BP3).
+     * The Contract builder no longer takes values, so the action waits for it.
+     */
     private function endLaterAction(): Action
     {
         return Action::make('endContractLater')
             ->label('End on a later date')->icon('heroicon-m-calendar-days')->color('gray')
-            ->authorize(fn (): bool => self::permits(ContractLifecycle::END_PERMISSION) && ContractBlueprint::canEditBasics())
+            ->authorize(fn (): bool => self::permits(ContractLifecycle::END_PERMISSION))
             ->visible(fn (): bool => in_array($this->contract()->status, [ContractStatus::Live, ContractStatus::Ending, ContractStatus::Suspended], true))
-            ->modalHeading('End on a later date')
-            ->modalDescription('To end on a later date, or to extend, change the end date in the contract rules and publish.')
-            ->modalSubmitActionLabel('Open the contract rules')
-            ->action(fn () => $this->redirect(ContractBlueprint::urlFor($this->contract()->slug, basics: 'dates')));
+            ->disabled()
+            ->tooltip('Coming later: the end date is entered in the Fill step.');
     }
 
     /** @param  \Closure(): void  $change */

@@ -45,6 +45,19 @@ final class ContractParts
     }
 
     /**
+     * Renames a contract (its address stays as it is). Audited by the model.
+     */
+    public function renameContract(int $contractId, string $name, Staff $by): Contract
+    {
+        StaffActor::require($by, self::UPDATE_PERMISSION);
+        $contract = Contract::query()->findOrFail($contractId);
+        $contract->name = $name;
+        $contract->save();
+
+        return $contract;
+    }
+
+    /**
      * What a part holds right now, as a short fingerprint. The builder keeps it from the moment it
      * fills a tab, and save() refuses if it has changed since.
      */

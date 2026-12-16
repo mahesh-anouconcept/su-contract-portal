@@ -17,6 +17,7 @@ use App\Models\ContractPart;
 use App\Models\ContractVersion;
 use App\Support\ContractContext;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 beforeEach(function () {
     $this->a = Contract::factory()->create(['name' => 'Alpha', 'status' => ContractStatus::Draft]);
@@ -33,7 +34,7 @@ beforeEach(function () {
 
 describe('the catalogue', function () {
     it('maps every ready-made component to its engine block and built-in fields', function () {
-        expect(array_keys(ComponentCatalogue::all()))->toBe(['staff_details', 'sites', 'allowance', 'who_pays', 'approval', 'who_can_order', 'delivery', 'returns', 'invoices', 'embroidery', 'cost_centre'])
+        expect(array_keys(ComponentCatalogue::all()))->toBe(['client_details', 'contract_period', 'main_admin', 'account_structure', 'staff_details', 'sites', 'allowance', 'who_pays', 'approval', 'who_can_order', 'delivery', 'returns', 'invoices', 'embroidery', 'cost_centre'])
             ->and(ComponentCatalogue::find('staff_details')['block'])->toBe('staff_details')
             ->and(ComponentCatalogue::find('sites')['block'])->toBe('branches')
             ->and(array_keys(ComponentCatalogue::engineFields('allowance')))->toBe(['items_per_year', 'money_per_year'])
@@ -61,7 +62,7 @@ describe('the catalogue', function () {
             $engine = ComponentCatalogue::engineBlock($key);
 
             if ($engine === null) {
-                expect(in_array($key, ['invoices', 'embroidery', 'cost_centre'], true))->toBeTrue();
+                expect(in_array($key, ['client_details', 'main_admin', 'invoices', 'embroidery', 'cost_centre'], true))->toBeTrue();
 
                 continue;
             }
@@ -79,7 +80,26 @@ describe('the catalogue', function () {
 
         expect($card['data']['component'])->toBe($component)
             ->and(array_column($card['data']['fields'], 'engine'))->toBe(array_values(array_filter(array_map(fn (array $field): ?string => ($field['reserved'] ?? false) ? null : $field['key'], ComponentCatalogue::find($component)['fields']))));
-    })->with(array_values(array_diff(ComponentCatalogue::placeableKeys(), ['invoices'])));
+    })->with(array_values(array_diff(ComponentCatalogue::placeableKeys(), ['invoices', 'client_details', 'main_admin'])));
+
+    it('places Client details and Main admin once the contract holds their engine blocks (they have no safe default)', function (string $component) {
+        completeContract($this->by);
+        $card = addComponent($component, $this->by);
+
+        expect($card['data']['component'])->toBe($component)
+            ->and(array_column($card['data']['fields'], 'engine'))->toBe(array_column(ComponentCatalogue::find($component)['fields'], 'key'));
+    })->with(['client_details', 'main_admin']);
+
+    it('binds the four one-component-set components to the existing engine blocks', function () {
+        expect(ComponentCatalogue::find('client_details')['block'])->toBe('client_details')
+            ->and(ComponentCatalogue::find('contract_period')['block'])->toBe('contract_dates')
+            ->and(ComponentCatalogue::find('main_admin')['block'])->toBe('access_ceiling')
+            ->and(ComponentCatalogue::find('account_structure')['block'])->toBe('structure_limits')
+            ->and(ComponentCatalogue::find('client_details')['part'])->toBe(ContractPartName::BasicInfo)
+            ->and(ComponentCatalogue::find('main_admin')['part'])->toBe(ContractPartName::ClientAccess)
+            ->and(ComponentCatalogue::find('account_structure')['part'])->toBe(ContractPartName::PeopleAccounts)
+            ->and(ComponentCatalogue::stageOf('main_admin'))->toBe('admin');
+    });
 });
 
 describe('one card per component', function () {
@@ -242,7 +262,7 @@ describe('engine sync: choices live in the engine block', function () {
     });
 
     it('refuses choices the engine block does not allow: over 50, over 60 characters, duplicates', function (array $choices) {
-        expect(fn () => ($this->setChoices)('Job title', $choices))->toThrow(Illuminate\Validation\ValidationException::class)
+        expect(fn () => ($this->setChoices)('Job title', $choices))->toThrow(ValidationException::class)
             ->and(($this->engine)('people_accounts', 'staff_details')['job_titles'])->toBe([]);
     })->with([
         'over 50' => [array_map(fn (int $n): string => "T{$n}", range(1, 51))],
@@ -379,10 +399,10 @@ describe('cards for existing contracts', function () {
         $derived = ($this->derive)();
         $components = collect($derived['blocks'])->flatten(1)->pluck('data.component')->all();
 
-        expect($components)->toEqualCanonicalizing(['staff_details', 'sites', 'who_can_order', 'approval', 'who_pays', 'delivery', 'returns', 'invoices'])
+        expect($components)->toEqualCanonicalizing(['client_details', 'contract_period', 'main_admin', 'staff_details', 'sites', 'who_can_order', 'approval', 'who_pays', 'delivery', 'returns', 'invoices'])
             ->and(DB::table('audits')->count())->toBe($audits)->and(($this->parts)())->toEqual($parts)
             ->and(ContractCanvasLayout::query()->count())->toBe(0)
-            ->and(array_keys($derived['layout']))->toHaveCount(8)
+            ->and(array_keys($derived['layout']))->toHaveCount(11)
             ->and(collect($derived['blocks'])->flatten(1)->every(fn (array $card): bool => str_starts_with($card['ref'], 'tmp:')))->toBeTrue();
     });
 
@@ -397,7 +417,7 @@ describe('cards for existing contracts', function () {
         saveManyParts($changes, $derived['layout'], $this->by);
         $cards = collect(($this->parts)())->flatten(1)->where('type', 'blueprint_block');
 
-        expect($cards)->toHaveCount(8)->and(ContractCanvasLayout::query()->sole()->cards)->toHaveCount(8)
+        expect($cards)->toHaveCount(11)->and(ContractCanvasLayout::query()->sole()->cards)->toHaveCount(11)
             ->and(json_encode(($this->parts)()))->not->toContain('tmp:')
             ->and(app(DerivedCards::class)->for(($this->parts)())['blocks'])->toBe([]);
     });

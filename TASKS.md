@@ -324,10 +324,10 @@ Paths per task are listed in each task's pull request plan.
 - **Owner model:** Blueprint is the foundation, built in its own menu area, "Contract builder". The contract tabs that gather data are generated from the blueprint (BP3). The client dashboard is generated from blueprint plus data.
 - **Plan:** `docs/plans/task-bp2-contract-canvas.md`, after 3 reviews. §14.x (MFA plus `Edit:ContractBlueprint`) is deferred by the owner; its WIP is on `claude/blueprint-mfa`.
 - **BP2a backend:** built, and Opus review fixes applied. The fixes sit in commit 181732c by mistake; a fresh re-review is still due.
-- **BP2b canvas:**
-  - Built at `/admin/contract-builder` (list) and `/admin/contract-builder/{slug}` (canvas).
-  - The Blueprint tab is removed from the contract hub, and the old builder route is closed.
-  - Checked in the browser by the lead: drag a field onto a card, save, reload.
+- **BP2b Contract builder (Strapi-style, replaces the canvas):**
+  - `/admin/contract-builder` (left panel), `/admin/contract-builder/{slug}` (components in order), `/admin/contract-builder/components/{slug}` (library component). Docs: `docs/features/task-bp2b-contract-builder.md`.
+  - Four new library components (Client details, Contract period, Main admin, Account structure); 13 field types; types checkout cannot ask are left out of `customFields()`.
+  - Not built: "Where used", component locks. "End on a later date" is a disabled placeholder until BP3.
 - **Next step:**
   1. Owner verdict on the canvas.
   2. One fresh Opus code review covering BP2a fixes plus BP2b.

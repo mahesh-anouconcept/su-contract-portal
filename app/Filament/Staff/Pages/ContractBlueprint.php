@@ -12,7 +12,6 @@ use App\ContractEngine\Components\ComponentLibrary;
 use App\ContractEngine\Components\DerivedCards;
 use App\ContractEngine\ContractParts;
 use App\ContractEngine\ContractRulesRefused;
-use App\ContractEngine\StaffActor;
 use App\Enums\ContractPartName;
 use App\Exceptions\Refusal;
 use App\Filament\Staff\Support\HasBuilderShell;
@@ -279,10 +278,8 @@ class ContractBlueprint extends Page
         }
 
         try {
-            StaffActor::require($this->staff(), ContractParts::UPDATE_PERMISSION);
-            $contract = StaffContracts::query()->findOrFail($this->contractId);
-            $contract->fill(['name' => $name])->save();
-            app(ContractContext::class)->set($contract);
+            StaffContracts::query()->findOrFail($this->contractId);
+            app(ContractContext::class)->set(app(ContractParts::class)->renameContract($this->contractId, $name, $this->staff()));
         } catch (Refusal|AuthorizationException $refused) {
             return ['ok' => false, 'message' => $refused->getMessage(), 'name' => $this->contract()->name];
         }
@@ -354,6 +351,7 @@ class ContractBlueprint extends Page
 
         return $this->commit($edits, $done($name));
     }
+
     /**
      * Stores the cards derived for a contract saved before BP2, with their places, in one save.
      *

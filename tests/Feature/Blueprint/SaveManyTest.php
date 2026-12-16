@@ -276,10 +276,10 @@ describe('the canvas layout', function () {
         expect(fn () => DB::table('contract_canvas_layouts')->insert(['contract_id' => $this->a->id, 'cards' => '{}', 'created_at' => now(), 'updated_at' => now()]))->toThrow(QueryException::class);
     });
 
-    it('places a card with no position in the next free slot', function () {
-        $taken = ['a' => ['x' => 40, 'y' => 40], 'b' => ['x' => 360, 'y' => 40]];
-
-        expect(CanvasLayout::freeSlots($taken, 2))->toBe([['x' => 680, 'y' => 40], ['x' => 40, 'y' => 340]])
-            ->and(CanvasLayout::freeSlots([], 5)[4])->toBe(['x' => 360, 'y' => 340]);
+    it('orders a component: one past the highest order, and a default by stage for one with none', function () {
+        expect(CanvasLayout::nextOrder([]))->toBe(0)
+            ->and(CanvasLayout::nextOrder(['a' => ['x' => 0, 'y' => 0], 'b' => ['x' => 0, 'y' => 7]]))->toBe(8)
+            ->and(CanvasLayout::nextOrder(['a' => ['x' => 0, 'y' => CanvasLayout::MAX_COORDINATE]]))->toBe(CanvasLayout::MAX_COORDINATE)
+            ->and(CanvasLayout::defaultOrder(2, 1))->toBeGreaterThan(CanvasLayout::defaultOrder(1, 9));
     });
 });
