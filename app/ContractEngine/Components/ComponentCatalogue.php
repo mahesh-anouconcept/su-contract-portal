@@ -423,7 +423,7 @@ final class ComponentCatalogue
             ],
             'cost_centre' => [
                 'stage' => 'ordering', 'label' => 'Cost centre', 'icon' => 'tag', 'part' => ContractPartName::Ordering, 'block' => null, 'required' => false, 'placeable' => true,
-                'filled_by' => 'orderer', 'shows_on' => $orderForm, 'fields' => [], 'starter' => [['label' => 'Code', 'type' => 'choice']], 'defaults' => null,
+                'filled_by' => 'orderer', 'shows_on' => $orderForm, 'fields' => [], 'starter' => [['label' => 'Code', 'type' => 'text']], 'defaults' => null,
             ],
         ];
     }

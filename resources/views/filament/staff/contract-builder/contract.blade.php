@@ -39,6 +39,7 @@
                 <div class="cb-bh"><span class="cb-tb sm" style="color:#666687;border-color:#dcdce4;background:#fff"><svg class="cb-i"><use href="#cb-component"/></svg></span><span>{{ $contractName }}</span><button type="button" class="cb-btn x" @click="add.open = false" aria-label="Close"><svg class="cb-i"><use href="#cb-close"/></svg></button></div>
                 <div class="cb-bb">
                     <h3 id="cb-add-title" style="margin:0 0 18px;font-size:18px;font-weight:700">Add a component</h3>
+                    <div role="alert" x-show="add.error" x-text="add.error" style="margin:0 0 14px;padding:10px 12px;border-radius:4px;background:#fcecea;color:#b72b1a;font-size:13px"></div>
                     <div class="cb-grid">
                         <template x-for="item in library.filter(l => !l.used)" :key="item.ref">
                             <button type="button" class="cb-tc" :disabled="item.disabled || busy" @click="addComponent(item)">

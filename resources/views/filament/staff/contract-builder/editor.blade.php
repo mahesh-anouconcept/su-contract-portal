@@ -188,7 +188,7 @@ window.cbBuilder = function (cfg) {
         fileTypes: [['pdf', 'PDF'], ['image', 'Images (JPG, PNG, WebP)'], ['spreadsheet', 'Spreadsheets (CSV, Excel)'], ['word', 'Word documents']],
         uniqueTypes: ['text', 'number', 'money', 'date', 'email', 'phone'],
         busy: false, stale: false, toastText: '', toastBad: false, _toast: null,
-        add: {open: false}, ed: {open: false, id: null, name: '', error: ''}, tg: {open: false, card: null, title: ''},
+        add: {open: false, error: ''}, ed: {open: false, id: null, name: '', error: ''}, tg: {open: false, card: null, title: ''},
         ce: {open: false, name: '', error: ''},
         st: {open: false, tab: 0, isNew: true, cardId: null, cardName: '', fieldId: null, type: 'text', label: '', required: false, unique: false, private: false, settings: {}, mode: 'type', choices: '', source: 0, engine: false, fixed: false, varyOnly: false, error: ''},
         dragRow: null, overRow: null, dragField: null, overField: null, handleDown: false,
@@ -249,11 +249,11 @@ window.cbBuilder = function (cfg) {
         toast(text, bad = false) { if (!text) { return; } this.toastText = text; this.toastBad = bad; clearTimeout(this._toast); this._toast = setTimeout(() => this.toastText = '', 2800); },
 
         // ---- the contract's components ----
-        openAdd() { if (this.canEdit) { this.add.open = true; } },
+        openAdd() { if (this.canEdit) { this.add.error = ''; this.add.open = true; } },
         async addComponent(item) {
             if (item.disabled || item.used) { return; }
             const res = await this.call('addComponent', [item.ref]);
-            if (res.ok) { this.add.open = false; this.toast(res.message); } else { this.toast(res.message, true); }
+            if (res.ok) { this.add.open = false; this.add.error = ''; this.toast(res.message); } else { this.add.error = res.message; }
         },
         async removeCard(c) { const res = await this.call('removeCard', [c.id]); this.toast(res.message, !res.ok); },
         openEditor(c) { this.ed = {open: true, id: c.id, name: c.name, error: ''}; },

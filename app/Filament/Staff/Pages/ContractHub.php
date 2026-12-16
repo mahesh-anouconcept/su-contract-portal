@@ -11,10 +11,12 @@ use App\Branding\SignInBrand;
 use App\ContractEngine\AccountTree;
 use App\ContractEngine\ContractDates;
 use App\ContractEngine\ContractLifecycle;
+use App\ContractEngine\ContractParts;
 use App\ContractEngine\ContractPublisher;
 use App\ContractEngine\ContractSetupProgress;
 use App\ContractEngine\ContractVersions;
 use App\ContractEngine\TimeWindows;
+use App\Enums\ContractPartName;
 use App\Enums\ContractStatus;
 use App\Filament\Outcome;
 use App\Filament\Staff\Hub\OverviewCards;
@@ -22,6 +24,7 @@ use App\Filament\Staff\Pages\Concerns\ManagesContractAccounts;
 use App\Lunar\Models\ContractProduct;
 use App\Models\Account;
 use App\Models\Contract;
+use App\Models\ContractPart;
 use App\Models\ContractVersion;
 use App\Models\Membership;
 use App\Models\OrderDetail;
@@ -31,6 +34,7 @@ use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Textarea;
 use Filament\Pages\Page;
 use Filament\Panel;
@@ -363,17 +367,52 @@ class ContractHub extends Page implements HasTable
     }
 
     /**
-     * "End on a later date": the end date is a value of the contract's Contract period component, which is entered in the Fill step (BP3).
-     * The Contract builder no longer takes values, so the action waits for it.
+     * "End on a later date": the end date is the Contract dates block of the contract's rules. It is saved to the draft through
+     * ContractParts (which checks Update:Contract and the contract again) and takes effect when a version is published.
      */
     private function endLaterAction(): Action
     {
         return Action::make('endContractLater')
             ->label('End on a later date')->icon('heroicon-m-calendar-days')->color('gray')
-            ->authorize(fn (): bool => self::permits(ContractLifecycle::END_PERMISSION))
+            ->authorize(fn (): bool => self::permits(ContractLifecycle::END_PERMISSION) && PanelAccess::staffCan(ContractList::VIEW_PERMISSION))
             ->visible(fn (): bool => in_array($this->contract()->status, [ContractStatus::Live, ContractStatus::Ending, ContractStatus::Suspended], true))
-            ->disabled()
-            ->tooltip('Coming later: the end date is entered in the Fill step.');
+            ->modalHeading('End on a later date')
+            ->modalDescription('The last day people can order. Leave it empty for no end date. It takes effect when you publish.')
+            ->modalSubmitActionLabel('Save the end date')
+            ->fillForm(function (): array {
+                $this->enterContract();
+                $dates = collect($this->basicInfoBlocks())->firstWhere('type', 'contract_dates');
+
+                return ['ends_on' => $dates['data']['ends_on'] ?? null];
+            })
+            ->schema([DatePicker::make('ends_on')->label('Last day of ordering')->native(false)->displayFormat('d/m/Y')])
+            ->action(function (array $data): void {
+                $this->enterContract();
+                $blocks = $this->basicInfoBlocks();
+                $found = false;
+
+                foreach ($blocks as $index => $block) {
+                    if ($block['type'] === 'contract_dates') {
+                        $blocks[$index]['data'] = [...$block['data'], 'ends_on' => $data['ends_on'] ?: null];
+                        $found = true;
+                    }
+                }
+
+                if (! $found) {
+                    $blocks[] = ['type' => 'contract_dates', 'key' => null, 'data' => ['ends_on' => $data['ends_on'] ?: null]];
+                }
+
+                $parts = app(ContractParts::class);
+                Outcome::run(fn () => app(ContractParts::class)->save(ContractPartName::BasicInfo, $blocks, $this->staff(), $parts->token(ContractPartName::BasicInfo)), 'End date saved. It takes effect when you publish.');
+            });
+    }
+
+    /** @return list<array{type: string, key: string|null, data: array<string, mixed>}> */
+    private function basicInfoBlocks(): array
+    {
+        $part = ContractPart::query()->where('part', ContractPartName::BasicInfo->value)->first();
+
+        return $part === null ? [] : $part->blocks;
     }
 
     /** @param  \Closure(): void  $change */

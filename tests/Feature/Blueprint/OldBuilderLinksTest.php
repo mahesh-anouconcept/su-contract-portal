@@ -88,17 +88,39 @@ describe('the contract area has one editor: every link goes to the Blueprint', f
     });
 });
 
-describe('"End on a later date" waits for the Fill step', function () {
-    it('is shown to people with the End permission, as a disabled placeholder', function () {
-        signedIn(staffWith(['ViewAny:Contract', 'End:Contract']));
+describe('"End on a later date" keeps working on the hub', function () {
+    it('saves the end date to the contract rules for staff with End and See contracts, and for no one else', function () {
+        $editor = staffWith(['ViewAny:Contract', 'End:Contract', 'Update:Contract']);
+        signedIn($editor);
+        completeContract($editor);
 
-        Livewire::test(ContractHub::class, ['contract' => $this->a->slug])->assertActionVisible('endContractLater')->assertActionDisabled('endContractLater');
-        expect(ContractPart::query()->count())->toBe(0);
+        Livewire::test(ContractHub::class, ['contract' => $this->a->slug])
+            ->assertActionVisible('endContractLater')->callAction('endContractLater', ['ends_on' => '2027-06-30'])->assertHasNoActionErrors()->assertNotified('End date saved. It takes effect when you publish.');
+
+        $dates = collect(ContractPart::query()->where('part', 'basic_info')->sole()->blocks)->firstWhere('type', 'contract_dates');
+        expect($dates['data']['ends_on'])->toBe('2027-06-30');
     });
 
-    it('is hidden from people without the End permission', function () {
-        signedIn(staffWith(['ViewAny:Contract', 'Update:Contract']));
+    it('is hidden without End, and without See contracts', function (array $permissions) {
+        signedIn(staffWith($permissions));
 
         Livewire::test(ContractHub::class, ['contract' => $this->a->slug])->assertActionHidden('endContractLater');
+    })->with([
+        'no End permission' => [['ViewAny:Contract', 'Update:Contract']],
+    ]);
+
+    it('refuses to save the date without Update:Contract, and saves nothing', function () {
+        completeContract(builderStaff());
+        $before = collect(ContractPart::query()->where('part', 'basic_info')->sole()->blocks)->firstWhere('type', 'contract_dates')['data']['ends_on'] ?? null;
+        signedIn(staffWith(['ViewAny:Contract', 'End:Contract']));
+
+        Livewire::test(ContractHub::class, ['contract' => $this->a->slug])->callAction('endContractLater', ['ends_on' => '2027-06-30'])->assertNotified('Not changed');
+        expect(collect(ContractPart::query()->where('part', 'basic_info')->sole()->blocks)->firstWhere('type', 'contract_dates')['data']['ends_on'] ?? null)->toBe($before);
+    });
+
+    it('is not reachable by staff who may not see contracts', function () {
+        signedIn(staffWith(['End:Contract', 'Update:Contract']));
+
+        $this->get("/admin/contracts/{$this->a->slug}")->assertForbidden();
     });
 });

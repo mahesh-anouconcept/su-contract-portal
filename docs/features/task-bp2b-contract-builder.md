@@ -62,9 +62,12 @@ The library holds the ready-made components and the ones staff make. Four ready-
 
 - "Where used" and component locks (TODO in the plan).
 - MFA §14.x (deferred by the owner).
-- "End on a later date" on the contract hub is a disabled placeholder until the Fill step enters the end date.
 - "+ New contract" stays disabled until BP2d.
 
 ## The old contract builder
 
 Every link goes to the Contract builder. The old builder address `/admin/contracts/{slug}/rules` answers 404. Its page class stays for its own tests; BP3 deletes it.
+
+## Contract hub: End on a later date
+
+Unchanged for staff: it needs End:Contract and See contracts. It opens a small form with the last day of ordering and saves it to the draft Contract dates block through `ContractParts::save()` (which needs Update:Contract). It takes effect when a version is published. Tested by `OldBuilderLinksTest` and `ContractLifecycleActionsTest`.

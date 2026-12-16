@@ -2,6 +2,7 @@
 
 use App\Auth\StaffRoles;
 use App\ContractEngine\CanvasLayout;
+use App\ContractEngine\Components\CanvasBoard;
 use App\ContractEngine\Components\ComponentCatalogue;
 use App\ContractEngine\Components\ComponentLibrary;
 use App\Enums\ContractStatus;
@@ -485,6 +486,18 @@ describe('remove a field and a component', function () {
         expect($result['ok'])->toBeTrue()->and(boardCardNamed($result['board'], 'Uniform sizes')['fields'])->toBe([]);
     });
 
+    it('refuses to remove a field that another component’s field uses, with a plain message, and removes nothing', function () {
+        $list = boardCardNamed(builderCall($this->page, 'saveField', $this->card, null, ['type' => 'choice', 'label' => 'Level', 'mode' => 'type', 'choices' => "A\nB"])['board'], 'Uniform sizes')['fields'][0];
+        $other = addedCardNamed($this->page, 'Approval rules');
+        $board = builderCall($this->page, 'saveField', $other, null, ['type' => 'choice', 'label' => 'Who approves', 'mode' => 'from', 'source' => ['card' => $this->card, 'field' => $list['id']]])['board'];
+
+        $result = builderCall($this->page, 'removeField', $this->card, $list['id']);
+
+        expect($result['ok'])->toBeFalse()->and($result['message'])->toContain('Level')->and($result['message'])->toContain('Who approves')->and($result['message'])->toContain('Change that answer first')
+            ->and(boardCardNamed($result['board'], 'Uniform sizes')['fields'])->toHaveCount(1)
+            ->and(boardCardNamed($board, 'Approval rules')['fields'])->toHaveCount(1);
+    });
+
     it('refuses to remove a built-in field, and leaves no field pointing at one that was removed', function () {
         $returns = boardCardNamed(builderCall($this->page, 'addComponent', 'c:returns')['board'], 'Returns');
         $builtIn = builderCall($this->page, 'removeField', $returns['id'], collect($returns['fields'])->firstWhere('engine', true)['id']);
@@ -604,4 +617,31 @@ it('keeps the order apart from the contract’s behaviour: a reorder never chang
     builderCall($page, 'reorder', array_reverse($ids));
 
     expect($token())->toBe($before)->and(CanvasLayout::nextOrder(ContractCanvasLayout::query()->sole()->cards))->toBe(2);
+});
+
+it('adds Cost centre and Allowance to a contract saved before the builder, at the end, or says why not', function (string $key, string $name) {
+    completeContract($this->editor);
+    signedIn($this->editor);
+    $page = builderPage($this->a);
+    $before = boardNames(builderCall($page, 'reload')['board']);
+
+    $result = builderCall($page, 'addComponent', 'c:'.$key);
+
+    expect($result['ok'])->toBeTrue()->and(array_slice(boardNames($result['board']), -1))->toBe([$name])->and(array_slice(boardNames($result['board']), 0, -1))->toBe($before);
+})->with([['cost_centre', 'Cost centre'], ['allowance', 'Allowance']]);
+
+it('says why when a live contract cannot take a component that is not finished, and adds nothing', function () {
+    completeContract($this->editor);
+    $this->a->forceFill(['status' => ContractStatus::Live])->save();
+    signedIn($this->editor);
+    $page = builderPage($this->a);
+    $before = boardNames(builderCall($page, 'reload')['board']);
+
+    $result = builderCall($page, 'addComponent', 'l:'.libraryComponent('Empty one'));
+
+    expect($result['ok'])->toBeFalse()->and($result['message'])->toContain('Finish the “Empty one” block')->and(boardNames($result['board']))->toBe($before);
+});
+
+it('offers all 13 field types in the type grid, File upload and Component included', function () {
+    expect(array_column(CanvasBoard::TYPES, 0))->toEqualCanonicalizing(['text', 'long_text', 'phone', 'file', 'colour', 'choice', 'number', 'money', 'date', 'yes_no', 'email', 'relation', 'component']);
 });
