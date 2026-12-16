@@ -30,7 +30,9 @@ Menu: **Contracts** with child items (shown while you are in the area) **All con
 
 Every contract holds the required field groups (`required` in `ComponentCatalogue`): Client details, Contract period, Main admin, Who pays, Delivery, Returns, Invoices, and also Approval and Who can order, which the publisher needs too. They show a "Required" badge and no trash icon; `CanvasEdits::removeCard` refuses on the server. They can be renamed, reordered and given extra fields. "Add a field group" lists only the optional ones and custom field groups.
 
-New Custom contracts get them through `RequiredFieldGroups::ensure()` (same save path as the builder, so audited). Existing contracts: `herd php artisan contracts:add-required-field-groups <staff email> [--contract=slug]`, saved and audited as that staff member, safe to repeat. Groups with no default block (Client details, Contract period, Main admin, Invoices) hold values only a person can give, so they are never filled with made-up values: they appear when their details are saved (Details and People steps, BP3) and the publisher still asks for them.
+New Custom contracts get them through `RequiredFieldGroups::ensure()` (same save path as the builder, so audited). Existing contracts: `herd php artisan contracts:add-required-field-groups <staff email> [--contract=slug]`, saved and audited as that staff member, safe to repeat. Groups whose engine block holds values only a person can give (Client details, Contract period, Main admin, Invoices) are added as structure only: the card is there, no engine block and no made-up values. `BlueprintConnections` allows a required card without its block. Go live's "Actions required" lists the missing blocks, from the publisher.
+
+The Structure tab shows a "Required" badge beside the name. The right side keeps edit, then trash, or an empty slot of the same width.
 
 Tested by `RequiredFieldGroupsTest`.
 
@@ -40,7 +42,7 @@ Tested by `RequiredFieldGroupsTest`.
 
 ## Built-in links
 
-The ready-made field groups link to each other inside the engine. They are declared as data next to the fields (`links` in `ComponentCatalogue`, read with `builtInLinks()`), shown as read-only "Built in" rows in Relationships, and as lines on the field and in the field's settings. They cannot be changed. Each was read from the engine code.
+The ready-made field groups link to each other inside the engine. They are declared as data next to the fields (`links` in `ComponentCatalogue`, read with `builtInLinks()`), shown once, in their own "Built in (every contract)" section of Relationships (read only, no Change button; your own links are grouped by contract above), and as lines on the field and in the field's settings. They cannot be changed. Each was read from the engine code.
 
 | Field | Link | Engine basis |
 | --- | --- | --- |

@@ -40,16 +40,16 @@ final class RequiredFieldGroups
             }
         }
 
-        // A group with no default block (Client details, Contract period, Main admin) holds values only a person can give, so it is never
-        // filled in with made-up ones: it appears when its details are saved (the Details and People steps), and the publisher asks for it.
-        $missing = array_values(array_filter(array_diff(self::keys(), $present), fn (string $key): bool => ComponentCatalogue::engineBlock($key) !== null));
+        // A group with no default block (Client details, Contract period, Main admin, Invoices) is added as structure only: the card is there,
+        // its values come later and the publisher lists them as missing. Nothing is made up.
+        $missing = array_values(array_diff(self::keys(), $present));
 
         if ($missing === []) {
             return [];
         }
 
         $edits = new CanvasEdits($work, [...$this->layout->read(), ...$derived['layout']], CanvasEdits::highestRef($work) + 1, [], $this->library->names());
-        $added = array_map(fn (string $key): string => $edits->addComponent($key), $missing);
+        $added = array_map(fn (string $key): string => $edits->addComponent($key, [], true), $missing);
 
         $changes = [];
 

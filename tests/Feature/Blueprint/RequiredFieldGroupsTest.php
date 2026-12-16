@@ -24,7 +24,7 @@ describe('required field groups', function () {
         $page = Livewire::test(ContractBlueprint::class, ['contract' => $contract->slug]);
         $names = collect($page->instance()->board()['cards'])->pluck('name')->all();
 
-        expect($names)->toContain('Who pays', 'Delivery', 'Returns', 'Approval', 'Who can order')->not->toContain('Client details', 'Invoices');
+        expect($names)->toContain('Who pays', 'Delivery', 'Returns', 'Approval', 'Who can order')->toContain('Client details', 'Contract period', 'Main admin', 'Invoices');
     });
 
     it('cannot be removed, in the page or on the server', function () {
@@ -60,5 +60,16 @@ describe('required field groups', function () {
         $first = $run();
         expect($first)->not->toBeEmpty();
         expect($run())->toBe([]);
+    });
+
+    it('show as structure on a new contract, and Go live lists the values they still lack', function () {
+        signedIn(staffWith(['ViewAny:Contract', 'Create:Contract', 'Update:Contract', 'Publish:Contract']));
+        Livewire::test(ContractList::class)->callAction('create', ['name' => 'Gap Co']);
+        $contract = Contract::query()->where('name', 'Gap Co')->firstOrFail();
+        $page = Livewire::test(ContractBlueprint::class, ['contract' => $contract->slug]);
+
+        expect(collect($page->instance()->board()['cards'])->pluck('name')->all())->toContain('Client details', 'Contract period', 'Main admin', 'Invoices');
+
+        $page->call('goLive')->assertSet('requiredOpen', true)->assertSee('Client details');
     });
 });

@@ -6,7 +6,6 @@ use App\ContractEngine\Components\ComponentLibrary;
 use App\ContractEngine\Components\Relationships;
 use App\Enums\ContractStatus;
 use App\Models\Contract;
-use App\Support\ContractContext;
 use Filament\Facades\Filament;
 
 beforeEach(function () {
@@ -53,18 +52,14 @@ describe('the built-in links of the ready-made field groups', function () {
         expect(collect($entry['fields'])->firstWhere('label', 'Deliver to')['links'])->toHaveCount(1);
     });
 
-    it('lists as read-only “Built in” relationships for a contract that holds the card, and never as something to change', function () {
-        $draft = Contract::factory()->create(['status' => ContractStatus::Draft]);
+    it('list once in their own section on the Relationships page, with no Change button, however many contracts there are', function () {
         $admin = staffWith(['ViewAny:Contract', 'Update:Contract', 'Manage:BlockLibrary']);
-        app(ContractContext::class)->set($draft);
-        addComponent('delivery', $admin);
-
-        $rows = collect(asStaff($admin, fn () => app(Relationships::class)->all()))->firstWhere('slug', $draft->slug)['relationships'];
-        $built = collect($rows)->where('builtIn', true)->all();
-
-        expect($built)->toHaveCount(1)->and(array_values($built)[0]['this'])->toBe('Delivery › Deliver to')->and(array_values($built)[0]['that'])->toBe('Sites › Address');
+        Contract::factory()->count(3)->create(['status' => ContractStatus::Draft]);
 
         signedIn($admin);
-        $this->get('/admin/contract-settings/relationships')->assertOk()->assertSee('Built in')->assertSee('Set by the system. It cannot be changed here.');
+        $html = $this->get('/admin/contract-settings/relationships')->assertOk()->assertSee('Built in (every contract)')->assertSee('Set by the system. It cannot be changed here.')->getContent();
+
+        expect(substr_count($html, 'uses the address of the person’s branch or site, from'))->toBe(1)
+            ->and(app(Relationships::class)->all())->each(fn ($contract) => $contract->relationships->each(fn ($row) => $row->not->toHaveKey('builtIn')));
     });
 });

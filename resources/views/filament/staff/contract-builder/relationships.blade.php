@@ -11,6 +11,8 @@
         .cb-soon b{display:block;color:var(--ink);font-size:16px;margin:8px 0 4px}
         .cb-fil{display:flex;align-items:center;gap:10px;margin-bottom:14px}
         .cb-fil select{width:260px;margin:0}
+        .cb-sec{font-size:16px;font-weight:700;margin:6px 0 10px}
+        .cb-grp{font-size:13px;font-weight:600;color:var(--mute);margin:0 0 8px}
         .cb-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}
     </style>
     <div x-data="cbRelationships(@js(['contracts' => $contracts, 'hows' => $hows, 'canEdit' => $canEdit]))" @keydown.escape.window="dlg.open = false">
@@ -31,24 +33,37 @@
             </select>
         </div>
 
-        <div class="cb-list" style="border-radius:8px;overflow:hidden">
-            <template x-for="r in rows()" :key="r.slug + r.card + r.field + r.how + r.that">
-                <div class="cb-sent">
-                    <div class="t">
-                        <span class="cb-trunc" style="white-space:normal"><b x-text="r.this"></b> <em x-text="r.sentence"></em> <b x-text="r.that"></b></span>
-                        <small x-show="!filter" x-text="r.contract"></small>
-                    </div>
-                    <span x-show="r.builtIn" style="display:inline-flex;align-items:center;gap:6px;color:var(--mute)" title="Set by the system. It cannot be changed here.">
-                        <svg class="cb-i"><use href="#cb-lock"/></svg><span style="font-size:12px;font-weight:600">Built in</span>
-                    </span>
-                    <button type="button" class="cb-btn" x-show="r.how !== 'set_in'" :disabled="!canEdit || !!r.builtIn" :title="r.builtIn ? 'Set by the system. It cannot be changed here.' : ''" @click="open(r)">Change</button>
+        <h2 class="cb-sec">Your relationships</h2>
+        <template x-for="g in groups()" :key="g.slug">
+            <section style="margin-bottom:18px">
+                <h3 class="cb-grp" x-text="g.name"></h3>
+                <div class="cb-list" style="border-radius:8px;overflow:hidden">
+                    <template x-for="r in g.relationships" :key="r.card + r.field + r.how + r.that">
+                        <div class="cb-sent">
+                            <div class="t"><span class="cb-trunc" style="white-space:normal"><b x-text="r.this"></b> <em x-text="r.sentence"></em> <b x-text="r.that"></b></span></div>
+                            <button type="button" class="cb-btn" x-show="r.how !== 'set_in'" :disabled="!canEdit" @click="open({...r, slug: g.slug})">Change</button>
+                        </div>
+                    </template>
                 </div>
-            </template>
-            <div class="cb-soon" x-show="!rows().length">
+            </section>
+        </template>
+        <div class="cb-list" x-show="!groups().length" style="border-radius:8px;overflow:hidden">
+            <div class="cb-soon">
                 <x-filament::icon icon="heroicon-o-arrows-right-left" style="width:36px;height:36px;margin:0 auto;color:#a5a5ba" />
                 <b>No relationships yet</b>
                 Link two fields with New relationship.
             </div>
+        </div>
+
+        <h2 class="cb-sec" style="margin-top:28px">Built in (every contract)</h2>
+        <p class="cb-sub" style="margin-top:0">Set by the system inside the ready-made field groups. They cannot be changed here.</p>
+        <div class="cb-list" style="border-radius:8px;overflow:hidden">
+            @foreach ($builtIn as $link)
+                <div class="cb-sent">
+                    <div class="t"><span class="cb-trunc" style="white-space:normal"><b>{{ $link['this'] }}</b> <em>{{ $link['sentence'] }}</em> <b>{{ $link['that'] }}</b></span></div>
+                    <span style="display:inline-flex;align-items:center;gap:6px;color:var(--mute);white-space:nowrap" title="Set by the system. It cannot be changed here."><svg class="cb-i"><use href="#cb-lock"/></svg><span style="font-size:12px;font-weight:600">Built in</span></span>
+                </div>
+            @endforeach
         </div>
 
         <div class="cb-modal" x-show="dlg.open" x-cloak @click.self="dlg.open = false">
@@ -99,7 +114,7 @@
             Alpine.data('cbRelationships', (cfg) => ({
                 contracts: cfg.contracts, hw: {...cfg.hows, set_in: 'is set in Allowance set-up'}, canEdit: cfg.canEdit, filter: '',
                 dlg: {open: false, edit: false, contract: '', card: '', how: '', that: '', error: '', busy: false},
-                rows() { return this.contracts.filter(c => !this.filter || c.slug === this.filter).flatMap(c => c.relationships.map(r => ({...r, slug: c.slug, contract: c.name}))); },
+                groups() { return this.contracts.filter(c => (!this.filter || c.slug === this.filter) && c.relationships.length); },
                 cur() { return this.contracts.find(c => c.slug === this.dlg.contract); },
                 sources() { return this.cur() ? this.cur().sources : []; },
                 hows() { const s = this.sources().find(x => x.card + '|' + x.field === this.dlg.card); return s ? s.hows : []; },

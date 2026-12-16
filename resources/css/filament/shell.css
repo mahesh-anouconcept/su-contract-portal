@@ -5,9 +5,14 @@
     font-feature-settings: 'cv11', 'ss01';
 }
 
-.fi-sidebar {
+/* The sidebar sticks to the top; its column paints the same background, so a long page never shows grey under it. */
+.fi-layout > :has(> .fi-sidebar) {
     background-color: var(--bg-subtle);
     border-inline-end: 1px solid var(--border-default);
+}
+
+.fi-sidebar {
+    background-color: var(--bg-subtle);
 }
 
 /* The menu scrolls inside the sidebar, so a long list never runs behind the footer. */

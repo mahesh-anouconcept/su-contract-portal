@@ -63,7 +63,7 @@ final class CanvasEdits
      *
      * @throws ContractRulesRefused
      */
-    public function addComponent(string $component, array $extra = []): string
+    public function addComponent(string $component, array $extra = [], bool $structureOnly = false): string
     {
         $definition = ComponentCatalogue::find($component);
 
@@ -85,7 +85,7 @@ final class CanvasEdits
         $engine = ComponentCatalogue::engineBlock($component);
         $has = $definition['block'] === null || collect($this->parts[$part] ?? [])->contains(fn (array $block): bool => $block['type'] === $definition['block']);
 
-        if (! $has && $engine === null) {
+        if (! $has && $engine === null && ! $structureOnly) {
             throw new ContractRulesRefused("“{$definition['label']}” needs its set-up first, so it can’t be added by hand yet.");
         }
 
@@ -96,7 +96,7 @@ final class CanvasEdits
             $card['data']['fields'][$row]['ref'] = $this->ref();
         }
 
-        if (! $has) {
+        if (! $has && $engine !== null) {
             $this->parts[$part][] = $engine;
         }
 

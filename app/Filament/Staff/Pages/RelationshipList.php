@@ -85,6 +85,7 @@ class RelationshipList extends Page
             View::make('filament.staff.contract-builder.relationships')->viewData(fn (): array => [
                 'backUrl' => ContractSettingsHub::getUrl(),
                 'contracts' => app(Relationships::class)->all(),
+                'builtIn' => Relationships::builtIn(),
                 'canEdit' => self::permits(ContractParts::UPDATE_PERMISSION),
                 'hows' => [Relationships::FROM => Relationships::HOWS[Relationships::FROM], Relationships::VARY => Relationships::HOWS[Relationships::VARY]],
             ]),

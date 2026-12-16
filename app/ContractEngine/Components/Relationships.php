@@ -18,8 +18,6 @@ final class Relationships
 
     public const SET_IN = 'set_in';
 
-    public const BUILT_IN = 'built_in';
-
     public const HOWS = [self::FROM => 'takes its choices from', self::VARY => 'is different for each', self::SET_IN => 'is set in Allowance set-up'];
 
     public function __construct(private readonly ContractContext $context, private readonly ContractBoards $boards) {}
@@ -39,24 +37,13 @@ final class Relationships
     }
 
     /**
-     * The links the engine makes by itself (ComponentCatalogue::builtInLinks) for the ready-made cards this contract holds. They are read only.
+     * The links the engine makes by itself (ComponentCatalogue::builtInLinks). They are the same on every contract, so they are listed once, read only.
      *
-     * @param  list<array<string, mixed>>  $cards
-     * @return list<array<string, mixed>>
+     * @return list<array{this: string, sentence: string, that: string}>
      */
-    private function builtIn(array $cards): array
+    public static function builtIn(): array
     {
-        $rows = [];
-
-        foreach (ComponentCatalogue::builtInLinks() as $link) {
-            foreach ($cards as $card) {
-                if ($card['component'] === $link['component']) {
-                    $rows[] = ['card' => $card['id'], 'field' => 'b:'.$link['field'], 'this' => $card['name'].' › '.$link['label'], 'how' => self::BUILT_IN, 'sentence' => $link['how'], 'that' => ComponentCatalogue::label($link['to']['component'], $link['to']['field']), 'targetCard' => null, 'targetField' => null, 'builtIn' => true];
-                }
-            }
-        }
-
-        return $rows;
+        return array_map(fn (array $link): array => ['this' => ComponentCatalogue::label($link['component'], $link['field']), 'sentence' => $link['how'], 'that' => ComponentCatalogue::label($link['to']['component'], $link['to']['field'])], ComponentCatalogue::builtInLinks());
     }
 
     /**
@@ -104,6 +91,6 @@ final class Relationships
             }
         }
 
-        return ['relationships' => [...$relationships, ...$this->builtIn($cards)], 'sources' => $sources, 'targets' => $targets];
+        return ['relationships' => $relationships, 'sources' => $sources, 'targets' => $targets];
     }
 }

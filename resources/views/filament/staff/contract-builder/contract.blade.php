@@ -116,12 +116,12 @@
                     </button>
                     <span class="cb-tb" style="color:#666687;border-color:#dcdce4;background:#fff"><svg class="cb-i"><use href="#cb-component"/></svg></span>
                     <div style="flex:1;min-width:0">
-                        <div class="cb-nm" style="min-width:0"><span x-text="c.name"></span> <span class="cb-ty" style="font-weight:400;font-size:12px" x-text="'· ' + c.stage"></span></div>
+                        <div class="cb-nm" style="min-width:0;display:flex;align-items:center;gap:8px"><span class="cb-trunc" x-text="c.name" :title="c.name"></span> <span x-show="c.locked" title="Every contract needs this, so it can’t be removed. You can rename it, move it and add your own fields." style="flex:none"><x-filament::badge color="gray" size="sm" icon="heroicon-m-lock-closed">Required</x-filament::badge></span> <span class="cb-ty" style="font-weight:400;font-size:12px;flex:none" x-text="'· ' + c.stage"></span></div>
                         <div class="cb-chips"><template x-for="f in c.fields" :key="f.id"><span x-text="f.label"></span></template><em x-show="!c.fields.length">No fields yet</em></div>
                     </div>
                     <span class="cb-r">
                         <button type="button" :aria-label="'Edit ' + c.name" title="Edit" @click="openEditor(c)"><svg class="cb-i"><use href="#cb-pencil"/></svg></button>
-                        <span x-show="c.locked" title="Every contract needs this, so it can’t be removed. You can rename it, move it and add your own fields." style="display:inline-flex;align-items:center;gap:6px;padding:0 6px;color:var(--mute)"><svg class="cb-i"><use href="#cb-lock"/></svg><span style="font-size:12px;font-weight:600">Required</span></span>
+                        <span x-show="c.locked" aria-hidden="true" style="display:inline-block;width:28px;height:28px"></span>
                         <button type="button" x-show="!c.locked" :disabled="!canEdit || busy" :aria-label="'Remove ' + c.name + ' from this contract'" title="Remove from this contract" @click="removeCard(c)"><svg class="cb-i"><use href="#cb-trash"/></svg></button>
                     </span>
                 </div>

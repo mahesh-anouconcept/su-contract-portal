@@ -87,7 +87,8 @@ final class BlueprintConnections
                 throw new ContractRulesRefused("“{$name}” has lost its settings. Undo, or remove the card.");
             }
 
-            if ($definition !== null && $definition['block'] !== null && ! in_array($definition['block'], array_column($card['blocks'], 'type'), true)) {
+            // A required field group may be structure only: its values (the engine block) come later, and the publisher lists them as missing.
+            if ($definition !== null && $definition['block'] !== null && ! $definition['required'] && ! in_array($definition['block'], array_column($card['blocks'], 'type'), true)) {
                 throw new ContractRulesRefused("“{$name}” has lost its settings. Undo, or remove the card.");
             }
 
