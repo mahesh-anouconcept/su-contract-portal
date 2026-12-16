@@ -85,7 +85,7 @@ describe('who can open the page', function () {
     it('opens for staff who can see contracts, and shows the Strapi-style page', function () {
         signedIn($this->viewer);
 
-        $this->get("/admin/contract-builder/{$this->a->slug}")->assertOk()
+        $this->get("/admin/contract-builder/{$this->a->slug}?tab=structure")->assertOk()
             ->assertSee('Add a field group')->assertSee('Client and contract')->assertSee('Rename contract')
             ->assertDontSee('Contract basics')->assertDontSee('Before it can go live')->assertDontSee('Drop a field here');
     });

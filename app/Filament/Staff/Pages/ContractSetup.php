@@ -229,13 +229,6 @@ class ContractSetup extends Page
         $this->getSchema('form')?->fill($this->clientState());
     }
 
-    /** Cancels one person's held invitation. The engine checks the permission and that it is this contract's. */
-    public function cancelHeldInvitation(int $membershipId): void
-    {
-        $this->enterContract();
-        Outcome::run(fn () => app(ClientInvitations::class)->cancelHeld($this->openContract(), $membershipId, $this->staff()), 'Held invitation cancelled');
-    }
-
     /** @return list<array{type: string, key: string, data: array<string, mixed>}> */
     private function basicInfoBlocks(): array
     {

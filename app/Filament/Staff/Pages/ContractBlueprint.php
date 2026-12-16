@@ -13,9 +13,12 @@ use App\ContractEngine\Components\GoLiveChecklist;
 use App\ContractEngine\ContractParts;
 use App\ContractEngine\ContractRulesRefused;
 use App\ContractEngine\ContractVersions;
+use App\ContractEngine\SetupOverview;
 use App\Enums\ContractStatus;
 use App\Exceptions\Refusal;
 use App\Filament\Staff\Pages\Concerns\EditsContractBoard;
+use App\Filament\Staff\Pages\Concerns\EditsContractDetails;
+use App\Filament\Staff\Pages\Concerns\ManagesContractAccounts;
 use App\Filament\Staff\Pages\Concerns\PublishesContract;
 use App\Models\Audit;
 use App\Models\Contract;
@@ -23,6 +26,8 @@ use App\Models\LibraryBlock;
 use App\Support\ContractContext;
 use Filament\Pages\Page;
 use Filament\Panel;
+use Filament\Schemas\Components\EmbeddedSchema;
+use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
@@ -45,7 +50,11 @@ use Livewire\Attributes\Locked;
  */
 class ContractBlueprint extends Page
 {
-    use EditsContractBoard;
+    use EditsContractBoard, ManagesContractAccounts {
+        EditsContractBoard::enterContract insteadof ManagesContractAccounts;
+        EditsContractBoard::staff insteadof ManagesContractAccounts;
+    }
+    use EditsContractDetails;
     use PublishesContract;
 
     public const DETAILS = 'details';
@@ -60,7 +69,10 @@ class ContractBlueprint extends Page
 
     /** Which tab is open. Fixed when the page opens: a tab is a separate address. */
     #[Locked]
-    public string $tab = self::STRUCTURE;
+    public string $tab = self::DETAILS;
+
+    /** The account whose switches the People and sites tab shows (read inside this contract on every use). */
+    public int $selected = 0;
 
     /** Set by Go live when the publisher refuses: the "Actions required" panel is open. */
     public bool $requiredOpen = false;
@@ -84,6 +96,12 @@ class ContractBlueprint extends Page
     public static function canAccess(): bool
     {
         return PanelAccess::staffCan(ContractList::VIEW_PERMISSION);
+    }
+
+    /** Names and emails of people need the same permission as the People directory. */
+    public static function canSeePeople(): bool
+    {
+        return PeopleDirectory::canAccess();
     }
 
     public static function permits(string $permission): bool
@@ -112,8 +130,12 @@ class ContractBlueprint extends Page
         $this->contractId = $found->id;
         $this->enterContract();
         $this->loaded = $this->tokens();
-        $tab = (string) request()->query('tab', self::STRUCTURE);
-        $this->tab = in_array($tab, self::TABS, true) && ($tab !== self::HISTORY || self::canSeeHistory()) ? $tab : self::STRUCTURE;
+        $tab = (string) request()->query('tab', self::DETAILS);
+        $this->tab = in_array($tab, self::TABS, true) && ($tab !== self::HISTORY || self::canSeeHistory()) ? $tab : self::DETAILS;
+
+        if ($this->tab === self::DETAILS) {
+            $this->fillDetails();
+        }
     }
 
     public function hydrate(): void
@@ -259,13 +281,42 @@ class ContractBlueprint extends Page
                 'stale' => self::STALE,
                 'backUrl' => ContractList::getUrl(),
             ]),
+            ...$this->tabBody(),
         ]);
+    }
+
+    /**
+     * What sits under the tab bar for the two tabs that are filled in with Filament components (Structure and History draw their own).
+     * It is as wide as the page frame.
+     *
+     * @return list<Group>
+     */
+    private function tabBody(): array
+    {
+        $frame = ['style' => 'width:100%;max-width:1180px;margin:0 auto'];
+
+        return match ($this->tab) {
+            self::DETAILS => [Group::make([
+                View::make('filament.staff.contract-builder.details-intro')->viewData(fn (): array => [
+                    'live' => $this->contract()->status === ContractStatus::Live,
+                    'own' => $this->ownGroups(),
+                    'readOnly' => ! self::permits(ContractParts::UPDATE_PERMISSION),
+                    'structureUrl' => self::tabUrl($this->contract()->slug, self::STRUCTURE),
+                    'empty' => $this->detailEntries() === [],
+                ]),
+                EmbeddedSchema::make('form'),
+            ])->extraAttributes($frame)],
+            self::PEOPLE => [Group::make([
+                View::make('filament.staff.hub.accounts')->viewData(fn (): array => $this->accountsView() + ['held' => app(SetupOverview::class)->read()['held']]),
+            ])->extraAttributes($frame)],
+            default => [],
+        };
     }
 
     /** @return list<array{key: string, label: string, url: string}> */
     private function tabList(): array
     {
-        $labels = [self::STRUCTURE => 'Structure', self::DETAILS => 'Details', self::PEOPLE => 'People and sites', self::HISTORY => 'History'];
+        $labels = [self::DETAILS => 'Details', self::PEOPLE => 'People and sites', self::STRUCTURE => 'Structure', self::HISTORY => 'History'];
         $out = [];
 
         foreach ($labels as $key => $label) {

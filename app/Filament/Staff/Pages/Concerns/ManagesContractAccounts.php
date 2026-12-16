@@ -162,6 +162,13 @@ trait ManagesContractAccounts
             ->action(fn (array $arguments) => Outcome::run(fn () => app(AccountTree::class)->deactivate($this->account($arguments)->id, $this->staff()), 'Account deactivated'));
     }
 
+    /** Cancels one person's held invitation. The engine checks the permission and that it is this contract's. */
+    public function cancelHeldInvitation(int $membershipId): void
+    {
+        $this->enterContract();
+        Outcome::run(fn () => app(ClientInvitations::class)->cancelHeld($this->openContract(), $membershipId, $this->staff()), 'Held invitation cancelled');
+    }
+
     public function selectAccount(int $accountId): void
     {
         abort_unless(self::permits(AccountsPage::VIEW_PERMISSION), 403);

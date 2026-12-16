@@ -104,10 +104,7 @@
     </x-filament::tabs>
 
     @if ($tab === 'details' || $tab === 'people')
-        <div class="cb-soon">
-            <b>{{ $tab === 'details' ? 'Details' : 'People and sites' }} <x-filament::badge color="gray" style="display:inline-flex;vertical-align:middle">Coming later</x-filament::badge></b>
-            {{ $tab === 'details' ? 'The contract’s own values, filled in from the structure, arrive in the Fill step.' : 'Sites and the people at each site arrive in the Fill step.' }}
-        </div>
+        {{-- Drawn by the page under the tabs: the Details form and the People and sites accounts. --}}
     @elseif ($tab === 'history')
         @if ($history === [])
             <div class="cb-soon"><b>No history yet</b>Changes to this contract will be listed here.</div>
