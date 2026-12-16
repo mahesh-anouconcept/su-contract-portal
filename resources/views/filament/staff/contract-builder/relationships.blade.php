@@ -19,7 +19,6 @@
         <div class="cb-top" style="margin-bottom:10px">
             <h1>Relationships</h1>
             <div class="acts">
-                <button type="button" class="cb-btn" disabled title="Coming later" aria-label="Diagram (coming later)">Diagram <x-filament::badge color="gray" size="sm">Coming later</x-filament::badge></button>
                 <button type="button" class="cb-btn s" :disabled="!canEdit" @click="open(null)">+ New relationship</button>
             </div>
         </div>
