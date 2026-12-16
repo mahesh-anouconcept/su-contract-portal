@@ -211,6 +211,76 @@ describe('save back', function () {
     });
 });
 
+describe('answers in the library', function () {
+    it('resolves an answer by name to the keys of a card already on this contract', function () {
+        $sites = addBlueprintBlock('delivery', 'Sites', [bpList('Site name', ['North'])], $this->by);
+        $library = libraryBlock($this->by, [
+            ['label' => 'Works at', 'type' => 'choice', 'required' => false, 'filled_by' => 'orderer', 'shows_on' => [], 'choices' => [], 'from' => ['component' => 'sites', 'field' => 'SITE NAME']],
+            ['label' => 'Budget', 'type' => 'number', 'required' => false, 'filled_by' => 'orderer', 'shows_on' => [], 'choices' => [], 'vary_by' => ['component' => 'Sites', 'field' => 'Site name']],
+        ]);
+
+        $block = collect(copyIn($library, ContractPartName::Invoices, $this->by)->blocks)->last();
+
+        expect($block['data']['fields'][0]['from'])->toBe(['block' => $sites['key'], 'field' => $sites['data']['fields'][0]['key']])
+            ->and($block['data']['fields'][1]['vary_by'])->toBe(['block' => $sites['key'], 'field' => $sites['data']['fields'][0]['key']]);
+    });
+
+    it('falls back to typed choices and the same for everyone when the card is not on this contract', function () {
+        $library = libraryBlock($this->by, [
+            ['label' => 'Works at', 'type' => 'choice', 'required' => false, 'filled_by' => 'orderer', 'shows_on' => [], 'choices' => [], 'from' => ['component' => 'Sites', 'field' => 'Site name']],
+            ['label' => 'Budget', 'type' => 'number', 'required' => false, 'filled_by' => 'orderer', 'shows_on' => [], 'choices' => [], 'vary_by' => ['component' => 'Sites', 'field' => 'Site name']],
+        ]);
+
+        $block = collect(copyIn($library, ContractPartName::Invoices, $this->by)->blocks)->last();
+
+        expect($block['data']['fields'][0])->not->toHaveKey('from')->and($block['data']['fields'][1])->not->toHaveKey('vary_by');
+    });
+
+    it('never resolves a name to a card of another contract', function () {
+        app(ContractContext::class)->run($this->b, fn () => addBlueprintBlock('delivery', 'Sites', [bpList('Site name')], builderStaff()));
+        $library = libraryBlock($this->by, [['label' => 'Works at', 'type' => 'choice', 'required' => false, 'filled_by' => 'orderer', 'shows_on' => [], 'choices' => [], 'from' => ['component' => 'Sites', 'field' => 'Site name']]]);
+
+        $block = collect(copyIn($library, ContractPartName::Invoices, $this->by)->blocks)->last();
+
+        expect($block['data']['fields'][0])->not->toHaveKey('from');
+    });
+
+    it('does not let a library field smuggle in a built-in field or a component', function () {
+        $library = libraryBlock($this->by, [['label' => 'Items', 'type' => 'number', 'required' => false, 'filled_by' => 'orderer', 'shows_on' => [], 'choices' => [], 'engine' => 'items_per_year']]);
+
+        $block = collect(copyIn($library, ContractPartName::Invoices, $this->by)->blocks)->last();
+
+        expect($block['data']['fields'][0])->not->toHaveKey('engine')->and($block['data'])->not->toHaveKey('component');
+    });
+
+    it('saves a ready-made card back with only the fields added to it, remembers its component, and keeps built-in fields out', function () {
+        $card = addComponent('staff_details', $this->by);
+        $stored = $card;
+        $stored['data']['fields'][] = bpField('Badge number');
+        saveBlueprintPart('people_accounts', collect(ContractPart::query()->where('part', 'people_accounts')->sole()->blocks)->map(fn (array $block): array => $block['key'] === $card['key'] ? $stored : $block)->all(), $this->by);
+
+        $version = asStaff($this->librarian, fn () => $this->library->saveBack(ContractPartName::PeopleAccounts, $card['key'], $this->librarian));
+
+        expect(array_column($version->fresh()->fields, 'label'))->toBe(['Badge number'])
+            ->and($version->block->component)->toBe('staff_details')
+            ->and(json_encode($version->fresh()->fields))->not->toContain('engine')->not->toContain('own');
+
+        // A new version of that library row must come from the same component.
+        $other = addBlueprintBlock('invoices', 'Plain', null, $this->by);
+        expect(fn () => asStaff($this->librarian, fn () => $this->library->saveBack(ContractPartName::Invoices, $other['key'], $this->librarian, $version->block)))->toThrow(ContractRulesRefused::class, 'different component');
+    });
+
+    it('stores an answer by name and never by key when a card is saved back', function () {
+        $sites = addBlueprintBlock('delivery', 'Sites', [bpList('Site name', ['Secret site'])], $this->by);
+        $block = addBlueprintBlock('invoices', 'Person', [bpVary('Budget', $sites['key'], $sites['data']['fields'][0]['key'])], $this->librarian);
+
+        $version = asStaff($this->librarian, fn () => $this->library->saveBack(ContractPartName::Invoices, $block['key'], $this->librarian));
+
+        expect($version->fresh()->fields[0]['vary_by'])->toEqual(['component' => 'Sites', 'field' => 'Site name'])
+            ->and(json_encode($version->fresh()->fields))->not->toContain($sites['key'])->not->toContain('Secret site');
+    });
+});
+
 describe('library tables', function () {
     it('refuses to change or delete a version, in the model and at the database', function (string $statement) {
         $library = libraryBlock($this->by);

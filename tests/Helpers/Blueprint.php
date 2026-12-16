@@ -1,5 +1,6 @@
 <?php
 
+use App\ContractEngine\Components\ComponentCatalogue;
 use App\ContractEngine\ContractParts;
 use App\Enums\ContractPartName;
 use App\Models\ContractPart;
@@ -82,4 +83,62 @@ function addBlueprintBlock(string $part, string $name, ?array $fields, Staff $by
     $saved = saveBlueprintPart($part, [...$stored, bpBlock($name, $fields)], $by);
 
     return collect($saved->blocks)->last();
+}
+
+/**
+ * Places a ready-made card on the canvas the way the canvas does: the card, and its engine block when the part has none yet.
+ * Returns the card as stored.
+ *
+ * @return array{type: string, key: string, data: array<string, mixed>}
+ */
+function addComponent(string $component, Staff $by): array
+{
+    $definition = ComponentCatalogue::find($component);
+    $part = $definition['part']->value;
+    $stored = ContractPart::query()->where('part', $part)->first()?->blocks ?? [];
+    $engine = ComponentCatalogue::engineBlock($component);
+    $hasEngine = $engine === null || collect($stored)->contains(fn (array $block): bool => $block['type'] === $engine['type']);
+    $saved = saveBlueprintPart($part, [...$stored, ...($hasEngine ? [] : [$engine]), ComponentCatalogue::card($component)], $by);
+
+    return collect($saved->blocks)->last();
+}
+
+/**
+ * A field of a stored card, found by its label.
+ *
+ * @param  array<string, mixed>  $card
+ * @return array<string, mixed>
+ */
+function cardField(array $card, string $label): array
+{
+    return collect($card['data']['fields'])->firstWhere('label', $label);
+}
+
+/**
+ * The stored card, as stored now.
+ *
+ * @return array{type: string, key: string, data: array<string, mixed>}
+ */
+function storedCard(string $part, string $key): array
+{
+    return collect(ContractPart::query()->where('part', $part)->sole()->blocks)->firstWhere('key', $key);
+}
+
+/**
+ * Saves several parts and the layout in one call, as the canvas does. Each part's token is the one the screen loaded: now, unless given.
+ *
+ * @param  array<string, mixed>  $blocksByPart  part name => blocks
+ * @param  array<mixed>  $layout
+ * @param  array<string, string>  $tokens  part name => a token to send instead (a stale one)
+ * @return array<string, ContractPart>
+ */
+function saveManyParts(array $blocksByPart, array $layout, Staff $by, array $tokens = []): array
+{
+    $changes = [];
+
+    foreach ($blocksByPart as $part => $blocks) {
+        $changes[$part] = [$blocks, $tokens[$part] ?? app(ContractParts::class)->token(ContractPartName::from($part))];
+    }
+
+    return asStaff($by, fn () => app(ContractParts::class)->saveMany($changes, $layout, $by));
 }
