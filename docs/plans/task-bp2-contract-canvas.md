@@ -451,7 +451,7 @@ Guided, storing derived cards, Like another contract, and an Undo that spans par
   - **Embroidery:** a disabled "Coming later" palette item. **Freight** stays inside Delivery with the two publishable choices. The charged choices are disabled.
   - **Money allowances:** a placeholder is acceptable in BP2. The Money field is reserved in the catalogue. The separate task "Money allowances (ledger and payer split)" is added to `TASKS.md`, before BP3 Fill completes (lead's OK for that row).
 - **16/12/2026, Opus review 2: CHANGES NEEDED.** Fixes 3 and 6 of review 1 were confirmed, and no new security hole was found. Its three fixes are applied:
-  1. **Temporary `tmp:<n>` references** let one `saveMany()` name new cards and fields in `from`, `vary_by` and the layout. They are remapped to the minted keys under the lock, before anything is written. A reference that is undefined or defined twice is refused. A layout write with an unknown key is refused, not dropped (3.4, 6a).
+  1. **Temporary `tmp:<n>` references** let one `saveMany()` name new cards and fields in `from`, `vary_by` and the layout. They are remapped to the minted keys under the lock, before anything is written. A reference that is undefined or defined twice is refused. A layout write with an unknown key is refused, not dropped (3.4, 6a). The `ref` is stripped before `normalise()`, so `claim()` never sees it as a key. Third review (Sonnet, 16/12/2026): APPROVE.
   2. **Derived cards:**
      - The Allowance `vary_by` is copied from the live rules when they use one dimension.
      - With two or more dimensions, it is stored as `{set_in: "allowance_setup"}`.
