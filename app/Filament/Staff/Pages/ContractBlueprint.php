@@ -318,6 +318,7 @@ class ContractBlueprint extends Page
 
         return [
             'open' => $selection !== null,
+            'notice' => $this->notice,
             'name' => $selection === null ? '' : ($selection['definition'] instanceof BlueprintBlock ? (string) ($selection['stored']['data']['name'] ?? 'New block') : $selection['definition']->label()),
             'description' => $selection === null || $selection['definition'] instanceof BlueprintBlock ? '' : $selection['definition']->description(),
             'ready' => $selection !== null && ! $selection['definition'] instanceof BlueprintBlock,
@@ -622,6 +623,7 @@ class ContractBlueprint extends Page
     public function closeEditor(): void
     {
         $this->selPart = $this->selKey = $this->selType = null;
+        $this->notice = '';
         $this->openEditor();
     }
 
@@ -717,6 +719,12 @@ class ContractBlueprint extends Page
 
         $data = $definition instanceof BlueprintBlock ? self::dataOf($state, $selection['stored']['data'] ?? []) : self::relist((array) ($state['settings'] ?? []));
         $key = $selection['stored']['key'] ?? null;
+
+        // Nothing changed (a blur after a refused change, for example): keep the notice, save nothing.
+        if ($definition instanceof BlueprintBlock && $selection['stored'] !== null && $data == self::dataOf(self::stateOf($selection['stored']['data']), $selection['stored']['data'])) {
+            return;
+        }
+
         $entry = ['type' => $definition->type(), 'key' => $key, 'data' => $data];
 
         $saved = $this->write($name, fn (array $blocks): array => $key === null

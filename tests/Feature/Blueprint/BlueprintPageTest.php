@@ -11,6 +11,7 @@ use App\Models\ContractPart;
 use App\Models\LibraryBlock;
 use App\Models\LibraryBlockVersion;
 use App\Support\ContractContext;
+use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Builder;
 use Illuminate\Support\Str;
@@ -338,6 +339,25 @@ describe('what the page shows', function () {
             ->and(storedBlocks('delivery')[0]['data']['fields'])->toHaveCount(1)
             ->and(collect((array) $page->get('data.fields'))->pluck('data.label')->values()->all())->toBe(['Site code']);
         $page->assertSee('Billing');
+    });
+
+    it('shows the refusal when a linked field is deleted with the field row’s Delete action', function () {
+        $target = addBlueprintBlock('delivery', 'Site', [bpField('Site code')], $this->editor);
+        saveBlueprintPart('payments', [bpBlock('Billing', [bpRelation('Site', $target['key'], $target['data']['fields'][0]['key'])])], $this->editor);
+        signedIn($this->editor);
+        $page = blueprintPage($this->a)->call('select', 'delivery', $target['key']);
+        $item = array_key_first((array) $page->get('data.fields'));
+
+        $page->callAction(TestAction::make('delete')->schemaComponent('fields')->arguments(['item' => $item]))
+            ->assertNotified('Not saved')
+            ->assertSee('Billing');
+
+        expect($page->get('notice'))->toContain('“Site” in “Billing”')->and(storedBlocks('delivery')[0]['data']['fields'])->toHaveCount(1);
+
+        // The blur that follows the dialog saves nothing and does not wipe the message; the editor shows it too.
+        $page->call('saveEditor');
+        expect($page->get('notice'))->toContain('“Site” in “Billing”');
+        $page->assertSeeHtml('data-test="editor-notice"');
     });
 
     it('names new blocks New block, New block 2, New block 3', function () {
