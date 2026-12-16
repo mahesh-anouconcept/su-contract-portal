@@ -384,6 +384,7 @@ class ContractBlueprint extends Page
                 ->reorderableWithButtons()
                 ->reorderableWithDragAndDrop(false)
                 ->maxItems(BlockRegistry::MAX_FIELDS_PER_PART)
+                ->partiallyRenderAfterActionsCalled(false)
                 ->addActionLabel('+ Add another field')
                 ->extraAttributes(['class' => '[&_.fi-fo-builder-item-content]:hidden'])
                 ->addAction(fn (Action $action): Action => $action->modalHeading(fn (array $arguments): string => 'Add '.(['text' => 'a text', 'choice' => 'a pick list', 'number' => 'a number', 'money' => 'a money', 'date' => 'a date', 'yes_no' => 'a yes or no', 'relation' => 'a relation'][$arguments['block'] ?? ''] ?? 'a').' field'))

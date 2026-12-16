@@ -177,11 +177,19 @@ final class BlockRegistry
             $definition = $this->forPart($part)[$block['type']] ?? null;
 
             if ($definition !== null && ! $definition->isComplete($block['data'])) {
-                $missing[] = "Finish the “{$definition->label()}” block.";
+                $missing[] = 'Finish the “'.self::nameOf($definition, $block['data']).'” block.';
             }
         }
 
         return $missing;
+    }
+
+    /** A blueprint block is named by its own name in every message, never by its type. */
+    private static function nameOf(Block $block, mixed $data): string
+    {
+        $name = $block instanceof BlueprintBlock && is_array($data) && is_string($data['name'] ?? null) ? trim($data['name']) : '';
+
+        return $name !== '' ? $name : $block->label();
     }
 
     /**
@@ -193,7 +201,7 @@ final class BlockRegistry
         try {
             return $block->validate($data);
         } catch (ValidationException $invalid) {
-            $messages = array_map(fn (string $message): string => "{$block->label()}: {$message}", array_merge(...array_values($invalid->errors())));
+            $messages = array_map(fn (string $message): string => self::nameOf($block, $data).": {$message}", array_merge(...array_values($invalid->errors())));
 
             throw ValidationException::withMessages(["blocks.{$index}" => $messages]);
         }

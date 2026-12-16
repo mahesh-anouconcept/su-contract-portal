@@ -19,10 +19,11 @@ final class BlueprintRelations
 {
     /**
      * @param  array<string, Blocks>  $parts  part name => the part's blocks
+     * @param  array<string, Blocks>  $before  the parts as stored before this change, so a removed field can be named
      *
      * @throws ContractRulesRefused
      */
-    public static function check(array $parts): void
+    public static function check(array $parts, array $before = []): void
     {
         $known = [];
         $links = [];
@@ -46,6 +47,22 @@ final class BlueprintRelations
         $gone = array_filter($links, fn (array $link): bool => ! in_array($link['relation']['field'], $known[$link['relation']['block']] ?? [], true));
 
         if ($gone !== []) {
+            $labels = [];
+
+            foreach ($before as $blocks) {
+                foreach ($blocks as $block) {
+                    foreach ($block['type'] === BlueprintBlock::TYPE ? $block['data']['fields'] : [] as $field) {
+                        $labels[$block['key'].'|'.$field['key']] = (string) $field['label'];
+                    }
+                }
+            }
+
+            $named = array_filter($gone, fn (array $link): bool => isset($labels[$link['relation']['block'].'|'.$link['relation']['field']]));
+
+            if ($named !== []) {
+                throw new ContractRulesRefused(implode(' ', array_map(fn (array $link): string => "“{$labels[$link['relation']['block'].'|'.$link['relation']['field']]}” is used by “{$link['block']}”. Remove that link first.", $named)));
+            }
+
             $users = implode(', ', array_map(fn (array $link): string => "“{$link['label']}” in “{$link['block']}”", $gone));
 
             throw new ContractRulesRefused("A link points at a block or field that isn’t in this contract: {$users}. Remove or change the link first.");

@@ -146,7 +146,7 @@ describe('copy on add', function () {
         $library = libraryBlock($this->by, [['label' => 'Level', 'type' => 'choice', 'required' => false, 'filled_by' => 'orderer', 'shows_on' => [], 'choices' => []]]);
         $part = copyIn($library, ContractPartName::Invoices, $this->by);
 
-        expect(app(BlockRegistry::class)->missing(ContractPartName::Invoices, $part->blocks))->toContain('Finish the “Blueprint block” block.');
+        expect(app(BlockRegistry::class)->missing(ContractPartName::Invoices, $part->blocks))->toContain('Finish the “Cost centre” block.');
     });
 
     it('leaves a contract unchanged when the library block is edited afterwards', function () {

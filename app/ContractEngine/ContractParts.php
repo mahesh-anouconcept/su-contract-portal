@@ -90,6 +90,10 @@ final class ContractParts
                 $blocks = $this->keepStoredBlueprint($blocks, $part->blocks ?? []);
             }
 
+            // Relations first: removing a linked field is reported as that, not as an incomplete part. The tidy copy is only for the check.
+            $stored = array_map(fn (ContractPart $saved): array => $saved->blocks, $this->all());
+            BlueprintRelations::check([...$stored, $name->value => app(BlockRegistry::class)->normalise($name, $blocks, $part->blocks ?? [])], $stored);
+
             $part ??= new ContractPart;
             $part->forceFill(['part' => $name, 'blocks' => $blocks])->save();
             BlueprintRelations::check(array_map(fn (ContractPart $saved): array => $saved->blocks, $this->all()));

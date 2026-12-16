@@ -154,10 +154,10 @@ describe('the block and its fields', function () {
         $registry = app(BlockRegistry::class);
         $saved = saveBlueprintPart('invoices', [bpBlock('Empty', [])], $this->by);
 
-        expect($registry->missing($part, $saved->blocks))->toContain('Finish the “Blueprint block” block.');
+        expect($registry->missing($part, $saved->blocks))->toContain('Finish the “Empty” block.');
 
         $pick = saveBlueprintPart('invoices', [bpBlock('Pick', [bpField('Level', 'choice')])], $this->by);
-        expect($registry->missing($part, $pick->blocks))->toContain('Finish the “Blueprint block” block.');
+        expect($registry->missing($part, $pick->blocks))->toContain('Finish the “Pick” block.');
 
         $ok = saveBlueprintPart('invoices', [bpBlock('Pick', [bpField('Level', 'choice', ['choices' => ['A']])])], $this->by);
         expect($registry->missing($part, $ok->blocks))->toBe(['Add the “Invoice schedule and recipient” block.']);
@@ -314,8 +314,8 @@ describe('relations', function () {
         $withoutField = $this->target;
         $withoutField['data']['fields'] = [bpField('Other')];
 
-        expect($withoutBlock)->toThrow(ContractRulesRefused::class, '“Works at” in “Person”')
-            ->and(fn () => saveBlueprintPart('invoices', [$withoutField], $this->by))->toThrow(ContractRulesRefused::class, '“Works at” in “Person”')
+        expect($withoutBlock)->toThrow(ContractRulesRefused::class, 'is used by “Person”')
+            ->and(fn () => saveBlueprintPart('invoices', [$withoutField], $this->by))->toThrow(ContractRulesRefused::class, 'is used by “Person”')
             ->and(ContractPart::query()->where('part', 'invoices')->sole()->blocks)->toHaveCount(1);
     });
 

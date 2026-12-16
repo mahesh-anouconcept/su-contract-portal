@@ -335,7 +335,7 @@ describe('what the page shows', function () {
             ->set('data.fields', [(string) Str::uuid() => ['type' => 'text', 'data' => ['key' => null, 'label' => 'Other', 'required' => false, 'filled_by' => 'orderer', 'shows_on' => ['order_form']]]]);
 
         // Changing the field list saves it (the Builder's own update), and the refusal says why.
-        expect($page->get('notice'))->toContain('“Site” in “Billing”')
+        expect($page->get('notice'))->toContain('“Site code” is used by “Billing”')
             ->and(storedBlocks('delivery')[0]['data']['fields'])->toHaveCount(1)
             ->and(collect((array) $page->get('data.fields'))->pluck('data.label')->values()->all())->toBe(['Site code']);
         $page->assertSee('Billing');
@@ -352,12 +352,37 @@ describe('what the page shows', function () {
             ->assertNotified('Not saved')
             ->assertSee('Billing');
 
-        expect($page->get('notice'))->toContain('“Site” in “Billing”')->and(storedBlocks('delivery')[0]['data']['fields'])->toHaveCount(1);
+        expect($page->get('notice'))->toContain('“Site code” is used by “Billing”')->and(storedBlocks('delivery')[0]['data']['fields'])->toHaveCount(1);
 
         // The blur that follows the dialog saves nothing and does not wipe the message; the editor shows it too.
         $page->call('saveEditor');
-        expect($page->get('notice'))->toContain('“Site” in “Billing”');
+        expect($page->get('notice'))->toContain('“Site code” is used by “Billing”');
         $page->assertSeeHtml('data-test="editor-notice"');
+    });
+
+    it('on a live contract, says which block uses a deleted linked field, with the block’s own names', function (bool $twoFields) {
+        publishContractVersion();
+        expect($this->a->fresh()->status)->toBe(ContractStatus::Live);
+        $target = addBlueprintBlock('invoices', 'Cost centres', [bpField('Cost centre'), ...($twoFields ? [bpField('Region')] : [])], $this->editor);
+        $before = storedBlocks('payments');
+        saveBlueprintPart('payments', [...$before, bpBlock('New block', [bpRelation('Centre', $target['key'], $target['data']['fields'][0]['key'])])], $this->editor);
+        signedIn($this->editor);
+        $page = blueprintPage($this->a)->call('select', 'invoices', $target['key']);
+        $item = array_key_first((array) $page->get('data.fields'));
+
+        $page->callAction(TestAction::make('delete')->schemaComponent('fields')->arguments(['item' => $item]))->assertNotified('Not saved');
+
+        expect($page->get('notice'))->toBe('Not saved: “Cost centre” is used by “New block”. Remove that link first.')
+            ->and($page->get('notice'))->not->toContain('Blueprint block')
+            ->and(storedBlocks('invoices'))->toHaveCount(count(storedBlocks('invoices')))
+            ->and(collect(storedBlocks('invoices'))->firstWhere('key', $target['key'])['data']['fields'])->toHaveCount($twoFields ? 2 : 1);
+        $page->assertSeeHtml('data-test="editor-notice"');
+    })->with(['the only field' => [false], 'one of two fields' => [true]]);
+
+    it('names an unfinished blueprint block by its own name', function () {
+        $missing = app(BlockRegistry::class)->missing(ContractPartName::Invoices, [bpBlock('Cost centres', [])]);
+
+        expect(implode(' ', $missing))->toContain('“Cost centres”')->not->toContain('Blueprint block');
     });
 
     it('names new blocks New block, New block 2, New block 3', function () {
