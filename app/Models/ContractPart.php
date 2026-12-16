@@ -47,10 +47,12 @@ class ContractPart extends Model implements AuditableContract, ContractOwned
             $status = $status === null ? null : ContractStatus::from($status instanceof ContractStatus ? $status->value : (string) $status);
 
             if (in_array($status, [ContractStatus::Live, ContractStatus::Ending, ContractStatus::Suspended], true)) {
-                $missing = app(BlockRegistry::class)->missing($part->part, $part->blocks);
+                $registry = app(BlockRegistry::class);
+                $before = $part->exists ? $registry->missing($part->part, (array) $part->getOriginal('blocks')) : [$part->part->emptyReason()];
+                $added = self::newReasons($registry->missing($part->part, $part->blocks), $before);
 
-                if ($missing !== []) {
-                    throw new ContractRulesRefused("A live contract keeps every part complete. {$part->part->label()}: {$missing[0]}");
+                if ($added !== []) {
+                    throw new ContractRulesRefused("A live contract keeps every part complete. {$part->part->label()}: {$added[0]}");
                 }
             }
         });
@@ -63,6 +65,32 @@ class ContractPart extends Model implements AuditableContract, ContractOwned
 
         static::saved($forget);
         static::deleted($forget);
+    }
+
+    /**
+     * The reasons in $now that $before does not already hold, counted as a multiset: a save is refused only for
+     * something it newly breaks, so an already incomplete part can still take an unrelated change. This is a
+     * convenience for the editor; publishing re-checks everything and is the real gate.
+     *
+     * @param  list<string>  $now
+     * @param  list<string>  $before
+     * @return list<string>
+     */
+    private static function newReasons(array $now, array $before): array
+    {
+        $added = [];
+
+        foreach ($now as $reason) {
+            $at = array_search($reason, $before, true);
+
+            if ($at === false) {
+                $added[] = $reason;
+            } else {
+                unset($before[$at]);
+            }
+        }
+
+        return $added;
     }
 
     /** @return array<string, string> */

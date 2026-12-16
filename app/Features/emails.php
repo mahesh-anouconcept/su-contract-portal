@@ -9,7 +9,7 @@ return [
         'pages' => [
             // Task 17: checks View:ContractEmailsPage itself (canAccess). It is deliberately not excluded
             // from Shield, so Shield generates that permission.
-            ContractEmailsPage::class => ['routes' => ['pages.contract-emails'], 'shield_exclude' => false],
+            ContractEmailsPage::class => ['routes' => ['pages.contract-emails', 'pages.old.contract-emails'], 'shield_exclude' => false],
         ],
     ],
     'client' => [

@@ -3,7 +3,8 @@
 use App\Auth\ClientInvitations;
 use App\Auth\Notifications\ClientInvited;
 use App\ContractEngine\ContractVersions;
-use App\Filament\Staff\Pages\ContractList;
+use App\Enums\ContractStatus;
+use App\Filament\Staff\Pages\ContractEditor;
 use App\Filament\Staff\Pages\ContractSetup;
 use App\Models\Account;
 use App\Models\Audit;
@@ -47,8 +48,9 @@ describe('access', function () {
     it('opens for staff who may see contracts and shows the six steps', function () {
         signedIn(staffWith(SETUP_STAFF));
 
-        $this->get("/admin/contracts/{$this->a->slug}/setup")->assertOk()->assertSee('Set up Alpha Schools')->assertSee('Not live yet. Nothing is sent to anyone until you publish.');
-        setupPage($this->a)->assertSee('Client')->assertSee('People')->assertSee('Catalogue')->assertSee('Rules')->assertSee('Branding')->assertSee('Publish')
+        // The address opens the editor's Client group; the old screen is still reachable through Livewire until it is removed.
+        $this->get("/admin/contracts/{$this->a->slug}/setup")->assertStatus(302)->assertRedirect("/admin/contracts/{$this->a->slug}/edit?group=client");
+        setupPage($this->a)->assertSee('Set up Alpha Schools')->assertSee('Not live yet. Nothing is sent to anyone until you publish.')->assertSee('Client')->assertSee('People')->assertSee('Catalogue')->assertSee('Rules')->assertSee('Branding')->assertSee('Publish')
             ->assertSee('What’s left before you can publish');
     });
 
@@ -61,7 +63,7 @@ describe('access', function () {
     it('is a 404, by slug and by id, for a contract the staff member may not see', function () {
         signedIn(limitedStaff(SETUP_STAFF, [$this->a]));
 
-        $this->get("/admin/contracts/{$this->a->slug}/setup")->assertOk();
+        $this->get("/admin/contracts/{$this->a->slug}/setup")->assertStatus(302);
         $this->get("/admin/contracts/{$this->b->slug}/setup")->assertNotFound();
         $this->get("/admin/contracts/{$this->a->id}/setup")->assertNotFound();
         $this->get('/admin/contracts/999999/setup')->assertNotFound();
@@ -80,7 +82,7 @@ describe('access', function () {
     it('is where a new contract leads', function () {
         signedIn(staffWith([...SETUP_STAFF, 'Create:Contract']));
 
-        Livewire::test(ContractList::class)->callAction('create', ['name' => 'Fresh Co'])->assertRedirect(ContractSetup::getUrl(['contract' => Contract::query()->where('name', 'Fresh Co')->value('slug')]));
+        newContract('Fresh Co', 'Fresh Co Pty Ltd')->assertRedirect(ContractEditor::getUrl(['contract' => Contract::query()->where('name', 'Fresh Co')->value('slug'), 'group' => 'client']));
     });
 });
 
@@ -124,6 +126,7 @@ describe('the People step holds invitations until publish', function () {
 describe('the account menus', function () {
     it('lets allowed staff rename and add under an account from its menu, and pre-fills the invite for that account', function () {
         signedIn(staffWith(SETUP_STAFF));
+        inContract($this->a, fn () => setLimits(['levels' => 5]));
 
         setupPage($this->a, 'people')->assertSee('More for East')
             ->callAction(TestAction::make('renameAccount')->arguments(['account' => $this->eastA->id]), ['name' => 'East campus'])->assertNotified('Account renamed')
@@ -153,6 +156,7 @@ describe('the account menus', function () {
 describe('the Client step', function () {
     it('saves the client name and dates through the contract parts, audited', function () {
         signedIn(staffWith(SETUP_STAFF));
+        $this->a->forceFill(['status' => ContractStatus::Draft])->save(); // a live contract keeps its contact (CB1), and the guided set-up is for drafts
 
         setupPage($this->a, 'client')->fillForm(['client_name' => 'Alpha Schools Ltd', 'ends_on' => null])->call('saveClient')->assertNotified('Client saved');
 

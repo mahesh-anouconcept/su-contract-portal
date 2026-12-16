@@ -59,12 +59,12 @@ describe('next invoice', function () {
 });
 
 describe('the Preview portal button', function () {
-    it('shows for staff who may open the hub when the contract has an entry key, and not without one', function () {
+    it('always shows for staff who may open the hub, and opens the Branding tab when the contract has no entry key', function () {
         $w = invoiceWorld(14);
         signedIn(staffWith(['ViewAny:Contract']));
         $w['contract']->forceFill(['entry_key' => null])->save();
 
-        hubOf($w['contract'])->assertDontSee('Preview portal');
+        hubOf($w['contract'])->assertSee('Preview portal')->assertSee('tab=branding', false);
 
         $w['contract']->forceFill(['entry_key' => str_repeat('k', 24)])->save();
 

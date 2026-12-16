@@ -76,6 +76,35 @@ abstract class Block
     }
 
     /**
+     * What is missing for the contract to go live, by data key: key => plain reason. Empty when
+     * nothing is missing. Fields that may be empty in a draft but are needed to publish go here.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, string>
+     */
+    public function incompleteFields(array $data): array
+    {
+        return [];
+    }
+
+    /**
+     * One plain reason for each thing missing before the contract can go live.
+     *
+     * @param  array<string, mixed>  $data
+     * @return list<string>
+     */
+    final public function incomplete(array $data): array
+    {
+        $fields = array_values($this->incompleteFields($data));
+
+        if ($fields !== []) {
+            return $fields;
+        }
+
+        return $this->isComplete($data) ? [] : ["Finish the “{$this->label()}” block."];
+    }
+
+    /**
      * Top-level lists whose rows each carry a stable `key` (a ULID the server gives them).
      *
      * @return list<string>

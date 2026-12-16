@@ -2,6 +2,7 @@
 
 namespace App\Emails;
 
+use App\ContractEngine\ClientIdentity;
 use App\Models\Contract;
 
 /**
@@ -23,7 +24,7 @@ final readonly class EmailBrand
             (string) config('emails.brand.name'),
             asset((string) config('emails.brand.logo')),
             (string) config('emails.brand.colour'),
-            $contract?->name,
+            $contract === null ? null : app(ClientIdentity::class)->legalName($contract),
         );
     }
 }

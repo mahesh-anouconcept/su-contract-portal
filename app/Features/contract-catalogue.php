@@ -7,7 +7,7 @@ return [
     'staff' => [
         'pages' => [
             // Checked by its own registry permissions (action-only below).
-            ContractCatalogue::class => ['routes' => ['pages.contract-catalogue'], 'shield_exclude' => true],
+            ContractCatalogue::class => ['routes' => ['pages.contract-catalogue', 'pages.old.contract-catalogue'], 'shield_exclude' => true],
         ],
     ],
     'permissions' => [

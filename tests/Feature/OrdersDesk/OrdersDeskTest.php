@@ -80,8 +80,11 @@ describe('what the desk lists', function () {
         Livewire::test(OrdersDesk::class)->assertCanSeeTableRecords([deskRecord($this->orderA)])->assertCanNotSeeTableRecords([deskRecord($this->orderB)])
             ->assertDontSee($this->b->name);
 
-        $this->get("/admin/order-desk/order?order={$this->orderA}")->assertOk();
+        $this->get("/admin/contracts/{$this->a->slug}/orders/{$this->orderA}")->assertOk();
+        $this->get("/admin/contracts/{$this->b->slug}/orders/{$this->orderB}")->assertNotFound();
+        $this->get("/admin/contracts/{$this->a->slug}/orders/{$this->orderB}")->assertNotFound();
         $this->get("/admin/order-desk/order?order={$this->orderB}")->assertNotFound();
+        $this->get("/admin/contracts/{$this->a->slug}/orders/999999")->assertNotFound();
         $this->get('/admin/order-desk/order?order=999999')->assertNotFound();
         $this->get('/admin/order-desk/order')->assertNotFound();
     });
@@ -91,6 +94,7 @@ describe('what the desk lists', function () {
 
         Livewire::test(OrdersDesk::class)->assertCanNotSeeTableRecords([deskRecord($this->orderA), deskRecord($this->orderB)])->assertSee('No orders to show');
         $this->get("/admin/order-desk/order?order={$this->orderA}")->assertNotFound();
+        $this->get("/admin/contracts/{$this->a->slug}/orders/{$this->orderA}")->assertNotFound();
     });
 
     it('does not let a contract filter, search or crafted filter value reach another contract', function () {
@@ -161,7 +165,7 @@ describe('the order page', function () {
     it('shows the order inside its own contract, with people, lines, who pays and the history', function () {
         signedIn(superAdmin());
 
-        $this->get("/admin/order-desk/order?order={$this->orderB}")->assertOk()
+        $this->get("/admin/contracts/{$this->b->slug}/orders/{$this->orderB}")->assertOk()
             ->assertSee($this->b->name)->assertSee($this->w['b']['eastUser']->user->name)->assertSee('Paid by card')->assertSee('Billing cycle');
         expect(app(ContractContext::class)->id())->toBe($this->b->id);
     });

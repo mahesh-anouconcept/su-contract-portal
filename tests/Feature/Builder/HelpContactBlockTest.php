@@ -20,8 +20,8 @@ beforeEach(function () {
 
 it('keeps a clean contact and fills the unused keys with null', function () {
     expect($this->block->validate(['email' => ' help@acme.example ', 'phone' => '1300 123 456', 'hours' => '', 'note' => 'Ask for Jo.']))
-        ->toBe(['email' => 'help@acme.example', 'phone' => '1300 123 456', 'hours' => null, 'note' => 'Ask for Jo.'])
-        ->and($this->block->validate(['phone' => '(02) 9000 1234']))->toBe(['email' => null, 'phone' => '(02) 9000 1234', 'hours' => null, 'note' => null]);
+        ->toBe(['email' => 'help@acme.example', 'phone' => '1300 123 456', 'hours' => null, 'note' => 'Ask for Jo.', 'use_business_details' => false])
+        ->and($this->block->validate(['phone' => '(02) 9000 1234']))->toBe(['email' => null, 'phone' => '(02) 9000 1234', 'hours' => null, 'note' => null, 'use_business_details' => false]);
 });
 
 it('refuses a contact that is not real, or that has no way to reach anyone', function () {
@@ -38,12 +38,12 @@ it('is optional: a contract publishes without it, and with it the shop reads it 
     expect(ContractSnapshot::helpContact($without->snapshot))->toBeNull();
 
     $parts = ['basic_info' => [
-        ['type' => 'client_details', 'data' => ['client_name' => 'Harbour Hotels']],
+        ['type' => 'client_details', 'data' => clientDetails('Harbour Hotels')],
         ['type' => 'contract_dates', 'data' => ['ends_on' => null]],
         ['type' => 'help_contact', 'data' => ['email' => 'help@acme.example', 'phone' => '', 'hours' => 'Mon to Fri, 9 to 5']],
     ]];
     publishContractVersion($parts);
 
     expect(ContractSnapshot::helpContact(app(ContractVersions::class)->live()->snapshot))
-        ->toEqual(['email' => 'help@acme.example', 'phone' => null, 'hours' => 'Mon to Fri, 9 to 5', 'note' => null]);
+        ->toEqual(['email' => 'help@acme.example', 'phone' => null, 'hours' => 'Mon to Fri, 9 to 5', 'note' => null, 'use_business_details' => false]);
 });

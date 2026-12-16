@@ -5,6 +5,7 @@ namespace App\Comments;
 use App\Allowances\StaffActor;
 use App\Auth\ClientAccess;
 use App\Auth\ClientPermissions;
+use App\ContractEngine\ClientIdentity;
 use App\Emails\EmailLink;
 use App\Enums\CommentAudience;
 use App\Filament\Staff\Pages\OrdersDesk;
@@ -203,7 +204,7 @@ final class OrderComments
     {
         $staff = Staff::query()->whereIn('id', $comments->where('author_type', OrderComment::STAFF)->pluck('author_id')->unique())->get()->keyBy('id');
         $people = Membership::query()->with(['user', 'account'])->whereIn('id', $comments->where('author_type', OrderComment::CLIENT)->pluck('author_id')->unique())->get()->keyBy('id');
-        $contract = (string) $this->context->contract()->name;
+        $contract = app(ClientIdentity::class)->legalName($this->context->contract());
         $rows = [];
 
         foreach ($comments as $comment) {

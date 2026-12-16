@@ -304,7 +304,7 @@ describe('test connection', function () {
 
         // The whole body is checked: only the status, never Stripe's text, which holds the key.
         Livewire::test(IntegrationsPage::class)->callAction('testStripe')
-            ->assertNotified(Notification::make()->danger()->title('Not changed')->body('Stripe refused the connection (status 401). Check the secret key.')->persistent());
+            ->assertNotified(Notification::make()->danger()->title('Not changed')->body('Stripe refused the connection (status 401). Check the secret key.'));
     });
 
     it('shows the reason, not an error page, when the key in use is a live key outside production', function () {
@@ -312,14 +312,14 @@ describe('test connection', function () {
         app()->forgetInstance(StripeClient::class);
 
         Livewire::test(IntegrationsPage::class)->callAction('testStripe')
-            ->assertNotified(Notification::make()->danger()->title('Not changed')->body('Only a Stripe test key may be used outside production.')->persistent());
+            ->assertNotified(Notification::make()->danger()->title('Not changed')->body('Only a Stripe test key may be used outside production.'));
     });
 
     it('shows the reason when there is no key at all', function () {
         config()->set('services.stripe.secret', null);
 
         Livewire::test(IntegrationsPage::class)->callAction('testStripe')
-            ->assertNotified(Notification::make()->danger()->title('Not changed')->body('There is no Stripe secret key yet.')->persistent());
+            ->assertNotified(Notification::make()->danger()->title('Not changed')->body('There is no Stripe secret key yet.'));
     });
 });
 

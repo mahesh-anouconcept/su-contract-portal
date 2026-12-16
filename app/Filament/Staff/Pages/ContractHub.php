@@ -7,18 +7,20 @@ use App\Auth\ClientInvitations;
 use App\Auth\PanelAccess;
 use App\Auth\StaffContracts;
 use App\Auth\StaffPins;
-use App\Branding\SignInBrand;
 use App\ContractEngine\AccountTree;
 use App\ContractEngine\ContractDates;
+use App\ContractEngine\ContractGroups;
 use App\ContractEngine\ContractLifecycle;
 use App\ContractEngine\ContractPublisher;
-use App\ContractEngine\ContractSetupProgress;
 use App\ContractEngine\ContractVersions;
 use App\ContractEngine\TimeWindows;
 use App\Enums\ContractStatus;
 use App\Filament\Outcome;
 use App\Filament\Staff\Hub\OverviewCards;
+use App\Filament\Staff\Navigation\SidebarExtras;
 use App\Filament\Staff\Pages\Concerns\ManagesContractAccounts;
+use App\Filament\Staff\Pages\Concerns\ManagesContractProducts;
+use App\Filament\Staff\Support\ContractArea;
 use App\Lunar\Models\ContractProduct;
 use App\Models\Account;
 use App\Models\Contract;
@@ -35,6 +37,8 @@ use Filament\Forms\Components\Textarea;
 use Filament\Pages\Page;
 use Filament\Panel;
 use Filament\Schemas\Components\EmbeddedTable;
+use Filament\Schemas\Components\Group;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
@@ -68,6 +72,7 @@ class ContractHub extends Page implements HasTable
 {
     use InteractsWithTable;
     use ManagesContractAccounts;
+    use ManagesContractProducts;
 
     #[Locked]
     public int $contractId = 0;
@@ -86,7 +91,7 @@ class ContractHub extends Page implements HasTable
 
     public static function getRoutePath(Panel $panel): string
     {
-        return '/contracts/{contract}';
+        return '/contracts/{contract}/overview';
     }
 
     public static function getRelativeRouteName(Panel $panel): string
@@ -117,6 +122,8 @@ class ContractHub extends Page implements HasTable
     public static function registerOldAddress(): void
     {
         Route::get('/contracts/{contract}/hub', static::class)->name('pages.contract-hub-old');
+        // "new" is the New contract page, so it is never read as a contract address.
+        Route::get('/contracts/{contract}', static::class)->where('contract', '(?!new$)[^/]+')->name('pages.contract-hub-bare');
     }
 
     public function mount(string $contract): void
@@ -140,18 +147,20 @@ class ContractHub extends Page implements HasTable
     private function redirectOldAddress(string $contract): void
     {
         $isOldHub = request()->routeIs('*pages.contract-hub-old');
+        $isBare = request()->routeIs('*pages.contract-hub-bare');
 
-        if (! $isOldHub && ! ctype_digit($contract)) {
+        if (! $isOldHub && ! $isBare) {
             return;
         }
 
         $found = ctype_digit($contract) ? StaffContracts::find((int) $contract) : StaffContracts::findBySlug($contract);
         abort_if($found === null, 404);
 
-        $url = $isOldHub ? static::getUrl(['contract' => $found->slug]) : ContractBuilder::getUrl(['contract' => $found->slug]);
+        // `/contracts/12` was the old builder (permanent); `/contracts/12/hub` was the old hub (permanent); `/contracts/alpha` now opens the overview (302).
+        $url = ($isOldHub || ! ctype_digit($contract)) ? static::getUrl(['contract' => $found->slug]) : ContractBuilder::getUrl(['contract' => $found->slug]);
         $query = request()->getQueryString();
 
-        throw new HttpResponseException(new RedirectResponse($url.($query === null ? '' : '?'.$query), 301));
+        throw new HttpResponseException(new RedirectResponse($url.($query === null ? '' : '?'.$query), ($isOldHub || ctype_digit($contract)) ? 301 : 302));
     }
 
     public function hydrate(): void
@@ -192,6 +201,7 @@ class ContractHub extends Page implements HasTable
         ])->implode(' · ');
 
         return view('filament.staff.hub.header', [
+            'area' => ContractArea::headerData($contract, 'overview'),
             'contract' => $contract,
             'facts' => $facts,
             'initials' => collect(preg_split('/\s+/', trim($contract->name)) ?: [])->filter()->take(2)->map(fn (string $word): string => mb_strtoupper(mb_substr($word, 0, 1)))->implode(''),
@@ -269,9 +279,17 @@ class ContractHub extends Page implements HasTable
         $tab = array_key_exists($this->tab, $this->tabs()) ? $this->tab : 'overview';
 
         return $schema->components([
-            View::make('filament.staff.hub.tabs')->viewData(fn (): array => ['tabs' => $this->tabs(), 'active' => $tab, 'counts' => $this->tabCounts()]),
             match ($tab) {
-                'people' => View::make('filament.staff.hub.accounts')->viewData(fn (): array => $this->accountsView()),
+                'people' => Group::make([
+                    View::make('filament.staff.hub.accounts')->viewData(fn (): array => $this->accountsView()),
+                    Section::make('Invite or import people')->description('The same card as in the contract editor. Invites wait until the first publish.')->icon('heroicon-o-user-group')
+                        ->schema([View::make('filament.staff.people-invite')->viewData(fn (): array => [...$this->peopleView(), 'showList' => false])]),
+                ])->extraAttributes(['class' => 'flex flex-col gap-4']),
+                'catalogue' => Group::make([
+                    Section::make('Products and contract prices')->description('The same card as in the contract editor. A price change needs a reason.')->icon('heroicon-o-tag')
+                        ->schema([View::make('filament.staff.products-card')->viewData(fn (): array => $this->productsView())]),
+                    View::make('filament.staff.hub.links')->viewData(fn (): array => $this->linksView('catalogue')),
+                ])->extraAttributes(['class' => 'flex flex-col gap-4']),
                 'overview' => View::make('filament.staff.hub.overview')->viewData(fn (): array => $this->overviewView()),
                 default => View::make('filament.staff.hub.links')->viewData(fn (): array => $this->linksView($tab)),
             },
@@ -301,17 +319,11 @@ class ContractHub extends Page implements HasTable
         return [
             Action::make('previewPortal')
                 ->label('Preview portal')->icon('heroicon-o-eye')->color('gray')
-                ->visible(fn (): bool => $this->portalUrl() !== null)
-                ->url(fn (): ?string => $this->portalUrl())->openUrlInNewTab(),
-            Action::make('guidedSetup')
-                ->label('Guided set-up')->icon('heroicon-m-list-bullet')->color('gray')
-                ->visible(fn (): bool => ContractSetup::canAccess() && $this->contract()->status === ContractStatus::Draft)
-                ->url(fn (): string => ContractSetup::getUrl(['contract' => $this->contract()->slug])),
-            Action::make('editRules')
-                ->label('Edit rules')->icon('heroicon-o-pencil-square')->color('gray')
-                ->visible(fn (): bool => ContractBuilder::canAccess())
-                ->url(fn (): string => ContractBuilder::getUrl(['contract' => $this->contract()->slug])),
-            $this->invitePeopleAction()->icon('heroicon-o-envelope'),
+                ->url(fn (): string => SidebarExtras::previewFor($this->contract()))->openUrlInNewTab(),
+            Action::make('editContract')
+                ->label('Edit contract')->icon('heroicon-o-pencil-square')
+                ->visible(fn (): bool => ContractEditor::canAccess())
+                ->url(fn (): string => ContractEditor::getUrl(['contract' => $this->contract()->slug, 'group' => 'client'])),
             ActionGroup::make([$pin, $this->importAction(), $this->suspendAction(), $this->resumeAction(), $this->endLaterAction(), $this->endAction()])->label('More actions')->icon('heroicon-m-ellipsis-horizontal')->color('gray')->iconButton(),
         ];
     }
@@ -510,7 +522,7 @@ class ContractHub extends Page implements HasTable
                     ->action(fn (Membership $record) => Outcome::run(fn () => app(ClientInvitations::class)->cancelHeld($this->openContract(), (int) $record->getKey(), $this->staff()), 'Held invitation cancelled')),
                 Action::make('openPerson')->label('Open')->icon('heroicon-m-arrow-right')->color('gray')
                     ->visible(fn (): bool => PersonRecord::canAccess())
-                    ->url(fn (Membership $record): string => PersonRecord::getUrl(['membership' => $record->id])),
+                    ->url(fn (Membership $record): string => PersonRecord::getUrl(['contract' => ContractArea::slugOf($record->contract_id), 'personId' => $record->id])),
             ])
             ->emptyStateHeading('Nobody here yet')
             ->emptyStateDescription('Invite the main admin, or import a list of people.')
@@ -534,8 +546,7 @@ class ContractHub extends Page implements HasTable
         $recent = $canOrders ? $cards->recentOrders($contract->id, $staff) : null;
 
         return [
-            'progress' => app(ContractSetupProgress::class)->forCurrentContract(),
-            'publishedOn' => $cards->publishedOn(),
+            'setup' => $this->setupCard($cards),
             'kpis' => [
                 'thirty' => $thirty,
                 'allowance' => $canReports ? $cards->allowance($contract->id, $staff) : null,
@@ -557,6 +568,21 @@ class ContractHub extends Page implements HasTable
             'canInvite' => self::permits(ClientInvitations::STAFF_PERMISSION),
             'accessUrl' => StaffContractAccessPage::canAccess() ? StaffContractAccessPage::getUrl() : null,
         ];
+    }
+
+    /** @return array{url: string, done: int, complete: bool, text: string} the "Contract set-up" card: how many of the nine editor groups are done */
+    private function setupCard(OverviewCards $cards): array
+    {
+        $states = app(ContractGroups::class)->all();
+        $done = count(array_filter($states, fn (array $state): bool => $state['state'] === 'done'));
+        $total = count($states);
+        $live = app(ContractVersions::class)->live();
+        $since = $cards->publishedOn();
+        $text = $done === $total
+            ? "All {$total} groups done".($live === null ? '' : " · version {$live->number} live since {$since}")
+            : "{$done} of {$total} groups done";
+
+        return ['url' => ContractEditor::getUrl(['contract' => $this->contract()->slug]), 'done' => $done, 'complete' => $done === $total, 'text' => $text];
     }
 
     /** @return list<array{tone: string, icon: string, title: string, note: string, label: string, tab: string, url?: string}> what needs doing in this contract, from what really exists in it */
@@ -605,7 +631,7 @@ class ContractHub extends Page implements HasTable
                 ['Delivery addresses', AccountAddresses::canAccess() ? AccountAddresses::getUrl(['contract' => $id]) : null],
                 ['People’s addresses', PeopleAddresses::canAccess() ? PeopleAddresses::getUrl(['contract' => $id]) : null],
             ]],
-            'branding' => ['text' => 'The logo, colours and help contact this contract’s people see.', 'items' => [['Open branding', ContractBrandPage::canAccess() ? ContractBrandPage::getUrl(['contract' => $id]) : null]]],
+            'branding' => ['text' => 'The logo, colours and help contact this contract’s people see.', 'items' => [['Open branding', ContractBrandPage::canAccess() ? ContractEditor::getUrl(['contract' => $id, 'group' => 'client', 'tab' => 'branding']) : null]]],
             'emails' => ['text' => 'Which optional emails this contract sends.', 'items' => [['Open contract emails', ContractEmailsPage::canAccess() ? ContractEmailsPage::getUrl(['contract' => $id]) : null]]],
             default => ['text' => 'Every version of this contract. Each order keeps the version it was placed under.', 'items' => [['Open versions', ContractVersionHistory::canAccess() ? ContractVersionHistory::getUrl(['contract' => $id]) : null]]],
         };
@@ -621,7 +647,7 @@ class ContractHub extends Page implements HasTable
 
     private function filtered(string $url): string
     {
-        return $url.'?'.http_build_query(['tableFilters' => ['contract' => ['value' => $this->contractId]], 'tableSearch' => '']);
+        return $url.'?'.http_build_query(['contract' => $this->contract()->slug]);
     }
 
     // ---- helpers ----
@@ -631,10 +657,5 @@ class ContractHub extends Page implements HasTable
         $staff = StaffContracts::signedIn();
 
         return $staff !== null && app(StaffPins::class)->isPinned($staff, $this->contract());
-    }
-
-    private function portalUrl(): ?string
-    {
-        return SignInBrand::signInUrl($this->openContract());
     }
 }

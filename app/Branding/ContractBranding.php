@@ -5,6 +5,7 @@ namespace App\Branding;
 use App\ContractEngine\ContractRulesRefused;
 use App\ContractEngine\ContractSnapshot;
 use App\ContractEngine\StaffActor;
+use App\Enums\ContractStatus;
 use App\Models\Contract;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
@@ -16,7 +17,7 @@ use Illuminate\Validation\ValidationException;
 use Lunar\Admin\Models\Staff;
 
 /**
- * Southern Uniforms staff set a contract's display name, colours, logo and help contact.
+ * Southern Uniforms staff set a contract's colours, logo and sign-in heading and message. The client's name and help contact are not set here: they come from the contract's Client group (ClientIdentity).
  * Colours must be exactly #RRGGBB, and white text on the primary colour must pass WCAG AA (4.5:1).
  * A logo is a PNG, JPG or WebP of at most 1 MB and 2000x2000 pixels (so at most 4 million in total). It is decoded and re-encoded
  * as a new PNG under a random name, which strips anything hidden in the file. SVG is refused.
@@ -35,7 +36,7 @@ final class ContractBranding
     private const TYPES = [IMAGETYPE_PNG, IMAGETYPE_JPEG, IMAGETYPE_WEBP];
 
     /**
-     * @param  array<string, mixed>  $input  brand_name, brand_primary, brand_accent, help_name, help_email, help_phone, remove_logo
+     * @param  array<string, mixed>  $input  brand_primary, brand_accent, brand_welcome_heading, brand_welcome_message, remove_logo
      */
     public function save(Contract $contract, array $input, ?UploadedFile $logo, Staff $by): Contract
     {
@@ -54,6 +55,10 @@ final class ContractBranding
             return DB::transaction(function () use ($contract, $valid, $newPath, $by): Contract {
                 StaffActor::require($by, self::PERMISSION);
                 $locked = Contract::query()->whereKey($contract->getKey())->lockForWrite()->firstOrFail();
+
+                if ($locked->status === ContractStatus::Archived) {
+                    throw new ContractRulesRefused('This contract is archived, so it can’t be changed.');
+                }
 
                 $fields = Arr::except($valid, ['remove_logo']);
 
@@ -97,12 +102,10 @@ final class ContractBranding
     public static function rules(): array
     {
         return [
-            'brand_name' => ['nullable', 'string', 'max:80'],
             'brand_primary' => ['nullable', 'string', 'regex:'.ContractBrand::HEX],
             'brand_accent' => ['nullable', 'string', 'regex:'.ContractBrand::HEX],
-            'help_name' => ['nullable', 'string', 'max:80'],
-            'help_email' => ['nullable', 'string', 'max:120', 'email:rfc'],
-            'help_phone' => ['nullable', 'string', 'max:30', 'regex:/^[0-9 +()-]+\z/'],
+            'brand_welcome_heading' => ['nullable', 'string', 'max:80'],
+            'brand_welcome_message' => ['nullable', 'string', 'max:200'],
             'remove_logo' => ['boolean'],
         ];
     }
@@ -137,7 +140,6 @@ final class ContractBranding
         $valid = Validator::make($plain, self::rules(), [
             'brand_primary.regex' => 'Use a colour written as #RRGGBB, for example #242256.',
             'brand_accent.regex' => 'Use a colour written as #RRGGBB, for example #8FB949.',
-            'help_phone.regex' => 'Use digits, spaces and + ( ) - only.',
         ])
             ->after(function ($validator) use ($plain): void {
                 $primary = $plain['brand_primary'] ?? null;
@@ -150,7 +152,7 @@ final class ContractBranding
 
         $fields = [];
 
-        foreach (['brand_name', 'brand_primary', 'brand_accent', 'help_name', 'help_email', 'help_phone'] as $field) {
+        foreach (['brand_primary', 'brand_accent', 'brand_welcome_heading', 'brand_welcome_message'] as $field) {
             $value = $valid[$field] ?? null;
             $fields[$field] = is_string($value) && str_starts_with($value, '#') ? strtoupper($value) : $value;
         }

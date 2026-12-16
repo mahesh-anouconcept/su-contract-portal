@@ -8,6 +8,7 @@ use App\Enums\ContractStatus;
 use App\Filament\Staff\Pages\ContractBuilder;
 use App\Filament\Staff\Pages\ContractList;
 use App\Filament\Staff\Pages\ContractVersionHistory;
+use App\Filament\Staff\Pages\NewContract;
 use App\Models\Account;
 use App\Models\Audit;
 use App\Models\ClientRole;
@@ -63,7 +64,7 @@ describe('who can open the pages', function () {
         $this->flushSession();
         signedIn(staffMember());
         $this->get(str_replace('{id}', $this->a->slug, $path))->assertForbidden();
-    })->with(['list' => '/admin/contracts', 'builder' => '/admin/contracts/{id}/rules', 'hub' => '/admin/contracts/{id}']);
+    })->with(['list' => '/admin/contracts', 'builder' => '/admin/contracts/{id}/rules', 'hub' => '/admin/contracts/{id}/overview']);
 
     it('sends guests to sign in and staff without MFA to set it up', function (string $path) {
         $this->get($path)->assertRedirect('/admin');
@@ -93,7 +94,7 @@ describe('the contracts list', function () {
 
         $live = Contract::factory()->create(['name' => 'Harbour', 'status' => ContractStatus::Live]);
         DB::table('contracts')->where('id', $live->id)->update(['client_name' => 'Harbour Hotels Pty Ltd']);
-        inContract($live, fn () => publishContractVersion([...orderRuleParts(), 'basic_info' => [['type' => 'client_details', 'data' => ['client_name' => 'Harbour Hotels Pty Ltd']], ['type' => 'contract_dates', 'data' => ['ends_on' => '2028-06-30']]]]));
+        inContract($live, fn () => publishContractVersion([...orderRuleParts(), 'basic_info' => [['type' => 'client_details', 'data' => clientDetails('Harbour Hotels Pty Ltd')], ['type' => 'contract_dates', 'data' => ['ends_on' => '2028-06-30']]]]));
 
         Livewire::test(ContractList::class)->assertSee('Harbour Hotels Pty Ltd')->assertSee('Live')->assertSee('30 Jun 2028')->assertCanSeeTableRecords([$live]);
     });
@@ -138,10 +139,7 @@ describe('the contracts list', function () {
     it('creates a draft contract only for staff who may', function () {
         signedIn(staffWith(['ViewAny:Contract', 'Create:Contract']));
 
-        Livewire::test(ContractList::class)
-            ->callAction('create', ['name' => "  Fresh\x00 contract "])
-            ->assertHasNoActionErrors()
-            ->assertRedirect();
+        newContract("  Fresh\x00 contract ", 'Fresh Pty Ltd')->assertSet('errors', [])->assertRedirect();
 
         $fresh = Contract::query()->where('name', 'Fresh contract')->sole();
         expect($fresh->status)->toBe(ContractStatus::Draft)
@@ -149,14 +147,15 @@ describe('the contracts list', function () {
 
         $this->flushSession();
         signedIn(staffWith(['ViewAny:Contract']));
-        assertHeaderActionRefused(ContractList::class, 'create', ['name' => 'Sneaky']);
+        $this->get('/admin/contracts/new')->assertForbidden();
+        Livewire::test(NewContract::class)->assertForbidden();
         expect(Contract::query()->where('name', 'Sneaky')->exists())->toBeFalse();
     });
 
     it('needs a name', function () {
         signedIn(staffWith(['ViewAny:Contract', 'Create:Contract']));
 
-        Livewire::test(ContractList::class)->callAction('create', ['name' => ''])->assertHasActionErrors(['name' => 'required']);
+        newContract('', '')->assertSet('errors', ['clientName' => 'Enter the client’s legal name (up to 120 characters).', 'label' => 'Enter an internal label (up to 120 characters).']);
     });
 });
 
@@ -324,7 +323,7 @@ describe('plain text only', function () {
 });
 
 describe('check and publish', function () {
-    it('lists what is missing in plain words, each linking to its tab, and offers no publish button', function () {
+    it('lists what is missing in plain words, each linking to its editor group, and offers no publish button', function () {
         $by = builderStaff();
         signedIn($by);
         app(ContractContext::class)->set($this->a);
@@ -335,7 +334,7 @@ describe('check and publish', function () {
 
         $page->assertMountedActionModalSee('can’t go live yet')
             ->assertMountedActionModalSee('A contract can’t go live without a returns rule.')
-            ->assertMountedActionModalSeeHtml('tab=returns')
+            ->assertMountedActionModalSeeHtml('/edit?group=returns')
             ->assertMountedActionModalDontSee('Starts on');
     });
 

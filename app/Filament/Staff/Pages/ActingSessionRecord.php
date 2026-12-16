@@ -5,6 +5,7 @@ namespace App\Filament\Staff\Pages;
 use App\Allowances\StaffActor;
 use App\Audit\ActivityLog;
 use App\Auth\ActingSessions;
+use App\Filament\Staff\Pages\Concerns\LivesInContract;
 use App\Models\ActingSession;
 use App\Models\Audit;
 use Filament\Facades\Filament;
@@ -20,8 +21,7 @@ use Override;
 class ActingSessionRecord extends Page
 {
     use ChecksDeskAccess;
-
-    protected static ?string $slug = 'people-directory/acting-session';
+    use LivesInContract;
 
     protected static ?string $title = 'Acting session';
 
@@ -32,6 +32,11 @@ class ActingSessionRecord extends Page
     #[Locked]
     public ?int $sessionId = null;
 
+    protected static function pathInContract(): string
+    {
+        return 'people/acting/{sessionId}';
+    }
+
     public static function canAccess(): bool
     {
         return StaffActor::allows(Filament::auth()->user(), PeopleDirectory::PERMISSION);
@@ -41,8 +46,10 @@ class ActingSessionRecord extends Page
     {
         abort_unless(static::canAccess(), 403);
 
-        $this->sessionId = request()->integer('session') ?: null;
-        abort_if($this->session() === null, 404);
+        $this->sessionId = $this->addressedId('sessionId', 'session');
+        $session = $this->session();
+        abort_if($session === null, 404);
+        $this->settleAddress($session->contract, ['sessionId' => $this->sessionId]);
     }
 
     public function hydrate(): void
@@ -87,7 +94,7 @@ class ActingSessionRecord extends Page
             'ended' => $session->ended_at !== null,
             'endReason' => $this->endReason($session),
             'lines' => app(ActingSessions::class)->timeline($session)->map(fn (Audit $row): array => $this->line($row, $session, $sydney))->all(),
-            'personUrl' => PersonRecord::getUrl(['membership' => $session->membership_id]),
+            'personUrl' => PersonRecord::getUrl(['personId' => $session->membership_id]),
         ];
     }
 

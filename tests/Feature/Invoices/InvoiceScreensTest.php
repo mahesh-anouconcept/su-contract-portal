@@ -54,7 +54,7 @@ describe('who may open the invoices (both directions)', function () {
         signedIn(staffWith([InvoicesPage::PERMISSION]));
 
         $this->get(invoiceUrl('invoices', ['contract' => $this->aContract->slug]))->assertOk()->assertSee('Invoices');
-        $this->get(invoiceUrl('invoices/record', ['contract' => $this->aContract->slug, 'invoice' => $this->aSent->id]))->assertOk()->assertSee($this->aSent->number);
+        $this->get('/admin/contracts/'.$this->aContract->slug.'/invoices/'.$this->aSent->id)->assertOk()->assertSee($this->aSent->number);
         $this->get('/admin/business-details')->assertForbidden();
     });
 
@@ -67,7 +67,7 @@ describe('who may open the invoices (both directions)', function () {
             $this->flushSession();
             signedIn($refused);
             expect($this->get(invoiceUrl('invoices', ['contract' => $this->aContract->slug]))->status())->not->toBe(200)
-                ->and($this->get(invoiceUrl('invoices/record', ['contract' => $this->aContract->slug, 'invoice' => $this->aSent->id]))->status())->not->toBe(200);
+                ->and($this->get('/admin/contracts/'.$this->aContract->slug.'/invoices/'.$this->aSent->id)->status())->not->toBe(200);
         }
 
         $this->flushSession();
@@ -119,9 +119,9 @@ describe('what staff see, and nothing of another contract', function () {
             ->call('setInboxTab', 'all')->filterTable('contract', $this->bContract->id)->assertCanNotSeeTableRecords([$theirs]);
 
         $this->get(invoiceUrl('invoices', ['contract' => $this->bContract->slug]))->assertOk()->assertDontSee($theirs->number);
-        $this->get(invoiceUrl('invoices/record', ['contract' => $this->bContract->slug, 'invoice' => $this->bSentId]))->assertNotFound();
-        $this->get(invoiceUrl('invoices/record', ['contract' => $this->aContract->slug, 'invoice' => $this->bSentId]))->assertNotFound();
-        $this->get(invoiceUrl('invoices/record', ['contract' => $this->aContract->slug, 'invoice' => 999999]))->assertNotFound();
+        $this->get('/admin/contracts/'.$this->bContract->slug.'/invoices/'.$this->bSentId)->assertNotFound();
+        $this->get('/admin/contracts/'.$this->aContract->slug.'/invoices/'.$this->bSentId)->assertNotFound();
+        $this->get('/admin/contracts/'.$this->aContract->slug.'/invoices/999999')->assertNotFound();
         $this->get('/admin/invoices/record')->assertNotFound();
     });
 

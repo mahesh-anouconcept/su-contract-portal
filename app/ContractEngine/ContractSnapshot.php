@@ -155,14 +155,15 @@ final class ContractSnapshot
      * own help block, or null if it has none.
      *
      * @param  array<string, mixed>  $snapshot
-     * @return array{email: string|null, phone: string|null, hours: string|null, note: string|null}|null
+     * @return array{email: string|null, phone: string|null, hours: string|null, note: string|null, use_business_details?: bool}|null
      */
     public static function helpContact(array $snapshot): ?array
     {
         foreach ($snapshot['parts'] ?? [] as $blocks) {
             foreach ($blocks as $block) {
                 if ($block['type'] === self::HELP_BLOCK) {
-                    return $block['data'];
+                    // "Use Southern Uniforms' details" is on: the contract holds no contact of its own.
+                    return ($block['data']['use_business_details'] ?? false) === true ? null : $block['data'];
                 }
             }
         }
@@ -200,8 +201,11 @@ final class ContractSnapshot
     }
 
     /**
+     * A help block saved before the "use Southern Uniforms' details" switch has no such key: it holds its own
+     * contact, so it reads as "off" and keeps the email-or-phone rule.
+     *
      * @param  array<mixed>  $data
-     * @return array{email: string|null, phone: string|null, hours: string|null, note: string|null}
+     * @return array{email: string|null, phone: string|null, hours: string|null, note: string|null, use_business_details: bool}
      */
     private static function help(array $data): array
     {
@@ -209,14 +213,15 @@ final class ContractSnapshot
         $phone = self::plain($data['phone'] ?? '');
         $hours = self::plain($data['hours'] ?? '');
         $note = self::plain($data['note'] ?? '');
+        $business = ($data['use_business_details'] ?? false) === true;
 
         if (($email !== '' && (filter_var($email, FILTER_VALIDATE_EMAIL) === false || mb_strlen($email) > 120))
             || ($phone !== '' && preg_match('/^[0-9 +()-]{6,20}$/', $phone) !== 1)
-            || mb_strlen($hours) > 100 || mb_strlen($note) > 300 || ($email === '' && $phone === '')) {
+            || mb_strlen($hours) > 100 || mb_strlen($note) > 300 || (! $business && $email === '' && $phone === '')) {
             throw new ContractRulesRefused('The help contact needs an email address or a phone number, written correctly.');
         }
 
-        return ['email' => $email === '' ? null : $email, 'phone' => $phone === '' ? null : $phone, 'hours' => $hours === '' ? null : $hours, 'note' => $note === '' ? null : $note];
+        return ['email' => $email === '' ? null : $email, 'phone' => $phone === '' ? null : $phone, 'hours' => $hours === '' ? null : $hours, 'note' => $note === '' ? null : $note, 'use_business_details' => $business];
     }
 
     /**

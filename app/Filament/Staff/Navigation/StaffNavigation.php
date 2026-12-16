@@ -35,14 +35,14 @@ final class StaffNavigation
         $home = self::item('Home', StaffDashboard::class, 'home', ['pages.dashboard']);
         $groups = [
             'Work' => [
-                self::item('Orders', OrdersDesk::class, 'orders', ['pages.order-desk', 'pages.order-desk.*']),
-                self::item('Approvals', OrderApprovalsPage::class, 'approvals', ['pages.order-approvals'], badge: fn (): int => self::counts()['us']),
-                self::item('Returns', ReturnsDesk::class, 'returns', ['pages.returns-desk', 'pages.returns-desk.*'], badge: fn (): int => self::counts()['returns_to_inspect']),
-                self::item('Invoices', InvoicesPage::class, 'invoices', ['pages.invoices', 'pages.invoices.*']),
+                self::item('Orders', OrdersDesk::class, 'orders', ['pages.order-desk', 'pages.order-desk-record', 'pages.order-batch-record', 'pages.order-packing-slip*', 'pages.old.order-desk-*']),
+                self::item('Approvals', OrderApprovalsPage::class, 'approvals', ['pages.order-approvals'], badge: fn (): int => self::counts()['us'] + self::counts()['client']),
+                self::item('Returns', ReturnsDesk::class, 'returns', ['pages.returns-desk', 'pages.return-record', 'pages.old.returns-desk-*'], badge: fn (): int => self::counts()['returns_to_inspect']),
+                self::item('Invoices', InvoicesPage::class, 'invoices', ['pages.invoices', 'pages.invoice-record', 'pages.old.invoices-*']),
             ],
             'Manage' => [
-                self::item('Contracts', ContractList::class, 'contracts', ['pages.contracts', 'pages.contract-hub', 'pages.contract-hub-old', 'pages.contract-builder', 'pages.contract-setup', 'pages.contract-versions', 'pages.contract-branding', 'pages.contract-overview', 'pages.contract-emails', 'pages.accounts', 'pages.delivery-addresses', 'pages.people-addresses', 'pages.allowances.setup', 'pages.allowances.people', 'pages.staff-contract-access']),
-                self::item('Products', ProductResource::class, 'products', ['resources.catalogue-products.*']),
+                self::item('Contracts', ContractList::class, 'contracts', ['pages.contracts', 'pages.contract-catalogue', 'pages.contract-hub', 'pages.contract-hub-old', 'pages.contract-hub-bare', 'pages.contract-builder', 'pages.contract-editor', 'pages.contract-setup', 'pages.contract-versions', 'pages.contract-branding', 'pages.contract-overview', 'pages.contract-emails', 'pages.accounts', 'pages.delivery-addresses', 'pages.people-addresses', 'pages.allowances.setup', 'pages.allowances.people', 'pages.staff-contract-access']),
+                self::item('Products', ProductResource::class, 'products', ['resources.catalogue-products.*', 'pages.sizes-and-options']),
                 self::item('Reports', StaffReports::class, 'reports', ['pages.reports']),
             ],
             'Admin' => [
@@ -101,10 +101,10 @@ final class StaffNavigation
      */
     private static function settingsRoutes(): array
     {
-        return ['pages.dispatch', 'pages.people-directory', 'pages.people-directory.*', 'pages.allowances.requests', 'pages.sizes-and-options', 'pages.business-details', 'pages.integrations', 'pages.contract-catalogue', 'resources.staff.*', 'resources.roles.*'];
+        return ['pages.dispatch', 'pages.people-directory', 'pages.person-record', 'pages.acting-session-record', 'pages.old.people-directory-*', 'pages.old.sizes-and-options', 'pages.allowances.requests', 'pages.sizes-and-options', 'pages.business-details', 'pages.integrations', 'resources.staff.*', 'resources.roles.*'];
     }
 
-    /** @return array{us: int, returns_to_inspect: int} */
+    /** @return array{us: int, client: int, returns_to_inspect: int} */
     private static function counts(): array
     {
         return app(StaffDashboardFigures::class)->attention(DashboardPeriod::from('30d'));

@@ -1,0 +1,1 @@
+<p class="text-[13px] leading-[18px] text-[#667085]" data-test="review-stale-note">If someone else changes the contract while you review, publish is refused with “Someone changed this contract. Reload to see their change.”</p>

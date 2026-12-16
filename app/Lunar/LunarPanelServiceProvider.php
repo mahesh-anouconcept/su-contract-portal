@@ -12,8 +12,17 @@ use App\Filament\Auth\RequestPasswordReset;
 use App\Filament\Auth\ResetPassword;
 use App\Filament\Auth\SetUpAuthenticator;
 use App\Filament\Staff\Navigation\StaffNavigation;
+use App\Filament\Staff\Pages\ActingSessionRecord;
 use App\Filament\Staff\Pages\ContractHub;
+use App\Filament\Staff\Pages\InvoiceRecord;
+use App\Filament\Staff\Pages\OrderBatchRecord;
+use App\Filament\Staff\Pages\OrderDeskRecord;
+use App\Filament\Staff\Pages\OrderPackingSlip;
+use App\Filament\Staff\Pages\PersonRecord;
+use App\Filament\Staff\Pages\ProductOptionsPage;
+use App\Filament\Staff\Pages\ReturnRecord;
 use App\Filament\Staff\Search\StaffSearchProvider;
+use App\Filament\Staff\Support\ContractArea;
 use App\Http\Controllers\OldSignInAddressController;
 use App\Http\Controllers\SignedOutController;
 use App\Http\Middleware\RedirectOldContractIds;
@@ -101,6 +110,11 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
 
     public function register(): void
     {
+        // A record's id in a contract address is a whole number, so `/people/addresses` is never read as a person.
+        foreach (['orderId', 'batchId', 'invoiceId', 'returnId', 'personId', 'sessionId'] as $record) {
+            Route::pattern($record, '[0-9]+');
+        }
+
         parent::register();
 
         // Lunar's panel without its own staff screens: staff and roles are ours, audited.
@@ -128,6 +142,10 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
             ->renderHook(PanelsRenderHook::SIMPLE_LAYOUT_START, fn (): string => view('filament.staff.auth-brand')->render())
             ->renderHook(PanelsRenderHook::AUTH_LOGIN_FORM_AFTER, fn (): string => view('filament.staff.auth-next-step')->render())
             ->renderHook(PanelsRenderHook::AUTH_PASSWORD_RESET_REQUEST_FORM_AFTER, fn (): string => view('filament.auth.reset-note')->render())
+            ->renderHook(PanelsRenderHook::PAGE_START, fn (): string => view('filament.staff.products-tabs')->render())
+            ->renderHook(PanelsRenderHook::PAGE_START, fn (): string => ContractArea::recordHeader('orders'), scopes: [OrderDeskRecord::class, OrderBatchRecord::class, OrderPackingSlip::class, ReturnRecord::class])
+            ->renderHook(PanelsRenderHook::PAGE_START, fn (): string => ContractArea::recordHeader('invoices'), scopes: [InvoiceRecord::class])
+            ->renderHook(PanelsRenderHook::PAGE_START, fn (): string => ContractArea::recordHeader('people'), scopes: [PersonRecord::class, ActingSessionRecord::class])
             ->renderHook(PanelsRenderHook::SIDEBAR_START, fn (): string => view('filament.staff.sidebar-brand')->render())
             ->renderHook(PanelsRenderHook::SIDEBAR_NAV_END, fn (): string => view('filament.staff.sidebar-pins')->render())
             ->renderHook(PanelsRenderHook::SIDEBAR_FOOTER, fn (): string => view('filament.staff.sidebar-preview')->render())
@@ -159,7 +177,12 @@ final class LunarPanelServiceProvider extends LunarPanelProvider
                 Route::get('/signed-out', SignedOutController::class)->name('auth.signed-out');
             })
             ->homeUrl(fn (): string => route('filament.'.PanelAccess::STAFF_PANEL.'.pages.dashboard'))
-            ->authenticatedRoutes(fn () => ContractHub::registerOldAddress())
+            ->authenticatedRoutes(function (): void {
+                ContractHub::registerOldAddress();
+                ContractArea::registerOldAddresses();
+                Route::get('/contracts/{contract}/orders/batches/{batchId}/packing-slip', OrderPackingSlip::class)->name('pages.order-packing-slip-batch');
+                Route::get('/sizes-and-options', ProductOptionsPage::class)->name('pages.old.sizes-and-options');
+            })
             ->passwordReset(RequestPasswordReset::class, ResetPassword::class)
             ->authPasswordBroker('staff')
             ->registration(null)

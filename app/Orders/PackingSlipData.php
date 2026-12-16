@@ -2,6 +2,7 @@
 
 namespace App\Orders;
 
+use App\ContractEngine\ClientIdentity;
 use App\Enums\FieldShowsOn;
 use App\Lunar\Models\OrderAddress;
 use App\Models\OrderDetail;
@@ -26,7 +27,7 @@ final class PackingSlipData
 
         return [
             'order_id' => $order->order_id,
-            'contract' => (string) $this->context->contract()->name,
+            'contract' => app(ClientIdentity::class)->legalName($this->context->contract()),
             'placed_on' => (string) $order->created_at?->timezone('Australia/Sydney')->format('j M Y'),
             'person' => (string) $order->wearer?->user?->name,
             'placed_by' => (string) $order->buyer?->user?->name,

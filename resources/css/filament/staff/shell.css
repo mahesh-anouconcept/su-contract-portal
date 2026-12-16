@@ -610,3 +610,60 @@
 .fi-topbar .fi-user-menu {
     margin-inline-start: 6px;
 }
+
+/* The "Preview a client portal" card is pinned to the bottom of the sidebar on every page. */
+.fi-sidebar-footer {
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.su-preview {
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    padding-top: 12px;
+    background-color: var(--bg-subtle);
+}
+
+.fi-sidebar-nav {
+    padding-bottom: 96px;
+}
+
+/* A section's header: badges and chevron sit on the title row. The chevron points right when closed and down when open. */
+.fi-section.fi-collapsible .fi-section-header-content {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.fi-section.fi-collapsible .fi-section-header-text-ctn {
+    flex: 1 1 0%;
+    min-width: 0;
+}
+
+.fi-section.fi-collapsible .fi-section-collapse-btn {
+    rotate: 180deg;
+    transform: none;
+}
+
+.fi-section.fi-collapsible.fi-collapsed .fi-section-collapse-btn {
+    rotate: 90deg;
+}
+
+/* Radio buttons and checkboxes in the staff panel use the navy accent. */
+input[type='radio'],
+input[type='checkbox'] {
+    accent-color: #242256;
+}
+
+/* Inline selects: a visible chevron on the right, since the form reset removes the native one. */
+.su-select {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%23667085'%3E%3Cpath fill-rule='evenodd' d='M5.22 8.22a.75.75 0 0 1 1.06 0L10 11.94l3.72-3.72a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L5.22 9.28a.75.75 0 0 1 0-1.06Z' clip-rule='evenodd'/%3E%3C/svg%3E");
+    background-position: right 0.5rem center;
+    background-repeat: no-repeat;
+    background-size: 1.1rem;
+    padding-right: 2rem;
+}

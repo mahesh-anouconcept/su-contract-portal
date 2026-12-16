@@ -14,11 +14,11 @@ return [
         'pages' => [
             // Each page checks its own permission (canAccess) and asks again on every Livewire request.
             OrdersDesk::class => ['routes' => ['pages.order-desk'], 'shield_exclude' => true],
-            OrderDeskRecord::class => ['routes' => ['pages.order-desk.order'], 'shield_exclude' => true],
-            OrderBatchRecord::class => ['routes' => ['pages.order-desk.bulk'], 'shield_exclude' => true],
-            OrderPackingSlip::class => ['routes' => ['pages.order-desk.packing-slip'], 'shield_exclude' => true],
+            OrderDeskRecord::class => ['routes' => ['pages.order-desk-record', 'pages.old.order-desk-order'], 'shield_exclude' => true],
+            OrderBatchRecord::class => ['routes' => ['pages.order-batch-record', 'pages.old.order-desk-bulk'], 'shield_exclude' => true],
+            OrderPackingSlip::class => ['routes' => ['pages.order-packing-slip', 'pages.order-packing-slip-batch', 'pages.old.order-desk-packing-slip'], 'shield_exclude' => true],
             PeopleDirectory::class => ['routes' => ['pages.people-directory'], 'shield_exclude' => true],
-            PersonRecord::class => ['routes' => ['pages.people-directory.person'], 'shield_exclude' => true],
+            PersonRecord::class => ['routes' => ['pages.person-record', 'pages.old.people-directory-person'], 'shield_exclude' => true],
             // Super admin only: canAccess() requires the role and Update:StaffContractAccess.
             StaffContractAccessPage::class => ['routes' => ['pages.staff-contract-access'], 'shield_exclude' => true],
         ],

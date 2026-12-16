@@ -118,7 +118,7 @@ describe('the daily command', function () {
 describe('dates come from the live version', function () {
     it('ignores a draft: editing Basic info changes nothing until a version is published', function () {
         lifecycleSetDates($this->c, '2027-06-30');
-        inContract($this->c, fn () => saveBuilderPart('basic_info', [['type' => 'client_details', 'data' => ['client_name' => 'Alpha']], ['type' => 'contract_dates', 'data' => ['ends_on' => '2026-12-11']]], builderStaff()));
+        inContract($this->c, fn () => saveBuilderPart('basic_info', [['type' => 'client_details', 'data' => clientDetails('Alpha')], ['type' => 'contract_dates', 'data' => ['ends_on' => '2026-12-11']]], builderStaff()));
 
         lifecycleClock('2026-12-12 10:00');
         lifecycleAdvance();
@@ -158,7 +158,7 @@ describe('dates come from the live version', function () {
         expect(lifecycleStatusOf($this->c))->toBe('ended');
 
         $this->travel(5)->seconds();
-        inContract($this->c, fn () => saveBuilderPart('basic_info', [['type' => 'client_details', 'data' => ['client_name' => 'Alpha']], ['type' => 'contract_dates', 'data' => ['ends_on' => '2027-06-30']]], builderStaff())); // the draft may be edited
+        inContract($this->c, fn () => saveBuilderPart('basic_info', [['type' => 'client_details', 'data' => clientDetails('Alpha')], ['type' => 'contract_dates', 'data' => ['ends_on' => '2027-06-30']]], builderStaff())); // the draft may be edited
         expect(lifecycleStatusOf($this->c))->toBe('ended'); // and a draft changes nothing
 
         lifecycleSetDates($this->c, '2027-06-30'); // publishing it brings the contract back

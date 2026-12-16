@@ -4,23 +4,27 @@ use App\Filament\Staff\Pages\AccountAddresses;
 use App\Filament\Staff\Pages\AccountsPage;
 use App\Filament\Staff\Pages\ContractBrandPage;
 use App\Filament\Staff\Pages\ContractBuilder;
+use App\Filament\Staff\Pages\ContractEditor;
 use App\Filament\Staff\Pages\ContractHub;
 use App\Filament\Staff\Pages\ContractList;
 use App\Filament\Staff\Pages\ContractSetup;
 use App\Filament\Staff\Pages\ContractVersionHistory;
+use App\Filament\Staff\Pages\NewContract;
 
 /** Contract setup: the list, the builder, published versions, delivery addresses and branding. */
 return [
     'staff' => [
         'pages' => [
             ContractList::class => ['routes' => ['pages.contracts'], 'shield_exclude' => true],
+            NewContract::class => ['routes' => ['pages.contract-new'], 'shield_exclude' => true],
             ContractBuilder::class => ['routes' => ['pages.contract-builder'], 'shield_exclude' => true],
+            ContractEditor::class => ['routes' => ['pages.contract-editor'], 'shield_exclude' => true],
             ContractSetup::class => ['routes' => ['pages.contract-setup'], 'shield_exclude' => true],
-            ContractHub::class => ['routes' => ['pages.contract-hub', 'pages.contract-hub-old'], 'shield_exclude' => true],
-            ContractVersionHistory::class => ['routes' => ['pages.contract-versions'], 'shield_exclude' => true],
-            AccountsPage::class => ['routes' => ['pages.accounts'], 'shield_exclude' => true],
-            AccountAddresses::class => ['routes' => ['pages.delivery-addresses'], 'shield_exclude' => true],
-            ContractBrandPage::class => ['routes' => ['pages.contract-branding'], 'shield_exclude' => true],
+            ContractHub::class => ['routes' => ['pages.contract-hub', 'pages.contract-hub-old', 'pages.contract-hub-bare'], 'shield_exclude' => true],
+            ContractVersionHistory::class => ['routes' => ['pages.contract-versions', 'pages.old.contract-versions'], 'shield_exclude' => true],
+            AccountsPage::class => ['routes' => ['pages.accounts', 'pages.old.accounts'], 'shield_exclude' => true],
+            AccountAddresses::class => ['routes' => ['pages.delivery-addresses', 'pages.old.delivery-addresses'], 'shield_exclude' => true],
+            ContractBrandPage::class => ['routes' => ['pages.contract-branding', 'pages.old.contract-branding'], 'shield_exclude' => true],
         ],
     ],
     'permissions' => [

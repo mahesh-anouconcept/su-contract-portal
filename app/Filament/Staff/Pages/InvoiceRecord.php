@@ -3,7 +3,9 @@
 namespace App\Filament\Staff\Pages;
 
 use App\Allowances\StaffActor;
+use App\Auth\StaffContracts;
 use App\Filament\Outcome;
+use App\Filament\Staff\Pages\Concerns\LivesInContract;
 use App\Invoicing\InvoicePayments;
 use App\Invoicing\InvoicePdf;
 use App\Invoicing\InvoiceSender;
@@ -37,8 +39,7 @@ class InvoiceRecord extends Page
 {
     use ChecksDeskAccess;
     use InStaffContract;
-
-    protected static ?string $slug = 'invoices/record';
+    use LivesInContract;
 
     protected static ?string $title = 'Invoice';
 
@@ -51,6 +52,11 @@ class InvoiceRecord extends Page
     #[Locked]
     public ?int $invoiceId = null;
 
+    protected static function pathInContract(): string
+    {
+        return 'invoices/{invoiceId}';
+    }
+
     public static function canAccess(): bool
     {
         return StaffActor::allows(Filament::auth()->user(), InvoicesPage::PERMISSION);
@@ -60,7 +66,11 @@ class InvoiceRecord extends Page
     {
         abort_unless(static::canAccess(), 403);
 
-        $this->invoiceId = request()->integer('invoice') ?: null;
+        $this->invoiceId = $this->addressedId('invoiceId', 'invoice');
+        $slug = request()->route('contract') ?? request()->query('contract');
+        $contract = is_string($slug) ? StaffContracts::findBySlug($slug) : null;
+        abort_if($contract === null, 404);
+        $this->settleAddress($contract, ['invoiceId' => $this->invoiceId]);
     }
 
     public function getTitle(): string

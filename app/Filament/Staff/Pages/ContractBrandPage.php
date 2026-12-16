@@ -2,10 +2,11 @@
 
 namespace App\Filament\Staff\Pages;
 
+use App\Auth\StaffContracts;
 use App\Branding\ContractBrand;
 use App\Branding\ContractBranding;
-use App\Branding\SignInBrand;
 use App\Filament\Outcome;
+use App\Filament\Staff\Pages\Concerns\ShowsContractArea;
 use App\Models\Contract;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -15,6 +16,7 @@ use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Pages\Page;
+use Filament\Panel;
 use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
@@ -31,6 +33,7 @@ use UnitEnum;
  */
 class ContractBrandPage extends Page
 {
+    use ShowsContractArea;
     use WorksInOneContract;
 
     protected static ?string $slug = 'contract-branding';
@@ -67,33 +70,13 @@ class ContractBrandPage extends Page
                     'brand' => ContractBrand::for($contract),
                     'contractName' => $contract->name,
                     'logo' => ContractBrand::for($contract)->logoContents(),
-                    'signInUrl' => self::permits(ContractBranding::PERMISSION) ? SignInBrand::signInUrl($contract) : null,
                 ]),
         ]);
     }
 
     protected function getHeaderActions(): array
     {
-        return [$this->editBrandAction(), $this->rotateKeyAction(), $this->chooseContractAction()];
-    }
-
-    private function rotateKeyAction(): Action
-    {
-        return Action::make('rotateKey')
-            ->label('Create or reset sign-in link')
-            ->icon('heroicon-m-key')
-            ->color('gray')
-            ->visible(fn (): bool => $this->contractId !== null)
-            ->authorize(fn (): bool => self::permits(ContractBranding::PERMISSION))
-            ->requiresConfirmation()
-            ->modalDescription('This makes a new branded sign-in link. Every earlier link for this contract stops working.')
-            ->action(function (): void {
-                $by = Filament::auth()->user();
-
-                if ($by instanceof Staff) {
-                    Outcome::run(fn () => app(ContractBranding::class)->rotateEntryKey(Contract::query()->findOrFail($this->contractId), $by), 'Sign-in link created');
-                }
-            });
+        return [$this->editBrandAction(), $this->chooseContractAction()];
     }
 
     private function editBrandAction(): Action
@@ -108,22 +91,19 @@ class ContractBrandPage extends Page
                 $contract = Contract::query()->findOrFail($this->contractId);
 
                 return [
-                    'brand_name' => $contract->brand_name, 'brand_primary' => $contract->brand_primary,
-                    'brand_accent' => $contract->brand_accent, 'help_name' => $contract->help_name,
-                    'help_email' => $contract->help_email, 'help_phone' => $contract->help_phone,
+                    'brand_primary' => $contract->brand_primary, 'brand_accent' => $contract->brand_accent,
+                    'brand_welcome_heading' => $contract->brand_welcome_heading, 'brand_welcome_message' => $contract->brand_welcome_message,
                 ];
             })
             ->schema([
-                TextInput::make('brand_name')->label('Display name')->helperText('For example “Aeralife Uniforms”. Leave empty for Southern Uniforms.')->maxLength(80),
                 ColorPicker::make('brand_primary')->label('Primary colour')->helperText('Buttons and links. White text on it must be easy to read.')->regex(ContractBrand::HEX),
                 ColorPicker::make('brand_accent')->label('Accent colour (optional)')->regex(ContractBrand::HEX),
-                FileUpload::make('logo')->label('Logo')->helperText('PNG, JPG or WebP, up to 1 MB and 2000 by 2000 pixels. SVG is not accepted.')
+                FileUpload::make('logo')->label('Logo')->helperText('PNG, JPG or WebP. 400 pixels wide or more looks best. SVG is not accepted.')
                     ->image()->acceptedFileTypes(['image/png', 'image/jpeg', 'image/webp'])->maxSize(ContractBranding::MAX_KILOBYTES)
                     ->storeFiles(false),
                 Toggle::make('remove_logo')->label('Remove the current logo'),
-                TextInput::make('help_name')->label('Help contact name')->maxLength(80),
-                TextInput::make('help_email')->label('Help contact email')->email()->maxLength(120),
-                TextInput::make('help_phone')->label('Help contact phone')->tel()->maxLength(30),
+                TextInput::make('brand_welcome_heading')->label('Sign-in heading')->maxLength(80),
+                TextInput::make('brand_welcome_message')->label('Sign-in message')->maxLength(200),
             ])
             ->action(function (array $data): void {
                 $by = Filament::auth()->user();
@@ -139,5 +119,20 @@ class ContractBrandPage extends Page
                     ), 'Branding saved');
                 }
             });
+    }
+
+    public static function getRoutePath(Panel $panel): string
+    {
+        return '/contracts/{contract}/branding';
+    }
+
+    protected function areaSection(): string
+    {
+        return 'edit';
+    }
+
+    protected function areaContract(): ?Contract
+    {
+        return $this->contractId === null ? null : StaffContracts::query()->find($this->contractId);
     }
 }

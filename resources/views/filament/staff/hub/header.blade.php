@@ -8,7 +8,8 @@
     ];
     [$pillBg, $pillText, $pillDot] = $tones[$contract->status->color()] ?? $tones['gray'];
 @endphp
-<header class="-mb-3.5 -mt-2 flex flex-wrap items-center gap-4" data-test="hub-header">
+<div class="flex flex-col gap-3">
+<header class="flex flex-wrap items-center gap-4" data-test="hub-header">
     <div class="flex size-[52px] shrink-0 items-center justify-center rounded-xl text-[15px] font-semibold leading-[22px] tracking-[-0.1px] text-white" style="background: {{ $tile }}" aria-hidden="true">{{ $initials }}</div>
     <div class="flex min-w-0 flex-1 flex-col gap-1">
         <div class="flex flex-wrap items-center gap-2.5">
@@ -23,3 +24,5 @@
         <x-filament::actions :actions="$actions" />
     </div>
 </header>
+@include('filament.staff.contract-area.tabs', $area)
+</div>

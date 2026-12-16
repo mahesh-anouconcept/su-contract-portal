@@ -57,7 +57,10 @@ it('upgrades an existing Task 5 database and preserves pre-existing web grants',
             ));
 
             expect(Artisan::call('migrate', ['--realpath' => true, '--path' => $baseline, '--force' => true]))->toBe(0);
-            $contract = Contract::factory()->create(['name' => 'Existing contract']);
+            // The schema is the old one, without the client name column the factory fills today.
+            $contract = Contract::factory()->make(['name' => 'Existing contract']);
+            $contract->offsetUnset('client_name');
+            $contract->save();
 
             // The optional web authorization schema can predate Lunar. Its vendor migration must keep it.
             $permissions = require base_path('vendor/lunarphp/lunar/database/migrations/2023_05_31_100000_create_permission_tables.php');

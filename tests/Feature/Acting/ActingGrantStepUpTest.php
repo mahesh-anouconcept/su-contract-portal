@@ -79,5 +79,5 @@ it('shows an open session past its limit as expired', function () {
     signedIn($w['staff']);
     app(ContractContext::class)->clear();
 
-    $this->get('/admin/people-directory/acting-session?session='.$session->id)->assertOk()->assertSee('Ended (expired)')->assertDontSee('Still open');
+    $this->get('/admin/contracts/'.$session->contract->slug.'/people/acting/'.$session->id)->assertOk()->assertSee('Ended (expired)')->assertDontSee('Still open');
 });

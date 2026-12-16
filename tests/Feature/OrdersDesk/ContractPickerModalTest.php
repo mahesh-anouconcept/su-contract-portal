@@ -1,6 +1,7 @@
 <?php
 
 use App\Allowances\StaffActor;
+use App\Enums\ContractStatus;
 use App\Filament\Staff\Pages\AllowanceSetup;
 use App\Filament\Staff\Pages\PeopleAllowances;
 use Livewire\Livewire;
@@ -20,8 +21,8 @@ beforeEach(function () {
 });
 
 dataset('pickerPages', [
-    'allowance set-up' => [AllowanceSetup::class, '/admin/allowances/setup'],
-    'allowance people' => [PeopleAllowances::class, '/admin/allowances/people'],
+    'allowance set-up' => [AllowanceSetup::class, '/admin/contracts/{slug}/allowances'],
+    'allowance people' => [PeopleAllowances::class, '/admin/contracts/{slug}/allowances/people'],
 ]);
 
 it('renders the action modal markup when no contract is chosen', function (string $page, string $url) {
@@ -41,7 +42,9 @@ it('mounts the choose-contract action and selects the contract on submit', funct
 })->with('pickerPages');
 
 it('serves the page with the modal container inside the page component itself', function (string $page, string $url) {
-    $html = $this->get($url)->assertOk()->getContent();
+    // An archived contract is refused by these pages, so the page opens in its no-contract state with the picker modal.
+    $this->a->forceFill(['status' => ContractStatus::Archived])->save();
+    $html = $this->get(str_replace('{slug}', $this->a->slug, $url))->assertOk()->getContent();
     $name = app(ComponentRegistry::class)->getName($page);
 
     $dom = new DOMDocument;

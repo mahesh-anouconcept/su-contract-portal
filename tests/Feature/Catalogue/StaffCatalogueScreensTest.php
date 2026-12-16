@@ -51,6 +51,7 @@ beforeEach(function () {
 it('opens each catalogue screen only with its permission, and keeps Lunar\'s own screens locked', function (string $path, array $permissions) {
     $product = Product::factory()->create();
     $path = str_replace('{id}', (string) $product->id, $path);
+    $path = str_replace('{slug}', Contract::factory()->create()->slug, $path);
 
     signedIn(staffWith($permissions));
     $this->get($path)->assertOk();
@@ -66,7 +67,7 @@ it('opens each catalogue screen only with its permission, and keeps Lunar\'s own
     'product list' => ['/admin/catalogue-products', ['ViewAny:Product']],
     'new product' => ['/admin/catalogue-products/create', ['ViewAny:Product', 'Create:Product']],
     'edit product' => ['/admin/catalogue-products/{id}/edit', ['ViewAny:Product', 'Update:Product']],
-    'contract catalogue' => ['/admin/contract-catalogue', ['ViewAny:ContractCatalogue']],
+    'contract catalogue' => ['/admin/contracts/{slug}/products', ['ViewAny:ContractCatalogue']],
 ]);
 
 it('keeps every other Lunar resource locked for a super admin, with the catalogue screens open', function () {
@@ -74,9 +75,9 @@ it('keeps every other Lunar resource locked for a super admin, with the catalogu
 
     $open = ['pages.dashboard', 'resources.staff.index', 'resources.roles.index', 'resources.roles.create', 'resources.roles.edit',
         'resources.catalogue-products.index', 'resources.catalogue-products.create', 'resources.catalogue-products.edit', 'pages.contract-catalogue',
-        'pages.contracts', 'pages.contract-builder', 'pages.contract-setup', 'pages.contract-hub', 'pages.contract-hub-old', 'pages.contract-versions', 'pages.delivery-addresses', 'pages.accounts', 'pages.sizes-and-options', 'pages.allowances.setup', 'pages.allowances.people',
+        'pages.contracts', 'pages.contract-new', 'pages.contract-builder', 'pages.contract-editor', 'pages.contract-setup', 'pages.contract-hub', 'pages.contract-hub-old', 'pages.contract-hub-bare', 'pages.old.accounts', 'pages.old.people-addresses', 'pages.old.delivery-addresses', 'pages.old.allowances-setup', 'pages.old.allowances-people', 'pages.old.contract-emails', 'pages.old.contract-versions', 'pages.old.contract-catalogue', 'pages.old.contract-branding', 'pages.contract-versions', 'pages.delivery-addresses', 'pages.accounts', 'pages.sizes-and-options', 'pages.allowances.setup', 'pages.allowances.people',
         'pages.allowances.requests', 'pages.people-addresses', 'pages.contract-branding', 'pages.order-approvals', 'pages.integrations', 'pages.contract-emails', 'pages.recycle-bin', 'pages.settings',
-        'pages.staff-contract-access', 'pages.order-desk', 'pages.order-desk.order', 'pages.order-desk.packing-slip', 'pages.order-desk.bulk', 'pages.dispatch', 'pages.people-directory', 'pages.people-directory.person', 'pages.people-directory.acting-session', 'pages.invoices', 'pages.invoices.record', 'pages.business-details', 'pages.reports', 'pages.contract-overview', 'pages.activity', 'pages.returns-desk', 'pages.returns-desk.return',
+        'pages.staff-contract-access', 'pages.order-desk', 'pages.order-desk-record', 'pages.order-packing-slip', 'pages.order-packing-slip-batch', 'pages.order-batch-record', 'pages.dispatch', 'pages.people-directory', 'pages.person-record', 'pages.acting-session-record', 'pages.invoice-record', 'pages.return-record', 'pages.old.order-desk-order', 'pages.old.order-desk-bulk', 'pages.old.order-desk-packing-slip', 'pages.old.invoices-record', 'pages.old.returns-desk-return', 'pages.old.people-directory-person', 'pages.old.people-directory-acting-session', 'pages.old.sizes-and-options', 'pages.sizes-and-options', 'pages.invoices', 'pages.invoices.record', 'pages.business-details', 'pages.reports', 'pages.contract-overview', 'pages.activity', 'pages.returns-desk', 'pages.returns-desk.return',
         'auth.multi-factor-authentication.set-up-required', 'auth.logout', 'auth.login', 'auth.login-old', 'auth.signed-out', 'auth.password-reset.request', 'auth.password-reset.reset'];
     $locked = collect(Route::getRoutes()->getRoutes())->filter(fn ($route) => in_array('GET', $route->methods(), true)
         && str_starts_with((string) $route->getName(), 'filament.lunar.')
@@ -85,11 +86,12 @@ it('keeps every other Lunar resource locked for a super admin, with the catalogu
     expect($locked->count())->toBeGreaterThan(10);
 
     foreach ($locked as $route) {
-        $this->get('/'.preg_replace('/\{[^}]+\??\}/', '1', $route->uri()))->assertForbidden();
+        $url = '/'.preg_replace('/\{[^}]+\??\}/', '1', $route->uri());
+        expect($this->get($url)->getStatusCode())->toBe(403, $url);
     }
 
     $html = $this->get('/admin/catalogue-products')->assertOk()->getContent();
-    expect($html)->toContain('Settings')->not->toContain('/admin/orders');
+    expect($html)->toContain('data-test="products-tabs"')->not->toContain('/admin/orders');
 });
 
 it('creates, edits and archives a product from the screens, audited', function () {

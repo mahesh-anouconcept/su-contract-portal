@@ -6,7 +6,10 @@ use App\Auth\ClientInvitations;
 use App\Auth\StaffContracts;
 use App\ContractEngine\AccountTree;
 use App\Filament\Outcome;
+use App\Filament\Staff\Pages\Concerns\ManagesContractAccounts;
+use App\Filament\Staff\Pages\Concerns\ShowsContractArea;
 use App\Models\Account;
+use App\Models\Contract;
 use App\Models\Membership;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -14,25 +17,28 @@ use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Pages\Page;
-use Filament\Schemas\Components\EmbeddedTable;
+use Filament\Panel;
 use Filament\Schemas\Components\Text;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
-use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Concerns\InteractsWithTable;
-use Filament\Tables\Contracts\HasTable;
-use Filament\Tables\Table;
 use Lunar\Admin\Models\Staff;
 use UnitEnum;
 
 /**
- * A contract's accounts as a tree: the head office and its branches. Staff add, rename, move and
- * deactivate branches, and invite the contract's first (main) client admin. App\ContractEngine\AccountTree
+ * A contract's accounts as a tree: the head office and its branches. It shows the same tree component as the editor's
+ * Accounts group (resources/views/filament/staff/accounts-tree.blade.php). Staff add, rename, move and
+ * deactivate branches in the tree, and invite the contract's first (main) client admin. App\ContractEngine\AccountTree
  * and App\Auth\ClientInvitations check the permission and the contract again on every call.
  */
-class AccountsPage extends Page implements HasTable
+class AccountsPage extends Page
 {
-    use InteractsWithTable;
-    use WorksInOneContract;
+    use ManagesContractAccounts, WorksInOneContract {
+        WorksInOneContract::enterContract insteadof ManagesContractAccounts;
+    }
+    use ShowsContractArea;
+
+    /** The account chosen in the tree. */
+    public ?int $selected = null;
 
     public const VIEW_PERMISSION = 'ViewAny:Account';
 
@@ -62,24 +68,13 @@ class AccountsPage extends Page implements HasTable
     public function content(Schema $schema): Schema
     {
         return $schema->components([
-            $this->contractId === null ? Text::make('No contracts yet. Create a contract first.') : EmbeddedTable::make(),
+            $this->contractId === null ? Text::make('No contracts yet. Create a contract first.') : View::make('filament.staff.accounts-tree')->viewData(fn (): array => $this->accountsView()),
         ]);
     }
 
     protected function getHeaderActions(): array
     {
         return [
-            Action::make('addBranch')
-                ->label('Add a branch')
-                ->icon('heroicon-m-plus')
-                ->visible(fn (): bool => $this->contractId !== null && self::permits(AccountTree::CREATE_PERMISSION))
-                ->modalHeading('Add a branch')
-                ->schema([
-                    TextInput::make('name')->label('Branch name')->required()->maxLength(100),
-                    Select::make('parent_id')->label('Under')->options(fn (): array => app(AccountTree::class)->paths())
-                        ->default(fn (): ?int => app(AccountTree::class)->headOffice()?->getKey())->required()->searchable(),
-                ])
-                ->action(fn (array $data) => Outcome::run(fn () => app(AccountTree::class)->addBranch((int) $data['parent_id'], (string) $data['name'], $this->staff()), 'Branch added')),
             Action::make('inviteMainAdmin')
                 ->label('Invite main admin')
                 ->icon('heroicon-m-user-plus')
@@ -104,52 +99,14 @@ class AccountsPage extends Page implements HasTable
         ];
     }
 
-    public function table(Table $table): Table
+    public static function canSeePeople(): bool
     {
-        return $table
-            ->query(fn () => Account::query()->withCount(['children' => fn ($query) => $query->whereNull('deleted_at')]))
-            ->defaultSort('name')
-            ->paginated(false)
-            ->columns([
-                TextColumn::make('path')->label('Account')->state(fn (Account $record): string => ($this->paths()[$record->id] ?? $record->name))->weight('medium')->searchable(query: fn ($query, string $search) => $query->where('name', 'ilike', '%'.addcslashes($search, '%_\\').'%')),
-                TextColumn::make('children_count')->label('Branches under it'),
-                TextColumn::make('people')->label('People')->state(fn (Account $record): int => Membership::query()->where('account_id', $record->id)->whereNull('left_on')->whereNull('deactivated_at')->count()),
-            ])
-            ->emptyStateHeading('No accounts yet')
-            ->emptyStateDescription('A head office is made with every new contract.')
-            ->recordActions([
-                Action::make('rename')
-                    ->label('Rename')->icon('heroicon-m-pencil-square')
-                    ->authorize(fn (): bool => self::permits(AccountTree::UPDATE_PERMISSION))
-                    ->fillForm(fn (Account $record): array => ['name' => $record->name])
-                    ->schema([TextInput::make('name')->label('Name')->required()->maxLength(100)])
-                    ->action(fn (Account $record, array $data) => Outcome::run(fn () => app(AccountTree::class)->rename($record->id, (string) $data['name'], $this->staff()), 'Account renamed')),
-                Action::make('move')
-                    ->label('Move')->icon('heroicon-m-arrows-pointing-out')
-                    ->authorize(fn (): bool => self::permits(AccountTree::UPDATE_PERMISSION))
-                    ->visible(fn (Account $record): bool => $record->parent_id !== null)
-                    ->fillForm(fn (Account $record): array => ['parent_id' => $record->parent_id])
-                    ->schema(fn (Account $record): array => [
-                        Select::make('parent_id')->label('Move under')->options(fn (): array => app(AccountTree::class)->moveTargets($record->id))->required()->searchable(),
-                    ])
-                    ->action(fn (Account $record, array $data) => Outcome::run(fn () => app(AccountTree::class)->move($record->id, (int) $data['parent_id'], $this->staff()), 'Account moved')),
-                Action::make('deactivate')
-                    ->label('Deactivate')->icon('heroicon-m-archive-box')->color('danger')
-                    ->authorize(fn (): bool => self::permits(AccountTree::UPDATE_PERMISSION))
-                    ->visible(fn (Account $record): bool => $record->parent_id !== null)
-                    ->requiresConfirmation()
-                    ->modalDescription('The branch stops appearing for ordering. It must have no branches or people under it. It can be restored from the recycle bin.')
-                    ->action(fn (Account $record) => Outcome::run(fn () => app(AccountTree::class)->deactivate($record->id, $this->staff()), 'Account deactivated')),
-            ]);
+        return PeopleDirectory::canAccess();
     }
 
-    /** @var array<int, string>|null */
-    private ?array $paths = null;
-
-    /** @return array<int, string> */
-    private function paths(): array
+    public function importPeopleAction(): Action
     {
-        return $this->paths ??= app(AccountTree::class)->paths();
+        return $this->importAction();
     }
 
     private function hasMainAdmin(): bool
@@ -157,11 +114,18 @@ class AccountsPage extends Page implements HasTable
         return Membership::query()->where('is_main_admin', true)->whereNull('deactivated_at')->exists();
     }
 
-    private function staff(): Staff
+    public static function getRoutePath(Panel $panel): string
     {
-        $by = Filament::auth()->user();
-        abort_unless($by instanceof Staff, 403);
+        return '/contracts/{contract}/people';
+    }
 
-        return $by;
+    protected function areaSection(): string
+    {
+        return 'people';
+    }
+
+    protected function areaContract(): ?Contract
+    {
+        return $this->contractId === null ? null : StaffContracts::query()->find($this->contractId);
     }
 }

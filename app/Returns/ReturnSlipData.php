@@ -2,6 +2,7 @@
 
 namespace App\Returns;
 
+use App\ContractEngine\ClientIdentity;
 use App\Lunar\Models\OrderLine;
 use App\Models\OrderDetail;
 use App\Models\OrderReturn;
@@ -24,7 +25,7 @@ final class ReturnSlipData
         return [
             'rma' => $return->rma,
             'order_id' => $order->order_id,
-            'contract' => (string) $this->context->contract()->name,
+            'contract' => app(ClientIdentity::class)->legalName($this->context->contract()),
             'kind' => $return->kindLabel(),
             'status' => $return->statusLabel(),
             'reason' => $return->reason,

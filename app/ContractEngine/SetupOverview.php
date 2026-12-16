@@ -66,7 +66,7 @@ final class SetupOverview
         $branches = Account::query()->whereNotNull('parent_id')->count();
         $admin = $this->publisher->hasMainAdmin();
         $products = ContractProduct::query()->count();
-        $branding = $contract->brand_logo_path !== null || $contract->brand_primary !== null || $contract->brand_name !== null;
+        $branding = $contract->brand_logo_path !== null || $contract->brand_primary !== null;
         $published = ContractVersion::query()->exists();
         $rulesDone = $missing === [] || array_keys($missing) === [ContractPartName::BasicInfo->value];
         $rulesMissing = array_diff_key($missing, [ContractPartName::BasicInfo->value => true]);

@@ -1,0 +1,11 @@
+{{-- The inline form of one checkout field. --}}
+<form wire:submit="saveCheckoutField" class="grid gap-3 md:grid-cols-2" data-test="checkout-field-form">
+    <label class="flex flex-col gap-1 text-sm font-medium text-[#0e1726]">Label<input type="text" wire:model="fieldForm.label" maxlength="100" placeholder="For example Cost centre" class="h-9 rounded-lg border border-[#d0d5dd] bg-white px-3 text-sm font-normal"></label>
+    <label class="flex flex-col gap-1 text-sm font-medium text-[#0e1726]">Type<select wire:model.live="fieldForm.type" class="h-9 rounded-lg border border-[#d0d5dd] bg-white px-2 text-sm font-normal">@foreach ($types as $value => $name)<option value="{{ $value }}">{{ $name }}</option>@endforeach</select></label>
+    <label class="flex flex-col gap-1 text-sm font-medium text-[#0e1726]">Who fills it in<select wire:model="fieldForm.filled_by" class="h-9 rounded-lg border border-[#d0d5dd] bg-white px-2 text-sm font-normal">@foreach ($filledBy as $value => $name)<option value="{{ $value }}">{{ $name }}</option>@endforeach</select></label>
+    @if (($fieldForm['type'] ?? '') === 'choice')
+        <label class="flex flex-col gap-1 text-sm font-medium text-[#0e1726]">Choices, separated by commas<input type="text" wire:model="fieldForm.choices" class="h-9 rounded-lg border border-[#d0d5dd] bg-white px-3 text-sm font-normal"></label>
+    @endif
+    <fieldset class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-[#344054] md:col-span-2"><legend class="text-sm font-medium text-[#0e1726]">Where it shows</legend>@foreach ($showsOn as $value => $name)<label class="flex items-center gap-1.5"><input type="checkbox" wire:model="fieldForm.shows_on" value="{{ $value }}" class="rounded">{{ $name }}</label>@endforeach<label class="ml-auto flex items-center gap-1.5 font-medium"><input type="checkbox" wire:model="fieldForm.required" class="rounded">Required</label></fieldset>
+    <div class="flex gap-2 md:col-span-2"><button type="submit" class="h-9 rounded-lg bg-[#242256] px-3.5 text-sm font-medium text-white" data-test="save-field">Save field</button><button type="button" wire:click="cancelCheckoutField" class="h-9 rounded-lg border border-[#d0d5dd] bg-white px-3.5 text-sm font-medium text-[#0e1726]">Cancel</button></div>
+</form>

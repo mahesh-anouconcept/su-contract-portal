@@ -131,7 +131,21 @@ final class AccountTree
         $account = $this->find($accountId);
         $excluded = $this->subtreeIds($account);
 
-        return collect($this->paths())->except($excluded)->all();
+        $limits = app(StructureLimits::class);
+
+        return collect($this->paths())->except($excluded)->filter(fn (string $path, int $id): bool => $limits->canMove($accountId, $id))->all();
+    }
+
+    /**
+     * The accounts a new account can be added under without passing the contract's levels.
+     *
+     * @return array<int, string> id => path
+     */
+    public function addTargets(): array
+    {
+        $limits = app(StructureLimits::class);
+
+        return collect($this->paths())->filter(fn (string $path, int $id): bool => $limits->canAddUnder($id))->all();
     }
 
     /**

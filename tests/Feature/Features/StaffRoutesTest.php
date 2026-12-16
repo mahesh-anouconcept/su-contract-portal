@@ -39,9 +39,28 @@ function staffRouteUrl(string $name): string
         'resources.roles.edit' => fn () => Role::query()->value('id'),
         'resources.catalogue-products.edit' => fn () => builderProduct(),
         'pages.contract-builder' => fn () => contractWithVersion()->slug,
+        'pages.contract-editor' => fn () => contractWithVersion()->slug,
         'pages.contract-setup' => fn () => contractWithVersion()->slug,
         'pages.contract-hub' => fn () => contractWithVersion()->slug,
         'pages.contract-hub-old' => fn () => contractWithVersion()->slug,
+        'pages.contract-hub-bare' => fn () => contractWithVersion()->slug,
+        'pages.accounts' => fn () => contractWithVersion()->slug,
+        'pages.people-addresses' => fn () => contractWithVersion()->slug,
+        'pages.delivery-addresses' => fn () => contractWithVersion()->slug,
+        'pages.allowances.setup' => fn () => contractWithVersion()->slug,
+        'pages.allowances.people' => fn () => contractWithVersion()->slug,
+        'pages.contract-versions' => fn () => contractWithVersion()->slug,
+        'pages.contract-catalogue' => fn () => contractWithVersion()->slug,
+        'pages.contract-emails' => fn () => contractWithVersion()->slug,
+        'pages.contract-branding' => fn () => contractWithVersion()->slug,
+        'pages.order-desk-record' => fn () => ['contract' => contractWithVersion()->slug, 'orderId' => 1],
+        'pages.order-packing-slip' => fn () => ['contract' => contractWithVersion()->slug, 'orderId' => 1],
+        'pages.order-packing-slip-batch' => fn () => ['contract' => contractWithVersion()->slug, 'batchId' => 1],
+        'pages.order-batch-record' => fn () => ['contract' => contractWithVersion()->slug, 'batchId' => 1],
+        'pages.invoice-record' => fn () => ['contract' => contractWithVersion()->slug, 'invoiceId' => 1],
+        'pages.return-record' => fn () => ['contract' => contractWithVersion()->slug, 'returnId' => 1],
+        'pages.person-record' => fn () => ['contract' => contractWithVersion()->slug, 'personId' => 1],
+        'pages.acting-session-record' => fn () => ['contract' => contractWithVersion()->slug, 'sessionId' => 1],
     ];
 
     $route = guardedStaffRoutes()[$name];
@@ -49,7 +68,8 @@ function staffRouteUrl(string $name): string
 
     foreach ($parameters as $parameter => $unused) {
         expect(array_key_exists($name, $records))->toBeTrue("$name has the parameter $parameter: tell this test where to find a record");
-        $parameters[$parameter] = $records[$name]();
+        $value = $records[$name]();
+        $parameters[$parameter] = is_array($value) ? $value[$parameter] : $value;
     }
 
     return route(STAFF_PREFIX.$name, $parameters);
@@ -127,7 +147,7 @@ it('refuses a staff member with no permissions on every declared staff page and 
     $this->actingAs(staffMember(), 'staff');
 
     foreach (app(FeatureManifests::class)->staffRoutes() as $name) {
-        $this->get(staffRouteUrl($name))->assertForbidden();
+        expect($this->get(staffRouteUrl($name))->getStatusCode())->toBe(403, $name);
     }
 });
 

@@ -152,7 +152,7 @@ class InvoicesPage extends Page implements HasTable
                     ->options(fn (): array => StaffContracts::query()->orderBy('name')->pluck('name', 'id')->all())
                     ->query(fn (Builder $query, array $data): Builder => is_numeric($data['value'] ?? null) ? $query->where('invoices.contract_id', (int) $data['value']) : $query),
             ])
-            ->recordUrl(fn (Invoice $record): string => InvoiceRecord::getUrl(['contract' => $this->slugs()[$record->contract_id] ?? abort(404), 'invoice' => $record->id]))
+            ->recordUrl(fn (Invoice $record): string => InvoiceRecord::getUrl(['contract' => $this->slugs()[$record->contract_id] ?? abort(404), 'invoiceId' => $record->id]))
             ->emptyStateHeading('No invoices to show')
             ->emptyStateDescription('Invoices appear here once delivered orders reach the end of their billing cycle.');
     }

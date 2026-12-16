@@ -10,10 +10,11 @@ use App\ContractEngine\ContractSnapshot;
 use App\ContractEngine\ContractVersions;
 use App\ContractEngine\TimeWindows;
 use App\Enums\AllowanceMode;
+use App\Enums\ContractGroup;
 use App\Enums\ContractPartName;
 use App\Enums\ContractStatus;
 use App\Filament\Outcome;
-use App\Filament\Staff\Pages\ContractBuilder;
+use App\Filament\Staff\Pages\ContractEditor;
 use App\Models\ContractPart;
 use App\Models\Membership;
 use App\Restore\RecycleBin;
@@ -73,24 +74,37 @@ trait PublishesContract
                 // A draft that moves the end date earlier can end the contract: it needs a fresh code, as "End now" does (G2).
                 Outcome::codeField(fn (Get $get): bool => $this->draftMovesEndEarlier() || ($this->publishReopens((string) ($get('effective_on') ?: now(TimeWindows::ZONE)->toDateString())) && app(ContractLifecycle::class)->reopenNeedsEndCode($this->contract()))),
             ] : [])
-            ->action(function (array $data): void {
-                $by = Filament::auth()->user();
-                $this->enterContract();
+            ->action(fn (array $data): bool => $this->runPublish((string) $data['effective_on'], AllowanceMode::from((string) $data['allowance_mode']), $data['code'] ?? null));
+    }
 
-                if ($by instanceof Staff && ($this->draftMovesEndEarlier() || ($this->publishReopens((string) $data['effective_on']) && app(ContractLifecycle::class)->reopenNeedsEndCode($this->contract()))) && ! Outcome::confirmCode(ContractLifecycle::END_STEP_UP, RecycleBin::target($this->contract()), $data['code'] ?? null)) {
-                    return;
-                }
+    /**
+     * The one publish path, for the dialog and for Review and publish: asks for the fresh code where the draft ends the
+     * contract sooner or reopens it, then publishes through ContractPublisher (which checks the permission and every part again).
+     *
+     * @param  int|null  $seenVersion  the newest version number Review saw, when it records one
+     */
+    protected function runPublish(string $effectiveOn, AllowanceMode $mode, mixed $code, ?int $seenVersion = null): bool
+    {
+        $by = Filament::auth()->user();
+        $this->enterContract();
 
-                if ($by instanceof Staff) {
-                    $published = Outcome::run(fn () => app(ContractPublisher::class)->publish((string) $data['effective_on'], AllowanceMode::from((string) $data['allowance_mode']), $by, $this->publishSeen), 'Contract published');
-                    $this->missing = null;
-                    $this->enterContract();
+        if (! $by instanceof Staff) {
+            return false;
+        }
 
-                    if ($published) {
-                        $this->afterPublished();
-                    }
-                }
-            });
+        if (($this->draftMovesEndEarlier() || ($this->publishReopens($effectiveOn) && app(ContractLifecycle::class)->reopenNeedsEndCode($this->contract()))) && ! Outcome::confirmCode(ContractLifecycle::END_STEP_UP, RecycleBin::target($this->contract()), $code)) {
+            return false;
+        }
+
+        $published = Outcome::run(fn () => app(ContractPublisher::class)->publish($effectiveOn, $mode, $by, $this->publishSeen, $seenVersion), 'Contract published');
+        $this->missing = null;
+        $this->enterContract();
+
+        if ($published) {
+            $this->afterPublished();
+        }
+
+        return $published;
     }
 
     /** Would publishing the draft end the contract sooner than its newest version does? Then the publish asks for a code. */
@@ -163,10 +177,10 @@ trait PublishesContract
         return app(ContractPublisher::class)->blockers();
     }
 
-    /** Where the “fix this” link for a part goes. The builder opens the part's tab. */
+    /** Where the “fix this” link for a part goes: the editor, at the group that holds the part. */
     protected function partFixUrl(string $part): string
     {
-        return ContractBuilder::getUrl(['contract' => $this->contract()->slug, 'tab' => $part]);
+        return ContractEditor::getUrl(['contract' => $this->contract()->slug, 'group' => ContractGroup::forPart(ContractPartName::from($part))->value]);
     }
 
     /** Called once after a successful publish. */

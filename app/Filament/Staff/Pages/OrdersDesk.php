@@ -7,6 +7,7 @@ use App\Auth\StaffContracts;
 use App\Enums\OrderState;
 use App\Filament\Outcome;
 use App\Filament\Staff\StaffOrderActions;
+use App\Filament\Staff\Support\ContractArea;
 use App\Models\OrderDetail;
 use App\Orders\BillableFrom;
 use App\Orders\OrderApprovals;
@@ -128,7 +129,7 @@ class OrdersDesk extends Page implements HasTable
                 StaffOrderActions::bulkApprove(fn () => self::actor())
                     ->visible(fn (): bool => StaffActor::allows(Filament::auth()->user(), OrderApprovals::APPROVE_PERMISSION)),
             ])
-            ->recordUrl(fn (OrderDetail $record): string => OrderDeskRecord::getUrl(['order' => $record->order_id]))
+            ->recordUrl(fn (OrderDetail $record): string => OrderDeskRecord::getUrl(['contract' => ContractArea::slugOf($record->contract_id), 'orderId' => $record->order_id]))
             ->emptyStateHeading('No orders to show')
             ->emptyStateDescription('Orders in the contracts you may see appear here.');
     }

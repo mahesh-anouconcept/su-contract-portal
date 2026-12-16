@@ -4,6 +4,7 @@ namespace App\Filament\Staff\Pages;
 
 use App\Allowances\StaffActor;
 use App\Filament\Outcome;
+use App\Filament\Staff\Pages\Concerns\LivesInContract;
 use App\Lunar\Models\OrderLine;
 use App\Models\OrderReturn;
 use App\Models\OrderReturnLine;
@@ -31,9 +32,8 @@ use UnitEnum;
 class ReturnRecord extends Page
 {
     use ChecksDeskAccess;
+    use LivesInContract;
     use StaffAllowanceActor;
-
-    protected static ?string $slug = 'returns-desk/return';
 
     protected static ?string $title = 'Return';
 
@@ -46,6 +46,11 @@ class ReturnRecord extends Page
     #[Locked]
     public ?int $returnId = null;
 
+    protected static function pathInContract(): string
+    {
+        return 'returns/{returnId}';
+    }
+
     public static function canAccess(): bool
     {
         return StaffActor::allows(Filament::auth()->user(), ReturnsDesk::PERMISSION);
@@ -55,8 +60,9 @@ class ReturnRecord extends Page
     {
         abort_unless(static::canAccess(), 403);
 
-        $this->returnId = request()->integer('return') ?: null;
+        $this->returnId = $this->addressedId('returnId', 'return');
         $this->enterReturn();
+        $this->settleAddress(app(ContractContext::class)->contract(), ['returnId' => $this->returnId]);
     }
 
     /** Every Livewire request, before any action or render: find the record again and set its contract. */

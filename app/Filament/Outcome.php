@@ -24,7 +24,7 @@ final class Outcome
         $refusal = self::refusal($change);
 
         if ($refusal !== null) {
-            Notification::make()->danger()->title('Not changed')->body($refusal)->persistent()->send();
+            Notification::make()->danger()->title('Not changed')->body($refusal)->send();
 
             return false;
         }
@@ -51,7 +51,7 @@ final class Outcome
         });
 
         if ($refusal !== null) {
-            Notification::make()->danger()->title($title)->body($refusal)->persistent()->send();
+            Notification::make()->danger()->title($title)->body($refusal)->send();
 
             throw new Halt;
         }

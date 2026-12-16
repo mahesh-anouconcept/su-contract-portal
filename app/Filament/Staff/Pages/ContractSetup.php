@@ -27,6 +27,8 @@ use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\IconSize;
 use Illuminate\Contracts\View\View as ViewContract;
+use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Carbon;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
@@ -99,6 +101,12 @@ class ContractSetup extends Page
     {
         $found = StaffContracts::findBySlug($contract);
         abort_if($found === null, 404);
+
+        // The address opens the Client group of the contract editor; the old screen stays only until C10 removes it.
+        if (request()->routeIs('*pages.contract-setup')) {
+            abort_unless(static::canAccess(), 403);
+            throw new HttpResponseException(new RedirectResponse(ContractEditor::getUrl(['contract' => $found->slug, 'group' => 'client']), 302));
+        }
 
         $this->contractId = $found->id;
         $this->enterContract();

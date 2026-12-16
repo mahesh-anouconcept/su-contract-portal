@@ -26,8 +26,8 @@ const HUB_PEOPLE = ['ViewAny:Contract', 'ViewAny:Account', 'Update:Account', 'Cr
 beforeEach(function () {
     Notification::fake();
     Filament::setCurrentPanel(Filament::getPanel('lunar'));
-    $this->a = Contract::factory()->create(['name' => 'Alpha']);
-    $this->b = Contract::factory()->create(['name' => 'Bravo']);
+    $this->a = Contract::factory()->create(['name' => 'Alpha', 'client_name' => null]);
+    $this->b = Contract::factory()->create(['name' => 'Bravo', 'client_name' => null]);
     [$this->headA, $this->eastA, $this->storeA, $this->roleA] = inContract($this->a, function () {
         $head = Account::factory()->create(['name' => 'Head office']);
         $east = Account::factory()->create(['name' => 'East', 'parent_id' => $head->id]);
@@ -68,19 +68,19 @@ describe('opening the hub', function () {
     it('opens for staff who may see the contract list and the contract', function () {
         signedIn(staffWith(HUB_VIEW));
 
-        $this->get("/admin/contracts/{$this->a->slug}")->assertOk()->assertSee('Alpha')->assertSee('Overview');
+        $this->get("/admin/contracts/{$this->a->slug}/overview")->assertOk()->assertSee('Alpha')->assertSee('Overview');
     });
 
     it('is refused without the contract permission', function () {
         signedIn(staffWith(['ViewAny:Account']));
 
-        $this->get("/admin/contracts/{$this->a->slug}")->assertForbidden();
+        $this->get("/admin/contracts/{$this->a->slug}/overview")->assertForbidden();
     });
 
     it('is a 404, by id, for a contract the staff member may not see, and for an unknown or odd id', function () {
         signedIn(limitedStaff(HUB_PEOPLE, [$this->a]));
 
-        $this->get("/admin/contracts/{$this->a->slug}")->assertOk();
+        $this->get("/admin/contracts/{$this->a->slug}/overview")->assertOk();
         $this->get("/admin/contracts/{$this->b->slug}")->assertNotFound();
         $this->get('/admin/contracts/999999/hub')->assertNotFound();
         $this->get('/admin/contracts/abc/hub')->assertNotFound();
@@ -121,21 +121,21 @@ describe('opening the hub', function () {
         signedIn(superAdmin());
 
         $html = hub($this->a)->call('setTab', 'orders')->html();
-        expect(urldecode($html))->toContain('/admin/order-desk?tableFilters[contract][value]='.$this->a->id);
+        expect(urldecode($html))->toContain('/admin/order-desk?contract='.$this->a->slug);
 
-        expect(urldecode(hub($this->a)->call('setTab', 'invoices')->html()))->toContain('/admin/invoices?tableFilters[contract][value]='.$this->a->id);
+        expect(urldecode(hub($this->a)->call('setTab', 'invoices')->html()))->toContain('/admin/invoices?contract='.$this->a->slug);
     });
 
     it('keeps every page that left the sidebar reachable, from the hub and by its old address', function () {
         signedIn(superAdmin());
-        $tabs = ['catalogue' => 'contract-catalogue', 'allowances' => 'allowances/setup', 'addresses' => 'delivery-addresses', 'branding' => 'contract-branding', 'emails' => 'contract-emails', 'history' => 'contract-versions'];
+        $tabs = ['catalogue' => 'products', 'allowances' => 'allowances', 'addresses' => 'people/delivery-addresses', 'branding' => 'edit', 'emails' => 'emails', 'history' => 'history'];
 
         foreach ($tabs as $tab => $path) {
-            expect(hub($this->a)->call('setTab', $tab)->html())->toContain('/admin/'.$path);
+            expect(hub($this->a)->call('setTab', $tab)->html())->toContain("/admin/contracts/{$this->a->slug}/".$path);
         }
 
         foreach (['accounts', 'allowances/people', 'allowances/setup', 'contract-branding', 'contract-emails', 'contract-overview', 'contract-versions', 'delivery-addresses', 'people-addresses', 'staff-contract-access'] as $path) {
-            $this->get("/admin/{$path}?contract={$this->a->slug}")->assertOk();
+            $this->followingRedirects()->get("/admin/{$path}?contract={$this->a->slug}")->assertOk();
         }
     });
 });
@@ -176,7 +176,7 @@ describe('the set-up checklist', function () {
     it('is shown on the overview', function () {
         signedIn(staffWith(HUB_VIEW));
 
-        hub($this->a)->assertSee('0 of 7 tasks')->assertSee('Invite the main admin');
+        hub($this->a)->assertSee('Contract set-up')->assertSee('groups done');
     });
 });
 
@@ -191,6 +191,7 @@ describe('the accounts tree', function () {
 
     it('adds, renames, moves and deactivates through the engine, and audits it', function () {
         signedIn(staffWith(HUB_PEOPLE));
+        inContract($this->a, fn () => setLimits(['levels' => 5]));
         $page = hub($this->a, ['tab' => 'people']);
 
         $page->callAction('addBranch', ['name' => 'West', 'parent_id' => $this->headA->id])->assertNotified('Branch added');

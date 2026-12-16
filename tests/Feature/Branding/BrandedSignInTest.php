@@ -5,7 +5,7 @@ use App\Branding\ContractBranding;
 use App\Branding\SignInBrand;
 use App\Enums\ContractStatus;
 use App\Filament\Auth\Login;
-use App\Filament\Staff\Pages\ContractBrandPage;
+use App\Filament\Staff\Pages\ContractEditor;
 use App\Models\Account;
 use App\Models\Audit;
 use App\Models\ClientRole;
@@ -29,10 +29,12 @@ beforeEach(function () {
     $this->a = $this->world['contract'];
     $this->b = Contract::factory()->create(['name' => 'Bravo Co']);
     Filament::setCurrentPanel(Filament::getPanel('lunar'));
+    publishClientIdentity($this->a, 'Alpha Uniforms');
+    $this->b->forceFill(['client_name' => 'Bravo Uniforms'])->save();
     $this->staff = signedIn(staffWith([ContractBranding::PERMISSION, ContractBranding::VIEW_PERMISSION]));
     $this->service = app(ContractBranding::class);
-    $this->service->save($this->a, ['brand_name' => 'Alpha Uniforms', 'brand_primary' => '#1F3A8A'], UploadedFile::fake()->image('logo.png', 60, 30), $this->staff);
-    $this->service->save($this->b, ['brand_name' => 'Bravo Uniforms', 'brand_primary' => '#7F1D1D'], UploadedFile::fake()->image('logo.png', 90, 45), $this->staff);
+    $this->service->save($this->a, ['brand_primary' => '#1F3A8A'], UploadedFile::fake()->image('logo.png', 60, 30), $this->staff);
+    $this->service->save($this->b, ['brand_primary' => '#7F1D1D'], UploadedFile::fake()->image('logo.png', 90, 45), $this->staff);
     $this->a = $this->service->rotateEntryKey($this->a, $this->staff);
     $this->b = $this->service->rotateEntryKey($this->b, $this->staff);
     $this->bravoMember = inContract($this->b, fn () => clientMember(Account::factory()->create(), ClientRole::factory()->create(['level' => 10])));
@@ -251,26 +253,30 @@ describe('who can sign in through an address', function () {
 });
 
 describe('the staff screen', function () {
+    function brandingTabFor(Contract $contract)
+    {
+        return Livewire::withQueryParams(['group' => 'client', 'tab' => 'branding'])->test(ContractEditor::class, ['contract' => $contract->slug]);
+    }
+
     it('shows the link and rotates the key only with the permission, and audits the rotation', function () {
-        signedIn($staff = staffWith([ContractBranding::PERMISSION, ContractBranding::VIEW_PERMISSION]));
+        signedIn($staff = staffWith(['ViewAny:Contract', ContractBranding::PERMISSION, ContractBranding::VIEW_PERMISSION]));
         Filament::setCurrentPanel(Filament::getPanel('lunar'));
         $old = $this->a->entry_key;
 
-        $this->get('/admin/contract-branding?contract='.$this->a->slug)->assertOk()->assertSee('/c/'.$old.'/login');
-        Livewire::withQueryParams(['contract' => $this->a->slug])->test(ContractBrandPage::class)->callAction('rotateKey')->assertHasNoActionErrors();
-        $this->get('/admin/contract-branding?contract='.$this->a->slug)->assertSee('/c/'.$this->a->fresh()->entry_key.'/login')->assertDontSee('/c/'.$old.'/login');
+        brandingTabFor($this->a)->assertSee('/c/'.$old.'/login')->callAction('rotateKey')->assertHasNoActionErrors();
+        brandingTabFor($this->a)->assertSee('/c/'.$this->a->fresh()->entry_key.'/login')->assertDontSee('/c/'.$old.'/login');
 
         $audit = Audit::query()->where('auditable_type', Contract::class)->where('auditable_id', $this->a->id)->where('event', 'updated')->latest('id')->first();
         expect($this->a->fresh()->entry_key)->not->toBe($old)->and($audit->old_values['entry_key'])->toBe($old)->and($audit->user_id)->toBe($staff->id);
     });
 
     it('refuses rotation, and hides the link, from staff who may only view', function () {
-        signedIn(staffWith([ContractBranding::VIEW_PERMISSION]));
+        signedIn(staffWith(['ViewAny:Contract', ContractBranding::VIEW_PERMISSION]));
         Filament::setCurrentPanel(Filament::getPanel('lunar'));
 
-        $this->get('/admin/contract-branding?contract='.$this->a->slug)->assertOk()->assertDontSee('/c/'.$this->a->entry_key.'/login');
-        session()->forget('filament.notifications');
-        assertHeaderActionRefused(ContractBrandPage::class, 'rotateKey');
+        $key = $this->a->entry_key;
+        brandingTabFor($this->a)->assertDontSee('/c/'.$key.'/login')->call('mountAction', 'rotateKey')->call('callMountedAction');
+        expect($this->a->fresh()->entry_key)->toBe($key);
         expect(fn () => $this->service->rotateEntryKey($this->a, auth('staff')->user()))->toThrow(AuthorizationException::class);
     });
 

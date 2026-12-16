@@ -7,6 +7,7 @@ use App\Branding\SignInBrand;
 use App\Enums\ContractStatus;
 use App\Filament\Auth\ResetPassword;
 use App\Models\Account;
+use App\Models\BusinessDetails;
 use App\Models\ClientRole;
 use App\Models\Contract;
 use App\Models\User;
@@ -21,12 +22,14 @@ use Livewire\Livewire;
 /** A live contract with a brand and a current sign-in key, written directly (the branding service has its own tests). */
 function brandedContract(string $name, string $primary): Contract
 {
+    BusinessDetails::query()->exists() ?: businessDetails(['phone' => '1300 555 018']);
+
     return Contract::factory()->create([
         'name' => $name.' Legal Name',
+        'client_name' => $name,
         'brand_name' => $name,
         'brand_primary' => $primary,
         'entry_key' => substr(hash('sha256', $name), 0, 24),
-        'help_phone' => '1300 555 018',
         'status' => ContractStatus::Live,
     ]);
 }
@@ -131,7 +134,7 @@ describe('client screens', function () {
     })->with(['unsigned', 'swapped', 'unknown']);
 
     it('shows initials for a brand with no logo, and escapes a hostile brand name', function () {
-        $this->a->forceFill(['brand_name' => '<b>Evil</b> & Co'])->save();
+        $this->a->forceFill(['client_name' => '<b>Evil</b> & Co'])->save();
         $this->get(SignInBrand::signInUrl($this->a));
 
         $html = $this->get('/login')->assertOk()->getContent();
@@ -191,8 +194,8 @@ describe('invitation pages', function () {
     /** Invites a main admin to a published, branded contract and returns the link from the email. */
     function inviteLinkForAlpha(): string
     {
-        $world = clientWorld();
-        $world['contract']->forceFill(['brand_name' => 'Alpha Uniforms', 'brand_primary' => '#1F3A8A', 'status' => ContractStatus::Live])->save();
+        $world = clientWorld(clientName: 'Alpha Uniforms');
+        $world['contract']->forceFill(['client_name' => 'Alpha Uniforms', 'brand_name' => 'Alpha Uniforms', 'brand_primary' => '#1F3A8A', 'status' => ContractStatus::Live])->save();
         $membership = app(ClientInvitations::class)->inviteNewByStaff($world['contract'], 'Ada Admin', 'ada@example.test', $world['east']->id, inContract($world['contract'], fn () => ClientRole::factory()->create(['level' => 10]))->id, test()->staff, true);
         $url = null;
         Notification::assertSentTo(User::query()->find($membership->user_id), ClientInvited::class, function (ClientInvited $mail) use (&$url) {

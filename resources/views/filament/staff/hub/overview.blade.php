@@ -2,7 +2,6 @@
 @php
     $card = 'rounded-xl border border-[#e4e7ec] bg-white dark:border-white/10 dark:bg-gray-900';
     $tones = ['warning' => 'bg-[#fff7e6] text-[#a15c07]', 'info' => 'bg-[#eef4ff] text-[#2451c2]', 'violet' => 'bg-[#f4f0ff] text-[#5b3cc4]'];
-    $complete = $progress['done'] === $progress['total'];
 @endphp
 <div class="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_372px]" data-test="hub-overview">
     <div class="flex flex-col gap-5">
@@ -94,32 +93,14 @@
     </div>
 
     <div class="flex flex-col gap-5">
-        <div class="{{ $card }} flex flex-col gap-2.5 p-5" data-test="hub-progress" x-data="{ open: {{ $complete ? 'false' : 'true' }} }">
-            <div class="flex items-center gap-2.5">
-                <span @class(['flex size-7 shrink-0 items-center justify-center rounded-full', 'bg-[#ecf8ef] text-[#1f7a42]' => $complete, 'bg-[#fff7e6] text-[#a15c07]' => ! $complete])><x-filament::icon :icon="$complete ? 'heroicon-m-check' : 'heroicon-m-clock'" class="size-3.5" /></span>
-                <span class="flex min-w-0 flex-1 flex-col">
-                    <span class="text-sm font-medium leading-5 text-[#0e1726] dark:text-white">{{ $complete ? 'Set-up complete' : 'Set-up in progress' }}</span>
-                    <span class="text-xs font-medium leading-4 text-[#667085]" data-progress="{{ $progress['percent'] }}">{{ $progress['done'] }} of {{ $progress['total'] }} tasks{{ $publishedOn ? ' · published '.$publishedOn : '' }}</span>
-                </span>
-                @if ($complete)
-                    <button type="button" x-on:click="open = ! open" x-text="open ? 'Hide' : 'View'" class="text-[13px] font-medium leading-[18px] text-[#2451c2] hover:underline">View</button>
-                @endif
-            </div>
-            <div class="h-1.5 w-full overflow-hidden rounded-[3px] bg-[#eef0f3]" role="progressbar" aria-valuenow="{{ $progress['percent'] }}" aria-valuemin="0" aria-valuemax="100">
-                <div class="h-1.5 rounded-[3px] bg-[#2e9e57]" style="width: {{ $progress['percent'] }}%"></div>
-            </div>
-            <ul class="mt-1 flex flex-col gap-3" @if ($complete) x-show="open" x-cloak @endif data-test="hub-steps">
-                @foreach ($progress['steps'] as $step)
-                    <li class="flex items-start gap-3" data-step="{{ $step['key'] }}" data-done="{{ $step['done'] ? '1' : '0' }}">
-                        <span @class(['mt-0.5 flex size-[18px] shrink-0 items-center justify-center rounded-full text-[11px]', 'bg-[#ecf8ef] text-[#1f7a42]' => $step['done'], 'border border-[#d0d5dd] text-transparent' => ! $step['done']])>{{ $step['done'] ? '✓' : '' }}</span>
-                        <button type="button" wire:click="setTab('{{ $step['tab'] }}')" class="flex min-w-0 flex-1 flex-col gap-px text-left">
-                            <span class="text-[13px] font-medium leading-[18px] text-[#0e1726] dark:text-white">{{ $step['label'] }}</span>
-                            <span class="text-xs font-medium leading-4 text-[#667085]">{{ $step['detail'] }}</span>
-                        </button>
-                    </li>
-                @endforeach
-            </ul>
-        </div>
+        <a href="{{ $setup['url'] }}" class="{{ $card }} flex items-center gap-2.5 p-5 hover:bg-[#f9fafb]" data-test="hub-progress">
+            <span @class(['flex size-7 shrink-0 items-center justify-center rounded-full', 'bg-[#ecf8ef] text-[#1f7a42]' => $setup['complete'], 'bg-[#fff7e6] text-[#a15c07]' => ! $setup['complete']])><x-filament::icon :icon="$setup['complete'] ? 'heroicon-m-check' : 'heroicon-m-pencil-square'" class="size-4" /></span>
+            <span class="flex min-w-0 flex-1 flex-col">
+                <span class="text-sm font-medium leading-5 text-[#0e1726] dark:text-white">Contract set-up</span>
+                <span class="text-xs font-medium leading-4 text-[#667085]" data-progress="{{ $setup['done'] }}">{{ $setup['text'] }}</span>
+            </span>
+            <x-filament::icon icon="heroicon-m-chevron-right" class="size-4 text-[#667085]" />
+        </a>
 
         @if ($showAdmins)
         <div class="{{ $card }} flex flex-col gap-3 p-5" data-test="hub-admins">
@@ -151,9 +132,6 @@
                 <div class="flex items-center gap-2">
                     <x-filament::icon icon="heroicon-m-bolt" class="size-4 text-[#475467]" />
                     <h2 class="flex-1 text-[15px] font-semibold leading-[22px] tracking-[-0.1px] text-[#0e1726] dark:text-white">How this contract works</h2>
-                    @if ($rulesUrl)
-                        <a href="{{ $rulesUrl }}" class="text-[13px] font-medium leading-[18px] text-[#2451c2] hover:underline">Edit</a>
-                    @endif
                 </div>
                 <ul class="flex flex-col gap-2 pl-1">
                     @foreach ($rules as $rule)
@@ -174,8 +152,5 @@
             </div>
         @endif
 
-        @if ($accessUrl)
-            <a href="{{ $accessUrl }}" class="px-1 text-[13px] font-medium leading-[18px] text-[#2451c2] hover:underline">Who at Southern Uniforms can see this contract</a>
-        @endif
     </div>
 </div>

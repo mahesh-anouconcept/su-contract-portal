@@ -8,6 +8,7 @@ use App\ContractEngine\ContractSnapshot;
 use App\ContractEngine\ContractVersions;
 use App\Enums\AllowanceMode;
 use App\Enums\ContractPartName;
+use App\Filament\Staff\Pages\NewContract;
 use App\Lunar\Models\ContractProduct;
 use App\Models\Account;
 use App\Models\Contract;
@@ -15,7 +16,25 @@ use App\Models\ContractPart;
 use App\Models\ContractVersion;
 use App\Models\Membership;
 use App\Support\ContractContext;
+use Livewire\Features\SupportTesting\Testable;
+use Livewire\Livewire;
 use Lunar\Admin\Models\Staff;
+
+/** Creates a draft on the New contract page, as a staff member would, and returns the page for further assertions. */
+function newContract(string $label, string $legal, string $mode = 'defaults', ?int $source = null): Testable
+{
+    return Livewire::test(NewContract::class)->set('clientName', $legal)->set('label', $label)->set('mode', $mode)->set('sourceId', $source)->call('create');
+}
+
+/**
+ * Client details a contract can publish with: a legal name and the main contact the publish needs.
+ *
+ * @return array<string, string>
+ */
+function clientDetails(string $name): array
+{
+    return ['client_name' => $name, 'abn' => '51 824 753 556', 'contact_name' => 'Pat Contact', 'contact_email' => 'pat@client.example'];
+}
 
 /**
  * A contract's parts with a Delivery block, the widest Access ceiling (every client permission, as a
@@ -80,7 +99,7 @@ function publishContractVersion(?array $parts = null, array $windows = [], ?stri
     $registry = app(BlockRegistry::class);
     $contract = Contract::query()->findOrFail(app(ContractContext::class)->id());
     $defaults = builderBlocks(['basic_info' => [
-        ['type' => 'client_details', 'data' => ['client_name' => $contract->client_name ?: $contract->name]],
+        ['type' => 'client_details', 'data' => clientDetails($contract->client_name ?: $contract->name)],
         ['type' => 'contract_dates', 'data' => ['ends_on' => null]],
     ]]);
     $given = $parts ?? contractParts();
@@ -210,7 +229,7 @@ function builderBlocks(array $overrides = []): array
 {
     return [
         'basic_info' => [
-            ['type' => 'client_details', 'data' => ['client_name' => 'Harbour Hotels']],
+            ['type' => 'client_details', 'data' => clientDetails('Harbour Hotels')],
             ['type' => 'contract_dates', 'data' => ['ends_on' => '2028-12-31']],
         ],
         'people_accounts' => [
@@ -249,6 +268,20 @@ function saveBuilderPart(string $part, array $blocks, Staff $by, ?string $loaded
     ));
 }
 
+/**
+ * Saves one block of a part of the current contract the way the editor's autosave does, as the given staff member.
+ *
+ * @param  array<string, mixed>  $data
+ * @return array{key: string, token: string, data: array<string, mixed>}
+ */
+function saveBuilderBlock(string $part, ?string $key, string $type, array $data, Staff $by, ?string $loaded = null): array
+{
+    $name = ContractPartName::from($part);
+    $contract = Contract::query()->findOrFail(app(ContractContext::class)->id());
+
+    return asStaff($by, fn () => app(ContractParts::class)->saveBlock($contract, $name, $key, $type, $data, $by, $loaded ?? app(ContractParts::class)->blockToken($name, $key, $type)));
+}
+
 /** Fills every part of the current contract, as the given staff member. */
 function completeContract(Staff $by, array $overrides = []): void
 {
@@ -264,4 +297,30 @@ function contractWithVersion(): Contract
     publishContractVersion(orderRuleParts());
 
     return $world['contract'];
+}
+
+/**
+ * Basic info with a client details block (and a help contact block when given), for a publish.
+ *
+ * @param  array<string, mixed>  $details
+ * @param  array<string, mixed>  $help
+ * @return array<string, mixed>
+ */
+function identityParts(array $details, array $help = []): array
+{
+    return ['basic_info' => [
+        ['type' => 'client_details', 'data' => $details],
+        ['type' => 'contract_dates', 'data' => ['ends_on' => null]],
+        ...($help === [] ? [] : [['type' => 'help_contact', 'data' => $help]]),
+    ]];
+}
+
+/**
+ * Publishes a version for a contract whose Client details name it (and carry a help contact when given), so clients see that name.
+ *
+ * @param  array<string, mixed>  $help
+ */
+function publishClientIdentity(Contract $contract, string $name, array $help = []): void
+{
+    inContract($contract, fn () => publishContractVersion(identityParts(clientDetails($name), $help)));
 }

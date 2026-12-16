@@ -30,6 +30,9 @@ use Illuminate\Database\Eloquent\Builder;
  */
 final class StructureLimits
 {
+    /** The levels a contract gets until its Levels and limits are set, as the editor shows them. */
+    public const DEFAULT_LEVELS = 2;
+
     public const ASK = ' Ask Southern Uniforms to raise the limit.';
 
     public function __construct(private readonly ContractContext $context) {}
@@ -42,10 +45,20 @@ final class StructureLimits
     public function settings(): array
     {
         $version = app(ContractVersions::class)->live();
-        $blocks = $version !== null ? ($version->snapshot['parts'][ContractPartName::PeopleAccounts->value] ?? [])
-            : (ContractPart::query()->where('part', ContractPartName::PeopleAccounts->value)->first()->blocks ?? []);
+        $live = $version !== null ? ($version->snapshot['parts'][ContractPartName::PeopleAccounts->value] ?? []) : [];
+        $draft = ContractPart::query()->where('part', ContractPartName::PeopleAccounts->value)->first()->blocks ?? [];
+        $settings = self::from($this->blockData($version !== null ? $live : $draft));
 
-        return self::from($this->blockData($blocks));
+        // One answer for the levels, used by the tree, its pickers and the service: the live value, else the draft's, else the default.
+        $settings['levels'] = $settings['levels'] ?? self::from($this->blockData($draft))['levels'] ?? self::DEFAULT_LEVELS;
+
+        return $settings;
+    }
+
+    /** How many levels the account tree has now (the head office is level 1). */
+    public function treeDepth(): int
+    {
+        return max([1, ...array_values($this->depths())]);
     }
 
     /**
@@ -117,6 +130,26 @@ final class StructureLimits
         if ($settings['max_branches'] !== null && Account::query()->whereNotNull('parent_id')->count() >= $settings['max_branches']) {
             throw new AccountsRefused("This contract allows {$settings['max_branches']} branches.".self::ASK);
         }
+    }
+
+    /** True when a new account under this parent would stay inside the contract's levels (the add picker lists only such parents). */
+    public function canAddUnder(int $parentId): bool
+    {
+        $levels = $this->settings()['levels'];
+
+        return $levels === null || (($this->depths()[$parentId] ?? 1) + 1) <= $levels;
+    }
+
+    /** True when a move would stay inside the contract's levels (the picker lists only such targets). */
+    public function canMove(int $accountId, int $newParentId): bool
+    {
+        try {
+            $this->assertCanMove($accountId, $newParentId);
+        } catch (AccountsRefused) {
+            return false;
+        }
+
+        return true;
     }
 
     /** Refuses a move that would push the account, or anything below it, past the last level. */

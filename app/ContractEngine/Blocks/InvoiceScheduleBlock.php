@@ -53,10 +53,18 @@ final class InvoiceScheduleBlock extends Block
         return [
             'frequency' => ['sometimes', Rule::in(array_keys(self::FREQUENCIES))],
             'billing_cycle_days' => ['required', 'integer', Rule::in(array_keys(self::CYCLES))],
-            'recipient_name' => self::text(100),
-            'recipient_email' => ['required', 'email:rfc', 'max:150'],
-            'payment_terms_days' => ['required', 'integer', 'min:0', 'max:120'],
+            'recipient_name' => self::text(100, false),
+            'recipient_email' => ['nullable', 'email:rfc', 'max:150'],
+            'payment_terms_days' => ['nullable', 'integer', 'min:0', 'max:120'],
         ];
+    }
+
+    public function incompleteFields(array $data): array
+    {
+        return array_filter([
+            'recipient_email' => blank($data['recipient_email'] ?? null) ? 'Add the invoice recipient’s email.' : null,
+            'payment_terms_days' => ($data['payment_terms_days'] ?? null) === null || $data['payment_terms_days'] === '' ? 'Add the payment terms in days.' : null,
+        ]);
     }
 
     public function fields(): array
@@ -64,9 +72,9 @@ final class InvoiceScheduleBlock extends Block
         return [
             Select::make('billing_cycle_days')->label('Billing cycle')->options(self::CYCLES)->default(30)->required()
                 ->helperText('Employer-paid orders are billed this many days after delivery. Card-paid items are never billed to the employer.'),
-            TextInput::make('recipient_name')->label('Send to (name)')->required()->maxLength(100),
-            TextInput::make('recipient_email')->label('Send to (email)')->email()->required()->maxLength(150)->helperText('Invoices are emailed here.'),
-            TextInput::make('payment_terms_days')->label('Payment terms (days)')->integer()->minValue(0)->maxValue(120)->default(14)->required(),
+            TextInput::make('recipient_name')->label('Send to (name, optional)')->maxLength(100),
+            TextInput::make('recipient_email')->label('Send to (email)')->email()->maxLength(150)->helperText('Invoices are emailed here.'),
+            TextInput::make('payment_terms_days')->label('Payment terms (days)')->integer()->minValue(0)->maxValue(120),
         ];
     }
 }

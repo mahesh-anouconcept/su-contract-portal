@@ -154,7 +154,7 @@ describe('the staff person page and directory', function () {
         expect(DB::table('contract_user')->whereNotNull('left_on')->count())->toBe(0);
 
         signedIn(staffMember(mfa: false, roles: [roleWith(['ViewAny:Membership', 'Leave:Membership'])->name]));
-        expect($this->get("/admin/people-directory/person?membership={$this->person->id}")->status())->not->toBe(200);
+        expect($this->get("/admin/contracts/{$this->person->contract->slug}/people/{$this->person->id}")->status())->not->toBe(200);
     });
 
     it('returns 404 for limited staff and a person in a contract they cannot see', function () {
@@ -162,11 +162,11 @@ describe('the staff person page and directory', function () {
         app(ContractContext::class)->clear();
         signedIn(limitedStaff(['ViewAny:Membership', 'Leave:Membership'], []));
 
-        $this->get("/admin/people-directory/person?membership={$this->person->id}")->assertNotFound();
+        $this->get("/admin/contracts/{$this->person->contract->slug}/people/{$this->person->id}")->assertNotFound();
 
         $this->flushSession();
         signedIn(limitedStaff(['ViewAny:Membership', 'Leave:Membership'], [$this->w['contract']]));
-        $this->get("/admin/people-directory/person?membership={$b['eastUser']->id}")->assertNotFound();
+        $this->get("/admin/contracts/{$b['eastUser']->contract->slug}/people/{$b['eastUser']->id}")->assertNotFound();
 
         personPage($this->person->id)->callAction('markLeaver')->assertNotified('Marked as leaver');
         expect(leaverRow($b['eastUser'])->left_on)->toBeNull()->and(leaverRow($this->person)->left_on)->not->toBeNull();

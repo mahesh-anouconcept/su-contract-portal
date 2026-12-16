@@ -10,6 +10,7 @@ use App\Auth\StaffContracts;
 use App\Enums\OrderState;
 use App\Filament\Client\Pages\Shop;
 use App\Filament\Outcome;
+use App\Filament\Staff\Pages\Concerns\LivesInContract;
 use App\Models\Membership;
 use App\Models\OrderDetail;
 use App\Orders\OrderSummary;
@@ -34,8 +35,7 @@ use UnitEnum;
 class PersonRecord extends Page
 {
     use ChecksDeskAccess;
-
-    protected static ?string $slug = 'people-directory/person';
+    use LivesInContract;
 
     protected static ?string $title = 'Person';
 
@@ -48,6 +48,11 @@ class PersonRecord extends Page
     #[Locked]
     public ?int $membershipId = null;
 
+    protected static function pathInContract(): string
+    {
+        return 'people/{personId}';
+    }
+
     public static function canAccess(): bool
     {
         return StaffActor::allows(Filament::auth()->user(), PeopleDirectory::PERMISSION);
@@ -57,8 +62,9 @@ class PersonRecord extends Page
     {
         abort_unless(static::canAccess(), 403);
 
-        $this->membershipId = request()->integer('membership') ?: null;
+        $this->membershipId = $this->addressedId('personId', 'membership');
         $this->enterPerson();
+        $this->settleAddress(app(ContractContext::class)->contract(), ['personId' => $this->membershipId]);
     }
 
     /** Every Livewire request, before any action or render: find the record again and set its contract. */
@@ -85,10 +91,10 @@ class PersonRecord extends Page
             'allowancesUrl' => PeopleAllowances::canAccess() ? PeopleAllowances::getUrl(['contract' => StaffContracts::slugs()[$person->contract_id] ?? abort(404)]) : null,
             'status' => $this->status($person),
             'actingSessions' => app(ActingSessions::class)->recentFor($person),
-            'sessionUrl' => fn (int $id): string => ActingSessionRecord::getUrl(['session' => $id]),
+            'sessionUrl' => fn (int $id): string => ActingSessionRecord::getUrl(['sessionId' => $id]),
             'warehouseOrders' => $person->left_on === null ? collect() : OrderDetail::query()->where('wearer_membership_id', $person->id)
                 ->whereIn('state', [OrderState::SentToShipstation->value, OrderState::PartiallyShipped->value])->orderBy('order_id')->get(),
-            'orderUrl' => fn (int $orderId): ?string => OrdersDesk::canAccess() ? OrderDeskRecord::getUrl(['order' => $orderId]) : null,
+            'orderUrl' => fn (int $orderId): ?string => OrdersDesk::canAccess() ? OrderDeskRecord::getUrl(['orderId' => $orderId]) : null,
         ];
     }
 

@@ -5,6 +5,7 @@ namespace App\Filament\Staff\Pages;
 use App\Allowances\StaffActor;
 use App\Filament\Concerns\HasOrderComments;
 use App\Filament\Outcome;
+use App\Filament\Staff\Pages\Concerns\LivesInContract;
 use App\Models\Membership;
 use App\Models\OrderBatch;
 use App\Models\OrderDetail;
@@ -38,9 +39,8 @@ class OrderBatchRecord extends Page
         commentRows as private threadRows;
         commentViewData as private threadViewData;
     }
+    use LivesInContract;
     use StaffAllowanceActor;
-
-    protected static ?string $slug = 'order-desk/bulk';
 
     protected static ?string $title = 'Bulk order';
 
@@ -57,6 +57,11 @@ class OrderBatchRecord extends Page
     /** Whether the whole list of people shows, instead of the first six. */
     public bool $showAll = false;
 
+    protected static function pathInContract(): string
+    {
+        return 'orders/batches/{batchId}';
+    }
+
     public static function canAccess(): bool
     {
         return StaffActor::allows(Filament::auth()->user(), OrdersDesk::PERMISSION);
@@ -66,8 +71,9 @@ class OrderBatchRecord extends Page
     {
         abort_unless(static::canAccess(), 403);
 
-        $this->batchId = request()->integer('batch') ?: null;
+        $this->batchId = $this->addressedId('batchId', 'batch');
         $this->enterBatch();
+        $this->settleAddress(app(ContractContext::class)->contract(), ['batchId' => $this->batchId]);
         $this->commentOnBatch = true;
         $this->commentAudience = $this->commentViewData()['audiences'][0]->value ?? 'internal';
     }
@@ -147,7 +153,7 @@ class OrderBatchRecord extends Page
             'page' => $page,
             'comments' => $this->commentViewData(),
             'contractName' => app(ContractContext::class)->contract()->name,
-            'orderUrl' => fn (int $orderId): string => OrderDeskRecord::getUrl(['order' => $orderId]),
+            'orderUrl' => fn (int $orderId): string => OrderDeskRecord::getUrl(['orderId' => $orderId]),
             'canApprove' => $page['waiting'] !== [] && StaffActor::allows(Filament::auth()->user(), OrderApprovals::APPROVE_PERMISSION),
             'showAll' => $this->showAll,
         ];
@@ -158,7 +164,7 @@ class OrderBatchRecord extends Page
     {
         return [
             Action::make('packingSlips')->label('Packing slips')->icon('heroicon-m-printer')->color('gray')
-                ->url(fn (): string => OrderPackingSlip::getUrl(['batch' => $this->batchId])),
+                ->url(fn (): string => OrderPackingSlip::getUrl(['batchId' => $this->batchId])),
             $this->approveAction(),
             $this->sendBackAction(),
         ];

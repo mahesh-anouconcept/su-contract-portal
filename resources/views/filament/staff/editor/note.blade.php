@@ -1,0 +1,1 @@
+<p @class(['flex items-center gap-2 rounded-lg px-3.5 py-2.5 text-[13px] leading-[18px]', 'bg-[#eef4ff] text-[#2451c2]' => ($tone ?? 'info') === 'info', 'bg-[#fff8eb] text-[#a15c07]' => ($tone ?? 'info') === 'warning']) data-test="editor-note"><x-filament::icon icon="heroicon-o-information-circle" class="size-4 shrink-0" />{{ $text }}</p>

@@ -5,6 +5,7 @@ namespace App\Filament\Staff\Pages;
 use App\Allowances\StaffActor;
 use App\Enums\OrderState;
 use App\Filament\Outcome;
+use App\Filament\Staff\Support\ContractArea;
 use App\Models\ShipStationDispatch;
 use App\Models\ShipStationSyncState;
 use App\Orders\StaffOrderReader;
@@ -88,7 +89,7 @@ class DispatchPage extends Page implements HasTable
             ->columns([
                 TextColumn::make('contract.name')->label('Contract'),
                 TextColumn::make('order_id')->label('Order')->prefix('#')->sortable()
-                    ->url(fn (ShipStationDispatch $record): string => OrderDeskRecord::getUrl(['order' => $record->order_id])),
+                    ->url(fn (ShipStationDispatch $record): string => OrderDeskRecord::getUrl(['contract' => ContractArea::slugOf($record->contract_id), 'orderId' => $record->order_id])),
                 TextColumn::make('status')->label('Status')->badge()->color(fn (string $state): string => $state === ShipStationDispatch::FAILED ? 'danger' : ($state === ShipStationDispatch::SENT ? 'success' : 'gray')),
                 TextColumn::make('attempts')->label('Tries'),
                 TextColumn::make('last_error')->label('Problem')->placeholder('—'),

@@ -6,6 +6,7 @@ use App\Auth\PanelAccess;
 use App\Auth\StaffContracts;
 use App\Enums\ContractStatus;
 use App\Filament\Outcome;
+use App\Filament\Staff\Pages\Concerns\ShowsContractArea;
 use App\Lunar\Models\Media;
 use App\Lunar\Models\Product;
 use App\Lunar\Models\ProductVariant;
@@ -22,6 +23,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\ViewField;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Panel;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ViewColumn;
@@ -38,7 +40,6 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\HtmlString;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
-use Livewire\Attributes\Url;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use UnitEnum;
 
@@ -46,6 +47,7 @@ use UnitEnum;
 class ContractCatalogue extends Page implements HasTable
 {
     use InteractsWithTable;
+    use ShowsContractArea;
 
     protected static ?string $slug = 'contract-catalogue';
 
@@ -68,7 +70,6 @@ class ContractCatalogue extends Page implements HasTable
     public ?int $contractId = null;
 
     /** The address holds the contract's slug (`?contract=`). It only mirrors the contract chosen: only `contractId` is acted on. */
-    #[Url(as: 'contract')]
     public ?string $contractSlug = null;
 
     #[Locked]
@@ -93,6 +94,8 @@ class ContractCatalogue extends Page implements HasTable
     public function mount(): void
     {
         abort_unless(static::canAccess(), 403);
+        $asked = request()->route('contract') ?? request()->query('contract');
+        $this->contractSlug = is_string($asked) ? $asked : $this->contractSlug;
         // A slug that names no contract this person may use leaves the page empty (id 0), never another contract.
         $this->contractId = $this->contractSlug === null
             ? $this->contractQuery()->orderBy('name')->orderBy('id')->value('id')
@@ -115,6 +118,7 @@ class ContractCatalogue extends Page implements HasTable
         }
 
         $this->contractSlug = $this->contract()?->slug;
+        $this->showContractInAddress($this->contract());
         $this->clearPreview();
         $this->form->fill(['contractId' => $this->contractId]);
         $this->resetTable();
@@ -520,5 +524,20 @@ class ContractCatalogue extends Page implements HasTable
     private function productName(?Product $product, int $id): string
     {
         return (string) ($product?->translateAttribute('name') ?? "Product {$id}");
+    }
+
+    public static function getRoutePath(Panel $panel): string
+    {
+        return '/contracts/{contract}/products';
+    }
+
+    protected function areaSection(): string
+    {
+        return 'products';
+    }
+
+    protected function areaContract(): ?Contract
+    {
+        return $this->contractId === null ? null : StaffContracts::query()->find($this->contractId);
     }
 }

@@ -2,15 +2,19 @@
 
 namespace App\Filament\Staff\Pages;
 
+use App\Auth\StaffContracts;
 use App\ContractEngine\PersonAddresses;
 use App\Filament\Client\Pages\MyDetails;
 use App\Filament\Outcome;
+use App\Filament\Staff\Pages\Concerns\ShowsContractArea;
+use App\Models\Contract;
 use App\Models\Membership;
 use App\Models\PersonAddress;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Pages\Page;
+use Filament\Panel;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\Text;
 use Filament\Schemas\Schema;
@@ -30,6 +34,7 @@ use UnitEnum;
 class PeopleAddresses extends Page implements HasTable
 {
     use InteractsWithTable;
+    use ShowsContractArea;
     use WorksInOneContract;
 
     protected static ?string $slug = 'people-addresses';
@@ -110,5 +115,20 @@ class PeopleAddresses extends Page implements HasTable
     private static function currentOf(Membership $record): ?PersonAddress
     {
         return PersonAddress::query()->where('membership_id', $record->id)->orderByDesc('is_default')->orderBy('id')->first();
+    }
+
+    public static function getRoutePath(Panel $panel): string
+    {
+        return '/contracts/{contract}/people/addresses';
+    }
+
+    protected function areaSection(): string
+    {
+        return 'people';
+    }
+
+    protected function areaContract(): ?Contract
+    {
+        return $this->contractId === null ? null : StaffContracts::query()->find($this->contractId);
     }
 }

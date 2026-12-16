@@ -17,7 +17,6 @@ use App\Filament\Client\Pages\OrderApprovalsInbox;
 use App\Filament\Client\Resources\People\Pages\ManagePeople;
 use App\Filament\Client\Resources\Roles\Pages\ManageClientRoles;
 use App\Filament\Staff\Pages\AccountsPage;
-use App\Filament\Staff\Pages\ContractList;
 use App\Http\Middleware\ClientPanelAccess;
 use App\Invoicing\InvoiceGenerator;
 use App\Lunar\Cart\ContractCart;
@@ -65,7 +64,7 @@ it('takes a new client from a staff-created contract to a signed-up employee', f
     Filament::setCurrentPanel(Filament::getPanel('lunar'));
     $staff = signedIn(staffWith(['ViewAny:Contract', 'Create:Contract', 'Update:Contract', 'Publish:Contract', 'ViewAny:ContractVersion', 'ViewAny:Account', 'Create:Membership', 'Update:Account', 'Create:Product', 'Update:Product', 'Create:ProductVariant', 'Update:ProductStock', 'Update:ContractProduct', 'Update:ContractPrice', 'ViewAny:ContractCatalogue']));
 
-    Livewire::test(ContractList::class)->callAction('create', ['name' => 'Harbour Hotels 2027'])->assertHasNoActionErrors();
+    newContract('Harbour Hotels 2027', 'Harbour Hotels 2027')->assertSet('errors', []);
     $contract = Contract::query()->where('name', 'Harbour Hotels 2027')->firstOrFail();
     expect($contract->status)->toBe(ContractStatus::Draft);
     $head = inContract($contract, fn () => Account::query()->whereNull('parent_id')->sole());
@@ -97,7 +96,7 @@ it('takes a new client from a staff-created contract to a signed-up employee', f
     // 2. Staff fill in every part with ContractParts::save and publish with ContractPublisher.
     // The employer pays for what people order, and the client's admin approves it. Invoices go out 14 days after delivery.
     $setup = [
-        'basic_info' => [['type' => 'client_details', 'data' => ['client_name' => 'Harbour Hotels 2027']], ['type' => 'contract_dates', 'data' => ['ends_on' => null]]],
+        'basic_info' => [['type' => 'client_details', 'data' => clientDetails('Harbour Hotels 2027')], ['type' => 'contract_dates', 'data' => ['ends_on' => null]]],
         'client_access' => [['type' => 'access_ceiling', 'data' => ['permissions' => P::all()]]],
         'payments' => [['type' => 'who_pays', 'data' => ['payer_model' => 'employer', 'card_extras_allowed' => false]]],
         'ordering' => [['type' => 'who_can_order', 'data' => ['who_orders' => 'both', 'order_edit_hours' => 24]], ['type' => 'approval', 'data' => ['mode' => 'client_admin', 'expiry_days' => 14]]],

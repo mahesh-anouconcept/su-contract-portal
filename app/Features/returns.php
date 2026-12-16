@@ -11,7 +11,7 @@ return [
         'pages' => [
             // Each page checks its own permission (canAccess) and asks again on every Livewire request.
             ReturnsDesk::class => ['routes' => ['pages.returns-desk'], 'shield_exclude' => true],
-            ReturnRecord::class => ['routes' => ['pages.returns-desk.return'], 'shield_exclude' => true],
+            ReturnRecord::class => ['routes' => ['pages.return-record', 'pages.old.returns-desk-return'], 'shield_exclude' => true],
         ],
     ],
     'client' => [

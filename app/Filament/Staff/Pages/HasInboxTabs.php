@@ -15,6 +15,8 @@ use Livewire\Attributes\Url;
  */
 trait HasInboxTabs
 {
+    use FiltersByContract;
+
     #[Url(as: 'tab')]
     public string $activeTab = '';
 
@@ -51,13 +53,5 @@ trait HasInboxTabs
             'links' => $this->inboxLinkTabs(),
             'active' => $this->currentTab(),
         ]);
-    }
-
-    /** The contract chosen in the table's contract filter, for the badges (a number, or null). */
-    protected function chosenContract(): ?int
-    {
-        $value = $this->tableFilters['contract']['value'] ?? null;
-
-        return is_numeric($value) ? (int) $value : null;
     }
 }

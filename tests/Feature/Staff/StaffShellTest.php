@@ -103,7 +103,7 @@ describe('the Settings hub', function () {
 
         $this->flushSession();
         signedIn(superAdmin());
-        expect(collect(SettingsCards::visible())->pluck('title')->all())->toContain('Dispatch', 'People directory', 'Allowance requests', 'Contract catalogue', 'Sizes and options', 'Recycle bin', 'Business details', 'Integrations', 'Staff', 'Roles');
+        expect(collect(SettingsCards::visible())->pluck('title')->all())->toContain('Dispatch', 'People directory', 'Allowance requests', 'Sizes and options', 'Recycle bin', 'Business details', 'Integrations', 'Staff', 'Roles');
     });
 
     it('refuses the hub to someone who may open none of its pages', function () {

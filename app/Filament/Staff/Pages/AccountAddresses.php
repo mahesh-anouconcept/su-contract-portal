@@ -2,10 +2,13 @@
 
 namespace App\Filament\Staff\Pages;
 
+use App\Auth\StaffContracts;
 use App\ContractEngine\AccountAddresses as Addresses;
 use App\Enums\AustralianState;
 use App\Filament\Outcome;
+use App\Filament\Staff\Pages\Concerns\ShowsContractArea;
 use App\Models\Account;
+use App\Models\Contract;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
@@ -13,6 +16,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Pages\Page;
+use Filament\Panel;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\Text;
 use Filament\Schemas\Schema;
@@ -33,6 +37,7 @@ use UnitEnum;
 class AccountAddresses extends Page implements HasTable
 {
     use InteractsWithTable;
+    use ShowsContractArea;
     use WorksInOneContract;
 
     public const VIEW_PERMISSION = 'ViewAny:Account';
@@ -119,5 +124,20 @@ class AccountAddresses extends Page implements HasTable
                         }
                     }),
             ]);
+    }
+
+    public static function getRoutePath(Panel $panel): string
+    {
+        return '/contracts/{contract}/people/delivery-addresses';
+    }
+
+    protected function areaSection(): string
+    {
+        return 'people';
+    }
+
+    protected function areaContract(): ?Contract
+    {
+        return $this->contractId === null ? null : StaffContracts::query()->find($this->contractId);
     }
 }

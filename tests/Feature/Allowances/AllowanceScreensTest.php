@@ -85,23 +85,24 @@ describe('staff screens', function () {
 
     it('opens each allowance screen only with its permission', function (string $path, string $permission, string $other) {
         signedIn(staffWith([$permission]));
-        $this->get("{$path}?contract={$this->contract->slug}")->assertOk();
+        $url = str_contains($path, '{slug}') ? str_replace('{slug}', $this->contract->slug, $path) : "{$path}?contract={$this->contract->slug}";
+        $this->get($url)->assertOk();
 
         $this->flushSession();
         signedIn(staffWith([$other]));
-        $this->get("{$path}?contract={$this->contract->slug}")->assertForbidden();
+        $this->get($url)->assertForbidden();
     })->with([
-        'set-up' => ['/admin/allowances/setup', 'Update:Contract', 'Adjust:Allowance'],
-        'people' => ['/admin/allowances/people', 'Adjust:Allowance', 'Update:Contract'],
+        'set-up' => ['/admin/contracts/{slug}/allowances', 'Update:Contract', 'Adjust:Allowance'],
+        'people' => ['/admin/contracts/{slug}/allowances/people', 'Adjust:Allowance', 'Update:Contract'],
         'requests' => ['/admin/allowances/requests', 'Adjust:Allowance', 'Update:Contract'],
     ]);
 
-    it('asks for a contract first, and refuses an archived one', function () {
+    it('sends the old address to the first contract, and refuses an archived one', function () {
         signedIn(staffWith(['Adjust:Allowance']));
-        $this->get('/admin/allowances/people')->assertOk()->assertSee('Choose a contract to start.');
+        $this->get('/admin/allowances/people')->assertRedirect("/admin/contracts/{$this->contract->slug}/allowances/people");
 
         $this->contract->forceFill(['status' => ContractStatus::Archived])->save();
-        $this->get("/admin/allowances/people?contract={$this->contract->slug}")->assertOk()->assertSee('Choose a contract to start.')
+        $this->get("/admin/contracts/{$this->contract->slug}/allowances/people")->assertOk()->assertSee('Choose a contract to start.')
             ->assertDontSee($this->w['eastUser']->user->name);
     });
 

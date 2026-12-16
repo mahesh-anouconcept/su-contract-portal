@@ -4,6 +4,7 @@ namespace App\Filament\Staff\Pages;
 
 use App\Allowances\StaffActor;
 use App\Auth\StaffContracts;
+use App\Filament\Staff\Support\ContractArea;
 use App\Models\Membership;
 use App\Orders\StaffOrderReader;
 use BackedEnum;
@@ -29,6 +30,7 @@ use UnitEnum;
 class PeopleDirectory extends Page implements HasTable
 {
     use ChecksDeskAccess;
+    use FiltersByContract;
     use InteractsWithTable;
 
     public const PERMISSION = 'ViewAny:Membership';
@@ -87,7 +89,7 @@ class PeopleDirectory extends Page implements HasTable
                 Filter::make('left')->label('Leavers only')
                     ->query(fn (Builder $query): Builder => $query->whereNotNull('contract_user.left_on')),
             ])
-            ->recordUrl(fn (Membership $record): string => PersonRecord::getUrl(['membership' => $record->id]))
+            ->recordUrl(fn (Membership $record): string => PersonRecord::getUrl(['contract' => ContractArea::slugOf($record->contract_id), 'personId' => $record->id]))
             ->emptyStateHeading('Nobody to show')
             ->emptyStateDescription('People in the contracts you may see appear here.');
     }
