@@ -1678,7 +1678,7 @@ class ContractEditor extends Page
                     'client' => $name,
                     'scheduled' => $review->scheduled()?->effective_from->timezone(TimeWindows::ZONE)->format('d/m/Y'),
                 ]),
-                Section::make('When it starts')->description(fn (): string => 'Version '.app(ContractReview::class)->nextNumber())->icon('heroicon-o-calendar')->statePath('publish')->schema([
+                Section::make('When it starts')->description(fn (): string => 'Version '.app(ContractReview::class)->nextNumber())->icon('heroicon-o-calendar')->statePath('publish')->schema([Group::make([
                     DatePicker::make('on')->label('Effective date')->native(false)->required()->live()->minDate(now(TimeWindows::ZONE)->startOfDay())
                         ->helperText('Today or later, Sydney time. It starts at midnight. A later date schedules this version; only one can wait at a time.'),
                     Radio::make('mode')->label('Allowance changes')->options(AllowanceMode::options())->required()
@@ -1687,7 +1687,7 @@ class ContractEditor extends Page
                     View::make('filament.staff.editor.review-publish'),
                     View::make('filament.staff.editor.plain-note')->viewData(fn (): array => ['text' => 'Fix '.$this->toFix().' '.($this->toFix() === 1 ? 'item' : 'items').' to publish.', 'tone' => 'danger'])->visible(fn (): bool => $this->toFix() > 0),
                     View::make('filament.staff.editor.review-stale'),
-                ]),
+                ])->extraAttributes(['class' => 'flex flex-col gap-5'])->columnSpanFull()]),
             ])->gap(false)->columnSpan(['xl' => 1]),
         ])];
     }

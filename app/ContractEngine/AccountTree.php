@@ -137,6 +137,18 @@ final class AccountTree
     }
 
     /**
+     * The accounts a new account can be added under without passing the contract's levels.
+     *
+     * @return array<int, string> id => path
+     */
+    public function addTargets(): array
+    {
+        $limits = app(StructureLimits::class);
+
+        return collect($this->paths())->filter(fn (string $path, int $id): bool => $limits->canAddUnder($id))->all();
+    }
+
+    /**
      * Every active account of the current contract with its path from the top, for example
      * "Head office › East › Store 3", in path order.
      *

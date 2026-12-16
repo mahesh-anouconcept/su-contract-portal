@@ -41,7 +41,7 @@
                             </span>
                             <span class="flex min-w-0 flex-1 flex-col">
                                 <span class="truncate text-[13px] font-medium leading-[18px] text-[#0e1726] dark:text-white">{{ $account->name }}</span>
-                                <span class="truncate text-xs leading-4 text-[#667085]">{{ $account->parent_id === null ? ($showAdmin && isset($mainAdmins[$account->id]) ? 'Main admin: '.$mainAdmins[$account->id] : 'Head office') : ($account->is_sub_agent ? 'Sub-agent · orders for itself' : 'Branch') }} · {{ $row['people'] }} {{ $row['people'] === 1 ? 'person' : 'people' }}</span>
+                                <span class="truncate text-xs leading-4 text-[#667085]">{{ $account->parent_id === null ? ($showAdmin && isset($mainAdmins[$account->id]) ? 'Main admin: '.$mainAdmins[$account->id] : ($levelNames[0] ?? 'Head office')) : ($account->is_sub_agent ? 'Sub-agent · orders for itself' : ($levelNames[$row['depth']] ?? 'Branch')) }} · {{ $row['people'] }} {{ $row['people'] === 1 ? 'person' : 'people' }}</span>
                             </span>
                         </button>
                         <form x-show="renaming" x-cloak x-data="{ blank: false }" class="flex w-full min-w-0 flex-1 flex-wrap items-center gap-2" x-on:submit.prevent="if (! $refs.name.value.trim()) { blank = true; return } blank = false; $wire.renameAccountInline({{ $account->id }}, $refs.name.value); renaming = false">
@@ -89,7 +89,7 @@
                 <x-filament::icon icon="heroicon-m-plus" class="size-4 text-[#2451c2]" />
                 <input type="text" x-ref="addName" wire:model="newAccountName" maxlength="100" placeholder="Account name, then Enter" aria-label="New account name" class="h-9 w-full min-w-[14rem] flex-1 basis-1/2 rounded-lg border px-3 text-sm {{ $errors->has('newAccountName') ? 'border-[#d92d20]' : 'border-[#d0d5dd]' }}" @disabled($limits['branches_full'])>
                 <select wire:model="newAccountParent" aria-label="Add under" class="su-select h-9 rounded-lg border border-[#d0d5dd] px-2 text-sm">
-                    @foreach (app(\App\ContractEngine\AccountTree::class)->paths() as $id => $path)
+                    @foreach (app(\App\ContractEngine\AccountTree::class)->addTargets() as $id => $path)
                         <option value="{{ $id }}">{{ $path }}</option>
                     @endforeach
                 </select>

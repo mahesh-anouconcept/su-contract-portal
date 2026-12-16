@@ -7,6 +7,7 @@ use App\Auth\PeopleCsvImport;
 use App\Auth\StaffContracts;
 use App\ContractEngine\AccountAddresses as AccountAddressesEngine;
 use App\ContractEngine\AccountTree;
+use App\ContractEngine\Blocks\StructureLimitsBlock;
 use App\ContractEngine\StructureLimits;
 use App\Filament\Outcome;
 use App\Filament\Staff\Pages\AccountAddresses;
@@ -241,7 +242,7 @@ trait ManagesContractAccounts
             ->fillForm(fn (array $arguments): array => ['parent_id' => $arguments['account'] ?? app(AccountTree::class)->headOffice()?->getKey()])
             ->schema([
                 TextInput::make('name')->label('Branch name')->required()->maxLength(100),
-                Select::make('parent_id')->label('Under')->options(fn (): array => app(AccountTree::class)->paths())->required()->searchable(),
+                Select::make('parent_id')->label('Under')->options(fn (): array => app(AccountTree::class)->addTargets())->required()->searchable(),
             ])
             ->action(fn (array $data) => Outcome::run(fn () => app(AccountTree::class)->addBranch((int) $data['parent_id'], (string) $data['name'], $this->staff()), 'Branch added'));
     }
@@ -317,6 +318,7 @@ trait ManagesContractAccounts
         $selected = $accounts->firstWhere('id', $this->selected) ?? $accounts->firstWhere('parent_id', null);
 
         return [
+            'levelNames' => $this->levelNames(),
             'rows' => $rows,
             'mainAdmins' => $admins->mapWithKeys(fn (Membership $admin): array => [$admin->account_id => (string) $admin->user?->name])->all(),
             'showAdmin' => self::canSeePeople(),
@@ -368,6 +370,14 @@ trait ManagesContractAccounts
     protected function contract(): Contract
     {
         return app(ContractContext::class)->contract();
+    }
+
+    /** The level names in force on screen: what is typed in Levels and limits now (the draft), else the live ones, else the defaults. @return list<string> */
+    protected function levelNames(): array
+    {
+        $typed = array_values(array_filter(array_map(fn (mixed $name): string => is_string($name) ? trim($name) : '', (array) ((property_exists($this, 'data') ? $this->data : [])['structure_limits']['level_names'] ?? [])), fn (string $name): bool => $name !== ''));
+
+        return $typed !== [] ? $typed : (app(StructureLimits::class)->settings()['level_names'] ?: StructureLimitsBlock::DEFAULT_NAMES);
     }
 
     protected function enterContract(): void

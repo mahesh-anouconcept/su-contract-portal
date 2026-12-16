@@ -119,6 +119,14 @@ final class StructureLimits
         }
     }
 
+    /** True when a new account under this parent would stay inside the contract's levels (the add picker lists only such parents). */
+    public function canAddUnder(int $parentId): bool
+    {
+        $levels = $this->settings()['levels'];
+
+        return $levels === null || (($this->depths()[$parentId] ?? 1) + 1) <= $levels;
+    }
+
     /** True when a move would stay inside the contract's levels (the picker lists only such targets). */
     public function canMove(int $accountId, int $newParentId): bool
     {
