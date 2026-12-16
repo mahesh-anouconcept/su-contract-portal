@@ -56,7 +56,8 @@ describe('contract lists, pickers and links', function () {
         signedIn(leakStaff());
 
         Livewire::test(ContractList::class)->assertCanSeeTableRecords([$this->a])->assertCanNotSeeTableRecords([$this->b]);
-        $this->get("/admin/contracts/{$this->a->slug}/rules")->assertOk();
+        $this->get("/admin/contracts/{$this->a->slug}/blueprint")->assertOk();
+        $this->get("/admin/contracts/{$this->b->slug}/blueprint")->assertNotFound();
         $this->get("/admin/contracts/{$this->b->slug}/rules")->assertNotFound();
         $this->get("/admin/contracts/{$this->b->id}")->assertNotFound();
     });

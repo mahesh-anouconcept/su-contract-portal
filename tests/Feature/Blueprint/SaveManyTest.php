@@ -10,6 +10,7 @@ use App\Models\ContractCanvasLayout;
 use App\Models\ContractPart;
 use App\Support\ContractContext;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -272,13 +273,13 @@ describe('the canvas layout', function () {
             ->and(app(ContractContext::class)->run($this->b, fn () => ContractCanvasLayout::query()->count()))->toBe(0)
             ->and((new ContractCanvasLayout)->getFillable())->toBe([]);
 
-        expect(fn () => DB::table('contract_canvas_layouts')->insert(['contract_id' => $this->a->id, 'cards' => '{}', 'created_at' => now(), 'updated_at' => now()]))->toThrow(Illuminate\Database\QueryException::class);
+        expect(fn () => DB::table('contract_canvas_layouts')->insert(['contract_id' => $this->a->id, 'cards' => '{}', 'created_at' => now(), 'updated_at' => now()]))->toThrow(QueryException::class);
     });
 
     it('places a card with no position in the next free slot', function () {
         $taken = ['a' => ['x' => 40, 'y' => 40], 'b' => ['x' => 360, 'y' => 40]];
 
-        expect(CanvasLayout::freeSlots($taken, 2))->toBe([['x' => 680, 'y' => 40], ['x' => 1000, 'y' => 40]])
-            ->and(CanvasLayout::freeSlots([], 5)[4])->toBe(['x' => 40, 'y' => 280]);
+        expect(CanvasLayout::freeSlots($taken, 2))->toBe([['x' => 680, 'y' => 40], ['x' => 40, 'y' => 340]])
+            ->and(CanvasLayout::freeSlots([], 5)[4])->toBe(['x' => 360, 'y' => 340]);
     });
 });

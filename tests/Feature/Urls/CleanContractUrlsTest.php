@@ -9,11 +9,12 @@ beforeEach(function () {
 });
 
 describe('contract pages by slug', function () {
-    it('opens the hub and the builder at readable addresses', function () {
+    it('opens the hub and the Blueprint at readable addresses', function () {
         signedIn(staffWith(['ViewAny:Contract']));
 
         $this->get('/admin/contracts/alpha')->assertOk()->assertSee('Alpha');
-        $this->get('/admin/contracts/alpha/rules')->assertOk();
+        $this->get('/admin/contracts/alpha/blueprint')->assertOk();
+        $this->get('/admin/contracts/alpha/rules')->assertNotFound();
     });
 
     it('opens other contract pages by ?contract=slug', function () {

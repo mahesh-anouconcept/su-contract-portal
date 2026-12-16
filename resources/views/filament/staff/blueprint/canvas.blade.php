@@ -118,9 +118,9 @@
             <div class="grp">FIELDS <span class="tip" title="Drag a field onto a component to add it for this contract only, or press Enter on it.">i</span></div>
             <div>
                 <template x-for="t in board.types" :key="t.key">
-                    <div class="pi" :class="{off: !board.canEdit}" role="button" tabindex="0" :aria-label="'Add a ' + t.name + ' field'"
+                    <div class="pi" :class="{off: !board.canEdit}" role="button" tabindex="0" :aria-label="'Add a ' + ($data.t?.name ?? '') + ' field'"
                          @pointerdown="startDrag($event, {type: t.key}, $el)" @keydown.enter.prevent="addFieldTo(null, t.key)">
-                        <span class="sw" :style="'background:' + t.color" x-text="t.icon"></span><span x-text="t.name"></span>
+                        <span class="sw" :style="'background:' + ($data.t?.color ?? '')" x-text="$data.t?.icon"></span><span x-text="$data.t?.name"></span>
                     </div>
                 </template>
             </div>
@@ -163,7 +163,7 @@
             <div class="mb"><div class="tgrid">
                 <template x-for="t in board.types" :key="t.key">
                     <button type="button" class="pi" style="margin:0;cursor:pointer;text-align:left" @click="chooseType(t.key)">
-                        <span class="sw" :style="'background:' + t.color" x-text="t.icon"></span><span x-text="t.name"></span>
+                        <span class="sw" :style="'background:' + ($data.t?.color ?? '')" x-text="$data.t?.icon"></span><span x-text="$data.t?.name"></span>
                     </button>
                 </template>
             </div></div>

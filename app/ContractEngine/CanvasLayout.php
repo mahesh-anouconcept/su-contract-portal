@@ -123,7 +123,7 @@ final class CanvasLayout
         $slots = [];
 
         for ($at = 0; count($slots) < $count && $at < self::MAX_CARDS; $at++) {
-            $slot = ['x' => 40 + ($at % 4) * 320, 'y' => 40 + intdiv($at, 4) * 240];
+            $slot = ['x' => 40 + ($at % 3) * 320, 'y' => 40 + intdiv($at, 3) * 300];
 
             if (! in_array($slot['x'].','.$slot['y'], $used, true)) {
                 $slots[] = $slot;

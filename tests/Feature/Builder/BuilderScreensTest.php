@@ -36,7 +36,7 @@ function builderPage(Contract $contract): Testable
 it('renders every part tab for staff who can see contracts', function () {
     signedIn(staffWith(['ViewAny:Contract']));
 
-    $page = $this->get("/admin/contracts/{$this->a->slug}/rules")->assertOk();
+    $page = builderPage($this->a);
 
     foreach (ContractPartName::cases() as $part) {
         $page->assertSee($part->label());
@@ -63,7 +63,12 @@ describe('who can open the pages', function () {
         $this->flushSession();
         signedIn(staffMember());
         $this->get(str_replace('{id}', $this->a->slug, $path))->assertForbidden();
-    })->with(['list' => '/admin/contracts', 'builder' => '/admin/contracts/{id}/rules', 'hub' => '/admin/contracts/{id}']);
+    })->with(['list' => '/admin/contracts', 'hub' => '/admin/contracts/{id}']);
+
+    it('closes the old builder address for everyone: it answers 404, the Blueprint is the one editor', function () {
+        signedIn(staffWith(['ViewAny:Contract', 'Update:Contract', 'Publish:Contract']));
+        $this->get("/admin/contracts/{$this->a->slug}/rules")->assertNotFound();
+    });
 
     it('sends guests to sign in and staff without MFA to set it up', function (string $path) {
         $this->get($path)->assertRedirect('/admin');
