@@ -292,3 +292,27 @@ Paths per task are listed in each task's pull request plan.
 - Merged: #60 (picker modals, refund button), #63 (spend report net of refunds, Codex), #62 Redesign R1 (theme and shell), #65 Redesign R2 (dashboard and inboxes), #64 Redesign R4b (contract price grid, Codex).
 - Codex workspace is out of credits (12/12/2026). Claude builds alone, one lane, until the owner refills it.
 - Next: Redesign R3a (contract hub, people CSV import) on `claude/redesign-r3a-hub`; then R3b, R5, R7, R9, R8a, R6a, R4a, R8b (plan section 10).
+
+### Progress, 16/12/2026: BP1 Blueprint builder (PR #85, `claude/blueprint-builder`)
+
+- **Owner decisions 16/12/2026:**
+  - The contract builder becomes Blueprint (structure) then Fill (data).
+  - Blocks work like Strapi's Content-Type Builder: fields, the "+ Add another field" dialog, relations 1→1, 1→∞ and ∞↔∞, and a global block library.
+  - Build it fresh. Reuse backend logic. Never interlink old screens.
+  - Two real hard-copy contracts are to be modelled as a test once Blueprint is ready. Afterwards: per-contract FAQ and static pages, like Aeralife's.
+- **Plan:** `docs/plans/task-bp1-blueprint-builder.md`, closed after 4 review rounds (2 Fable, 2 Opus). The decision record is in its section 9.
+- **BP1a (backend):**
+  - Done and pushed: the `blueprint_block` type, relations, the library tables and the `Manage:BlockLibrary` permission.
+  - Opus code review fixes applied.
+  - Full suite (parallel, 4 processes): 3037 of 3042 passed. RawSql and BuilderScreens were then fixed.
+  - Environmental only: ShellNavigation and StaffInvitation fail while the owner's Vite dev server runs (`public/hot`).
+  - The TOTP-step test is time-flaky.
+- **BP1b (Blueprint page `/admin/contracts/{slug}/blueprint`):**
+  - Built, and walked in a real browser on a live contract. Each of these works: create block, add fields, relation, refusal with the right reason, rename on blur, move, and drag from the library.
+  - There is no browser-test package in the repo. Adding one needs a rule 7 review.
+- **Next step:**
+  1. Show the owner, and get a verdict.
+  2. Show refusal messages in one place only (they appear 3 times today).
+  3. A fresh Opus code review of BP1b. Its scope edits go beyond the plan: `ContractHub`, `StaffNavigation`, `BlockRegistry` messages.
+  4. BP1c: the library page, save back, publish check.
+  5. Then BP2 (Fill).
