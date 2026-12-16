@@ -25,7 +25,7 @@
                 </span>
                 <span class="flex min-w-0 flex-col">
                     <span class="text-sm font-medium leading-5 text-[#0e1726] dark:text-white">{{ $group['label'] }}</span>
-                    <span @class(['truncate text-xs leading-4', 'text-[#a15c07]' => $group['state'] === 'needs_work', 'text-[#667085]' => $group['state'] !== 'needs_work']) data-test="nav-summary-{{ $group['value'] }}">{{ $group['summary'] }}</span>
+                    <span @class(['break-words text-xs leading-4', 'text-[#a15c07]' => $group['state'] === 'needs_work', 'text-[#667085]' => $group['state'] !== 'needs_work']) data-test="nav-summary-{{ $group['value'] }}">{{ $group['summary'] }}</span>
                 </span>
             </button>
         @endforeach

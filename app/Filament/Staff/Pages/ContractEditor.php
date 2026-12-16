@@ -141,6 +141,12 @@ class ContractEditor extends Page
     #[Locked]
     public array $keys = [];
 
+    /** @var array{product_id: int|string|null, name: string, position: string, artwork: string} The decoration typed in the inline row. */
+    public array $newDecoration = ['product_id' => null, 'name' => '', 'position' => 'left_chest', 'artwork' => ''];
+
+    /** @var array<string, string> The inline decoration row's refusals, by field. */
+    public array $decorationErrors = [];
+
     /** The return reason typed in the inline row. */
     public string $newReason = '';
 
@@ -383,7 +389,24 @@ class ContractEditor extends Page
 
             return;
         } catch (ValidationException $invalid) {
-            $this->refuse($type, (string) collect($invalid->errors())->flatten()->first());
+            $this->clearFieldErrors($type);
+            $fields = [];
+
+            try {
+                app(BlockRegistry::class)->find($part, $type)->validate($values);
+                $source = $invalid;
+            } catch (ValidationException $own) {
+                $source = $own;
+            }
+
+            foreach ($source->validator->failed() as $field => $rules) {
+                $rule = (string) array_key_first($rules);
+                $message = $this->plainError($rule, (array) $rules[$rule], data_get($values, $field), (string) collect($source->errors()[$field] ?? [])->first());
+                $this->addError("data.{$type}.{$field}", $message);
+                $fields[] = $this->fieldLabel($part, $type, (string) $field);
+            }
+
+            $this->refuse($type, (string) collect($invalid->errors())->flatten()->first(), array_values(array_unique($fields)));
 
             return;
         } catch (ContractRulesRefused $refused) {
@@ -392,6 +415,7 @@ class ContractEditor extends Page
             return;
         }
 
+        $this->clearFieldErrors($type);
         $this->keys[$type] = $saved['key'];
         $this->tokens[$type] = $saved['token'];
         $this->data[$type] = $this->withFormDefaults($type, $saved['data']);
@@ -409,9 +433,48 @@ class ContractEditor extends Page
         unset($this->status[$type]);
     }
 
-    private function refuse(string $type, string $message): void
+    /** Forgets the red field errors of one block (after a save, or before new ones are set). */
+    private function clearFieldErrors(string $type): void
     {
-        $this->status[$type] = ['state' => 'not_saved', 'message' => $message, 'other' => null, 'by' => null, 'at' => null];
+        foreach (array_keys($this->getErrorBag()->toArray()) as $key) {
+            if (str_starts_with((string) $key, "data.{$type}.")) {
+                $this->resetErrorBag($key);
+            }
+        }
+    }
+
+    /** A failed rule in plain words, for the message under the field. */
+    private function plainError(string $rule, array $parameters, mixed $value, string $fallback): string
+    {
+        $number = is_int($value) || (is_string($value) && is_numeric($value));
+        $limit = (string) ($parameters[0] ?? '');
+
+        return match (strtolower($rule)) {
+            'required', 'present', 'filled' => 'Required.',
+            'max' => $number ? "Up to {$limit}" : "Up to {$limit} characters",
+            'min' => $number ? "At least {$limit}" : "At least {$limit} characters",
+            'integer', 'numeric' => 'Use a whole number.',
+            'email' => 'Enter a valid email address.',
+            'in' => 'Choose one of the options.',
+            'regex' => 'Check the format.',
+            'distinct' => 'Each one must be different.',
+            'date', 'dateformat' => 'Enter a valid date.',
+            default => $fallback,
+        };
+    }
+
+    private function fieldLabel(ContractPartName $part, string $type, string $field): string
+    {
+        $key = (string) collect(explode('.', $field))->first(fn (string $piece): bool => ! is_numeric($piece));
+        $label = app(BlockRegistry::class)->find($part, $type)->attributes()[$key] ?? null;
+
+        return $label !== null ? ucfirst($label) : ($key === 'abn' ? 'ABN' : ucfirst(str_replace('_', ' ', preg_replace('/_(days|cents)$/', '', $key))));
+    }
+
+    /** @param list<string> $fields */
+    private function refuse(string $type, string $message, array $fields = []): void
+    {
+        $this->status[$type] = ['state' => 'not_saved', 'message' => $message, 'other' => null, 'by' => null, 'at' => null, 'fields' => $fields];
     }
 
     /** @return list<Group|Section|View> */
@@ -651,6 +714,56 @@ class ContractEditor extends Page
                 ['Fixed return-reason types', 'Set reason types with labels you can rename.', 'Coming later'],
             ]]),
         ];
+    }
+
+    /** Adds a decoration on a product from the inline row: the decoration (if new) and the product link go into the same block, saved at once. */
+    public function addDecorationRow(): void
+    {
+        abort_unless($this->group === ContractGroup::Catalogue->value, 404);
+        abort_unless(self::permits(ContractParts::UPDATE_PERMISSION), 403);
+        $this->enterContract();
+        $this->decorationErrors = [];
+        $row = $this->newDecoration;
+        $name = trim((string) $row['name']);
+        $products = app(ContractProductOptions::class)->options();
+
+        if (! isset($products[(int) $row['product_id']])) {
+            $this->decorationErrors['product_id'] = 'Choose a product.';
+        }
+
+        if ($name === '') {
+            $this->decorationErrors['name'] = 'Type the decoration, for example Company logo.';
+        }
+
+        if (! isset(DecorationBlock::POSITIONS[(string) $row['position']])) {
+            $this->decorationErrors['position'] = 'Choose a position.';
+        }
+
+        if ($this->decorationErrors !== []) {
+            return;
+        }
+
+        $before = $this->data['decoration'] ?? [];
+        $data = [...$before];
+        $decorations = array_values((array) ($data['decorations'] ?? []));
+
+        if (! collect($decorations)->contains(fn (mixed $d): bool => mb_strtolower((string) ($d['name'] ?? '')) === mb_strtolower($name))) {
+            $decorations[] = ['key' => null, 'name' => $name, 'position' => $row['position'], 'method' => 'embroidery', 'artwork_ref' => trim((string) $row['artwork']) ?: null];
+        }
+
+        $data['decorations'] = $decorations;
+        $data['applies'] = [...array_values((array) ($data['applies'] ?? [])), ['product_id' => (int) $row['product_id'], 'decoration' => $name, 'mandatory' => true, 'price_cents' => 0]];
+        $this->data['decoration'] = $data;
+        $this->autosave('decoration');
+
+        if (($this->status['decoration']['state'] ?? '') === 'saved') {
+            $this->newDecoration = ['product_id' => null, 'name' => '', 'position' => 'left_chest', 'artwork' => ''];
+
+            return;
+        }
+
+        $this->decorationErrors['name'] = (string) ($this->status['decoration']['message'] ?? 'This decoration was not saved.');
+        $this->data['decoration'] = $before;
     }
 
     /** Adds a return reason typed in the inline row, saved to the draft at once. */
@@ -927,7 +1040,7 @@ class ContractEditor extends Page
                 ->schema([View::make('filament.staff.products-card')->viewData(fn (): array => $this->productsView())])
                 ->id('card-products')->key('card-products'),
             $this->blockCard('products_prices', 'decoration', 'heroicon-o-swatch', Group::make([
-                View::make('filament.staff.editor.decoration-table')->viewData(fn (): array => ['rows' => $this->decorationRows()]),
+                View::make('filament.staff.editor.decoration-table')->viewData(fn (): array => ['rows' => $this->decorationRows(), 'products' => app(ContractProductOptions::class)->options(), 'positions' => DecorationBlock::POSITIONS, 'errors' => $this->decorationErrors]),
                 Group::make([$fields['decorations'], $fields['applies']])->extraAttributes(['x-show' => 'open', 'x-cloak' => true, 'class' => 'flex flex-col gap-4']),
                 Grid::make(['default' => 1, 'md' => 2])->schema([$fields['lead_time_days'], View::make('filament.staff.editor.product-note')]),
                 $fields['no_change_of_mind_returns'],
@@ -963,6 +1076,14 @@ class ContractEditor extends Page
                 'position' => DecorationBlock::POSITIONS[$found['position'] ?? ''] ?? '—',
                 'artwork' => (string) ($found['artwork_ref'] ?? ''),
             ];
+        }
+
+        $used = array_map(fn (mixed $apply): string => mb_strtolower((string) ($apply['decoration'] ?? '')), array_values((array) ($data['applies'] ?? [])));
+
+        foreach ($listed as $name => $decoration) {
+            if (! in_array($name, $used, true)) {
+                $rows['listed-'.$name] = ['product' => 'Not on any product yet', 'decoration' => (string) ($decoration['name'] ?? ''), 'position' => DecorationBlock::POSITIONS[$decoration['position'] ?? ''] ?? '—', 'artwork' => (string) ($decoration['artwork_ref'] ?? '')];
+            }
         }
 
         return $rows;
@@ -1418,7 +1539,7 @@ class ContractEditor extends Page
                 $part = $status['state'] === 'saved' ? null : $this->partOf($group, (string) $type);
 
                 if ($part !== null) {
-                    $unsaved[] = $registry->find($part, (string) $type)->label();
+                    array_push($unsaved, ...(($status['fields'] ?? []) !== [] ? $status['fields'] : [$registry->find($part, (string) $type)->label()]));
                 }
             }
 
@@ -1718,6 +1839,7 @@ class ContractEditor extends Page
         $found = StaffContracts::query()->whereKey($this->contractId)->first();
         abort_if($found === null, 404);
         app(ContractContext::class)->set($found);
+        app()->forgetInstance(ContractProductOptions::class);
     }
 
     private function staff(): Staff

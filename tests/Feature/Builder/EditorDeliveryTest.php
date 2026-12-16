@@ -81,3 +81,11 @@ it('shows the head office default as a disabled placeholder that saves nothing',
 
     expect($markup)->toContain('Coming later')->toContain('disabled')->not->toContain('wire:model')->not->toContain('wire:click');
 });
+
+it('shows the stored default destination as selected when the page loads', function () {
+    signedIn(builderStaff());
+
+    $html = deliveryEditor($this->a)->html();
+
+    expect(preg_match('/<input[^>]*value="branch"[^>]*checked[^>]*>|<input[^>]*checked[^>]*value="branch"[^>]*>/', $html))->toBe(1);
+});

@@ -157,3 +157,25 @@ it('lists this contract’s price changes, newest first, with the reason and who
     signedIn(builderStaff());
     editorCatalogue($this->a)->call('togglePriceHistory')->assertForbidden();
 });
+
+it('adds a decoration on a product from the inline row, writes the saved block, and the table reads it', function () {
+    signedIn(editorCatalogueStaff());
+    $product = inContract($this->a, fn () => builderProduct('Chef jacket'));
+
+    $page = editorCatalogue($this->a)->assertSee('No decoration on any product yet')->assertSeeHtml('data-test="add-decoration-row"')
+        ->set('newDecoration', ['product_id' => $product, 'name' => 'School logo', 'position' => 'back', 'artwork' => 'BS-01'])->call('addDecorationRow')
+        ->assertSet('status.decoration.state', 'saved')->assertDontSee('No decoration on any product yet')->assertSee('School logo')->assertSee('Chef jacket')->assertSee('Back');
+
+    $block = collect(ContractPart::query()->where('part', 'products_prices')->firstOrFail()->blocks)->firstWhere('type', 'decoration');
+    expect($block['data']['applies'][0]['product_id'])->toBe($product)->and($block['data']['decorations'][0]['position'])->toBe('back');
+
+    $page->set('newDecoration', ['product_id' => null, 'name' => '', 'position' => 'back', 'artwork' => ''])->call('addDecorationRow')->assertSet('decorationErrors.name', 'Type the decoration, for example Company logo.');
+    expect(count(collect(ContractPart::query()->where('part', 'products_prices')->firstOrFail()->blocks)->firstWhere('type', 'decoration')['data']['applies']))->toBe(1);
+});
+
+it('refuses an inline decoration on another contract’s product', function () {
+    signedIn(editorCatalogueStaff());
+    $theirs = inContract($this->b, fn () => builderProduct('Their jacket'));
+
+    editorCatalogue($this->a)->set('newDecoration', ['product_id' => $theirs, 'name' => 'Logo', 'position' => 'back', 'artwork' => ''])->call('addDecorationRow')->assertSet('decorationErrors.product_id', 'Choose a product.');
+});

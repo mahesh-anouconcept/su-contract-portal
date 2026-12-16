@@ -105,3 +105,12 @@ it('opens the cycle card with a red outline while a required field is empty, and
     $page->set('data.invoice_schedule.recipient_email', 'a@b.test')->set('data.invoice_schedule.payment_terms_days', 7);
     expect($page->html())->not->toContain('ring-[#d92d20]');
 });
+
+it('shows a plain error under the field and names the field in the left list', function () {
+    signedIn(builderStaff());
+
+    $page = invoicingEditor($this->a)->set('data.invoice_schedule.payment_terms_days', 500)
+        ->assertHasErrors(['data.invoice_schedule.payment_terms_days'])->assertSee('Up to 120')->assertSee('Not saved: Payment terms');
+
+    $page->set('data.invoice_schedule.payment_terms_days', 30)->assertHasNoErrors();
+});
