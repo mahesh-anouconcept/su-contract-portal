@@ -704,11 +704,11 @@ class ContractEditor extends Page
     {
         return [
             $this->blockCard('returns', 'returns', 'heroicon-o-arrow-path', Group::make([
-                ...$this->makeLive([TextInput::make('return_days')->label('Return window')->extraFieldWrapperAttributes(['class' => 'sm:w-1/2'])->integer()->minValue(0)->maxValue(365)->required()->suffix('days')->helperText('Counted from delivery.')], 'returns', []),
+                ...$this->makeLive([TextInput::make('return_days')->label('Return window')->extraFieldWrapperAttributes(['class' => 'sm:w-1/2'])->integer()->minValue(0)->maxValue(365)->required()->suffix('days')->helperText('Counted from delivery. 0 means no returns (faulty items can still be returned).')], 'returns', []),
                 View::make('filament.staff.editor.return-reasons')->viewData(fn (): array => ['reasons' => array_values(array_filter((array) ($this->data['returns']['reasons'] ?? []), 'is_string'))]),
                 View::make('filament.staff.editor.note')->viewData(['text' => 'On a live contract, a shorter window applies only to new orders. Each order keeps the window it was placed with.']),
                 View::make('filament.staff.editor.plain-note')->viewData(['text' => 'Refund, restock and allowance release happen on the Returns desk.']),
-            ])->statePath('returns')->columnSpanFull()->extraAttributes(['class' => 'flex flex-col gap-4']), summary: fn (): string => ($this->data['returns']['return_days'] ?? 30).' days · '.count((array) ($this->data['returns']['reasons'] ?? [])).' reasons', openText: 'Shown on each order. Returns after the window are refused.', title: 'Window and reasons'),
+            ])->statePath('returns')->columnSpanFull()->extraAttributes(['class' => 'flex flex-col gap-4']), summary: fn (): string => (int) ($this->data['returns']['return_days'] ?? 30) === 0 ? 'No returns' : ($this->data['returns']['return_days'] ?? 30).' days · '.count((array) ($this->data['returns']['reasons'] ?? [])).' reasons', openText: 'Shown on each order. Returns after the window are refused.', title: 'Window and reasons'),
             View::make('filament.staff.editor.more-blocks')->viewData(['title' => 'More blocks for this group', 'blocks' => [
                 ['Size exchanges', 'Swap an item for another size without a refund.', 'Coming later · G8'],
                 ['Fixed return-reason types', 'Set reason types with labels you can rename.', 'Coming later'],

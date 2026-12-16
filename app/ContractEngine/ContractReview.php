@@ -63,7 +63,7 @@ final class ContractReview
             'ordering' => implode(' · ', array_filter([isset($data['who_can_order']['who_orders']) ? (WhoCanOrderBlock::OPTIONS[$data['who_can_order']['who_orders']] ?? null) : null, isset($data['approval']['mode']) ? ($data['approval']['mode'] === 'none' ? 'no approvals' : 'approvals on') : null])),
             'payment' => isset($data['who_pays']['payer_model']) ? (WhoPaysBlock::MODELS[$data['who_pays']['payer_model']] ?? '') : '',
             'delivery' => $this->deliveryLine((array) ($data['delivery']['destinations'] ?? [])),
-            'returns' => isset($data['returns']['return_days']) ? (int) $data['returns']['return_days'].' days · '.$count('returns', 'reasons').' reasons' : '',
+            'returns' => isset($data['returns']['return_days']) ? ((int) $data['returns']['return_days'] === 0 ? 'No returns' : (int) $data['returns']['return_days'].' days · '.$count('returns', 'reasons').' reasons') : '',
             'invoicing' => isset($data['invoice_schedule']['billing_cycle_days']) ? 'Every '.(int) $data['invoice_schedule']['billing_cycle_days'].' days' : '',
             default => '',
         };

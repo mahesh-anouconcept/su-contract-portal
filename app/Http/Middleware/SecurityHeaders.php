@@ -6,7 +6,9 @@ use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Vite;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Security headers on every response (ASVS 14.4, 14.5, 9.1.1).
@@ -25,6 +27,7 @@ final class SecurityHeaders
         $nonce = Vite::useCspNonce();
 
         $response = $next($request);
+        $this->nonceInlineScripts($response, $nonce);
 
         $response->headers->set('X-Frame-Options', 'DENY');
         $response->headers->set('Content-Security-Policy', self::withFrameAncestors((string) $response->headers->get('Content-Security-Policy')));
@@ -45,16 +48,57 @@ final class SecurityHeaders
         return $response;
     }
 
+    /**
+     * Panel pages carry a few inline scripts from the framework (dark mode, sidebar state). Each one gets this response's nonce
+     * so the policy can be enforced later. Scripts that load a file, or already have a nonce, are left alone.
+     */
+    private function nonceInlineScripts(Response $response, string $nonce): void
+    {
+        $type = (string) $response->headers->get('Content-Type');
+
+        if ($nonce === '' || ! str_contains($type, 'text/html') || $response instanceof StreamedResponse || $response instanceof BinaryFileResponse) {
+            return;
+        }
+
+        $html = $response->getContent();
+
+        if (! is_string($html) || ! str_contains($html, '<script')) {
+            return;
+        }
+
+        $response->setContent(preg_replace_callback(
+            '/<script\b(?![^>]*\b(?:nonce|src)=)([^>]*)>/i',
+            fn (array $match): string => '<script nonce="'.$nonce.'"'.$match[1].'>',
+            $html,
+        ) ?? $html);
+    }
+
+    /** The Vite dev server's origin, only on a local machine while its hot file exists (never in production). */
+    private static function devOrigin(): ?string
+    {
+        if (! app()->isLocal() || ! is_file(public_path('hot'))) {
+            return null;
+        }
+
+        $origin = trim((string) file_get_contents(public_path('hot')));
+
+        return preg_match('#^https?://[\w.\-\[\]:]+$#', $origin) === 1 ? rtrim($origin, '/') : null;
+    }
+
     /** The content policy. Alpine needs 'unsafe-eval'; Stripe needs its own script, frame and connection hosts. */
     public static function policy(string $nonce): string
     {
+        $dev = self::devOrigin();
+        $socket = $dev === null ? '' : ' '.preg_replace('#^http#', 'ws', $dev);
+        $dev = $dev === null ? '' : ' '.$dev;
+
         return implode('; ', [
             "default-src 'self'",
-            "script-src 'self' 'nonce-{$nonce}' 'unsafe-eval' https://js.stripe.com https://*.js.stripe.com",
-            "style-src 'self' 'unsafe-inline'",
+            "script-src 'self' 'nonce-{$nonce}' 'unsafe-eval' https://js.stripe.com https://*.js.stripe.com{$dev}",
+            "style-src 'self' 'unsafe-inline'{$dev}",
             "img-src 'self' data: blob: https:",
-            "font-src 'self' data:",
-            "connect-src 'self' https://api.stripe.com",
+            "font-src 'self' data:{$dev}",
+            "connect-src 'self' https://api.stripe.com{$dev}{$socket}",
             'frame-src https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com',
             "object-src 'none'",
             "base-uri 'self'",

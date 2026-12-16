@@ -73,3 +73,10 @@ it('shows the dollar allowances and the home address link as placeholders only',
     Livewire::test(ContractEditor::class, ['contract' => $this->a->slug])->call('goTo', 'ordering')->assertSee('Dollar allowances')->assertSee('Give each person a spend amount instead of an item count.');
     Livewire::test(ContractEditor::class, ['contract' => $this->a->slug])->call('goTo', 'delivery')->call('setHomeDelivery', true)->assertSeeHtml('data-test="preview-add-home-address"');
 });
+
+it('allows a window of 0 as "no returns" and says so in the summary', function () {
+    signedIn(builderStaff());
+
+    returnsEditor($this->a)->set('data.returns.return_days', 0)->assertSet('status.returns.state', 'saved')->assertSee('0 means no returns')->assertSee('No returns');
+    expect(storedReturns($this->a)['return_days'])->toBe(0);
+});

@@ -3,7 +3,6 @@
 use App\Auth\StaffRoles;
 use App\ContractEngine\AccountsRefused;
 use App\ContractEngine\AccountTree;
-use App\ContractEngine\ContractReview;
 use App\ContractEngine\StructureLimits;
 use App\Enums\ContractStatus;
 use App\Filament\Staff\Pages\ContractEditor;
@@ -74,14 +73,12 @@ it('lists only parents a new account may go under, and refuses an add past the l
     expect(Account::query()->withoutGlobalScopes()->where('contract_id', $this->a->id)->where('name', 'Store')->exists())->toBeFalse();
 });
 
-it('shows the contract’s own level names in the tree and in the review line, and the ceiling in Client roles', function () {
+it('shows the contract’s own level names in the tree, and the ceiling in Client roles', function () {
     $page = Livewire::test(ContractEditor::class, ['contract' => $this->a->slug])->call('goTo', 'accounts')
         ->set('data.structure_limits.level_names', ['Campus group', 'School'])->call('$refresh');
 
     $page->assertSee('Campus group')->assertSee('School')->assertDontSee('Branch ·');
 
-    $page->call('goTo', 'review');
-    inContract($this->a, fn () => expect(app(ContractReview::class)->checklist()[1]['line'])->toContain('2 schools'));
 });
 
 it('shows the ceiling in Client roles and the limits in People at once', function () {

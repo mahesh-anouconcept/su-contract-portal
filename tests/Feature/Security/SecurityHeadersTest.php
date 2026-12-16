@@ -1,6 +1,8 @@
 <?php
 
+use App\Auth\StaffRoles;
 use App\Http\Middleware\SecurityHeaders;
+use App\Models\Contract;
 use Illuminate\Support\Facades\Route;
 use Symfony\Component\HttpFoundation\Request as SymfonyRequest;
 
@@ -114,4 +116,40 @@ it('does not add a second frame-ancestors to a policy that has one', function ()
 
 it('allows the Stripe subdomains for scripts', function () {
     expect(SecurityHeaders::policy('abc'))->toContain('https://*.js.stripe.com');
+});
+
+it('puts the response nonce on inline scripts of a page, and leaves file scripts alone', function () {
+    Route::get('/_inline-scripts', fn () => response('<html><script>window.a = 1</script><script src="/x.js"></script><script nonce="keep">b</script></html>'))->middleware(SecurityHeaders::class);
+
+    $nonce = preg_match("/'nonce-([^']+)'/", (string) $this->get('/_inline-scripts')->headers->get('Content-Security-Policy-Report-Only'), $m) === 1 ? $m[1] : '';
+    $body = $this->get('/_inline-scripts')->getContent();
+
+    expect($nonce)->not->toBe('')->and($body)->toMatch('/<script nonce="[^"]+">window\.a/')->toContain('<script src="/x.js">')->toContain('<script nonce="keep">');
+});
+
+it('allows the Vite dev origin only locally while the hot file exists', function () {
+    $hot = public_path('hot');
+    file_put_contents($hot, 'http://[::1]:5173');
+
+    try {
+        app()->detectEnvironment(fn () => 'local');
+        expect(SecurityHeaders::policy('n'))->toContain('http://[::1]:5173')->toContain('ws://[::1]:5173');
+
+        app()->detectEnvironment(fn () => 'production');
+        expect(SecurityHeaders::policy('n'))->not->toContain('5173');
+    } finally {
+        @unlink($hot);
+        app()->detectEnvironment(fn () => 'testing');
+    }
+    expect(SecurityHeaders::policy('n'))->not->toContain('5173');
+});
+
+it('leaves no inline script without a nonce on a staff contract page', function () {
+    app(StaffRoles::class)->seedRoles();
+    $contract = Contract::factory()->create(['name' => 'Nonce check']);
+    signedIn(builderStaff());
+
+    $html = $this->get("/admin/contracts/{$contract->slug}/edit")->assertOk()->getContent();
+
+    expect(preg_match_all('/<script(?![^>]*\bsrc=)(?![^>]*\bnonce=)[^>]*>/', $html))->toBe(0);
 });
