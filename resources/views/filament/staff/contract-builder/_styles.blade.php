@@ -31,4 +31,10 @@
     .cb-name-edit:hover:not([readonly]){outline:1px dashed #c0c0cf;outline-offset:3px}
     .cb-name-edit:focus{outline:2px solid var(--p);outline-offset:3px}
     .cb-stale{background:#fff4e5;border:1px solid #f3d3a0;border-radius:4px;padding:10px 14px;margin-bottom:16px;display:flex;gap:10px;align-items:center}
+.cb .cb-rel{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center;margin-top:6px}
+.cb .cb-rel-box{border:1px solid var(--line,#e5e7eb);border-radius:8px;padding:10px 12px;font-weight:600;font-size:14px;min-width:0}
+.cb .cb-rel-box select{width:100%;border:0;padding:0;font-weight:600;background:transparent}
+.cb .cb-rel .cb-kinds{display:flex;flex-direction:column;gap:6px}
+.cb .cb-rel-says{margin:12px 0 0;text-align:center;font-size:14px}
+.cb .cb-rel-says span{color:var(--p);margin:0 4px}
 </style>

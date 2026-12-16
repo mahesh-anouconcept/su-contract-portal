@@ -59,17 +59,23 @@
                     <template x-for="l in st.links" :key="l"><div><svg class="cb-i" style="vertical-align:-3px"><use href="#cb-lock"/></svg> <b>Built in.</b> <span x-text="l"></span></div></template>
                 </div>
 
-                {{-- Relation --}}
+                {{-- Relation: laid out as Strapi's relation dialog, this field group on the left, the other on the right, the kind between, and the link written out as a sentence. --}}
                 <template x-if="st.type === 'relation'">
                     <div>
-                        <div class="cb-q">How does it link? <span class="tip" title="Has one: one of them. Has many: several of them. Many to many: both sides can have several."><svg class="cb-i"><use href="#cb-info"/></svg></span></div>
-                        <div class="cb-kinds" role="radiogroup">
-                            <template x-for="k in [['has_one', 'has one'], ['has_many', 'has many'], ['many_to_many', 'many to many']]" :key="k[0]">
-                                <button type="button" role="radio" :aria-checked="st.settings.kind === k[0]" :class="{on: st.settings.kind === k[0]}" @click="st.settings.kind = k[0]" x-text="k[1]"></button>
-                            </template>
+                        <div class="cb-rel">
+                            <div class="cb-rel-box"><span x-text="st.cardName"></span></div>
+                            <div class="cb-kinds" role="radiogroup" aria-label="How does it link?">
+                                <template x-for="k in [['has_one', 'has one'], ['has_many', 'has many'], ['many_to_many', 'many to many']]" :key="k[0]">
+                                    <button type="button" role="radio" :aria-checked="st.settings.kind === k[0]" :class="{on: st.settings.kind === k[0]}" @click="st.settings.kind = k[0]" x-text="k[1]"></button>
+                                </template>
+                            </div>
+                            <div class="cb-rel-box"><label class="sr-only" for="cb-target">To which field group?</label><select id="cb-target" x-model="st.settings.target"><template x-for="n in targets(st.cardName)" :key="n"><option :value="n" x-text="n" :selected="n === st.settings.target"></option></template></select></div>
                         </div>
-                        <label class="l" for="cb-target">To which component?</label>
-                        <select id="cb-target" x-model="st.settings.target"><template x-for="n in targets(st.cardName)" :key="n"><option :value="n" x-text="n" :selected="n === st.settings.target"></option></template></select>
+                        <p class="cb-rel-says" x-show="st.settings.target">
+                            <strong x-text="st.cardName"></strong>
+                            <span x-text="{has_one: 'has one', has_many: 'has many', many_to_many: 'has many, and each of those has many'}[st.settings.kind] || ''"></span>
+                            <strong x-text="st.settings.target"></strong>
+                        </p>
                     </div>
                 </template>
 
