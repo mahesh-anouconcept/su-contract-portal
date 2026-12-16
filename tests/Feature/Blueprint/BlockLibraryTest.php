@@ -26,9 +26,9 @@ beforeEach(function () {
     $this->library = app(BlockLibrary::class);
 });
 
-function copyIn(LibraryBlock $library, ContractPartName $part, Staff $by, ?int $version = null): ContractPart
+function copyIn(LibraryBlock $library, ContractPartName $part, Staff $by, ?int $version = null, ?string $loaded = null): ContractPart
 {
-    return asStaff($by, fn () => app(BlockLibrary::class)->addToPart($library, $part, $by, $version));
+    return asStaff($by, fn () => app(BlockLibrary::class)->addToPart($library, $part, $by, $loaded ?? app(ContractParts::class)->token($part), $version));
 }
 
 function libraryBlock(Staff $by, ?array $fields = null, string $name = 'Cost centre'): LibraryBlock
@@ -72,6 +72,17 @@ describe('the permission', function () {
         'holder without a one-time-code app' => [fn () => staffWith(['Manage:BlockLibrary'], ['app_authentication_secret' => null]), false],
     ]);
 
+    it('needs the permission to see contracts too, and a contract context', function () {
+        $block = addBlueprintBlock('invoices', 'Cost centre', null, $this->by);
+        $only = staffWith(['Manage:BlockLibrary', 'Update:Contract']);
+
+        expect(fn () => asStaff($only, fn () => $this->library->saveBack(ContractPartName::Invoices, $block['key'], $only)))->toThrow(AuthorizationException::class);
+
+        app(ContractContext::class)->clear();
+        expect(fn () => asStaff($this->librarian, fn () => $this->library->saveBack(ContractPartName::Invoices, $block['key'], $this->librarian)))->toThrow(AuthorizationException::class)
+            ->and(LibraryBlock::query()->count())->toBe(0);
+    });
+
     it('refuses staff who may not see the contract', function () {
         $limited = limitedStaff(['Update:Contract', 'Manage:BlockLibrary'], [$this->b]);
         $block = addBlueprintBlock('invoices', 'Cost centre', null, $this->by);
@@ -81,6 +92,16 @@ describe('the permission', function () {
 });
 
 describe('copy on add', function () {
+    it('refuses a stale screen token, and loses no concurrent change', function () {
+        $library = libraryBlock($this->by);
+        $stale = app(ContractParts::class)->token(ContractPartName::Invoices);
+        addBlueprintBlock('invoices', 'Added by someone else', null, $this->by);
+
+        expect(fn () => copyIn($library, ContractPartName::Invoices, $this->by, loaded: $stale))->toThrow(ContractRulesRefused::class, 'Someone else changed')
+            ->and(ContractPart::query()->sole()->blocks)->toHaveCount(1)
+            ->and(ContractPart::query()->sole()->blocks[0]['data']['name'])->toBe('Added by someone else');
+    });
+
     it('copies a library block into a part with new keys each time, and records its source', function () {
         $library = libraryBlock($this->by, [
             ['label' => 'Code', 'type' => 'text', 'required' => true, 'filled_by' => 'orderer', 'shows_on' => ['order_form'], 'choices' => []],
@@ -228,7 +249,13 @@ describe('library tables', function () {
             ->and(fn () => DB::transaction(fn () => DB::table('library_block_versions')->where('library_block_id', $library->id)->delete()))->toThrow(QueryException::class, 'append-only');
     });
 
-    it('requires a number of at least 1 and one number per block', function () {
+    it('refuses a version number below 1 at the database', function () {
+        $library = LibraryBlock::factory()->create();
+
+        expect(fn () => DB::transaction(fn () => DB::table('library_block_versions')->insert(['library_block_id' => $library->id, 'number' => 0, 'fields' => '[]', 'created_by' => $this->by->id, 'created_at' => now()])))->toThrow(QueryException::class, 'library_block_versions_number');
+    });
+
+    it('requires one number per block', function () {
         $library = libraryBlock($this->by);
 
         expect(fn () => LibraryBlockVersion::factory()->create(['library_block_id' => $library->id, 'number' => 1, 'created_by' => $this->by->id]))->toThrow(QueryException::class);

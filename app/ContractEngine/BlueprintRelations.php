@@ -61,28 +61,41 @@ final class BlueprintRelations
             $edges[$link['from']][] = $link['relation']['block'];
         }
 
+        $state = [];
+
         foreach (array_keys($edges) as $start) {
-            if (self::reaches($edges, $start, $start)) {
+            if (self::circles($edges, $start, $state)) {
                 throw new ContractRulesRefused('Blueprint blocks can’t link in a circle. Break the circle by removing one link.');
             }
         }
     }
 
     /**
+     * Depth-first search with one visited set for the whole check (1 = on the current path, 2 = finished), so each block is
+     * visited once, however many paths lead to it.
+     *
      * @param  array<string, list<string>>  $edges
-     * @param  array<string, true>  $seen
+     * @param  array<string, int>  $state
      */
-    private static function reaches(array $edges, string $from, string $target, array $seen = []): bool
+    private static function circles(array $edges, string $node, array &$state): bool
     {
-        foreach ($edges[$from] ?? [] as $next) {
-            if ($next === $target) {
-                return true;
-            }
+        if (($state[$node] ?? 0) === 1) {
+            return true;
+        }
 
-            if (! isset($seen[$next]) && self::reaches($edges, $next, $target, $seen + [$next => true])) {
+        if (isset($state[$node])) {
+            return false;
+        }
+
+        $state[$node] = 1;
+
+        foreach ($edges[$node] ?? [] as $next) {
+            if (self::circles($edges, $next, $state)) {
                 return true;
             }
         }
+
+        $state[$node] = 2;
 
         return false;
     }

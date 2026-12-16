@@ -7,6 +7,8 @@ use App\Enums\ContractPartName;
 use App\Models\ContractPart;
 use App\Models\LibraryBlock;
 use App\Models\LibraryBlockVersion;
+use App\Support\ContractContext;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Lunar\Admin\Models\Staff;
 
@@ -25,7 +27,7 @@ final class BlockLibrary
 {
     public const PERMISSION = 'Manage:BlockLibrary';
 
-    public function __construct(private readonly ContractParts $parts) {}
+    public function __construct(private readonly ContractParts $parts, private readonly ContractContext $context) {}
 
     /**
      * A block of the library as a blueprint block of a contract: no keys yet, so the save issues new ones.
@@ -60,11 +62,12 @@ final class BlockLibrary
     /**
      * @throws ContractRulesRefused
      */
-    public function addToPart(LibraryBlock $block, ContractPartName $part, Staff $by, ?int $version = null): ContractPart
+    public function addToPart(LibraryBlock $block, ContractPartName $part, Staff $by, string $loaded, ?int $version = null): ContractPart
     {
         $current = ContractPart::query()->where('part', $part->value)->first()->blocks ?? [];
 
-        return $this->parts->save($part, [...$current, $this->entry($block, $version)], $by, $this->parts->token($part), blueprint: true);
+        // The screen's token decides: ContractParts::save() locks the part and refuses if it changed since the screen loaded it.
+        return $this->parts->save($part, [...$current, $this->entry($block, $version)], $by, $loaded, blueprint: true);
     }
 
     /**
@@ -76,6 +79,11 @@ final class BlockLibrary
     public function saveBack(ContractPartName $part, string $blockKey, Staff $by, ?LibraryBlock $into = null): LibraryBlockVersion
     {
         StaffActor::require($by, self::PERMISSION);
+        StaffActor::require($by, 'ViewAny:Contract');
+
+        if (! $this->context->has()) {
+            throw new AuthorizationException('You don’t have permission to do that.');
+        }
 
         $stored = ContractPart::query()->where('part', $part->value)->first()->blocks ?? [];
         $block = collect($stored)->first(fn (array $block): bool => $block['type'] === BlueprintBlock::TYPE && $block['key'] === $blockKey)

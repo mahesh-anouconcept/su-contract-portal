@@ -34,8 +34,6 @@ final class ContractSnapshot
 
     public const CUSTOM_FIELDS_BLOCK = 'custom_fields';
 
-    public const BLUEPRINT_BLOCK = BlueprintBlock::TYPE;
-
     public const HELP_BLOCK = 'help_contact';
 
     public const MAX_BLOCKS_PER_PART = 20;
@@ -127,7 +125,7 @@ final class ContractSnapshot
             foreach ($blocks as $block) {
                 if ($block['type'] === self::CUSTOM_FIELDS_BLOCK) {
                     array_push($fields, ...$block['data']['fields']);
-                } elseif ($block['type'] === self::BLUEPRINT_BLOCK) {
+                } elseif ($block['type'] === BlueprintBlock::TYPE) {
                     foreach ($block['data']['fields'] as $field) {
                         if ($field['type'] !== BlueprintBlock::RELATION) {
                             $fields[] = [
@@ -205,7 +203,7 @@ final class ContractSnapshot
         $data = match ($type) {
             self::DELIVERY_BLOCK => $part === 'delivery' ? self::delivery($data) : throw new ContractRulesRefused('The delivery rule belongs in the Delivery part.'),
             self::CUSTOM_FIELDS_BLOCK => ['fields' => self::fields($data['fields'] ?? [], $keys)],
-            self::BLUEPRINT_BLOCK => self::blueprintBlock($data, $keys),
+            BlueprintBlock::TYPE => self::blueprintBlock($data, $keys),
             self::HELP_BLOCK => self::help($data),
             default => $data,
         };
@@ -268,8 +266,8 @@ final class ContractSnapshot
             if (array_diff(array_keys($field), ['key', 'label', 'type', 'required', 'relation']) !== []
                 || ! is_array($relation) || array_diff(array_keys($relation), ['block', 'field', 'kind']) !== [] || count($relation) !== 3
                 || ! in_array($kind, BlueprintBlock::KINDS, true)
-                || ! is_string($relation['block']) || preg_match('/^[A-Za-z0-9_-]{1,40}$/', $relation['block']) !== 1
-                || ! is_string($relation['field']) || preg_match('/^[A-Za-z0-9_-]{1,40}$/', $relation['field']) !== 1) {
+                || ! is_string($relation['block']) || preg_match(BlueprintBlock::KEY_PATTERN, $relation['block']) !== 1
+                || ! is_string($relation['field']) || preg_match(BlueprintBlock::KEY_PATTERN, $relation['field']) !== 1) {
                 throw new ContractRulesRefused("The link “{$label}” needs a block and field to link to, and one, many or many to many.");
             }
 
@@ -390,7 +388,7 @@ final class ContractSnapshot
         $count = 0;
 
         foreach ($blocks as $block) {
-            $count += in_array($block['type'], [self::CUSTOM_FIELDS_BLOCK, self::BLUEPRINT_BLOCK], true) ? count($block['data']['fields']) : 0;
+            $count += in_array($block['type'], [self::CUSTOM_FIELDS_BLOCK, BlueprintBlock::TYPE], true) ? count($block['data']['fields']) : 0;
         }
 
         if ($count > self::MAX_FIELDS_PER_PART) {

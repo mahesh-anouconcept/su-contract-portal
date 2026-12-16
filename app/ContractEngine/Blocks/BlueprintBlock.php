@@ -33,6 +33,9 @@ final class BlueprintBlock extends Block
 
     public const MAX_CHOICES = 50;
 
+    /** What a block or field key looks like (a ULID the server issues; the snapshot checks the same). */
+    public const KEY_PATTERN = '/^[A-Za-z0-9_-]{1,40}$/';
+
     public function __construct(private readonly ContractPartName $in) {}
 
     public function type(): string
@@ -81,7 +84,7 @@ final class BlueprintBlock extends Block
         return [
             'name' => self::text(),
             'icon' => ['required', Rule::in(self::ICONS)],
-            'source' => ['nullable', 'array'],
+            'source' => ['nullable', 'array:library_block_id,version', 'filled'],
             'source.library_block_id' => ['required_with:source', 'integer', 'min:1'],
             'source.version' => ['required_with:source', 'integer', 'min:1'],
             'fields' => ['present', 'array', 'max:'.BlockRegistry::MAX_FIELDS_PER_PART],
@@ -95,9 +98,9 @@ final class BlueprintBlock extends Block
             'fields.*.choices' => ['nullable', 'array', 'max:'.self::MAX_CHOICES],
             'fields.*.choices.*' => ['required', 'string', 'max:'.self::MAX_TEXT, 'distinct:ignore_case'],
             'fields.*.unit' => ['nullable', Rule::in([self::MONEY_UNIT])],
-            'fields.*.relation' => ['nullable', 'array'],
-            'fields.*.relation.block' => ['required_with:fields.*.relation', 'string', 'regex:/^[A-Za-z0-9_-]{1,40}$/'],
-            'fields.*.relation.field' => ['required_with:fields.*.relation', 'string', 'regex:/^[A-Za-z0-9_-]{1,40}$/'],
+            'fields.*.relation' => ['nullable', 'array:block,field,kind', 'filled'],
+            'fields.*.relation.block' => ['required_with:fields.*.relation', 'string', 'regex:'.self::KEY_PATTERN],
+            'fields.*.relation.field' => ['required_with:fields.*.relation', 'string', 'regex:'.self::KEY_PATTERN],
             'fields.*.relation.kind' => ['required_with:fields.*.relation', Rule::in(self::KINDS)],
         ];
     }
@@ -121,7 +124,8 @@ final class BlueprintBlock extends Block
             $tidy = ['key' => $field['key'] ?? null, 'label' => $field['label'], 'type' => $field['type'], 'required' => (bool) ($field['required'] ?? false)];
 
             if ($field['type'] === self::RELATION) {
-                $tidy['relation'] = isset($field['relation']) ? ['block' => $field['relation']['block'], 'field' => $field['relation']['field'], 'kind' => $field['relation']['kind']] : null;
+                $relation = is_array($field['relation'] ?? null) ? $field['relation'] : [];
+                $tidy['relation'] = isset($relation['block'], $relation['field'], $relation['kind']) ? ['block' => $relation['block'], 'field' => $relation['field'], 'kind' => $relation['kind']] : null;
             } else {
                 $tidy += [
                     'filled_by' => $field['filled_by'] ?? null,
@@ -139,8 +143,10 @@ final class BlueprintBlock extends Block
 
         $tidy = ['name' => $data['name'], 'icon' => $data['icon'], 'fields' => $fields];
 
-        if (isset($data['source'])) {
-            $tidy['source'] = ['library_block_id' => $data['source']['library_block_id'], 'version' => $data['source']['version']];
+        $source = is_array($data['source'] ?? null) ? $data['source'] : [];
+
+        if (isset($source['library_block_id'], $source['version'])) {
+            $tidy['source'] = ['library_block_id' => $source['library_block_id'], 'version' => $source['version']];
         }
 
         return $tidy;

@@ -17,7 +17,7 @@ class LibraryBlockVersionFactory extends Factory
             'library_block_id' => LibraryBlock::factory(),
             'number' => 1,
             'fields' => [['label' => 'Cost centre', 'type' => 'text', 'required' => true, 'filled_by' => 'orderer', 'shows_on' => ['checkout'], 'choices' => []]],
-            'created_by' => Staff::query()->value('id'),
+            'created_by' => Staff::factory(),
         ];
     }
 }

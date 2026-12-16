@@ -1,6 +1,7 @@
 <?php
 
 use App\ContractEngine\Blocks\BlockRegistry;
+use App\ContractEngine\BlueprintRelations;
 use App\ContractEngine\CheckoutFields;
 use App\ContractEngine\ContractParts;
 use App\ContractEngine\ContractPublisher;
@@ -85,6 +86,17 @@ describe('the block and its fields', function () {
         'a filled-by that does not exist' => [bpField('Code', 'text', ['filled_by' => 'anyone'])],
     ]);
 
+    it('refuses an empty link or source instead of failing', function () {
+        $emptyRelation = bpBlock('Bad', [['label' => 'Link', 'type' => 'relation', 'relation' => []]]);
+        $emptySource = bpBlock('Bad', null);
+        $emptySource['data']['source'] = [];
+        $extraRelationKey = bpBlock('Bad', [['label' => 'Link', 'type' => 'relation', 'relation' => ['block' => 'a', 'field' => 'b', 'kind' => 'one', 'x' => 1]]]);
+
+        foreach ([$emptyRelation, $emptySource, $extraRelationKey] as $block) {
+            expect(fn () => saveBlueprintPart('invoices', [$block], $this->by))->toThrow(ValidationException::class);
+        }
+    });
+
     it('refuses a block with a bad name or icon, and a field missing who fills it in', function () {
         $noName = bpBlock('', null);
         $badIcon = bpBlock('Ok', null);
@@ -148,7 +160,7 @@ describe('the block and its fields', function () {
         expect($registry->missing($part, $pick->blocks))->toContain('Finish the “Blueprint block” block.');
 
         $ok = saveBlueprintPart('invoices', [bpBlock('Pick', [bpField('Level', 'choice', ['choices' => ['A']])])], $this->by);
-        expect($registry->missing($part, $ok->blocks))->toBe(["Add the “Invoice schedule and recipient” block."]);
+        expect($registry->missing($part, $ok->blocks))->toBe(['Add the “Invoice schedule and recipient” block.']);
     });
 });
 
@@ -250,6 +262,49 @@ describe('relations', function () {
 
         expect(fn () => saveBlueprintPart('invoices', [$site], $this->by))->toThrow(ContractRulesRefused::class, 'in a circle')
             ->and(ContractPart::query()->where('part', 'invoices')->sole()->blocks[0]['data']['fields'])->toHaveCount(1);
+    });
+
+    it('checks a long chain of diamonds quickly, and finds a circle of three blocks', function () {
+        // 40 diamonds: each level links to two blocks that both link to the next level (2^40 paths).
+        $parts = ['invoices' => []];
+        $fields = fn (string $key, array $targets): array => array_map(fn (string $target): array => ['key' => "f{$key}{$target}", 'label' => 'Link', 'type' => 'relation', 'required' => false, 'relation' => ['block' => $target, 'field' => "t{$target}", 'kind' => 'one']], $targets);
+        $block = fn (string $key, array $targets): array => ['type' => 'blueprint_block', 'key' => $key, 'data' => ['name' => $key, 'icon' => 'tag', 'fields' => [['key' => "t{$key}", 'label' => 'T', 'type' => 'text', 'required' => false, 'filled_by' => 'orderer', 'shows_on' => [], 'choices' => []], ...$fields($key, $targets)]]];
+        $blocks = [];
+
+        for ($level = 0; $level < 40; $level++) {
+            $next = $level + 1;
+            $blocks[] = $block("n{$level}", ["l{$next}", "r{$next}"]);
+            $blocks[] = $block("l{$level}", ["n{$next}"]);
+            $blocks[] = $block("r{$level}", ["n{$next}"]);
+        }
+
+        $blocks[] = $block('n40', []);
+        $blocks[] = $block('l40', []);
+        $blocks[] = $block('r40', []);
+        $started = microtime(true);
+        BlueprintRelations::check(['invoices' => $blocks]);
+
+        expect(microtime(true) - $started)->toBeLessThan(1.0);
+
+        $ring = [$block('a', ['b']), $block('b', ['c']), $block('c', ['a'])];
+        expect(fn () => BlueprintRelations::check(['invoices' => $ring]))->toThrow(ContractRulesRefused::class, 'in a circle');
+    });
+
+    it('keeps both changes safe when one save removes a target and another adds a link to it', function () {
+        $person = saveBlueprintPart('returns', [bpBlock('Person', [bpField('Code')])], $this->by);
+        $returnsToken = app(ContractParts::class)->token(ContractPartName::Returns);
+        $invoicesToken = app(ContractParts::class)->token(ContractPartName::Invoices);
+
+        // Save 1 (two tabs open): removes the site. Nothing links to it yet, so it succeeds.
+        saveBlueprintPart('invoices', [], $this->by, $invoicesToken);
+
+        // Save 2: adds a link to the site that is now gone. Refused, and the person is unchanged.
+        $link = [...$person->blocks[0]];
+        $link['data']['fields'][] = bpRelation('Works at', $this->target['key'], $this->targetField);
+
+        expect(fn () => saveBlueprintPart('returns', [$link], $this->by, $returnsToken))->toThrow(ContractRulesRefused::class, 'isn’t in this contract')
+            ->and(ContractPart::query()->where('part', 'returns')->sole()->blocks[0]['data']['fields'])->toHaveCount(1)
+            ->and(ContractPart::query()->where('part', 'invoices')->sole()->blocks)->toBe([]);
     });
 
     it('refuses removing a block or field that a link points at, and lists what uses it', function () {
