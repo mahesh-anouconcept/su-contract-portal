@@ -55,7 +55,7 @@
             <div x-show="st.tab === 0">
                 <label class="l" for="cb-field-name">Name</label>
                 <input type="text" id="cb-field-name" x-ref="fieldName" x-model="st.label" maxlength="60" placeholder="e.g. Cost centre" :readonly="st.engine">
-                <template x-if="!st.engine && !['relation', 'component'].includes(st.type)">
+                <template x-if="!st.engine && !['relation', 'component'].includes(st.type) && st.mode !== 'person'">
                     <div>
                         <label class="l" for="cb-field-who">Who fills it in?</label>
                         <select id="cb-field-who" x-model="st.filledBy">
@@ -139,7 +139,8 @@
                             <div>
                                 <select x-model="st.mode" aria-label="Is this the same for everyone?">
                                     <option value="same" :selected="st.mode === 'same'">Same for everyone</option>
-                                    <option value="vary" :selected="st.mode === 'vary'" :disabled="!sources().length">Different for each…</option>
+                                    <option value="person" :selected="st.mode === 'person'">Different for each person</option>
+                                    <option value="vary" :selected="st.mode === 'vary'" :disabled="!sources().length">Different for each department, site or other list…</option>
                                 </select>
                                 <div x-show="st.mode === 'vary'">
                                     <select x-model.number="st.source" aria-label="Different for each"><template x-for="(s, i) in sources()" :key="i"><option :value="i" x-text="s.label" :selected="i === st.source"></option></template></select>
@@ -331,7 +332,7 @@ window.cbBuilder = function (cfg) {
             const settings = {...base, ...(f ? {...f.settings} : {})};
             let mode = 'type', source = 0;
             if (f && f.from) { mode = 'from'; }
-            if (['number', 'money', 'yes_no'].includes(type)) { mode = f && f.vary ? 'vary' : (f && f.varySetIn ? 'keep' : 'same'); }
+            if (['number', 'money', 'yes_no'].includes(type)) { mode = f && f.vary ? 'vary' : (f && f.varySetIn ? 'keep' : (f && f.filledBy === 'client_admin' ? 'person' : 'same')); }
             this.st = {open: true, tab: 0, isNew: !f, cardId: c.id, cardName: c.name, fieldId: f ? f.id : null, type, label: f ? f.label : '', required: f ? f.required : false, unique: f ? f.unique : false, private: f ? f.private : false, filledBy: f ? (f.filledBy || '') : '',
                 settings, mode, links: f ? (f.links || []) : [], choices: f ? f.choices.join('\n') : '', source, engine: f ? f.engine : false, fixed: f ? f.fixed : false, varyOnly: f ? f.varyOnly : false, error: ''};
             const ref = f && (f.from || f.vary);
@@ -346,7 +347,7 @@ window.cbBuilder = function (cfg) {
             const st = this.st;
             if (st.type === 'long_text' && !Number.isInteger(st.settings.max_length)) { st.error = 'The maximum length is a whole number.'; return; }
             const pick = (st.mode === 'from' || st.mode === 'vary') ? this.sources()[st.source] : null;
-            const input = {type: st.type, label: st.label, required: st.required, unique: st.unique, private: st.private, filled_by: st.filledBy || null, settings: {...st.settings}, mode: st.engine && st.type !== 'choice' ? 'keep' : st.mode, choices: st.choices,
+            const input = {type: st.type, label: st.label, required: st.required, unique: st.unique, private: st.private, filled_by: st.mode === 'person' ? 'client_admin' : (st.filledBy || null), settings: {...st.settings}, mode: st.engine && st.type !== 'choice' ? 'keep' : (st.mode === 'person' ? 'same' : st.mode), choices: st.choices,
                 source: pick ? (this.mode === 'contract' ? {card: pick.card, field: pick.field} : {component: pick.component, field: pick.field}) : null};
             const res = await this.call('saveField', this.fargs(st.cardId, st.isNew ? null : st.fieldId, input));
             if (!res.ok) { st.error = res.message; return; }
