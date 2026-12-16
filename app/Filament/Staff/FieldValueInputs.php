@@ -44,7 +44,11 @@ final class FieldValueInputs
         return $input->label($label)->required($required)->disabled(! $editable);
     }
 
-    /** What the input holds for a stored value (money: dollars). */
+    /**
+     * What the input holds for a stored value (money: dollars).
+     *
+     * @param  array<string, mixed>  $field
+     */
     public static function state(array $field, mixed $stored): mixed
     {
         return match (true) {
@@ -54,7 +58,11 @@ final class FieldValueInputs
         };
     }
 
-    /** What the screen sends for the input's state (money: whole cents). A value that is not a number is sent as it is, so it is refused. */
+    /**
+     * What the screen sends for the input's state (money: whole cents). A value that is not a number is sent as it is, so it is refused.
+     *
+     * @param  array<string, mixed>  $field
+     */
     public static function value(array $field, mixed $state): mixed
     {
         return self::isMoney($field) && is_numeric($state) ? (int) round(((float) $state) * 100) : $state;

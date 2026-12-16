@@ -398,7 +398,7 @@ trait EditsContractDetails
      * The open step: the one in the address (`?step=`), or the first. Filament builds the form before mount, so the address is read
      * here too.
      *
-     * @return array{key: string, label: string, entries: list<array{type: string, part: ContractPartName, title: string, block: Block, stage: string}>, done: bool}|null
+     * @return array{key: string, label: string, entries: list<array{type: string, part: ContractPartName, title: string, block: Block, stage: string}>, added: list<array<string, mixed>>, done: bool}|null
      */
     protected function currentDetailStep(): ?array
     {

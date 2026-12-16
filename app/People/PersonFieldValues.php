@@ -33,7 +33,7 @@ final class PersonFieldValues
     {
         $fields = [];
 
-        foreach (ContractPart::query()->where('part', ContractPartName::PeopleAccounts->value)->first()?->blocks ?? [] as $block) {
+        foreach (ContractPart::query()->where('part', ContractPartName::PeopleAccounts->value)->first()->blocks ?? [] as $block) {
             if ($block['type'] !== BlueprintBlock::TYPE || ($block['data']['component'] ?? null) !== FieldValues::PEOPLE_COMPONENT) {
                 continue;
             }

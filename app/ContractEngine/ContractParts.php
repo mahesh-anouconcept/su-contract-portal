@@ -140,11 +140,11 @@ final class ContractParts
                 throw new ContractRulesRefused('Someone else changed this tab. Reload to see their changes.');
             }
 
-            $blocks = $part?->blocks ?? [];
+            $blocks = $part->blocks ?? [];
             $at = null;
 
             foreach ($blocks as $index => $block) {
-                if ($block['type'] === BlueprintBlock::TYPE && ($block['key'] ?? null) === $blockKey) {
+                if ($block['type'] === BlueprintBlock::TYPE && $block['key'] === $blockKey) {
                     $at = $index;
                 }
             }
