@@ -32,6 +32,7 @@ use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Forms\Components\ToggleButtons;
+use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Panel;
 use Filament\Schemas\Components\Component;
@@ -724,7 +725,8 @@ class ContractBlueprint extends Page
 
         if ($saved && $key === null) {
             $this->openLast($name);
-        } elseif ($saved) {
+        } elseif ($key !== null) {
+            // Saved, or refused: the editor shows what is stored, so a refused removal brings the field back.
             $this->openEditor();
         }
     }
@@ -838,6 +840,7 @@ class ContractBlueprint extends Page
             return false;
         } catch (Refusal|AuthorizationException $refused) {
             $this->notice = str_starts_with($refused->getMessage(), 'Someone else changed') ? self::STALE : 'Not saved: '.$refused->getMessage();
+            Notification::make()->danger()->title('Not saved')->body($this->notice === self::STALE ? self::STALE : $refused->getMessage())->persistent()->send();
 
             return false;
         }
@@ -858,12 +861,34 @@ class ContractBlueprint extends Page
         $this->openEditor();
     }
 
+    /** "New block", then "New block 2", "New block 3"… the first name no block of this contract has. */
+    private function freshName(): string
+    {
+        $taken = [];
+
+        foreach ($this->blocks() as $blocks) {
+            foreach ($blocks as $block) {
+                if ($block['type'] === BlueprintBlock::TYPE) {
+                    $taken[mb_strtolower((string) $block['data']['name'])] = true;
+                }
+            }
+        }
+
+        for ($number = 1; ; $number++) {
+            $name = $number === 1 ? 'New block' : "New block {$number}";
+
+            if (! isset($taken[mb_strtolower($name)])) {
+                return $name;
+            }
+        }
+    }
+
     /** Fills the editor from the open block. The editor's form is built again for the open block. */
     private function openEditor(): void
     {
         $this->cacheSchema('form', null);
         $selection = $this->selection();
-        $this->formSchema()->fill($selection === null ? [] : ($selection['definition'] instanceof BlueprintBlock ? self::stateOf($selection['stored']['data'] ?? ['name' => 'New block', 'icon' => 'tag', 'fields' => []]) : ['settings' => $selection['stored']['data'] ?? []]));
+        $this->formSchema()->fill($selection === null ? [] : ($selection['definition'] instanceof BlueprintBlock ? self::stateOf($selection['stored']['data'] ?? ['name' => $this->freshName(), 'icon' => 'tag', 'fields' => []]) : ['settings' => $selection['stored']['data'] ?? []]));
     }
 
     /**

@@ -325,6 +325,31 @@ describe('what the page shows', function () {
         blueprintPage($this->a)->call('select', 'ordering', storedBlocks('ordering')[0]['key'])->assertSeeHtml('Grade')->assertSeeHtml('· Pick list')->assertSeeHtml('Required · 2 options');
     });
 
+    it('says why a field that another block links to cannot be removed, and keeps the field', function () {
+        $target = addBlueprintBlock('delivery', 'Site', [bpField('Site code')], $this->editor);
+        saveBlueprintPart('payments', [bpBlock('Billing', [bpRelation('Site', $target['key'], $target['data']['fields'][0]['key'])])], $this->editor);
+        signedIn($this->editor);
+
+        $page = blueprintPage($this->a)->call('select', 'delivery', $target['key'])
+            ->set('data.fields', [(string) Str::uuid() => ['type' => 'text', 'data' => ['key' => null, 'label' => 'Other', 'required' => false, 'filled_by' => 'orderer', 'shows_on' => ['order_form']]]]);
+
+        // Changing the field list saves it (the Builder's own update), and the refusal says why.
+        expect($page->get('notice'))->toContain('“Site” in “Billing”')
+            ->and(storedBlocks('delivery')[0]['data']['fields'])->toHaveCount(1)
+            ->and(collect((array) $page->get('data.fields'))->pluck('data.label')->values()->all())->toBe(['Site code']);
+        $page->assertSee('Billing');
+    });
+
+    it('names new blocks New block, New block 2, New block 3', function () {
+        signedIn($this->editor);
+        $page = newBlock(blueprintPage($this->a), 'ordering', 'New block');
+        $page->call('addBlock', 'ordering', 'new')->assertSet('data.name', 'New block 2');
+        $page->set('data.name', 'New block 2');
+        newBlock($page, 'ordering', 'New block 2');
+
+        $page->call('addBlock', 'payments', 'new')->assertSet('data.name', 'New block 3');
+    });
+
     it('gives the keyboard route: an "Add to this part" list for every part', function () {
         signedIn($this->editor);
 
