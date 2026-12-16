@@ -191,6 +191,7 @@ describe('the accounts tree', function () {
 
     it('adds, renames, moves and deactivates through the engine, and audits it', function () {
         signedIn(staffWith(HUB_PEOPLE));
+        inContract($this->a, fn () => setLimits(['levels' => 5]));
         $page = hub($this->a, ['tab' => 'people']);
 
         $page->callAction('addBranch', ['name' => 'West', 'parent_id' => $this->headA->id])->assertNotified('Branch added');

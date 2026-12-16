@@ -6,6 +6,7 @@ use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Vite;
+use JsonException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -49,14 +50,14 @@ final class SecurityHeaders
     }
 
     /**
-     * The framework's own inline scripts that Filament renders without a nonce, each matched by how its body begins (the
-     * embedded data can vary). Only these get the nonce. Any other inline script stays without one, so the policy can block it.
+     * The framework's own static inline scripts that Filament renders without a nonce, matched EXACTLY: the SHA-256 of the whole
+     * body after trimming outer whitespace. Only these (and the data script below) get the nonce. Any other inline script stays
+     * without one, so the policy can block it.
      */
-    public const FRAMEWORK_SCRIPTS = [
-        '/^const loadDarkMode = \(\) => \{/',
-        '/^loadDarkMode\(\)$/',
-        "/^if \(! window\.Alpine\?\.store\('sidebar'\)\) \{/",
-        '/^window\.filamentData = /',
+    public const FRAMEWORK_SCRIPT_HASHES = [
+        '64817bda9a1dc39e609baa9be51fd4a1ee26da833c56e6d79612cb1ba48f18da', // if (! window.Alpine?
+        '684bc1f5ecdbfbdfdba18f96d7bab6d92662ce7779b055b2f7acc6862d0aa7ae', // loadDarkMode()
+        'a98eba545f291ada5e93ff060335a08d6974ece670874e50b49d1d7f3c7733f7', // const loadDarkMode =
     ];
 
     /** Adds this response's nonce to the known framework inline scripts only, never to a script that is not on the list. */
@@ -83,16 +84,40 @@ final class SecurityHeaders
                     return $match[0];
                 }
 
-                foreach (self::FRAMEWORK_SCRIPTS as $known) {
-                    if (preg_match($known, $body) === 1) {
-                        return '<script nonce="'.$nonce.'"'.$match[1].'>'.$match[2].'</script>';
-                    }
+                if (self::isFrameworkScript($body)) {
+                    return '<script nonce="'.$nonce.'"'.$match[1].'>'.$match[2].'</script>';
                 }
 
                 return $match[0];
             },
             $html,
         ) ?? $html);
+    }
+
+    /** True for a known static framework script (exact hash), or Filament's page-data script when what follows the assignment is only JSON. */
+    public static function isFrameworkScript(string $body): bool
+    {
+        $body = trim($body);
+
+        foreach (self::FRAMEWORK_SCRIPT_HASHES as $hash) {
+            if (hash_equals($hash, hash('sha256', $body))) {
+                return true;
+            }
+        }
+
+        $prefix = 'window.filamentData = ';
+
+        if (! str_starts_with($body, $prefix)) {
+            return false;
+        }
+
+        try {
+            json_decode(rtrim(trim(substr($body, strlen($prefix))), ';'), true, 512, JSON_THROW_ON_ERROR);
+        } catch (JsonException) {
+            return false;
+        }
+
+        return true;
     }
 
     /** The Vite dev server's origin, only on a local machine while its hot file exists (never in production). */

@@ -119,12 +119,13 @@ it('allows the Stripe subdomains for scripts', function () {
 });
 
 it('puts the nonce only on the known framework scripts, never on any other inline script', function () {
-    Route::get('/_inline-scripts', fn () => response('<html><script>const loadDarkMode = () => { 1 }</script><script>alert(1)</script><script>window.filamentData = []; alert(2)</script><script src="/x.js"></script><script nonce="keep">b</script></html>'))->middleware(SecurityHeaders::class);
+    Route::get('/_inline-scripts', fn () => response('<html><script>const loadDarkMode = () => { 1 }</script><script>alert(1)</script><script>window.filamentData = []; alert(2)</script><script>loadDarkMode()\nalert(1)</script><script>window.filamentData = {"a":1};</script><script src="/x.js"></script><script nonce="keep">b</script></html>'))->middleware(SecurityHeaders::class);
 
-    $nonce = preg_match("/'nonce-([^']+)'/", (string) $this->get('/_inline-scripts')->headers->get('Content-Security-Policy-Report-Only'), $m) === 1 ? $m[1] : '';
-    $body = $this->get('/_inline-scripts')->getContent();
+    $response = $this->get('/_inline-scripts');
+    $nonce = preg_match("/'nonce-([^']+)'/", (string) $response->headers->get('Content-Security-Policy-Report-Only'), $m) === 1 ? $m[1] : '';
+    $body = $response->getContent();
 
-    expect($nonce)->not->toBe('')->and($body)->toMatch('/<script nonce="[^"]+">const loadDarkMode/')->toContain('<script>alert(1)</script>')->toContain('<script src="/x.js">')->toContain('<script nonce="keep">');
+    expect($nonce)->not->toBe('')->and($body)->not->toMatch('/<script nonce="[^"]+">const loadDarkMode/')->toContain('<script>alert(1)</script>')->toContain('<script>window.filamentData = []; alert(2)</script>')->toContain('<script>loadDarkMode()\nalert(1)</script>')->toContain('<script nonce="'.$nonce.'">window.filamentData = {"a":1};</script>')->toContain('<script src="/x.js">')->toContain('<script nonce="keep">');
 });
 
 it('gives no nonce to a script that comes from user text on a real page', function () {
@@ -154,14 +155,16 @@ it('allows the Vite dev origin only locally while the hot file exists', function
     expect(SecurityHeaders::policy('n'))->not->toContain('5173');
 });
 
-it('leaves only the known framework scripts without a nonce on a staff contract page, and reports any other', function () {
+it('gives the real Filament page exactly four nonced inline scripts and no bare one', function () {
     app(StaffRoles::class)->seedRoles();
     $contract = Contract::factory()->create(['name' => 'Nonce check']);
     signedIn(builderStaff());
 
-    $html = $this->get("/admin/contracts/{$contract->slug}/edit")->assertOk()->getContent();
-    preg_match_all('/<script\b([^>]*)>(.*?)<\/script>/is', $html, $scripts, PREG_SET_ORDER);
-    $bare = collect($scripts)->filter(fn (array $s): bool => trim($s[2]) !== '' && ! str_contains($s[1], 'src=') && ! str_contains($s[1], 'nonce=') && preg_match('/application\/(ld\+)?json/i', $s[1]) !== 1);
+    $response = $this->get("/admin/contracts/{$contract->slug}/edit")->assertOk();
+    preg_match("/'nonce-([^']+)'/", (string) $response->headers->get('Content-Security-Policy-Report-Only'), $nonce);
+    preg_match_all('/<script\b([^>]*)>(.*?)<\/script>/is', $response->getContent(), $scripts, PREG_SET_ORDER);
+    $inline = collect($scripts)->filter(fn (array $s): bool => trim($s[2]) !== '' && ! str_contains($s[1], 'src=') && preg_match('/application\/(ld\+)?json/i', $s[1]) !== 1);
 
-    expect($bare->map(fn (array $s): string => mb_substr(trim($s[2]), 0, 80))->values()->all())->toBe([]);
+    expect($inline->filter(fn (array $s): bool => str_contains($s[1], 'nonce="'.$nonce[1].'"'))->count())->toBe(4)
+        ->and($inline->reject(fn (array $s): bool => str_contains($s[1], 'nonce='))->map(fn (array $s): string => mb_substr(trim($s[2]), 0, 80))->values()->all())->toBe([]);
 });
