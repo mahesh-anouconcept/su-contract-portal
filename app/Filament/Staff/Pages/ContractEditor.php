@@ -474,11 +474,7 @@ class ContractEditor extends Page
             return $this->peopleComponents();
         }
 
-        if ($group === ContractGroup::Invoicing) {
-            return $this->invoicingComponents();
-        }
-
-        return [View::make('filament.staff.editor.summary')->viewData(fn (): array => $this->summaryView($group))];
+        return $this->invoicingComponents();
     }
 
     /**

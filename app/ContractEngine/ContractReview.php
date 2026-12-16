@@ -6,11 +6,12 @@ use App\ContractEngine\Blocks\WhoCanOrderBlock;
 use App\ContractEngine\Blocks\WhoPaysBlock;
 use App\Enums\ContractGroup;
 use App\Enums\DeliveryDestination;
+use App\Lunar\Models\ContractProduct;
 use App\Models\AllowanceRule;
 use App\Models\ContractPart;
-use App\Models\ContractProduct;
 use App\Models\ContractVersion;
 use App\Models\UserInvitation;
+use App\Support\ContractContext;
 
 /**
  * What "Review and publish" shows, read from the saved draft only (it never writes): the checklist by group, the contract in
@@ -21,7 +22,7 @@ use App\Models\UserInvitation;
  */
 final class ContractReview
 {
-    public function __construct(private readonly ContractGroups $groups) {}
+    public function __construct(private readonly ContractGroups $groups, private readonly ContractContext $context) {}
 
     /**
      * One row per group: its state (done, needs_work, not_started), a plain line and the exact things still missing.
@@ -53,7 +54,7 @@ final class ContractReview
 
         $line = match ($group) {
             'client' => implode(' · ', array_filter([$data['client_details']['client_name'] ?? null, isset($data['client_details']['abn']) ? 'ABN set' : null, isset($data['client_details']['contact_name']) ? 'contact '.$data['client_details']['contact_name'] : null])),
-            'catalogue' => ($products = ContractProduct::query()->count()).' '.($products === 1 ? 'product' : 'products'),
+            'catalogue' => ($products = ContractProduct::query()->where('contract_id', $this->context->id())->count()).' '.($products === 1 ? 'product' : 'products'),
             'ordering' => implode(' · ', array_filter([isset($data['who_can_order']['who_orders']) ? (WhoCanOrderBlock::OPTIONS[$data['who_can_order']['who_orders']] ?? null) : null, isset($data['approval']['mode']) ? ($data['approval']['mode'] === 'none' ? 'no approvals' : 'approvals on') : null])),
             'payment' => isset($data['who_pays']['payer_model']) ? (WhoPaysBlock::MODELS[$data['who_pays']['payer_model']] ?? '') : '',
             'delivery' => $count('delivery', 'destinations') === 0 ? '' : implode(', ', array_map(fn (string $d): string => DeliveryDestination::options()[$d] ?? $d, (array) $data['delivery']['destinations'])),

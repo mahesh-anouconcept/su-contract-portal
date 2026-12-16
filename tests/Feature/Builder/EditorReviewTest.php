@@ -41,3 +41,20 @@ it('shows Review and publish as the last step with the checklist, Back: Invoicin
         ->assertSee('Checklist')->assertSee('to fix')->assertSee('In plain words')->assertSee('When it starts')->assertSee('Back: Invoicing')->assertSee('The draft is saved. You can publish later.')
         ->assertSee('to publish.')->assertDontSeeHtml('data-test="next"');
 });
+
+it('renders the review page of a finished contract with the plain lines and counts only its own products', function () {
+    $by = signedIn(builderStaff());
+    $other = Contract::factory()->create(['name' => 'Harbour Council']);
+    inContract($other, function () {
+        builderProduct('Their jacket');
+        builderProduct('Their scrubs');
+    });
+    inContract($this->a, function () use ($by) {
+        completeContract($by);
+        builderProduct('Our jacket');
+    });
+
+    $this->get("/admin/contracts/{$this->a->slug}/edit?group=review")->assertOk()->assertSee('1 product')->assertDontSee('3 products')->assertDontSee('2 products');
+    $page = Livewire::test(ContractEditor::class, ['contract' => $this->a->slug])->call('goTo', 'review');
+    $page->assertSee('days')->assertSee('Every ')->assertSee('1 product');
+});
