@@ -4,20 +4,28 @@ namespace App\Filament\Staff\Pages;
 
 use App\Auth\PanelAccess;
 use App\Auth\StaffContracts;
+use App\ContractEngine\Blocks\Block;
+use App\ContractEngine\Blocks\BlockRegistry;
 use App\ContractEngine\CanvasLayout;
 use App\ContractEngine\Components\CanvasBoard;
 use App\ContractEngine\Components\CanvasEdits;
+use App\ContractEngine\Components\ComponentCatalogue;
 use App\ContractEngine\Components\DerivedCards;
 use App\ContractEngine\ContractParts;
+use App\ContractEngine\ContractPublisher;
 use App\Enums\ContractPartName;
 use App\Exceptions\Refusal;
+use App\Filament\Outcome;
 use App\Models\Contract;
 use App\Models\ContractPart;
 use App\Support\ContractContext;
 use Closure;
+use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Pages\Page;
 use Filament\Panel;
+use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -25,6 +33,8 @@ use Illuminate\Contracts\View\View as ViewContract;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Lunar\Admin\Models\Staff;
+use ReflectionFunction;
+use ReflectionProperty;
 
 /**
  * The Blueprint (`/admin/contracts/{slug}/blueprint`): one free canvas for one contract (the approved mock, "This contract").
@@ -44,6 +54,12 @@ class ContractBlueprint extends Page
     public const STALE = 'Someone else changed this contract. Reload to see their change.';
 
     private const UNDO_STEPS = 50;
+
+    /** The blocks that sit behind the scenes and never show as cards: edited in "Contract basics". */
+    private const BASICS = ['client_details', 'contract_dates', 'help_contact', 'access_ceiling'];
+
+    /** Blocks a ready-made card holds besides its main one: they open with it under Settings. */
+    private const ALSO_SETTINGS = ['sites' => ['structure_limits'], 'delivery' => ['freight']];
 
     /**
      * What each part held when this screen last read it (ContractParts::token).
@@ -139,9 +155,238 @@ class ContractBlueprint extends Page
                 'contractName' => $this->contract()->name,
                 'exitUrl' => ContractHub::canAccess() ? ContractHub::getUrl(['contract' => $this->contract()->slug, 'tab' => 'blueprint']) : ContractList::getUrl(),
                 'focus' => ContractPartName::tryFrom((string) request()->query('focus'))?->value,
+                'canBasics' => self::canEditBasics() && self::permits(ContractParts::UPDATE_PERMISSION),
+                'basics' => self::permits(ContractParts::UPDATE_PERMISSION) && request()->query('basics') !== null,
                 'stale' => self::STALE,
             ]),
         ]);
+    }
+
+    // ---- the rest of each ready-made block: Settings, Contract basics, and what is still missing ----
+
+    /** "Settings" on a ready-made card: that block's own form, saved through the same engine save. */
+    public function cardSettingsAction(): Action
+    {
+        return $this->blocksAction('cardSettings', fn (array $arguments): array => $this->typesOfCard((string) ($arguments['component'] ?? '')), fn (array $arguments): string => (ComponentCatalogue::find((string) ($arguments['component'] ?? ''))['label'] ?? 'Component').' settings');
+    }
+
+    /** "Contract basics": the client, the dates, the help contact and the access ceiling. */
+    public function contractBasicsAction(): Action
+    {
+        return $this->blocksAction('contractBasics', fn (): array => self::BASICS, fn (): string => 'Contract basics');
+    }
+
+    /** "Before it can go live": what the contract still needs, as the publish check lists it. */
+    public function liveCheckAction(): Action
+    {
+        return Action::make('liveCheck')
+            ->label('Before it can go live')
+            ->modalHeading('Before it can go live')
+            ->modalSubmitAction(false)
+            ->modalCancelActionLabel('Close')
+            ->modalContent(function () {
+                $publisher = app(ContractPublisher::class);
+                $missing = [];
+
+                foreach ($publisher->missing() as $part => $reasons) {
+                    $missing[] = ['label' => ContractPartName::from($part)->label(), 'reasons' => $reasons];
+                }
+
+                return view('filament.staff.blueprint.check', ['missing' => $missing, 'blockers' => $publisher->blockers(), 'drift' => $publisher->drift()]);
+            });
+    }
+
+    /**
+     * One modal that edits the forms of some engine blocks, and saves them in one all-or-nothing save.
+     *
+     * @param  Closure(array<string, mixed>): list<string>  $types  which blocks, from the action's arguments
+     * @param  Closure(array<string, mixed>): string  $heading
+     */
+    private function blocksAction(string $name, Closure $types, Closure $heading): Action
+    {
+        return Action::make($name)
+            ->modalHeading($heading)
+            ->modalSubmitActionLabel('Save')
+            ->modalWidth('2xl')
+            ->authorize(fn (): bool => self::permits(ContractParts::UPDATE_PERMISSION))
+            ->fillForm(function (array $arguments) use ($types): array {
+                $this->enterContract();
+                $state = [];
+
+                foreach ($types($arguments) as $type) {
+                    $state[$type] = [];
+                }
+
+                foreach ($this->storedParts() as $blocks) {
+                    foreach ($blocks as $block) {
+                        if (in_array($block['type'], $types($arguments), true)) {
+                            $state[$block['type']] = $block['data'];
+                        }
+                    }
+                }
+
+                return $state;
+            })
+            ->schema(function (array $arguments) use ($types): array {
+                $sections = [];
+
+                foreach ($types($arguments) as $type) {
+                    $definition = self::definition($type);
+
+                    if ($definition !== null) {
+                        $held = collect($this->storedParts())->flatten(1)->contains('type', $type);
+                        $sections[] = Section::make($definition->label())->schema(self::hinted($held ? $definition->fields() : self::optional($definition->fields())))->statePath($type);
+                    }
+                }
+
+                return $sections;
+            })
+            ->action(function (array $data, array $arguments) use ($types): void {
+                $this->requireUpdate();
+                $this->enterContract();
+                $saved = Outcome::run(fn () => $this->saveBlocks(array_intersect_key($data, array_flip($types($arguments)))), 'Saved');
+
+                if ($saved) {
+                    $this->dispatch('blueprint-changed');
+                }
+            });
+    }
+
+    /**
+     * Saves the data of some engine blocks. A block the contract does not hold yet is added. Everything goes through saveMany, so the
+     * permission, the stale tokens and every block's own rules are checked, and one refusal saves nothing.
+     *
+     * @param  array<string, array<string, mixed>>  $data  block type => its data from the form
+     */
+    private function saveBlocks(array $data): void
+    {
+        $stored = $this->storedParts();
+        $changes = [];
+
+        foreach ($data as $type => $values) {
+            $definition = self::definition((string) $type) ?? throw new ContractRulesRefused('That block isn’t one the portal knows.');
+            $part = $definition->part()->value;
+            $blocks = $changes[$part][0] ?? ($stored[$part] ?? []);
+            $at = array_search($type, array_column($blocks, 'type'), true);
+
+            // A block the contract does not hold, and the form left empty, stays out (nothing is added just by saving).
+            if ($at === false && self::blank($values)) {
+                continue;
+            }
+
+            $entry = ['type' => $type, 'key' => $at === false ? null : $blocks[$at]['key'], 'data' => self::relist($values)];
+
+            if ($at === false) {
+                $blocks[] = $entry;
+            } else {
+                $blocks[$at] = $entry;
+            }
+
+            $changes[$part] = [$blocks, $this->loaded[$part] ?? ''];
+        }
+
+        if ($changes !== []) {
+            app(ContractParts::class)->saveMany($changes, [], $this->staff());
+            $this->loaded = $this->tokens();
+        }
+    }
+
+    /**
+     * A block the contract does not hold yet may be left empty, so its required fields are only asked for once something is filled in
+     * (the block's own rules still decide when it is saved).
+     *
+     * @param  array<mixed>  $components
+     * @return array<mixed>
+     */
+    private static function optional(array $components): array
+    {
+        foreach ($components as $component) {
+            if (! $component instanceof Component) {
+                continue;
+            }
+
+            if (method_exists($component, 'required')) {
+                $component->required(false);
+            }
+
+            $children = $component->getDefaultChildComponents();
+
+            if (is_array($children)) {
+                self::optional($children);
+            }
+        }
+
+        return $components;
+    }
+
+    private static function blank(mixed $value): bool
+    {
+        return is_array($value) ? array_filter($value, fn (mixed $item): bool => ! self::blank($item)) === [] : in_array($value, [null, '', false], true);
+    }
+
+    /** @return list<string> the engine blocks a ready-made card opens under Settings */
+    private function typesOfCard(string $component): array
+    {
+        $block = ComponentCatalogue::find($component)['block'] ?? null;
+
+        return $block === null ? [] : [$block, ...(self::ALSO_SETTINGS[$component] ?? [])];
+    }
+
+    private static function definition(string $type): ?Block
+    {
+        foreach (ContractPartName::cases() as $part) {
+            $found = app(BlockRegistry::class)->forPart($part)[$type] ?? null;
+
+            if ($found !== null && ! $found instanceof BlueprintBlock) {
+                return $found;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The form gives each repeater row an id as its key; stored rows are plain lists.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private static function relist(array $data): array
+    {
+        return array_map(fn (mixed $value): mixed => is_array($value) && ! array_is_list($value) && array_filter($value, 'is_array') === $value ? array_values($value) : $value, $data);
+    }
+
+    /**
+     * Shows a field's helper text as an information icon on its label instead (help only behind information icons).
+     * Only this page does it: the blocks' own forms, which the old builder shared, are not changed.
+     *
+     * @param  array<mixed>  $components
+     * @return array<mixed>
+     */
+    private static function hinted(array $components): array
+    {
+        foreach ($components as $component) {
+            if (! $component instanceof Component) {
+                continue;
+            }
+
+            if (method_exists($component, 'helperText') && method_exists($component, 'hintIcon')) {
+                $schema = (new ReflectionProperty($component, 'helperTextSchema'))->getValue($component);
+                $text = $schema instanceof Closure ? (new ReflectionFunction($schema))->getStaticVariables()['text'] ?? null : null;
+
+                if ($text !== null) {
+                    $component->helperText(null)->hintIcon('heroicon-m-information-circle', fn (): string => (string) $component->evaluate($text));
+                }
+            }
+
+            $children = $component->getDefaultChildComponents();
+
+            if (is_array($children)) {
+                self::hinted($children);
+            }
+        }
+
+        return $components;
     }
 
     // ---- what the screen shows ----

@@ -32,7 +32,7 @@ describe('old numeric addresses', function () {
         signedIn(staffWith(['ViewAny:Contract', 'ViewAny:Account']));
 
         $this->get("/admin/contracts/{$this->a->id}/hub?tab=people")->assertStatus(301)->assertRedirect('/admin/contracts/alpha?tab=people');
-        $this->get("/admin/contracts/{$this->a->id}")->assertStatus(301)->assertRedirect('/admin/contracts/alpha/rules');
+        $this->get("/admin/contracts/{$this->a->id}")->assertStatus(301)->assertRedirect('/admin/contracts/alpha/blueprint');
         $this->get("/admin/delivery-addresses?contract={$this->b->id}")->assertStatus(301)->assertRedirect('/admin/delivery-addresses?contract=bravo');
         $this->get("/admin/contract-catalogue?contractId={$this->b->id}")->assertStatus(301)->assertRedirect('/admin/contract-catalogue?contract=bravo');
     });

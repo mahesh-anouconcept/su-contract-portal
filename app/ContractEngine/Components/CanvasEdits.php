@@ -88,9 +88,9 @@ final class CanvasEdits
 
         $part = $definition['part']->value;
         $engine = ComponentCatalogue::engineBlock($component);
-        $has = $engine === null || collect($this->parts[$part] ?? [])->contains(fn (array $block): bool => $block['type'] === $engine['type']);
+        $has = $definition['block'] === null || collect($this->parts[$part] ?? [])->contains(fn (array $block): bool => $block['type'] === $definition['block']);
 
-        if (! $has && $engine === null && $definition['block'] !== null) {
+        if (! $has && $engine === null) {
             throw new ContractRulesRefused("“{$definition['label']}” needs its set-up first, so it can’t be added by hand yet.");
         }
 
@@ -301,7 +301,7 @@ final class CanvasEdits
             $this->touched[] = $part;
         }
 
-        $kept = array_flip(array_column($this->cards(), 'key'));
+        $kept = array_flip(array_filter(array_column($this->cards(), 'key')));
 
         foreach ($positions as $key => $position) {
             if (isset($map[$key])) {

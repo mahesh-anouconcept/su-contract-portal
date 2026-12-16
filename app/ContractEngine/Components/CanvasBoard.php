@@ -126,6 +126,7 @@ final class CanvasBoard
             'component' => $component,
             'derived' => ($block['key'] ?? null) === null,
             'locked' => $definition !== null && $definition['required'],
+            'settings' => $definition !== null && $definition['block'] !== null,
             'changed' => array_filter($fields, fn (array $field): bool => $field['own']) !== [],
             'x' => $position['x'],
             'y' => $position['y'],

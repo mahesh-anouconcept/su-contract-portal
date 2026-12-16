@@ -37,7 +37,10 @@
     .bp .card:focus-visible{outline:0;border-color:var(--navy);box-shadow:0 0 0 3px rgba(36,34,86,.25)}
     .bp .card.hot{border-color:var(--navy);box-shadow:0 0 0 3px rgba(36,34,86,.15)}
     .bp .ch{display:flex;align-items:center;gap:8px;padding:9px 11px;border-bottom:1px solid var(--line);cursor:move;font-weight:700;background:#fafafd;border-radius:12px 12px 0 0;touch-action:none}
-    .bp .ch button{margin-left:auto;border:0;background:none;color:var(--mute);cursor:pointer;padding:2px 4px}
+    .bp .ch button.share{border:1px solid var(--line);background:#fff;border-radius:6px;padding:2px 6px;color:var(--navy);font-weight:600;font-size:11px}
+    .bp .share{font-size:11px;border:1px solid var(--line);background:#fff;border-radius:6px;padding:2px 6px;cursor:pointer;color:var(--navy);font-weight:600}
+    .bp .ch .acts{margin-left:auto;display:flex;align-items:center;gap:6px}
+    .bp .ch button{border:0;background:none;color:var(--mute);cursor:pointer;padding:2px 4px}
     .bp .ch button:disabled{cursor:help;opacity:.6}
     .bp .f{display:flex;align-items:center;gap:7px;padding:6px 11px;border-bottom:1px solid #f3f3f7;cursor:pointer}
     .bp .f:hover,.bp .f:focus-visible{background:#fafafd;outline:0}
@@ -74,8 +77,8 @@
     @media (prefers-reduced-motion: reduce){.bp .toast{transition:none}}
 </style>
 
-<div class="bp" x-data="blueprintCanvas(@js($board), @js($focus), @js($stale))" x-cloak wire:ignore
-     @keydown.escape.window="closeDialogs()">
+<div class="bp" x-data="blueprintCanvas(@js($board), @js($focus), @js($stale), @js($basics))" x-cloak wire:ignore
+     @keydown.escape.window="closeDialogs()" @blueprint-changed.window="reload()">
     <header>
         <a class="back" href="{{ $exitUrl }}" title="Back to the contract" aria-label="Back to the contract">←</a>
         <h1>{{ $contractName }}</h1>
@@ -84,7 +87,11 @@
             <span class="off" aria-disabled="true" title="Coming later">Components</span>
             <span class="on" aria-current="page">This contract</span>
         </nav>
-        <button type="button" class="hb" style="margin-left:auto" @click="undo()" :disabled="!board.canEdit || !board.canUndo || busy">↶ Undo</button>
+ @if ($canBasics)
+            <button type="button" class="hb" style="margin-left:auto" @click="$wire.mountAction('contractBasics')">Contract basics</button>
+        @endif
+        <button type="button" class="hb" @if (! $canBasics) style="margin-left:auto" @endif @click="$wire.mountAction('liveCheck')">Before it can go live</button>
+        <button type="button" class="hb" @click="undo()" :disabled="!board.canEdit || !board.canUndo || busy">↶ Undo</button>
         <span class="state" :class="{bad: bad}" role="status" aria-live="polite">
             <template x-if="stale"><span><span x-text="staleText"></span> <button type="button" class="hb" @click="reload()">Reload</button></span></template>
             <template x-if="!stale && busy"><span>Saving…</span></template>
@@ -127,8 +134,11 @@
                     <div class="ch" @pointerdown="startMove($event, c)">
                         <span class="sw" style="background:var(--navy)">▣</span><span x-text="c.name"></span>
                         <span class="changed" x-show="c.changed" title="Changed for this contract only">Changed</span>
+                        <span class="acts">
+                        <button type="button" class="share" x-show="c.settings && board.canEdit" @click="$wire.mountAction('cardSettings', {component: c.component})" :aria-label="c.name + ' settings'">Settings</button>
                         <button type="button" x-show="!c.locked" :disabled="!board.canEdit" title="Remove from this contract" :aria-label="'Remove ' + c.name + ' from this contract'" @click="removeCard(c)">✕</button>
                         <button type="button" x-show="c.locked" disabled title="Every contract needs this." :aria-label="c.name + ' is needed by every contract'">🔒</button>
+                        </span>
                     </div>
                     <template x-for="f in c.fields" :key="f.id">
                         <div class="f" :data-f="f.id" role="button" tabindex="0" title="Click to change" :aria-label="fieldLabel(c, f)"
@@ -237,7 +247,7 @@
 
 <script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">
 @verbatim
-window.blueprintCanvas = function (board, focus, staleText) {
+window.blueprintCanvas = function (board, focus, staleText, basics) {
     return {
         board, focus, staleText,
         busy: false, bad: false, badText: '', stale: false,
@@ -249,6 +259,7 @@ window.blueprintCanvas = function (board, focus, staleText) {
         init() {
             this.$nextTick(() => this.lines());
             window.addEventListener('resize', () => this.lines());
+            if (basics) { this.$nextTick(() => this.$wire.mountAction('contractBasics')); }
             if (this.focus) {
                 const card = this.board.cards.find(c => c.part === this.focus);
                 if (card) { this.$nextTick(() => { this.current = card.id; const el = this.cardEl(card.id); el && el.focus(); this.hot = card.id; setTimeout(() => this.hot = null, 2500); }); }
