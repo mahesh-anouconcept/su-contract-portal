@@ -85,6 +85,18 @@ The page and each Livewire method check the permission again. Rule 1 applies: de
 - **On read, the page derives a card** for each engine block that the catalogue maps and that has no card yet. A derived card is shown only and is not stored, so a viewer without `Update:Contract` never writes.
 - **The first change by an editor stores the derived cards** in the same outer save (6a), with their default positions.
 - Frozen versions are never rewritten. Rollback restores them as they are, with no cards. The page derives the cards again.
+- **Derived Allowance card, `vary_by`:**
+
+  | Live rules use | Derived answer |
+  |---|---|
+  | No dimension | Same for everyone |
+  | Exactly one dimension | Different for each of that dimension, copied from the live rules. It points at the matching Staff details list, or at Sites › Site name. |
+  | Two or more dimensions | `vary_by: {"set_in": "allowance_setup"}`, the stored form of "Different for each… (set in Allowance set-up)". It is read-only on the card. The `set_in` value accepts only `allowance_setup`. |
+
+- **Derived Staff details card:**
+  - A list that is empty in `StaffDetailsBlock` (today it is "not active yet") becomes a Pick list with no choices.
+  - The card shows the ⓘ "No choices yet".
+  - The field still exists, so `vary_by` can point at it.
 
 ### 3.3 Field shape (`BlueprintBlock::rules()` and the snapshot's strict arm)
 
@@ -96,7 +108,7 @@ The page and each Livewire method check the permission again. Rule 1 applies: de
 | `engine` | Nullable. A catalogue field key, for example `items_per_year`. Set only by the server. The browser cannot set or remove it. An engine field cannot be removed or change type. |
 | `own` | Boolean. True when the field was added on this contract after the card came from the library. |
 | `from` | Only on `choice`. `{block, field}`. The source is a Pick list with typed choices, or an engine-backed list (section 4). A Text source arrives with Fill (BP3). |
-| `vary_by` | Only on `number`, `number` with cents, or `yes_no`. The target is a `choice` field, or an engine-backed list. |
+| `vary_by` | Only on `number`, `number` with cents, or `yes_no`. Either `{block, field}`, whose target is a `choice` field or an engine-backed list, or `{set_in: "allowance_setup"}`, only on the Allowance engine field (3.2a). |
 
 **Block data:** `name`, `icon`, `source` (as BP1a), and `component` (nullable: a catalogue key). There is at most one card per singleton engine block.
 
@@ -107,7 +119,8 @@ The page and each Livewire method check the permission again. Rule 1 applies: de
 | `id`, `contract_id` (unique, foreign key, NOT NULL), `cards` (jsonb `{block_key: {x, y}}`), timestamps | Global contract scope. Audited (owen-it). |
 
 - At most 200 entries. `x` and `y` are integers from 0 to 20 000.
-- Keys that are not in the contract are dropped on read and on write.
+- On read, keys that are not in the contract are dropped (a removed card).
+- **On write, an unknown key is refused,** not dropped. A new card's position uses a `tmp:<n>` reference, which `saveMany()` remaps (6a).
 - **A save changes only the card that moved,** under a row lock. Two editors who move different cards never overwrite each other.
 - **It is not in the snapshot.** A layout is not contract behaviour, so moving a card never changes the stale token of a part.
 - **A card with no position is placed in the next free slot,** for example after Guided or a keyboard add.
@@ -190,7 +203,9 @@ The amounts live in `allowance_rules`. Each rule holds a group, a kind (starter 
 | Different for each X | A rule sets a dimension other than X, or a rule's X value is not a choice of that list. A choice with no rule is allowed: the engine's existing default-rule behaviour is unchanged. |
 
 - `saveRules()` is not changed. Live balances are therefore never blocked by a draft answer.
-- **A contract whose rules use two or more dimensions** gets a derived card that says "Different for each… (set in Allowance set-up)". The answer is read-only, and only the "value is a choice" check runs.
+- **No stored Allowance card means no drift check.** A derived card is never checked, so existing contracts publish exactly as today.
+- **An empty target list means no "value is a choice" check.** If the Staff details list for X has no choices, a rule's X value is not refused, so existing rule values stay valid. Only the "other dimension" check runs.
+- **`set_in: allowance_setup`** (rules with two or more dimensions): no dimension check runs. Only the "value is a choice" check runs, for each dimension whose list has choices.
 
 ## 5. Starting a contract
 
@@ -238,6 +253,15 @@ Guided, storing derived cards, Like another contract, and an Undo that spans par
 - Each part is normalised by the registry, with the same `blueprint: true` rules as `save()`. The shared per-part code is extracted from `save()`, not copied.
 - `BlueprintConnections` and the binding check run once, on the final state of all parts.
 - The layout entries are written last, in the same transaction.
+
+**Temporary references for new cards and fields.** `BlockRegistry::claim()` mints the keys inside `normalise()`, and it refuses any key that the part does not already hold. A caller therefore cannot name a new key before the save. So:
+- A new card or field in `$changes` carries `ref: "tmp:<n>"` and no key. `<n>` is an integer from 1 to 500, unique within one call.
+- `$layout` and every `from` or `vary_by` in the same call may name a `tmp:<n>` instead of a key.
+- **Under the lock**, after `normalise()` mints the keys, the server builds a map from each `tmp:<n>` to its minted key. It then rewrites `from`, `vary_by` and the layout keys from that map. The connection checks run, and only then is anything written.
+- **Refusals (the whole save rolls back):** a `tmp:<n>` that is used but never defined, one that is defined twice, or a `tmp:` reference in single-part `save()`.
+- `ref` is removed before storage. It never reaches a snapshot or the audit.
+- The single-card canvas path is the same: "+ New component" sends a ref together with its position.
+- Guided, derived cards and Like another contract all use this.
 - **All or nothing:** any refusal rolls back every part and the layout. Audit rows are written only for what commits.
 - `save()` stays the path for a single part, and its behaviour is unchanged.
 
@@ -299,10 +323,23 @@ Guided, storing derived cards, Like another contract, and an Undo that spans par
 
 **The old builder (`ContractBuilder`) when BP2b ships.** The owner wants one contract area, so only one editor of the same blocks may be in the navigation.
 
-| Today | From BP2b |
+| Every use of the old builder (a full grep of `app`, `resources` and `routes` on 16/12/2026; line numbers are approximate) | From BP2b |
 |---|---|
-| `ContractHub` links to the old builder: the rules link (`rulesUrl`, line 549), the header action (lines 313 to 314) and the End action's redirect to the `basic_info` tab (line 380) | All three point to the Blueprint screen: the canvas, or **Contract basics** for client details and dates |
-| The old builder page is reachable | `ContractBuilder::canAccess()` returns false, so the route answers 404. Its file, its manifest entry and its own tests are deleted in BP3, when Fill replaces its last uses. Each change is a lead-owned edit, with tests in both directions. |
+| `ContractHub` line 151: an old numeric contract address redirects (301) to the builder | Redirects to the Blueprint |
+| `ContractHub` lines 313 and 314: the header action, shown only to people who can open the builder | Opens the Blueprint. Visible with `ContractBlueprint::canAccess()`. |
+| `ContractHub` line 375: the End action's `authorize` uses `ContractBuilder::canAccess()` | **Must keep working for the same people.** It uses `ContractBlueprint::canEditBasics()`. This new method makes exactly the check that `ContractBuilder::canAccess()` makes today, moved, not changed. A test in both directions proves that "End on a later date" still works and is still refused for the same roles. |
+| `ContractHub` line 380: the End action redirects to the builder's `basic_info` tab | Redirects to the Blueprint with `?basics=dates`, which opens Contract basics at the contract dates |
+| `ContractHub` line 549: `rulesUrl` | The Blueprint URL, or null without access |
+| `ContractSetup` line 287: the "Open the builder" step | "Open the blueprint" goes to the Blueprint, or null without access |
+| `ContractSetup` line 295: `builderUrl` | The Blueprint URL, or null without access |
+| `ContractSetup` line 322: `partFixUrl($part)` | The Blueprint with `?focus=<part>`. This opens the card of the part's missing block, or Contract basics for a behind-the-scenes block. |
+| `PublishesContract` line 169: `partFixUrl($part)`. It is **unguarded today**, so it would link to a 404. | The same Blueprint `?focus=<part>` URL, guarded by `ContractBlueprint::canAccess()`. Without access, the reason shows as plain text with no link. One shared helper serves `ContractSetup` and `PublishesContract`. |
+| `ContractVersionHistory` lines 70 and 71: the header action to the builder | Opens the Blueprint. Visible with `ContractBlueprint::canAccess()`. |
+| `ManagesContractAccounts` line 216: `limitsUrl` (Structure and limits) | The Blueprint with `?focus=people_accounts`, which opens the Sites card's Settings (`StructureLimitsBlock`) |
+| `app/Features/contracts.php` line 18: the manifest entry | Kept until BP3 deletes the page |
+| The old builder page itself | `ContractBuilder::canAccess()` returns false, so the route answers 404. Its file, its manifest entry and its own tests (for example `BuilderScreensTest` and `BuilderFocusTest`) are deleted in BP3, when Fill replaces its last uses. Each change is a lead-owned edit, with tests in both directions. |
+
+**The grep is repeated in BP2b.** A test asserts that no route or view in `app` or `resources` links to `pages.contract-builder` any longer.
 | `save(blueprint: false)`, `keepStoredBlueprint` and `pickerFor()` | Kept. `ContractSetup::saveClient()` and `DemoSeeder` still use the old path. |
 
 - Every setting that the old builder edits stays editable: on the card's Settings, in Contract basics, or in Allowance set-up.
@@ -342,7 +379,20 @@ Guided, storing derived cards, Like another contract, and an Undo that spans par
   - a draft with engine blocks and no cards opens with derived cards and writes nothing for a viewer;
   - the editor's first change stores them;
   - publish, and rollback to a version with no cards, both succeed.
-- **saveMany:** one stale token among several parts refuses everything (no part, layout or audit row changes); Guided is all or nothing.
+- **saveMany:**
+  - one stale token among several parts refuses everything (no part, layout or audit row changes);
+  - Guided is all or nothing;
+  - `tmp:<n>` references in `from`, `vary_by` and the layout resolve to the minted keys;
+  - a reference that is undefined or defined twice, or a `tmp:` reference in `save()`, is refused;
+  - an unknown key in a layout write is refused;
+  - `ref` is never stored.
+- **Derived cards from existing data:**
+  - rules with no dimension give Same for everyone;
+  - rules with one dimension give that dimension, copied;
+  - rules with two or more dimensions give `set_in`;
+  - with no stored card, there is no drift check;
+  - an empty Staff details list does not refuse existing rule values.
+- **Old builder links:** every row in section 9; the End action works for, and is refused for, the same roles as before; `partFixUrl` has no link without access; a grep test finds no link to `pages.contract-builder`.
 - **Allowance drift:**
   - "same for everyone" with an employment-type rule: publish refused;
   - "different for each employment type" with a department rule, or a value outside the list: refused;
@@ -400,3 +450,11 @@ Guided, storing derived cards, Like another contract, and an Undo that spans par
   - **Custom components:** one hidden group, Ordering (KISS). Revisit only if a real contract hits the limit.
   - **Embroidery:** a disabled "Coming later" palette item. **Freight** stays inside Delivery with the two publishable choices. The charged choices are disabled.
   - **Money allowances:** a placeholder is acceptable in BP2. The Money field is reserved in the catalogue. The separate task "Money allowances (ledger and payer split)" is added to `TASKS.md`, before BP3 Fill completes (lead's OK for that row).
+- **16/12/2026, Opus review 2: CHANGES NEEDED.** Fixes 3 and 6 of review 1 were confirmed, and no new security hole was found. Its three fixes are applied:
+  1. **Temporary `tmp:<n>` references** let one `saveMany()` name new cards and fields in `from`, `vary_by` and the layout. They are remapped to the minted keys under the lock, before anything is written. A reference that is undefined or defined twice is refused. A layout write with an unknown key is refused, not dropped (3.4, 6a).
+  2. **Derived cards:**
+     - The Allowance `vary_by` is copied from the live rules when they use one dimension.
+     - With two or more dimensions, it is stored as `{set_in: "allowance_setup"}`.
+     - There is no drift check while no card is stored.
+     - An empty Staff details list does not refuse existing rule values (3.2a, 3.3, 4.1).
+  3. **Every use of the old builder is listed with its replacement,** after a full grep. This adds ContractSetup, ContractVersionHistory, PublishesContract (now guarded), ManagesContractAccounts and ContractHub's old-address redirect. The End action's `authorize` moves unchanged to `ContractBlueprint::canEditBasics()`, with a test in both directions (section 9).
