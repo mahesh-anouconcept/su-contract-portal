@@ -229,6 +229,8 @@ class ContractEditor extends Page
         if ($this->group === self::REVIEW) {
             $this->openReview();
         }
+
+        $this->storeShownLimits();
     }
 
     public function hydrate(): void
@@ -327,6 +329,22 @@ class ContractEditor extends Page
         if ($this->group === self::REVIEW) {
             $this->openReview();
         }
+
+        $this->storeShownLimits();
+    }
+
+    /**
+     * Levels and limits shows defaults (two levels) before anything is saved. What is shown must be what the engine enforces, so
+     * opening Accounts saves the shown block to the draft once, when none is stored yet.
+     */
+    private function storeShownLimits(): void
+    {
+        if ($this->group !== ContractGroup::Accounts->value || isset($this->keys['structure_limits']) || ! self::permits(ContractParts::UPDATE_PERMISSION)) {
+            return;
+        }
+
+        $this->enterContract();
+        $this->autosave('structure_limits');
     }
 
     /** Review and publish opens: record what every part and the version list hold now, and default the start date to today (Sydney). */
@@ -1797,6 +1815,7 @@ class ContractEditor extends Page
     {
         return match (true) {
             $type === 'structure_limits' && ! array_key_exists('clients_add_branches', $data) => ['levels' => 2, 'level_names' => ['Head office', 'Branch'], 'clients_add_branches' => false, ...$data],
+            $type === 'access_ceiling' => ['permissions' => ClientPermissions::all(), ...$data],
             $type === 'returns' => ['return_days' => 30, 'reasons' => ['Wrong size', 'Faulty item'], ...$data],
             $type === 'delivery' => ['destinations' => ['branch'], 'default_destination' => 'branch', ...$data],
             $type === 'who_pays' => ['card_extras_allowed' => true, ...$data],

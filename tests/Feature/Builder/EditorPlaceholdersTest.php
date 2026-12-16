@@ -58,7 +58,8 @@ it('renders each placeholder disabled, with a Coming later badge, no action and 
     }
 
     expect($markup)->not->toContain('wire:click')->not->toContain('wire:model')->not->toContain('x-on:click');
-    expect(ContractPart::query()->count())->toBe(0);
+    // Opening Accounts saves the shown limits once; a placeholder never adds anything else.
+    expect(ContractPart::query()->where('part', '!=', 'people_accounts')->count())->toBe(0);
 })->with('placeholders');
 
 it('renders the effective date placeholder, fixed to today and disabled, once a price change is pending', function () {

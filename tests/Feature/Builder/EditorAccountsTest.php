@@ -70,7 +70,7 @@ it('autosaves the limits and the access ceiling to the draft', function () {
 it('adds, renames, moves and deactivates an account in the tree, through the audited service', function () {
     signedIn(accountsStaff());
 
-    $page = accountsEditor($this->a)->set('newAccountName', 'West')->call('addAccountInline')->assertSet('newAccountName', '');
+    $page = accountsEditor($this->a)->set('data.structure_limits.levels', 5)->assertSet('status.structure_limits.state', 'saved')->set('newAccountName', 'West')->call('addAccountInline')->assertSet('newAccountName', '');
     $west = inContract($this->a, fn () => Account::query()->where('name', 'West')->firstOrFail());
     expect($west->parent_id)->toBe($this->headA->id);
 
@@ -101,4 +101,30 @@ it('shows an empty account name inline under the input, not as a toast', functio
 
     Livewire::test(ContractEditor::class, ['contract' => $contract->slug])->call('goTo', 'accounts')->set('newAccountName', '  ')->call('addAccountInline')
         ->assertHasErrors(['newAccountName'])->assertSee('Type a name for the account.')->assertNotNotified();
+});
+
+it('shows every permission ticked by default, saves a single change, and keeps it after a reload', function () {
+    signedIn(builderStaff(['ViewAny:Account']));
+    $contract = Contract::factory()->create(['name' => 'Ceiling', 'status' => ContractStatus::Draft]);
+    $all = ClientPermissions::all();
+
+    $page = Livewire::test(ContractEditor::class, ['contract' => $contract->slug])->call('goTo', 'accounts')->assertSet('data.access_ceiling.permissions', $all);
+
+    foreach ($all as $permission) {
+        $kept = array_values(array_diff($all, [$permission]));
+        $page->set('data.access_ceiling.permissions', $kept)->assertSet('status.access_ceiling.state', 'saved');
+        $again = Livewire::test(ContractEditor::class, ['contract' => $contract->slug])->call('goTo', 'accounts');
+        expect($again->get('data.access_ceiling.permissions'))->toBe($kept);
+        $page->set('data.access_ceiling.permissions', $all);
+    }
+});
+
+it('saves the shown limits when Accounts opens, so the engine enforces what is shown', function () {
+    signedIn(builderStaff(['ViewAny:Account']));
+    $contract = Contract::factory()->create(['name' => 'Shown', 'status' => ContractStatus::Draft]);
+
+    Livewire::test(ContractEditor::class, ['contract' => $contract->slug])->call('goTo', 'accounts');
+
+    $block = collect(ContractPart::query()->withoutGlobalScopes()->where('contract_id', $contract->id)->where('part', 'people_accounts')->firstOrFail()->blocks)->firstWhere('type', 'structure_limits');
+    expect($block['data']['levels'])->toBe(2);
 });
