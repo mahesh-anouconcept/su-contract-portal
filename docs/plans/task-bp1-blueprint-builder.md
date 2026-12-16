@@ -65,12 +65,29 @@ No package fits our stack: Filament 4, PHP 8.3 (cPanel), a free licence, well kn
 - **`BlockRegistry`:**
   - Register `blueprint_block`.
   - The 30-fields-per-part limit counts `custom_fields` and `blueprint_block` fields together.
-  - `forPart()` leaves `blueprint_block` out by default; the new page asks for it with `forPart($part, withBlueprint: true)`. The old `ContractBuilder` picker therefore never shows it, and the old page itself is not edited.
+  - The registry always holds `blueprint_block`, for `find()`, `normalise()`, `missing()` and the publisher.
+  - A new method, `pickerFor($part)`, returns the same list without `blueprint_block`.
 - **`ContractSnapshot`:**
   - A new strict arm, `blueprintBlock()`, with its own field rules (3.2). It does not reuse `field()`, which refuses `relation` and drops `unit`.
   - `assertFieldLimit` counts both types.
-  - `customFields()` also returns `blueprint_block` fields, skipping `relation` fields, in the exact `Field` shape that `CheckoutFields` already expects. This is how blueprint fields reach checkout.
-- **`ContractParts::save()`:** after saving a part, it checks relations across the whole contract under the same contract lock. This is the only save path, so the old builder cannot break a relation either. There is no separate save method.
+  - `customFields()` also returns `blueprint_block` fields, skipping `relation` fields. They come out in the exact `Field` shape that `CheckoutFields` already expects:
+    - `unit` and `relation` are removed;
+    - a field that is not a pick list gets `choices: []`.
+
+    This is how blueprint fields reach checkout.
+  - Blueprint block and field keys go through the shared `self::key($…, $keys)`, so they stay unique across the snapshot.
+- **`ContractParts::save()`:**
+  - After saving a part, it checks relations across the whole contract under the same contract lock. This is the only save path, so the old builder cannot break a relation either.
+  - A new argument, `blueprint: bool = false`, controls who may change `blueprint_block` entries:
+    - **`false` (the old page's existing call, unchanged):** the stored `blueprint_block` entries are kept exactly as they are, in their places. Any `blueprint_block` in the payload is refused.
+    - **`true`:** only the new page passes it.
+
+    So the old page can neither change nor delete blueprint blocks.
+- **The old `ContractBuilder` page gets one small, unavoidable edit:**
+  - its three picker lists (lines 209, 286 and 546) call `pickerFor()`;
+  - `stateFrom()` leaves out `blueprint_block`, so the old form never loads one.
+
+  Nothing links the two pages. This is the only change to old screens.
 - **`ContractPublisher`:**
   - `recheckAcrossBlocks()` runs the same contract-wide relation check at publish.
   - `recheckFrozen()` runs it on rollback.
@@ -80,10 +97,10 @@ No package fits our stack: Filament 4, PHP 8.3 (cPanel), a free licence, well kn
 - Filament `Builder`, `Repeater` and modal actions.
 - The existing ⓘ tooltip pattern and the Tailwind tokens (navy `#242256`).
 
-**Not touched, not linked:**
-- The old builder tab pages.
+**Not linked:**
+- The old builder tab pages, apart from the small filter edit above.
 - `custom_fields`: it stays as it is, because published versions keep it forever. `blueprint_block` sits beside it.
-- No changes to old pages to make them aware of the new one.
+- The old pages are not made aware of the new one: they only filter it out.
 
 ## 2. Who may use it
 
@@ -149,7 +166,7 @@ Each part's `blocks` list may hold `blueprint_block` entries. Their data:
 - **Relation:** `relation.block`, `relation.field` and `relation.kind` (`one`, `many` or `many_to_many`). It has no `filled_by` or `shows_on`, and never reaches checkout in BP1.
 - **Anything else is refused:** unknown keys or types.
 
-**What `unit: cents` changes:** only the definition. Checkout shows a Money field as a dollar input. The value handling (cents in, dollars out) is defined and tested in BP2. BP1 tests only that the definition is stored and validated.
+**What `unit: cents` changes:** only the definition. At checkout, a Money field uses the existing Number input (2 decimal places). The value handling (cents in, dollars out) is defined and tested in BP2. BP1 tests only that the definition is stored and validated.
 
 **Engine blocks are unchanged in BP1.** They do not gain `fields` or `links`; `Block::validate()` keeps only the keys in `rules()`.
 
@@ -237,6 +254,8 @@ The old builder tabs (PR #84, CB1) are not linked from or to this screen. They a
 - **Checkout:** non-relation blueprint fields appear through `customFields()`; relation fields never reach `CheckoutFieldType::from()`.
 - **Old save path:** a save through the old builder that removes a relation target is refused.
 - **The old picker:** does not list `blueprint_block`.
+- **Old page save:** a save from the old page keeps the stored blueprint blocks, and a payload that includes one is refused.
+- **Round trip:** a part holding a `blueprint_block` saves, publishes and rolls back.
 - **Publish and rollback:** both re-check relations.
 - **Relations:** valid, self, cycle, missing target, cross-contract, and removing a target.
 - **Snapshot and publish:** `blueprint_block` is frozen strictly, and the Blueprint check blocks a missing required block. Existing `custom_fields` checkout is unchanged (regression test).
@@ -252,7 +271,6 @@ The old builder tabs (PR #84, CB1) are not linked from or to this screen. They a
 
 | Slice | Content |
 |---|---|
-| **BP0** | A small PR to `main`: the CB1 security fixes only (`SecurityHeaders` exact nonce list, `StructureLimits::settings()` resolver), so BP1 does not depend on PR #84. |
 | **BP1a** | `blueprint_block` type, the snapshot arm and `customFields()`, relation checks in `save()` and in publish and rollback, the library tables and permission. Backend and tests. |
 | **BP1b** | The Blueprint page: three columns, drag and keyboard, the `Builder` field editor, the relation dialog, autosave. |
 | **BP1c** | The block library page, save back, the Blueprint check and publish. |
@@ -270,3 +288,14 @@ The old builder tabs (PR #84, CB1) are not linked from or to this screen. They a
   5. Money is a definition-only change in BP1.
 
   Optional notes, also applied: reuse `missing()`; no part column on library blocks; save on blur instead of every key press; save back needs `Manage:BlockLibrary` and shows an ⓘ warning; `blockPreviews()` is named in section 5.
+- **16/12/2026, BP0 dropped.**
+  - The CB1 nonce hole existed only on the CB1 branch: `main`'s `SecurityHeaders` never adds nonces to inline scripts.
+  - The levels resolver serves CB1's own pickers.
+  - Both stay with PR #84. BP1 does not depend on them.
+- **16/12/2026, Opus check of review 2's fixes:** CHANGES NEEDED. Hiding the type in `forPart()` would break save, publish and rollback, and the old page could drop blueprint blocks. Both are fixed:
+  - the registry always holds the type;
+  - `pickerFor()` is used only by the old picker;
+  - `save(blueprint: false)` keeps blueprint blocks untouched;
+  - `stateFrom()` filters them out.
+
+  Its minor wording fixes are applied too.
