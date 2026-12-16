@@ -136,3 +136,19 @@ it('keeps a bad checkout field open and unsaved, and refuses it without the perm
     signedIn(staffWith(['ViewAny:Contract']));
     orderingEditor($this->a)->call('addCheckoutField')->set('fieldForm.label', 'Sneaky')->call('saveCheckoutField')->assertForbidden();
 });
+
+it('uses Filament’s own sortable for the checkout fields, not the Alpine sort plugin that is not installed', function () {
+    signedIn(builderStaff());
+    $html = Livewire::test(ContractEditor::class, ['contract' => $this->a->slug])->call('goTo', 'ordering')->html();
+
+    expect($html)->not->toContain('x-sort=')->not->toContain('x-sort:');
+});
+
+it('offers department and employment type as selects fed from the People lists, in a two-line row', function () {
+    signedIn(orderingStaff());
+
+    $page = orderingEditor($this->a)->set('newGroupName', 'Tops')->call('addAllowanceGroupInline');
+    $html = $page->html();
+
+    expect($html)->toMatch('/<select[^>]*aria-label="Department"/')->toMatch('/<select[^>]*aria-label="Employment type"/')->toContain('Items each period')->not->toContain('list="allowance-departments"');
+});

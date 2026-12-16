@@ -1,11 +1,11 @@
 {{-- Checkout fields, Figma B-08: one row per field with a drag handle, its name, a one-line summary and a menu. Editing opens under the row. --}}
 @php($isNew = $editing !== null && $editing >= count($rows))
 <div class="flex flex-col gap-2" data-test="checkout-fields">
-    <div class="flex flex-col gap-2" x-sort="$wire.moveCheckoutField($item, $position)">
+    <div class="flex flex-col gap-2" x-sortable x-on:end.stop="$wire.moveCheckoutField(Number($event.item.getAttribute('x-sortable-item')), $event.newIndex)" data-sortable-animation-duration="150">
         @foreach ($rows as $row)
-            <div x-sort:item="{{ $row['index'] }}" class="flex flex-col gap-2 rounded-xl bg-[#f6f7f9] px-4 py-3" data-field="{{ $row['index'] }}">
+            <div x-sortable-item="{{ $row['index'] }}" class="flex flex-col gap-2 rounded-xl bg-[#f6f7f9] px-4 py-3" data-field="{{ $row['index'] }}">
                 <div class="flex items-center gap-3">
-                    <span x-sort:handle class="cursor-grab text-[#98a2b3]" aria-label="Drag to reorder"><x-filament::icon icon="heroicon-m-bars-3" class="size-4" /></span>
+                    <span x-sortable-handle class="cursor-grab text-[#98a2b3]" aria-label="Drag to reorder"><x-filament::icon icon="heroicon-m-bars-3" class="size-4" /></span>
                     <div class="min-w-0 flex-1">
                         <p class="text-sm font-medium leading-5 text-[#0e1726]">{{ $row['label'] }}</p>
                         <p class="text-[13px] leading-[18px] text-[#475467]">{{ $row['line'] }}</p>

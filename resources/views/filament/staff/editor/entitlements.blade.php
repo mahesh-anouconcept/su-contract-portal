@@ -36,17 +36,19 @@
             </div>
             <div><button type="submit" class="h-9 rounded-lg bg-[#242256] px-3.5 text-sm font-medium text-white">Add group</button></div>
         </form>
-        <form x-show="rule" x-cloak wire:submit="addAllowanceRuleInline" x-on:keydown.escape="rule = false" class="flex flex-wrap items-start gap-2" data-test="add-rule-row">
-            <select wire:model="ruleGroup" aria-label="Allowance group" class="h-9 rounded-lg border border-[#d0d5dd] px-2 text-sm"><option value="">Group</option>@foreach ($groups as $id => $name)<option value="{{ $id }}">{{ $name }}</option>@endforeach</select>
-            <input type="text" list="allowance-departments" wire:model="ruleDepartment" maxlength="60" placeholder="Department (any)" aria-label="Department" class="h-9 w-40 rounded-lg border border-[#d0d5dd] px-3 text-sm">
-            <datalist id="allowance-departments">@foreach ($departments as $value)<option value="{{ $value }}">@endforeach</datalist>
-            <input type="text" list="allowance-employment" wire:model="ruleEmployment" maxlength="60" placeholder="Employment (any)" aria-label="Employment type" class="h-9 w-40 rounded-lg border border-[#d0d5dd] px-3 text-sm">
-            <datalist id="allowance-employment">@foreach ($employment as $value)<option value="{{ $value }}">@endforeach</datalist>
-            <input type="text" wire:model="ruleJobRole" maxlength="60" placeholder="Job role (any)" aria-label="Job role" class="h-9 w-36 rounded-lg border border-[#d0d5dd] px-3 text-sm">
-            <select wire:model="ruleSite" aria-label="Site" class="h-9 rounded-lg border border-[#d0d5dd] px-2 text-sm"><option value="">Any site</option>@foreach ($sites as $id => $name)<option value="{{ $id }}">{{ $name }}</option>@endforeach</select>
-            <input type="number" min="0" max="999" wire:model="ruleStarter" placeholder="Starter" aria-label="Starter items" class="h-9 w-24 rounded-lg border border-[#d0d5dd] px-3 text-sm">
-            <input type="number" min="0" max="999" wire:model="ruleReplacement" placeholder="Each period" aria-label="Items each period" class="h-9 w-28 rounded-lg border border-[#d0d5dd] px-3 text-sm">
-            <button type="submit" class="h-9 rounded-lg bg-[#242256] px-3.5 text-sm font-medium text-white">Add</button>
+        <form x-show="rule" x-cloak wire:submit="addAllowanceRuleInline" x-on:keydown.escape="rule = false" class="flex flex-col gap-2" data-test="add-rule-row">
+            <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                <select wire:model="ruleGroup" aria-label="Allowance group" class="su-select h-9 min-w-0 rounded-lg border border-[#d0d5dd] px-2 text-sm"><option value="">Group</option>@foreach ($groups as $id => $name)<option value="{{ $id }}">{{ $name }}</option>@endforeach</select>
+                <select wire:model="ruleDepartment" aria-label="Department" class="su-select h-9 min-w-0 rounded-lg border border-[#d0d5dd] px-2 text-sm"><option value="">Any department</option>@foreach ($departments as $value)<option value="{{ $value }}">{{ $value }}</option>@endforeach</select>
+                <select wire:model="ruleEmployment" aria-label="Employment type" class="su-select h-9 min-w-0 rounded-lg border border-[#d0d5dd] px-2 text-sm"><option value="">Any employment type</option>@foreach ($employment as $value)<option value="{{ $value }}">{{ $value }}</option>@endforeach</select>
+                <input type="text" wire:model="ruleJobRole" maxlength="60" placeholder="Job role (any)" aria-label="Job role" class="h-9 min-w-0 rounded-lg border border-[#d0d5dd] px-3 text-sm">
+                <select wire:model="ruleSite" aria-label="Site" class="su-select h-9 min-w-0 rounded-lg border border-[#d0d5dd] px-2 text-sm"><option value="">Any site</option>@foreach ($sites as $id => $name)<option value="{{ $id }}">{{ $name }}</option>@endforeach</select>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <input type="number" min="0" max="999" wire:model="ruleStarter" placeholder="Starter items" aria-label="Starter items" class="h-9 w-36 rounded-lg border border-[#d0d5dd] px-3 text-sm">
+                <input type="number" min="0" max="999" wire:model="ruleReplacement" placeholder="Items each period" aria-label="Items each period" class="h-9 w-44 rounded-lg border border-[#d0d5dd] px-3 text-sm">
+                <button type="submit" class="h-9 rounded-lg bg-[#242256] px-3.5 text-sm font-medium text-white">Add</button>
+            </div>
             @foreach (['ruleGroup', 'ruleStarter', 'ruleReplacement'] as $field)@error($field)<span class="w-full text-xs text-[#b42318]">{{ $message }}</span>@enderror @endforeach
         </form>
     @endif

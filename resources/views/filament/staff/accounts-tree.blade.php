@@ -52,7 +52,7 @@
                         </form>
                         @if ($account->parent_id !== null)
                             <div x-show="moving" x-cloak class="flex min-w-0 flex-1 items-center gap-2">
-                                <select class="h-8 min-w-0 flex-1 rounded-lg border border-[#d0d5dd] px-2 text-sm" aria-label="Move {{ $account->name }} under" x-on:change="$wire.moveAccountInline({{ $account->id }}, $event.target.value); moving = false">
+                                <select class="su-select h-8 min-w-0 flex-1 rounded-lg border border-[#d0d5dd] px-2 text-sm" aria-label="Move {{ $account->name }} under" x-on:change="$wire.moveAccountInline({{ $account->id }}, $event.target.value); moving = false">
                                     <option value="">Move under…</option>
                                     @foreach (app(\App\ContractEngine\AccountTree::class)->moveTargets($account->id) as $targetId => $path)
                                         <option value="{{ $targetId }}">{{ $path }}</option>
@@ -88,7 +88,7 @@
             <form x-show="adding" x-cloak class="flex flex-wrap items-center gap-2" wire:submit="addAccountInline" x-on:keydown.escape="adding = false" data-test="add-account-row">
                 <x-filament::icon icon="heroicon-m-plus" class="size-4 text-[#2451c2]" />
                 <input type="text" x-ref="addName" wire:model="newAccountName" maxlength="100" placeholder="Account name, then Enter" aria-label="New account name" class="h-9 w-full min-w-[14rem] flex-1 basis-1/2 rounded-lg border px-3 text-sm {{ $errors->has('newAccountName') ? 'border-[#d92d20]' : 'border-[#d0d5dd]' }}" @disabled($limits['branches_full'])>
-                <select wire:model="newAccountParent" aria-label="Add under" class="h-9 rounded-lg border border-[#d0d5dd] px-2 text-sm">
+                <select wire:model="newAccountParent" aria-label="Add under" class="su-select h-9 rounded-lg border border-[#d0d5dd] px-2 text-sm">
                     @foreach (app(\App\ContractEngine\AccountTree::class)->paths() as $id => $path)
                         <option value="{{ $id }}">{{ $path }}</option>
                     @endforeach
