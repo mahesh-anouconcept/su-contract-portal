@@ -466,3 +466,20 @@ Guided, storing derived cards, Like another contract, and an Undo that spans par
 - **Tests:** both directions for the permission. A write without a grant is refused. A grant for contract A refuses on contract B. An expired grant is refused. Another session's grant is refused.
 - **Slice:** the backend check lands as a BP2a follow-up, before BP2b. The unlock button and the lock state land in BP2b.
 - **Also recorded:** commit 181732c ("TASKS: LR…") also holds the BP2a review fixes. My `git commit -a` swept them in by mistake.
+
+### 14.y Owner decisions, 16/12/2026 (late): Strapi layout, one component set, where-used and locks
+
+- **Layout:** the canvas is replaced by the owner-approved Strapi Content-Type Builder layout, mock `/Users/mahesh/Public/www/blueprint-mock/contract-builder-strapi.html`.
+  - **Left:** Contracts + and Components +, grouped by stage.
+  - **Main:** the contract's components in flow order (Client and contract, Admin account, People, Products and prices, Ordering rules, Payment, Delivery, Returns, Invoicing). Each row has a drag handle, ✎ and trash. There is one "+ Add a component" (it appends at the end); you drag to reorder.
+  - **✎** opens one editor: the name, the fields, and a single "+ Add field" that opens Strapi's type grid, then the Basic and Advanced settings.
+  - **No data entry** in the builder.
+  - **Next:** research, then Figma, then the owner's yes, then build.
+- **Field types** must cover every form field the site uses: Text, Long text, Number, Money, Date, Yes or no, Email, Phone, Pick list (one or many; dropdown, buttons or tick boxes), File upload, Colour, Relation and Component (repeatable).
+  - File upload: accepted types from a safe list, never SVG, HTML or programs; a server-capped maximum size; one file or many; private storage; the real content checked.
+  - Never Password.
+- **One component set:** the components on existing contracts must be exactly the library's components. Add the missing Client details, Contract period, Main admin and Account structure, backed by the existing client, contract-dates and accounts/structure engine blocks. Map every existing contract's blocks onto them.
+- **Super admin:**
+  - "Where used" for each component.
+  - Lock a component for one contract or for one staff user, so it can't be edited there.
+  - Locks are audited, super admin only, and checked on the server for every write. Tests cover both directions.
