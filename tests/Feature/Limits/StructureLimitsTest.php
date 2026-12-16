@@ -79,11 +79,11 @@ describe('the block', function () {
         expect(app(StructureLimits::class)->settings()['max_users'])->toBe(9);
     });
 
-    it('means no limits when the contract has no such block', function () {
+    it('means no user or branch limits, and the default 2 levels, when the contract has no such block', function () {
         saveBuilderPart('people_accounts', builderBlocks()['people_accounts'], builderStaff());
         $settings = app(StructureLimits::class)->settings();
 
-        expect($settings['levels'])->toBeNull()->and($settings['max_users'])->toBeNull()->and($settings['max_branches'])->toBeNull();
+        expect($settings['levels'])->toBe(2)->and($settings['max_users'])->toBeNull()->and($settings['max_branches'])->toBeNull();
 
         foreach (range(1, 6) as $i) {
             seat($this->east);
@@ -111,6 +111,7 @@ describe('account levels', function () {
     });
 
     it('refuses a move that pushes a subtree past the last level', function () {
+        setLimits(['levels' => 5]);
         $tree = app(AccountTree::class);
         $store = $tree->addBranch($this->east->id, 'Store', $this->staff);
         $tree->addBranch($store->id, 'Till', $this->staff);
@@ -130,6 +131,7 @@ describe('account levels', function () {
     });
 
     it('lowering the levels removes no account', function () {
+        setLimits(['levels' => 5]);
         $tree = app(AccountTree::class);
         $store = $tree->addBranch($this->east->id, 'Store', $this->staff);
         setLimits(['levels' => 1]);

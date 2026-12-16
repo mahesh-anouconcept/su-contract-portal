@@ -49,9 +49,17 @@ final class SecurityHeaders
     }
 
     /**
-     * Panel pages carry a few inline scripts from the framework (dark mode, sidebar state). Each one gets this response's nonce
-     * so the policy can be enforced later. Scripts that load a file, or already have a nonce, are left alone.
+     * The framework's own inline scripts that Filament renders without a nonce, each matched by how its body begins (the
+     * embedded data can vary). Only these get the nonce. Any other inline script stays without one, so the policy can block it.
      */
+    public const FRAMEWORK_SCRIPTS = [
+        '/^const loadDarkMode = \(\) => \{/',
+        '/^loadDarkMode\(\)$/',
+        "/^if \(! window\.Alpine\?\.store\('sidebar'\)\) \{/",
+        '/^window\.filamentData = /',
+    ];
+
+    /** Adds this response's nonce to the known framework inline scripts only, never to a script that is not on the list. */
     private function nonceInlineScripts(Response $response, string $nonce): void
     {
         $type = (string) $response->headers->get('Content-Type');
@@ -67,8 +75,22 @@ final class SecurityHeaders
         }
 
         $response->setContent(preg_replace_callback(
-            '/<script\b(?![^>]*\b(?:nonce|src)=)([^>]*)>/i',
-            fn (array $match): string => '<script nonce="'.$nonce.'"'.$match[1].'>',
+            '/<script\b([^>]*)>(.*?)<\/script>/is',
+            function (array $match) use ($nonce): string {
+                $body = trim($match[2]);
+
+                if ($body === '' || preg_match('/\b(?:nonce|src)=/i', $match[1]) === 1) {
+                    return $match[0];
+                }
+
+                foreach (self::FRAMEWORK_SCRIPTS as $known) {
+                    if (preg_match($known, $body) === 1) {
+                        return '<script nonce="'.$nonce.'"'.$match[1].'>'.$match[2].'</script>';
+                    }
+                }
+
+                return $match[0];
+            },
             $html,
         ) ?? $html);
     }

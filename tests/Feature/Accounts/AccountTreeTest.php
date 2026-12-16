@@ -39,6 +39,7 @@ beforeEach(function () {
 
         return [$head, $east, Account::factory()->create(['name' => 'Store 1', 'parent_id' => $east->id])];
     });
+    inContract($this->a, fn () => setLimits(['levels' => 5]));
     [$this->headB, $this->eastB] = inContract($this->b, function () {
         $head = Account::factory()->create(['name' => 'Head office']);
 

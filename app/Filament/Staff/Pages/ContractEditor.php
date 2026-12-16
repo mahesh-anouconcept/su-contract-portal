@@ -391,6 +391,18 @@ class ContractEditor extends Page
         $by = $this->staff();
         $values = (array) ($this->data[$type] ?? []);
 
+        if ($type === 'structure_limits' && is_numeric($values['levels'] ?? null)) {
+            $depth = app(StructureLimits::class)->treeDepth();
+
+            if ((int) $values['levels'] < $depth) {
+                $this->clearFieldErrors($type);
+                $this->addError('data.structure_limits.levels', "The account tree is already {$depth} levels deep. Move or deactivate accounts before lowering the levels.");
+                $this->refuse($type, "The account tree is already {$depth} levels deep.", ['Levels']);
+
+                return;
+            }
+        }
+
         try {
             $saved = app(ContractParts::class)->saveBlock($this->contract(), $part, $this->keys[$type] ?? null, $type, $values, $by, $this->tokens[$type] ?? '');
         } catch (AuthorizationException) {

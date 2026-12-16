@@ -85,3 +85,35 @@ it('shows the ceiling in Client roles and the limits in People at once', functio
     $page = Livewire::test(ContractEditor::class, ['contract' => $this->a->slug])->call('goTo', 'accounts')->set('data.structure_limits.max_users', 7)->call('$refresh');
     $page->call('goTo', 'people')->assertSee('of 7');
 });
+
+it('enforces the default 2 levels on a live contract whose live version has no levels value, and its picker hides those targets', function () {
+    $live = Contract::factory()->create(['name' => 'Live one', 'status' => ContractStatus::Draft]);
+    inContract($live, function () {
+        publishContractVersion(contractParts());
+        $head = Account::query()->whereNull('parent_id')->first() ?? Account::factory()->create(['name' => 'Head office']);
+        $this->liveEast = Account::factory()->create(['name' => 'East', 'parent_id' => $head->id]);
+        $this->liveWest = Account::factory()->create(['name' => 'West', 'parent_id' => $head->id]);
+        $this->liveHead = $head;
+
+        $tree = app(AccountTree::class);
+        expect(app(StructureLimits::class)->settings()['levels'])->toBe(2)
+            ->and(fn () => $tree->move($this->liveWest->id, $this->liveEast->id, $this->by))->toThrow(AccountsRefused::class)
+            ->and(fn () => $tree->addBranch($this->liveEast->id, 'Store', $this->by))->toThrow(AccountsRefused::class)
+            ->and($tree->moveTargets($this->liveWest->id))->not->toHaveKey($this->liveEast->id)
+            ->and($tree->addTargets())->not->toHaveKey($this->liveEast->id);
+    });
+
+    inContract($this->b, fn () => expect(app(StructureLimits::class)->settings()['levels'])->toBe(5));
+});
+
+it('keeps a tree that is already too deep, refuses anything deeper, and refuses lowering the levels below the tree', function () {
+    inContract($this->b, function () {
+        app(AccountTree::class)->move($this->westB->id, $this->eastB->id, $this->by);
+    });
+
+    $page = Livewire::test(ContractEditor::class, ['contract' => $this->b->slug])->call('goTo', 'accounts')->set('data.structure_limits.levels', 2)
+        ->assertHasErrors(['data.structure_limits.levels'])->assertSee('already 3 levels deep');
+    inContract($this->b, fn () => expect(app(StructureLimits::class)->settings()['levels'])->toBe(5)->and($this->westB->fresh()->parent_id)->toBe($this->eastB->id));
+
+    $page->set('data.structure_limits.levels', 3)->assertHasNoErrors()->assertSet('status.structure_limits.state', 'saved');
+});

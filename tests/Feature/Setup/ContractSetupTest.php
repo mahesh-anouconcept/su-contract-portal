@@ -126,6 +126,7 @@ describe('the People step holds invitations until publish', function () {
 describe('the account menus', function () {
     it('lets allowed staff rename and add under an account from its menu, and pre-fills the invite for that account', function () {
         signedIn(staffWith(SETUP_STAFF));
+        inContract($this->a, fn () => setLimits(['levels' => 5]));
 
         setupPage($this->a, 'people')->assertSee('More for East')
             ->callAction(TestAction::make('renameAccount')->arguments(['account' => $this->eastA->id]), ['name' => 'East campus'])->assertNotified('Account renamed')
