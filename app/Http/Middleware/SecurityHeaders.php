@@ -25,7 +25,7 @@ final class SecurityHeaders
 
     public function handle(Request $request, Closure $next): Response
     {
-        $nonce = Vite::useCspNonce();
+        $nonce = Vite::cspNonce() ?? Vite::useCspNonce();
 
         $response = $next($request);
         $this->nonceInlineScripts($response, $nonce);
