@@ -41,10 +41,11 @@
                             x-on:dragover.prevent x-on:drop.prevent.stop="hot = false; const d = JSON.parse($event.dataTransfer.getData('text/plain') || '{}'); if (d.key && d.part === '{{ $part['part'] }}') { $wire.dropBlock('{{ $part['part'] }}', d.key, {{ $index }}) } else if (d.source && (d.part === null || d.part === '{{ $part['part'] }}')) { $wire.addBlock('{{ $part['part'] }}', d.source) }"
                         @endif>
                         <div class="flex items-center gap-1.5">
+                            <span class="flex size-[30px] shrink-0 items-center justify-center rounded-lg bg-[#efeefa] text-[#242256]"><x-filament::icon :icon="$card['icon']" class="size-4" /></span>
                             @if ($card['pending'])
                                 <span class="flex-1 text-left text-[13px] font-semibold text-[#1d1d2b] dark:text-white">{{ $card['name'] }} <span class="font-normal text-[#6b6b80]">(not saved yet)</span></span>
                             @else
-                                <button type="button" wire:click="select('{{ $part['part'] }}', '{{ $card['key'] }}')" class="flex-1 text-left text-[13px] font-semibold text-[#1d1d2b] dark:text-white" data-open-block="{{ $card['key'] }}">{{ $card['name'] }}</button>
+                                <button type="button" wire:click="select('{{ $part['part'] }}', '{{ $card['key'] }}')" aria-label="Open the {{ $card['name'] }} block in {{ $card['part'] }}" class="flex-1 text-left text-[13px] font-semibold text-[#1d1d2b] dark:text-white" data-open-block="{{ $card['key'] }}">{{ $card['name'] }}</button>
                                 @if ($canEdit)
                                     <button type="button" wire:click="moveBlock('{{ $part['part'] }}', '{{ $card['key'] }}', -1)" @disabled($index === 0) aria-label="Move {{ $card['name'] }} up" title="Move up" class="rounded p-0.5 text-[#6b6b80] hover:bg-[#f6f6f9] disabled:opacity-30"><x-filament::icon icon="heroicon-m-chevron-up" class="size-4" /></button>
                                     <button type="button" wire:click="moveBlock('{{ $part['part'] }}', '{{ $card['key'] }}', 1)" @disabled($index === count($part['cards']) - 1) aria-label="Move {{ $card['name'] }} down" title="Move down" class="rounded p-0.5 text-[#6b6b80] hover:bg-[#f6f6f9] disabled:opacity-30"><x-filament::icon icon="heroicon-m-chevron-down" class="size-4" /></button>

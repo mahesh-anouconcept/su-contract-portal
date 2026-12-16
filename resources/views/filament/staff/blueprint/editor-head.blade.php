@@ -5,7 +5,11 @@
         <p class="text-[13px] text-[#6b6b80]">Open a block in the blueprint to edit it.</p>
     @else
         <div class="mb-3 flex items-center justify-between gap-2">
-            <h2 class="text-[15px] font-semibold text-[#1d1d2b] dark:text-white">{{ $name }}</h2>
+            <h2 class="flex items-center gap-1.5 text-[15px] font-semibold text-[#1d1d2b] dark:text-white">{{ $name }}
+                @if ($description !== '')
+                    <span class="inline-flex size-4 cursor-help items-center justify-center rounded-full border border-[#b9b9c9] text-[10px] font-bold text-[#6b6b80]" tabindex="0" role="img" aria-label="{{ $description }}" x-tooltip="{ content: @js($description), theme: $store.theme }">i</span>
+                @endif
+            </h2>
             <button type="button" wire:click="closeEditor" class="rounded-lg border border-[#e6e6ee] px-2.5 py-1 text-[13px] font-medium text-[#1d1d2b] hover:bg-[#f6f6f9] dark:text-white">Close</button>
         </div>
         <p class="mb-3 flex items-center gap-1.5 text-[13px] text-[#6b6b80]">{{ $ready ? 'Ready-made block' : 'Your block' }}{{ $pending ? ' (not saved yet)' : '' }}

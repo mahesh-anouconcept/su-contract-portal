@@ -48,6 +48,8 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use LogicException;
 use Lunar\Admin\Models\Staff;
+use ReflectionFunction;
+use ReflectionProperty;
 
 /**
  * The Blueprint (`/admin/contracts/{slug}/blueprint`): the structure of one contract, in three columns.
@@ -177,7 +179,7 @@ class ContractBlueprint extends Page
                     EmbeddedSchema::make('form'),
                     View::make('filament.staff.blueprint.editor-foot')->viewData(fn (): array => $this->editorView()),
                 ])->extraAttributes(fn (): array => [
-                    'class' => 'bg-white px-5 py-5 dark:bg-gray-900 lg:w-[380px] lg:border-l lg:border-[#e6e6ee]',
+                    'class' => 'bg-white px-5 py-5 dark:bg-gray-900 lg:sticky lg:top-[60px] lg:h-[calc(100vh-60px)] lg:w-[380px] lg:self-start lg:overflow-y-auto lg:border-l lg:border-[#e6e6ee]',
                     'x-data' => '{}',
                     'data-open' => $this->selection() !== null && self::permits(ContractParts::UPDATE_PERMISSION) ? '1' : '0',
                     'x-on:focusout.debounce.500ms' => "\$el.dataset.open === '1' && \$wire.saveEditor()",
@@ -206,13 +208,14 @@ class ContractBlueprint extends Page
         foreach (ContractPartName::cases() as $part) {
             foreach ($registry->pickerFor($part) as $block) {
                 if (! $block instanceof CustomFieldsBlock) {
-                    $ready[] = ['part' => $part->value, 'partLabel' => $part->label(), 'type' => $block->type(), 'label' => $block->label(), 'description' => $block->description()];
+                    $ready[] = ['icon' => self::iconOfReady($block->type()), 'part' => $part->value, 'partLabel' => $part->label(), 'type' => $block->type(), 'label' => $block->label(), 'description' => $block->description()];
                 }
             }
         }
 
         $yours = LibraryBlock::query()->whereNull('retired_at')->with('versions')->orderBy('name')->get()->map(fn (LibraryBlock $block): array => [
             'id' => $block->id,
+            'icon' => self::iconOfCustom($block->icon),
             'name' => $block->name,
             'fields' => implode(', ', array_column($block->versions->last()->fields ?? [], 'label')),
         ])->all();
@@ -259,6 +262,8 @@ class ContractBlueprint extends Page
                 $cards[] = [
                     'key' => $block['key'],
                     'name' => $isBlueprint ? (string) $block['data']['name'] : (string) $definition?->label(),
+                    'icon' => $isBlueprint ? self::iconOfCustom((string) $block['data']['icon']) : self::iconOfReady($block['type']),
+                    'part' => $part->label(),
                     'selected' => $this->selKey === $block['key'],
                     'lit' => isset($lit[$block['key']]),
                     'pending' => false,
@@ -272,7 +277,7 @@ class ContractBlueprint extends Page
             }
 
             if ($this->selPart === $part->value && $this->selKey === null && $this->selType !== null) {
-                $cards[] = ['key' => '', 'name' => (string) ($registry->forPart($part)[$this->selType] ?? null)?->label(), 'selected' => true, 'lit' => false, 'pending' => true, 'chips' => []];
+                $cards[] = ['key' => '', 'name' => $this->selType === BlueprintBlock::TYPE ? (string) ($this->data['name'] ?? 'New block') : (string) ($registry->forPart($part)[$this->selType] ?? null)?->label(), 'icon' => $this->selType === BlueprintBlock::TYPE ? self::iconOfCustom((string) ($this->data['icon'] ?? 'tag')) : self::iconOfReady((string) $this->selType), 'selected' => true, 'lit' => false, 'pending' => true, 'chips' => []];
             }
 
             $parts[] = ['part' => $part->value, 'label' => $part->label(), 'description' => $part->description(), 'cards' => $cards];
@@ -311,7 +316,8 @@ class ContractBlueprint extends Page
 
         return [
             'open' => $selection !== null,
-            'name' => $selection === null ? '' : ($selection['definition'] instanceof BlueprintBlock ? (string) ($selection['stored']['data']['name'] ?? '') : $selection['definition']->label()),
+            'name' => $selection === null ? '' : ($selection['definition'] instanceof BlueprintBlock ? (string) ($selection['stored']['data']['name'] ?? 'New block') : $selection['definition']->label()),
+            'description' => $selection === null || $selection['definition'] instanceof BlueprintBlock ? '' : $selection['definition']->description(),
             'ready' => $selection !== null && ! $selection['definition'] instanceof BlueprintBlock,
             'pending' => $selection !== null && $selection['stored'] === null,
             'canEdit' => self::permits(ContractParts::UPDATE_PERMISSION),
@@ -357,7 +363,7 @@ class ContractBlueprint extends Page
         }
 
         if (! $selection['definition'] instanceof BlueprintBlock) {
-            return [Group::make($selection['definition']->schema())->statePath('settings')];
+            return [Group::make(self::hinted($selection['definition']->fields()))->statePath('settings')];
         }
 
         return [
@@ -506,6 +512,61 @@ class ContractBlueprint extends Page
         return [...array_intersect_key($previous, ['source' => true]), 'name' => (string) ($state['name'] ?? ''), 'icon' => (string) ($state['icon'] ?? ''), 'fields' => $fields];
     }
 
+    private const READY_ICONS = [
+        'client_details' => 'building-office', 'contract_dates' => 'calendar-days', 'help_contact' => 'lifebuoy', 'staff_details' => 'users',
+        'branches' => 'building-storefront', 'structure_limits' => 'squares-2x2', 'access_ceiling' => 'lock-closed', 'products' => 'cube',
+        'decoration' => 'paint-brush', 'who_can_order' => 'user-group', 'allowance' => 'ticket', 'approval' => 'check-badge',
+        'who_pays' => 'credit-card', 'delivery' => 'truck', 'freight' => 'archive-box', 'returns' => 'arrow-uturn-left', 'invoice_schedule' => 'receipt-percent',
+    ];
+
+    private const CUSTOM_ICONS = [
+        'tag' => 'tag', 'cube' => 'cube', 'user' => 'user', 'users' => 'users', 'building' => 'building-office', 'truck' => 'truck',
+        'receipt' => 'receipt-percent', 'shield' => 'shield-check', 'star' => 'star', 'document' => 'document-text',
+    ];
+
+    private static function iconOfReady(string $type): string
+    {
+        return 'heroicon-m-'.(self::READY_ICONS[$type] ?? 'squares-2x2');
+    }
+
+    private static function iconOfCustom(string $icon): string
+    {
+        return 'heroicon-m-'.(self::CUSTOM_ICONS[$icon] ?? 'squares-2x2');
+    }
+
+    /**
+     * Shows a field's helper text as an ⓘ hint on its label instead (help only behind ⓘ). Only this page does it:
+     * the components are built here, so the old builder and the blocks' own forms are not changed.
+     *
+     * @param  array<mixed>  $components
+     * @return array<mixed>
+     */
+    private static function hinted(array $components): array
+    {
+        foreach ($components as $component) {
+            if (! $component instanceof Component) {
+                continue;
+            }
+
+            if (method_exists($component, 'helperText') && method_exists($component, 'hintIcon')) {
+                $schema = (new ReflectionProperty($component, 'helperTextSchema'))->getValue($component);
+                $text = $schema instanceof Closure ? (new ReflectionFunction($schema))->getStaticVariables()['text'] ?? null : null;
+
+                if ($text !== null) {
+                    $component->helperText(null)->hintIcon('heroicon-m-information-circle', fn (): string => (string) $component->evaluate($text));
+                }
+            }
+
+            $children = $component->getDefaultChildComponents();
+
+            if (is_array($children)) {
+                self::hinted($children);
+            }
+        }
+
+        return $components;
+    }
+
     // ---- changes: each one reads the stored part, changes it, and saves it through ContractParts ----
 
     /** Opens a block of the blueprint in the editor. */
@@ -580,11 +641,12 @@ class ContractBlueprint extends Page
 
         abort_unless($source === 'new', 404);
 
-        $blank = ['type' => BlueprintBlock::TYPE, 'key' => null, 'data' => ['name' => 'New block', 'icon' => 'tag', 'fields' => []]];
-
-        if ($this->write($name, fn (array $blocks): array => [...$blocks, $blank])) {
-            $this->openLast($name);
-        }
+        // An empty block is incomplete, so it is only an unsaved card until it has a name and a field.
+        $this->notice = '';
+        $this->selPart = $name->value;
+        $this->selKey = null;
+        $this->selType = BlueprintBlock::TYPE;
+        $this->openEditor();
     }
 
     /** Saves the open block: on blur and after each field is added, moved or removed. */
@@ -609,6 +671,13 @@ class ContractBlueprint extends Page
         }
 
         $definition = $selection['definition'];
+
+        if ($selection['stored'] === null && $definition instanceof BlueprintBlock && (trim((string) ($state['name'] ?? '')) === '' || (array) ($state['fields'] ?? []) === [])) {
+            $this->notice = 'Not saved: give the block a name and add at least one field.';
+
+            return;
+        }
+
         $data = $definition instanceof BlueprintBlock ? self::dataOf($state, $selection['stored']['data'] ?? []) : self::relist((array) ($state['settings'] ?? []));
         $key = $selection['stored']['key'] ?? null;
         $entry = ['type' => $definition->type(), 'key' => $key, 'data' => $data];
@@ -758,7 +827,7 @@ class ContractBlueprint extends Page
     {
         $this->cacheSchema('form', null);
         $selection = $this->selection();
-        $this->formSchema()->fill($selection === null ? [] : ($selection['definition'] instanceof BlueprintBlock ? self::stateOf($selection['stored']['data']) : ['settings' => $selection['stored']['data'] ?? []]));
+        $this->formSchema()->fill($selection === null ? [] : ($selection['definition'] instanceof BlueprintBlock ? self::stateOf($selection['stored']['data'] ?? ['name' => 'New block', 'icon' => 'tag', 'fields' => []]) : ['settings' => $selection['stored']['data'] ?? []]));
     }
 
     /**

@@ -1,6 +1,8 @@
 <?php
 
 use App\Auth\StaffRoles;
+use App\ContractEngine\Blocks\BlockRegistry;
+use App\Enums\ContractPartName;
 use App\Enums\ContractStatus;
 use App\Filament\Staff\Pages\ContractBlueprint;
 use App\Filament\Staff\Pages\ContractHub;
@@ -27,6 +29,15 @@ beforeEach(function () {
 function blueprintPage(Contract $contract): Testable
 {
     return Livewire::test(ContractBlueprint::class, ['contract' => $contract->slug]);
+}
+
+/** Creates a block of your own through the page: an unsaved card, then a name and one field, which saves it. */
+function newBlock(Testable $page, string $part, string $name = 'New block'): Testable
+{
+    return $page->call('addBlock', $part, 'new')
+        ->set('data.name', $name)
+        ->set('data.fields', [(string) Str::uuid() => ['type' => 'text', 'data' => ['key' => null, 'label' => 'Code', 'required' => false, 'filled_by' => 'orderer', 'shows_on' => ['order_form']]]])
+        ->call('saveEditor');
 }
 
 /** @return list<array<string, mixed>> the blocks stored in a part of contract A */
@@ -86,11 +97,11 @@ describe('who can open the page', function () {
 describe('changing the blueprint', function () {
     it('adds, moves and removes a block, and each change is stored', function () {
         signedIn($this->editor);
-        $page = blueprintPage($this->a)->call('addBlock', 'ordering', 'new')->assertSet('notice', '');
+        $page = newBlock(blueprintPage($this->a), 'ordering')->assertSet('notice', '');
 
         expect(storedBlocks('ordering'))->toHaveCount(1)->and(storedBlocks('ordering')[0]['data']['name'])->toBe('New block');
 
-        $page->call('addBlock', 'ordering', 'new')->assertSet('notice', '');
+        newBlock($page, 'ordering')->assertSet('notice', '');
         [$first, $second] = array_column(storedBlocks('ordering'), 'key');
 
         $page->call('moveBlock', 'ordering', $second, -1);
@@ -105,7 +116,7 @@ describe('changing the blueprint', function () {
 
     it('saves the editor: a renamed block, and each field type with money stored in cents', function () {
         signedIn($this->editor);
-        $page = blueprintPage($this->a)->call('addBlock', 'payments', 'new');
+        $page = newBlock(blueprintPage($this->a), 'payments');
         $key = storedBlocks('payments')[0]['key'];
         $item = fn (string $type, array $data): array => ['type' => $type, 'data' => ['key' => null, 'required' => false, 'filled_by' => 'orderer', 'shows_on' => ['order_form'], ...$data]];
 
@@ -129,7 +140,7 @@ describe('changing the blueprint', function () {
 
     it('links one block to another block’s field, and refuses to remove a target that is linked', function () {
         signedIn($this->editor);
-        $page = blueprintPage($this->a)->call('addBlock', 'ordering', 'new')->call('addBlock', 'payments', 'new');
+        $page = newBlock(blueprintPage($this->a), 'payments');
         $target = addBlueprintBlock('delivery', 'Site', [bpField('Site code')], $this->editor);
         $page->call('reload');
         $from = storedBlocks('payments')[0]['key'];
@@ -178,10 +189,10 @@ describe('changing the blueprint', function () {
         $page = blueprintPage($this->a);
         saveBlueprintPart('ordering', [bpBlock('Added elsewhere')], $this->editor);
 
-        $page->call('addBlock', 'ordering', 'new')->assertSet('notice', 'Someone else changed this part. Reload to see their change.');
+        newBlock($page, 'ordering')->assertSet('notice', 'Someone else changed this part. Reload to see their change.');
         expect(storedBlocks('ordering'))->toHaveCount(1);
 
-        $page->call('reload')->assertSet('notice', '')->call('addBlock', 'ordering', 'new')->assertSet('notice', '');
+        newBlock($page->call('reload')->assertSet('notice', ''), 'ordering')->assertSet('notice', '');
         expect(storedBlocks('ordering'))->toHaveCount(2);
     });
 
@@ -190,8 +201,26 @@ describe('changing the blueprint', function () {
         $page = blueprintPage($this->a);
         saveBlueprintPart('delivery', [bpBlock('Elsewhere')], $this->editor);
 
-        $page->call('addBlock', 'ordering', 'new')->assertSet('notice', '');
+        newBlock($page, 'ordering')->assertSet('notice', '');
         expect(storedBlocks('ordering'))->toHaveCount(1);
+    });
+
+    it('keeps a new block of your own as an unsaved card until it has a name and a field, also on a live contract', function () {
+        publishContractVersion();
+        expect($this->a->fresh()->status)->toBe(ContractStatus::Live);
+        $before = ContractPart::query()->where('part', 'invoices')->first()->blocks;
+        signedIn($this->editor);
+        $page = blueprintPage($this->a)->call('addBlock', 'invoices', 'new')->assertSee('not saved yet');
+
+        $page->call('saveEditor');
+        expect($page->get('notice'))->toBe('Not saved: give the block a name and add at least one field.')
+            ->and(ContractPart::query()->where('part', 'invoices')->first()->blocks)->toBe($before);
+
+        $page->set('data.name', 'Cost centre')->call('saveEditor');
+        expect($page->get('notice'))->toStartWith('Not saved')->and(ContractPart::query()->where('part', 'invoices')->first()->blocks)->toBe($before);
+
+        newBlock($page, 'invoices', 'Cost centre')->assertSet('notice', '');
+        expect(ContractPart::query()->where('part', 'invoices')->first()->blocks)->toHaveCount(count($before) + 1);
     });
 
     it('refuses every change without "Change how a contract is set up", on the server', function () {
@@ -263,6 +292,17 @@ describe('what the page shows', function () {
         signedIn($this->editor);
 
         blueprintPage($this->a)->assertSee('uses Site › Site code')->assertSee('Add the “Who pays” block.');
+    });
+
+    it('shows block help only behind an information icon, and gives each card its own accessible name', function () {
+        signedIn($this->editor);
+        $page = blueprintPage($this->a)->call('addBlock', 'payments', 'ready:who_pays');
+        $description = app(BlockRegistry::class)->forPart(ContractPartName::Payments)['who_pays']->description();
+
+        expect($page->html())->not->toContain('>'.e($description).'<')->and($page->html())->toContain('aria-label="'.e($description).'"');
+
+        $page->set('data.settings.payer_model', 'person')->call('saveEditor');
+        $page->assertSeeHtml('aria-label="Open the Who pays block in Payments"');
     });
 
     it('gives the keyboard route: an "Add to this part" list for every part', function () {
