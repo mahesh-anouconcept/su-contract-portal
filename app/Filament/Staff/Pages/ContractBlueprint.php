@@ -4,64 +4,53 @@ namespace App\Filament\Staff\Pages;
 
 use App\Auth\PanelAccess;
 use App\Auth\StaffContracts;
-use App\ContractEngine\Blocks\Block;
-use App\ContractEngine\Blocks\BlockRegistry;
-use App\ContractEngine\Blocks\BlueprintBlock;
+use App\ContractEngine\BlockLibrary;
 use App\ContractEngine\CanvasLayout;
 use App\ContractEngine\Components\CanvasBoard;
 use App\ContractEngine\Components\CanvasEdits;
-use App\ContractEngine\Components\ComponentCatalogue;
+use App\ContractEngine\Components\ComponentLibrary;
 use App\ContractEngine\Components\DerivedCards;
 use App\ContractEngine\ContractParts;
-use App\ContractEngine\ContractPublisher;
 use App\ContractEngine\ContractRulesRefused;
+use App\ContractEngine\StaffActor;
 use App\Enums\ContractPartName;
 use App\Exceptions\Refusal;
-use App\Filament\Outcome;
+use App\Filament\Staff\Support\HasBuilderShell;
 use App\Models\Contract;
 use App\Models\ContractPart;
+use App\Models\LibraryBlock;
 use App\Support\ContractContext;
 use Closure;
-use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Pages\Page;
 use Filament\Panel;
-use Filament\Schemas\Components\Component;
-use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\Width;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\View\View as ViewContract;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Lunar\Admin\Models\Staff;
-use ReflectionFunction;
-use ReflectionProperty;
 
 /**
- * The Blueprint (`/admin/contracts/{slug}/blueprint`): one free canvas for one contract (the approved mock, "This contract").
- * Components are cards. Staff drag them on, move them, add fields and answer plain questions; the dashed lines draw themselves.
+ * The contract page of the Contract builder (`/admin/contract-builder/{slug}`), in the owner-approved Strapi layout: the contract's
+ * components in order, each with a drag handle, an edit pencil and a trash can, and one "+ Add a component". There is no data entry
+ * here: the values come later, in the Fill step.
  *
  * Safety:
  * - The contract id is locked and the contract context is set on every request, before any record loads.
  *   A contract the person may not see is a 404.
  * - The browser sends ids (a card key, a field key or a derived `tmp:<n>` reference) and plain answers only. Every change
  *   is worked out here on a copy of the stored parts (CanvasEdits) and saved through ContractParts::saveMany(), which
- *   re-checks "Update contracts", the stale tokens, the rules and the answers between cards under the contract lock.
+ *   re-checks "Update contracts", the stale tokens, the rules and the answers between components under the contract lock.
  * - The screen keeps only the part tokens it loaded (locked). A part someone else changed is refused with a plain message.
- * - Undo is kept on the server (the session), never trusted from the browser, and re-saves the earlier state the same way.
  */
 class ContractBlueprint extends Page
 {
+    use HasBuilderShell;
+
     public const STALE = 'Someone else changed this contract. Reload to see their change.';
-
-    private const UNDO_STEPS = 50;
-
-    /** The blocks that sit behind the scenes and never show as cards: edited in "Contract basics". */
-    private const BASICS = ['client_details', 'contract_dates', 'help_contact', 'access_ceiling'];
-
-    /** Blocks a ready-made card holds besides its main one: they open with it under Settings. */
-    private const ALSO_SETTINGS = ['sites' => ['structure_limits'], 'delivery' => ['freight']];
 
     /**
      * What each part held when this screen last read it (ContractParts::token).
@@ -74,11 +63,9 @@ class ContractBlueprint extends Page
     #[Locked]
     public int $contractId = 0;
 
-    protected static string $layout = 'filament.staff.layouts.focus';
-
     protected static ?string $slug = 'contracts/blueprint';
 
-    protected static ?string $title = 'Blueprint';
+    protected static ?string $title = 'Contract builder';
 
     protected static bool $shouldRegisterNavigation = false;
 
@@ -97,26 +84,22 @@ class ContractBlueprint extends Page
         return PanelAccess::staffCan(ContractList::VIEW_PERMISSION);
     }
 
-    /**
-     * May this person edit the contract's basics (client, dates, help contact) and end a contract on a later date?
-     * Exactly the check the old contract builder made, moved here when the Blueprint replaced it.
-     */
-    public static function canEditBasics(): bool
-    {
-        return PanelAccess::staffCan(ContractList::VIEW_PERMISSION);
-    }
-
     public static function permits(string $permission): bool
     {
         return PanelAccess::staffCan($permission);
     }
 
     /**
-     * The Blueprint's address for a contract, with where to look first: `?focus=<part>` opens that part's card, `?basics=dates` opens Contract basics.
+     * The builder's address for a contract. `?focus=<part>` is where the set-up and publish messages point a person to; the contract page shows every component.
      */
-    public static function urlFor(string $slug, ?string $focus = null, ?string $basics = null): string
+    public static function urlFor(string $slug, ?string $focus = null): string
     {
-        return static::getUrl(['contract' => $slug, ...($focus === null ? [] : ['focus' => $focus]), ...($basics === null ? [] : ['basics' => $basics])]);
+        return static::getUrl(['contract' => $slug, ...($focus === null ? [] : ['focus' => $focus])]);
+    }
+
+    public function getMaxContentWidth(): Width
+    {
+        return Width::Full;
     }
 
     public function mount(string $contract): void
@@ -141,7 +124,12 @@ class ContractBlueprint extends Page
 
     public function getBreadcrumbs(): array
     {
-        return [ContractList::getUrl() => 'Contracts', $this->contract()->name];
+        return [];
+    }
+
+    public function getHeading(): string
+    {
+        return '';
     }
 
     public function getHeader(): ?ViewContract
@@ -152,249 +140,22 @@ class ContractBlueprint extends Page
     public function content(Schema $schema): Schema
     {
         return $schema->components([
-            View::make('filament.staff.blueprint.canvas')->viewData(fn (): array => [
+            View::make('filament.staff.contract-builder.contract')->viewData(fn (): array => [
+                'shell' => $this->shell(),
+                'slug' => $this->contract()->slug,
                 'board' => $this->board(),
                 'contractName' => $this->contract()->name,
-                'exitUrl' => ContractBuilderList::getUrl(),
-                'focus' => ContractPartName::tryFrom((string) request()->query('focus'))?->value,
-                'canBasics' => self::canEditBasics() && self::permits(ContractParts::UPDATE_PERMISSION),
-                'basics' => self::permits(ContractParts::UPDATE_PERMISSION) && request()->query('basics') !== null,
+                'canRename' => self::permits(ContractParts::UPDATE_PERMISSION),
+                'componentNames' => array_values(app(ComponentLibrary::class)->names()),
                 'stale' => self::STALE,
             ]),
         ]);
     }
 
-    // ---- the rest of each ready-made block: Settings, Contract basics, and what is still missing ----
-
-    /** "Settings" on a ready-made card: that block's own form, saved through the same engine save. */
-    public function cardSettingsAction(): Action
-    {
-        return $this->blocksAction('cardSettings', fn (array $arguments): array => $this->typesOfCard((string) ($arguments['component'] ?? '')), fn (array $arguments): string => (ComponentCatalogue::find((string) ($arguments['component'] ?? ''))['label'] ?? 'Component').' settings');
-    }
-
-    /** "Contract basics": the client, the dates, the help contact and the access ceiling. */
-    public function contractBasicsAction(): Action
-    {
-        return $this->blocksAction('contractBasics', fn (): array => self::BASICS, fn (): string => 'Contract basics');
-    }
-
-    /** "Before it can go live": what the contract still needs, as the publish check lists it. */
-    public function liveCheckAction(): Action
-    {
-        return Action::make('liveCheck')
-            ->label('Before it can go live')
-            ->modalHeading('Before it can go live')
-            ->modalSubmitAction(false)
-            ->modalCancelActionLabel('Close')
-            ->modalContent(function () {
-                $publisher = app(ContractPublisher::class);
-                $missing = [];
-
-                foreach ($publisher->missing() as $part => $reasons) {
-                    $missing[] = ['label' => ContractPartName::from($part)->label(), 'reasons' => $reasons];
-                }
-
-                return view('filament.staff.blueprint.check', ['missing' => $missing, 'blockers' => $publisher->blockers(), 'drift' => $publisher->drift()]);
-            });
-    }
-
-    /**
-     * One modal that edits the forms of some engine blocks, and saves them in one all-or-nothing save.
-     *
-     * @param  Closure(array<string, mixed>): list<string>  $types  which blocks, from the action's arguments
-     * @param  Closure(array<string, mixed>): string  $heading
-     */
-    private function blocksAction(string $name, Closure $types, Closure $heading): Action
-    {
-        return Action::make($name)
-            ->modalHeading($heading)
-            ->modalSubmitActionLabel('Save')
-            ->modalWidth('2xl')
-            ->authorize(fn (): bool => self::permits(ContractParts::UPDATE_PERMISSION))
-            ->fillForm(function (array $arguments) use ($types): array {
-                $this->enterContract();
-                $state = [];
-
-                foreach ($types($arguments) as $type) {
-                    $state[$type] = [];
-                }
-
-                foreach ($this->storedParts() as $blocks) {
-                    foreach ($blocks as $block) {
-                        if (in_array($block['type'], $types($arguments), true)) {
-                            $state[$block['type']] = $block['data'];
-                        }
-                    }
-                }
-
-                return $state;
-            })
-            ->schema(function (array $arguments) use ($types): array {
-                $sections = [];
-
-                foreach ($types($arguments) as $type) {
-                    $definition = self::definition($type);
-
-                    if ($definition !== null) {
-                        $held = collect($this->storedParts())->flatten(1)->contains('type', $type);
-                        $sections[] = Section::make($definition->label())->schema(self::hinted($held ? $definition->fields() : self::optional($definition->fields())))->statePath($type);
-                    }
-                }
-
-                return $sections;
-            })
-            ->action(function (array $data, array $arguments) use ($types): void {
-                $this->requireUpdate();
-                $this->enterContract();
-                $saved = Outcome::run(fn () => $this->saveBlocks(array_intersect_key($data, array_flip($types($arguments)))), 'Saved');
-
-                if ($saved) {
-                    $this->dispatch('blueprint-changed');
-                }
-            });
-    }
-
-    /**
-     * Saves the data of some engine blocks. A block the contract does not hold yet is added. Everything goes through saveMany, so the
-     * permission, the stale tokens and every block's own rules are checked, and one refusal saves nothing.
-     *
-     * @param  array<string, array<string, mixed>>  $data  block type => its data from the form
-     */
-    private function saveBlocks(array $data): void
-    {
-        $stored = $this->storedParts();
-        $changes = [];
-
-        foreach ($data as $type => $values) {
-            $definition = self::definition((string) $type) ?? throw new ContractRulesRefused('That block isn’t one the portal knows.');
-            $part = $definition->part()->value;
-            $blocks = $changes[$part][0] ?? ($stored[$part] ?? []);
-            $at = array_search($type, array_column($blocks, 'type'), true);
-
-            // A block the contract does not hold, and the form left empty, stays out (nothing is added just by saving).
-            if ($at === false && self::blank($values)) {
-                continue;
-            }
-
-            $entry = ['type' => $type, 'key' => $at === false ? null : $blocks[$at]['key'], 'data' => self::relist($values)];
-
-            if ($at === false) {
-                $blocks[] = $entry;
-            } else {
-                $blocks[$at] = $entry;
-            }
-
-            $changes[$part] = [$blocks, $this->loaded[$part] ?? ''];
-        }
-
-        if ($changes !== []) {
-            app(ContractParts::class)->saveMany($changes, [], $this->staff());
-            $this->loaded = $this->tokens();
-        }
-    }
-
-    /**
-     * A block the contract does not hold yet may be left empty, so its required fields are only asked for once something is filled in
-     * (the block's own rules still decide when it is saved).
-     *
-     * @param  array<mixed>  $components
-     * @return array<mixed>
-     */
-    private static function optional(array $components): array
-    {
-        foreach ($components as $component) {
-            if (! $component instanceof Component) {
-                continue;
-            }
-
-            if (method_exists($component, 'required')) {
-                $component->required(false);
-            }
-
-            $children = $component->getDefaultChildComponents();
-
-            if (is_array($children)) {
-                self::optional($children);
-            }
-        }
-
-        return $components;
-    }
-
-    private static function blank(mixed $value): bool
-    {
-        return is_array($value) ? array_filter($value, fn (mixed $item): bool => ! self::blank($item)) === [] : in_array($value, [null, '', false], true);
-    }
-
-    /** @return list<string> the engine blocks a ready-made card opens under Settings */
-    private function typesOfCard(string $component): array
-    {
-        $block = ComponentCatalogue::find($component)['block'] ?? null;
-
-        return $block === null ? [] : [$block, ...(self::ALSO_SETTINGS[$component] ?? [])];
-    }
-
-    private static function definition(string $type): ?Block
-    {
-        foreach (ContractPartName::cases() as $part) {
-            $found = app(BlockRegistry::class)->forPart($part)[$type] ?? null;
-
-            if ($found !== null && ! $found instanceof BlueprintBlock) {
-                return $found;
-            }
-        }
-
-        return null;
-    }
-
-    /**
-     * The form gives each repeater row an id as its key; stored rows are plain lists.
-     *
-     * @param  array<string, mixed>  $data
-     * @return array<string, mixed>
-     */
-    private static function relist(array $data): array
-    {
-        return array_map(fn (mixed $value): mixed => is_array($value) && ! array_is_list($value) && array_filter($value, 'is_array') === $value ? array_values($value) : $value, $data);
-    }
-
-    /**
-     * Shows a field's helper text as an information icon on its label instead (help only behind information icons).
-     * Only this page does it: the blocks' own forms, which the old builder shared, are not changed.
-     *
-     * @param  array<mixed>  $components
-     * @return array<mixed>
-     */
-    private static function hinted(array $components): array
-    {
-        foreach ($components as $component) {
-            if (! $component instanceof Component) {
-                continue;
-            }
-
-            if (method_exists($component, 'helperText') && method_exists($component, 'hintIcon')) {
-                $schema = (new ReflectionProperty($component, 'helperTextSchema'))->getValue($component);
-                $text = $schema instanceof Closure ? (new ReflectionFunction($schema))->getStaticVariables()['text'] ?? null : null;
-
-                if ($text !== null) {
-                    $component->helperText(null)->hintIcon('heroicon-m-information-circle', fn (): string => (string) $component->evaluate($text));
-                }
-            }
-
-            $children = $component->getDefaultChildComponents();
-
-            if (is_array($children)) {
-                self::hinted($children);
-            }
-        }
-
-        return $components;
-    }
-
     // ---- what the screen shows ----
 
     /**
-     * Everything the canvas draws, from what is stored now. Cards for blocks saved before BP2 are derived here, never stored by a read.
+     * Everything the page draws, from what is stored now. Cards for blocks saved before BP2 are derived here, never stored by a read.
      *
      * @return array<string, mixed>
      */
@@ -407,36 +168,50 @@ class ContractBlueprint extends Page
             self::withDerived($stored, $derived['blocks']),
             [...app(CanvasLayout::class)->read(), ...$derived['layout']],
             self::permits(ContractParts::UPDATE_PERMISSION),
-            $this->undoStack() !== [],
+            app(ComponentLibrary::class)->all(),
         );
     }
 
     // ---- changes: each one is worked out on a copy of the stored parts, then saved through saveMany ----
 
     /**
-     * Puts a ready-made component on the canvas. With no position it goes to the next free place (the keyboard way).
+     * Adds a library component to the end of the contract. `c:<key>` is a ready-made component, `l:<slug>` one of the library's own.
      *
      * @return array{ok: bool, message: string, board: array<string, mixed>}
      */
-    public function addComponent(string $component, ?int $x = null, ?int $y = null): array
+    public function addComponent(string $ref): array
     {
-        return $this->change(fn (CanvasEdits $edits): string => $edits->addComponent($component, $x, $y), fn (string $name): string => "Added “{$name}” to this contract");
+        return $this->change(function (CanvasEdits $edits) use ($ref): string {
+            $library = app(ComponentLibrary::class);
+
+            if (str_starts_with($ref, 'c:')) {
+                $key = substr($ref, 2);
+
+                return $edits->addComponent($key, $library->extras($key));
+            }
+
+            $block = str_starts_with($ref, 'l:') ? LibraryBlock::query()->where('slug', substr($ref, 2))->whereNull('component')->first() : null;
+
+            if ($block === null) {
+                throw new ContractRulesRefused('That component isn’t in the library.');
+            }
+
+            return $edits->addEntry(app(BlockLibrary::class)->entry($block));
+        }, fn (string $name): string => "Added “{$name}” to this contract");
     }
 
     /**
-     * "+ New component": a card for this contract only.
-     *
      * @return array{ok: bool, message: string, board: array<string, mixed>}
      */
-    public function addCard(string $name, ?int $x = null, ?int $y = null): array
+    public function renameCard(string $card, string $name): array
     {
-        return $this->change(fn (CanvasEdits $edits): string => $edits->addCard($name, $x, $y), fn (string $name): string => "Created “{$name}”. Drag fields into it.");
+        return $this->change(fn (CanvasEdits $edits): string => $edits->renameCard($card, $name), fn (string $name): string => "Renamed to “{$name}”");
     }
 
     /**
-     * Adds a field to a card (no field id), or changes one.
+     * Adds a field to a component (no field id), or changes one.
      *
-     * @param  array<string, mixed>  $input  type, label, mode, choices, source
+     * @param  array<string, mixed>  $input  type, label, required, unique, private, settings, mode, choices, source
      * @return array{ok: bool, message: string, board: array<string, mixed>}
      */
     public function saveField(string $card, ?string $field, array $input): array
@@ -455,6 +230,19 @@ class ContractBlueprint extends Page
     }
 
     /**
+     * @param  list<string>  $ids  every field of the component, in the new order
+     * @return array{ok: bool, message: string, board: array<string, mixed>}
+     */
+    public function reorderFields(string $card, array $ids): array
+    {
+        return $this->change(function (CanvasEdits $edits) use ($card, $ids): string {
+            $edits->reorderFields($card, array_map('strval', $ids));
+
+            return '';
+        }, fn (): string => 'Saved');
+    }
+
+    /**
      * @return array{ok: bool, message: string, board: array<string, mixed>}
      */
     public function removeCard(string $card): array
@@ -463,40 +251,43 @@ class ContractBlueprint extends Page
     }
 
     /**
+     * @param  list<string>  $ids  every component of the contract, in the new order
      * @return array{ok: bool, message: string, board: array<string, mixed>}
      */
-    public function moveCard(string $card, int $x, int $y): array
+    public function reorder(array $ids): array
     {
-        return $this->change(function (CanvasEdits $edits) use ($card, $x, $y): string {
-            $edits->moveCard($card, $x, $y);
+        return $this->change(function (CanvasEdits $edits) use ($ids): string {
+            $edits->reorder(array_map('strval', $ids));
 
             return '';
         }, fn (): string => 'Saved');
     }
 
     /**
-     * Takes back the last change by saving the state before it, through the same path and with this screen's tokens. If someone else
-     * changed the part since, the save is refused like any other.
+     * Renames the contract (its address stays as it is).
      *
-     * @return array{ok: bool, message: string, board: array<string, mixed>}
+     * @return array{ok: bool, message: string, name: string}
      */
-    public function undo(): array
+    public function renameContract(string $name): array
     {
         $this->requireUpdate();
         $this->enterContract();
-        $stack = $this->undoStack();
-        $step = array_pop($stack);
+        $name = trim((string) preg_replace('/\p{Cc}/u', '', $name));
 
-        if ($step === null) {
-            return $this->answer(false, 'Nothing to undo');
+        if ($name === '' || mb_strlen($name) > 100) {
+            return ['ok' => false, 'message' => 'Give the contract a name of up to 100 characters.', 'name' => $this->contract()->name];
         }
 
-        $stored = $this->storedParts();
-        $positions = app(CanvasLayout::class)->read();
-        $edits = new CanvasEdits($stored, $positions, CanvasEdits::highestRef($stored) + 1);
-        $edits->putBack($step['parts'], $step['positions']);
+        try {
+            StaffActor::require($this->staff(), ContractParts::UPDATE_PERMISSION);
+            $contract = StaffContracts::query()->findOrFail($this->contractId);
+            $contract->fill(['name' => $name])->save();
+            app(ContractContext::class)->set($contract);
+        } catch (Refusal|AuthorizationException $refused) {
+            return ['ok' => false, 'message' => $refused->getMessage(), 'name' => $this->contract()->name];
+        }
 
-        return $this->commit($edits, $stored, [], $positions, 'Undone', $stack);
+        return ['ok' => true, 'message' => 'Saved', 'name' => $name];
     }
 
     /**
@@ -525,13 +316,14 @@ class ContractBlueprint extends Page
     {
         $this->requireUpdate();
         $this->enterContract();
+        $names = app(ComponentLibrary::class)->names();
         $stored = $this->storedParts();
         $derived = app(DerivedCards::class)->for($stored);
         $positions = [...app(CanvasLayout::class)->read(), ...$derived['layout']];
         $work = self::withDerived($stored, $derived['blocks']);
 
         try {
-            $make(new CanvasEdits($work, $positions, CanvasEdits::highestRef($work) + 1));
+            $make(new CanvasEdits($work, $positions, CanvasEdits::highestRef($work) + 1, [], $names));
         } catch (Refusal $refused) {
             return $this->answer(false, $refused->getMessage());
         }
@@ -552,7 +344,7 @@ class ContractBlueprint extends Page
             $work = $stored;
         }
 
-        $edits = new CanvasEdits($work, $positions, CanvasEdits::highestRef($work) + 1, $alias);
+        $edits = new CanvasEdits($work, $positions, CanvasEdits::highestRef($work) + 1, $alias, $names);
 
         try {
             $name = $make($edits);
@@ -560,9 +352,8 @@ class ContractBlueprint extends Page
             return $this->answer(false, $refused->getMessage());
         }
 
-        return $this->commit($edits, $stored, [], $positions, $done($name));
+        return $this->commit($edits, $done($name));
     }
-
     /**
      * Stores the cards derived for a contract saved before BP2, with their places, in one save.
      *
@@ -607,35 +398,22 @@ class ContractBlueprint extends Page
     }
 
     /**
-     * Saves the edits through saveMany and remembers how to undo them.
+     * Saves the edits through saveMany (the parts they touched, and the order).
      *
-     * @param  array<string, list<array<string, mixed>>>  $stored  the parts as stored before the change
-     * @param  list<string>  $alsoStore  parts that hold derived cards: the first change stores them
-     * @param  array<string, array{x: int, y: int}>  $positions  where the cards sat before the change
-     * @param  list<array{parts: array<string, mixed>, positions: array<string, mixed>}>|null  $undone  the undo stack after this save (an undo pops one); null pushes this change
-     * @param  array<string, array{x: int, y: int}>  $derivedLayout
      * @return array{ok: bool, message: string, board: array<string, mixed>}
      */
-    private function commit(CanvasEdits $edits, array $stored, array $alsoStore, array $positions, string $message, ?array $undone = null, array $derivedLayout = []): array
+    private function commit(CanvasEdits $edits, string $message): array
     {
-        $by = $this->staff();
-        $parts = array_values(array_unique([...$edits->touched(), ...$alsoStore]));
         $changes = [];
 
         foreach (ContractPartName::cases() as $name) {
-            if (in_array($name->value, $parts, true)) {
+            if (in_array($name->value, $edits->touched(), true)) {
                 $changes[$name->value] = [$edits->parts()[$name->value] ?? [], $this->loaded[$name->value] ?? ''];
             }
         }
 
-        $before = [];
-
-        foreach ($parts as $part) {
-            $before[$part] = $stored[$part] ?? [];
-        }
-
         try {
-            app(ContractParts::class)->saveMany($changes, [...$derivedLayout, ...$edits->layout()], $by);
+            app(ContractParts::class)->saveMany($changes, $edits->layout(), $this->staff());
         } catch (ValidationException $invalid) {
             return $this->answer(false, (string) collect($invalid->errors())->flatten()->first());
         } catch (Refusal|AuthorizationException $refused) {
@@ -643,8 +421,6 @@ class ContractBlueprint extends Page
         }
 
         $this->loaded = $this->tokens();
-        $stack = $undone ?? [...$this->undoStack(), ['parts' => $before, 'positions' => array_intersect_key($positions, array_flip($edits->affected()))]];
-        $this->rememberUndo(array_slice($stack, -self::UNDO_STEPS));
 
         return $this->answer(true, $message);
     }
@@ -654,7 +430,7 @@ class ContractBlueprint extends Page
      */
     private function answer(bool $ok, string $message): array
     {
-        // The canvas holds the answer; the page itself needs no new render.
+        // The page holds the answer; it needs no new render.
         $this->skipRender();
 
         return ['ok' => $ok, 'message' => $message, 'board' => $this->board()];
@@ -690,27 +466,6 @@ class ContractBlueprint extends Page
         $parts = app(ContractParts::class);
 
         return array_combine(ContractPartName::values(), array_map(fn (ContractPartName $name): string => $parts->token($name), ContractPartName::cases()));
-    }
-
-    /**
-     * @return list<array{parts: array<string, list<array<string, mixed>>>, positions: array<string, array{x: int, y: int}>}>
-     */
-    private function undoStack(): array
-    {
-        return (array) session()->get($this->undoKey(), []);
-    }
-
-    /**
-     * @param  list<array<string, mixed>>  $stack
-     */
-    private function rememberUndo(array $stack): void
-    {
-        session()->put($this->undoKey(), $stack);
-    }
-
-    private function undoKey(): string
-    {
-        return 'blueprint.undo.'.$this->contractId.'.'.($this->staff()->getKey());
     }
 
     private function requireUpdate(): void

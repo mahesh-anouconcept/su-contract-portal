@@ -3,6 +3,7 @@
 namespace App\ContractEngine\Blocks;
 
 use App\ContractEngine\Components\ComponentCatalogue;
+use App\ContractEngine\Components\FieldSettings;
 use App\ContractEngine\ContractRulesRefused;
 use App\Enums\CheckoutFieldType;
 use App\Enums\ContractPartName;
@@ -15,7 +16,9 @@ use Illuminate\Validation\Rule;
  * registry always holds it, so save, publish and rollback can read it, but the old builder's
  * picker does not offer it (BlockRegistry::pickerFor).
  *
- * A field is text, a pick list, a number (with `unit: cents` for money), a date or a yes or no. Its
+ * A field is one of FieldSettings::TYPES: text, long text, a number (with `unit: cents` for money), a date, a pick list, a yes or no,
+ * an email, a phone, a file upload, a colour, a relation or a component. Its type's settings are `settings`, `unique` and `private`
+ * (App\ContractEngine\Components\FieldSettings). Only the five types checkout can ask reach it (ContractSnapshot::customFields). Its
  * answers to the plain questions are `from` (a pick list takes its choices from another field) and
  * `vary_by` (a number, money or yes or no differs for each choice of a pick list). Both are stored
  * as `{block, field}` keys; App\ContractEngine\BlueprintConnections checks them across the whole
@@ -91,7 +94,7 @@ final class BlueprintBlock extends Block
             'fields' => ['present', 'array', 'max:'.BlockRegistry::MAX_FIELDS_PER_PART],
             'fields.*.key' => ['nullable', 'string'],
             'fields.*.label' => self::text(),
-            'fields.*.type' => ['required', Rule::in(array_keys(CheckoutFieldType::options()))],
+            'fields.*.type' => ['required', Rule::in(FieldSettings::TYPES)],
             'fields.*.required' => ['nullable', 'boolean'],
             'fields.*.filled_by' => ['required', Rule::in(array_keys(FieldFilledBy::options()))],
             'fields.*.shows_on' => ['nullable', 'array', 'max:'.count(FieldShowsOn::cases())],
@@ -108,6 +111,7 @@ final class BlueprintBlock extends Block
             'fields.*.vary_by.block' => ['nullable', 'required_with:fields.*.vary_by.field', 'string', 'regex:'.self::KEY_PATTERN],
             'fields.*.vary_by.field' => ['nullable', 'required_with:fields.*.vary_by.block', 'string', 'regex:'.self::KEY_PATTERN],
             'fields.*.vary_by.set_in' => ['nullable', 'prohibits:fields.*.vary_by.block,fields.*.vary_by.field', Rule::in([ComponentCatalogue::SET_IN])],
+            ...FieldSettings::rules(),
         ];
     }
 
@@ -157,7 +161,7 @@ final class BlueprintBlock extends Block
                     : ['block' => $field['vary_by']['block'] ?? null, 'field' => $field['vary_by']['field'] ?? null];
             }
 
-            $fields[] = $tidy;
+            $fields[] = [...$tidy, ...FieldSettings::tidy($type, $field)];
         }
 
         $tidy = ['name' => $data['name'], 'icon' => $data['icon'], 'fields' => $fields];
@@ -186,6 +190,7 @@ final class BlueprintBlock extends Block
             $type = $field['type'];
             $from = $field['from'] ?? null;
             $vary = $field['vary_by'] ?? null;
+            FieldSettings::check($field);
 
             if ($from !== null && $type !== CheckoutFieldType::Choice->value) {
                 throw new ContractRulesRefused("“{$field['label']}” can take its choices from another field only when it is a pick list.");

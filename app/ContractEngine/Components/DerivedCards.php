@@ -24,8 +24,6 @@ final class DerivedCards
 {
     private const DIMENSIONS = ['department', 'employment_type', 'job_role', 'account_id'];
 
-    public function __construct(private readonly CanvasLayout $layout) {}
-
     /**
      * @param  array<string, Blocks>  $parts  part name => the part's blocks as stored
      * @param  int  $firstRef  the first `tmp:<n>` number to use, when the caller has used some for its own cards
@@ -77,13 +75,12 @@ final class DerivedCards
             $derived['allowance']['card'] = $this->withAllowanceAnswer($derived['allowance']['card'], $derived, $present);
         }
 
-        $slots = CanvasLayout::freeSlots($this->layout->read(), count($derived));
         $blocks = [];
         $layout = [];
 
         foreach (array_values($derived) as $at => $entry) {
             $blocks[$entry['part']][] = $entry['card'];
-            $layout[$entry['card']['ref']] = $slots[$at];
+            $layout[$entry['card']['ref']] = ['x' => 0, 'y' => CanvasLayout::defaultOrder(ComponentCatalogue::stageRank(ComponentCatalogue::stageOf($entry['card']['data']['component'])), $at)];
         }
 
         return ['blocks' => $blocks, 'layout' => $layout];

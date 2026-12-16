@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\ContractEngine\Components\ComponentCatalogue;
 use App\Models\Concerns\AuditedWrites;
 use Database\Factories\LibraryBlockFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Support\Carbon;
 use LogicException;
 use OwenIt\Auditing\Auditable;
@@ -19,6 +22,7 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  *
  * @property int $id
  * @property string $name
+ * @property string $slug
  * @property string $icon
  * @property string|null $component
  * @property Carbon|null $retired_at
@@ -32,7 +36,30 @@ class LibraryBlock extends Model implements AuditableContract
     use HasFactory;
 
     /** @var list<string> */
-    protected $fillable = ['name', 'icon', 'component', 'retired_at'];
+    protected $fillable = ['name', 'slug', 'icon', 'component', 'retired_at'];
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $block): void {
+            if (($block->slug ?? '') === '') {
+                $block->slug = self::freeSlug($block->name);
+            }
+        });
+    }
+
+    /** A readable address for a name that no other library component and no ready-made component uses. */
+    public static function freeSlug(string $name): string
+    {
+        $base = Str::limit(Str::slug($name) ?: 'component', 70, '');
+        $taken = array_map(fn (string $key): string => str_replace('_', '-', $key), array_keys(ComponentCatalogue::all()));
+        $slug = $base;
+
+        for ($n = 2; in_array($slug, $taken, true) || DB::table('library_blocks')->where('slug', $slug)->exists(); $n++) {
+            $slug = $base.'-'.$n;
+        }
+
+        return $slug;
+    }
 
     /** @return array<string, string> */
     protected function casts(): array

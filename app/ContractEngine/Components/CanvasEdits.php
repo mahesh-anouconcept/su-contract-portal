@@ -13,7 +13,7 @@ use App\Enums\ContractPartName;
  * - A new card or field carries a `tmp:<n>` reference and no key (CanvasRefs). Derived cards (DerivedCards) already carry one.
  * - The browser names cards and fields by id only (a key, or a reference). An id the contract does not hold is refused.
  * - The browser never sets `component`, `engine` or `own`: ComponentCatalogue::seal does, from what is stored.
- * - Undo is a restore of the parts as they were (putBack()): what has gone from the contract comes back under a new reference.
+ * - A card's place is its order in the list (CanvasLayout): a new component goes to the end, and reorder() renumbers them all.
  *
  * @phpstan-import-type Blocks from ComponentCatalogue
  */
@@ -28,16 +28,14 @@ final class CanvasEdits
     /** @var array<string, array{x: int, y: int}> */
     private array $layout = [];
 
-    /** @var list<string> the cards whose position an Undo has to bring back */
-    private array $affected = [];
-
     /**
      * @param  array<string, Blocks>  $parts  part name => blocks, derived cards already added
      * @param  array<string, array{x: int, y: int}>  $positions  where the cards sit now (derived references included)
      * @param  int  $next  the next free `tmp:<n>` number
      * @param  array<string, string>  $alias  reference => key, for the derived cards that were stored just before this change
+     * @param  array<string, string>  $libraryNames  the library's component names, lower case => as written: what a relation or component field may point at
      */
-    public function __construct(private array $parts, private readonly array $positions, private int $next, private readonly array $alias = []) {}
+    public function __construct(private array $parts, private readonly array $positions, private int $next, private readonly array $alias = [], private readonly array $libraryNames = []) {}
 
     /** @return array<string, Blocks> */
     public function parts(): array
@@ -57,18 +55,15 @@ final class CanvasEdits
         return $this->layout;
     }
 
-    /** @return list<string> */
-    public function affected(): array
-    {
-        return $this->affected;
-    }
-
     /**
-     * Puts a ready-made card on the canvas, with its engine block when the part has none (and a valid default exists).
+     * Puts a ready-made card at the end of the contract, with its engine block when the part has none (and a valid default exists), and the
+     * fields people added to it in the library (`$extra`, ComponentLibrary::extras()).
+     *
+     * @param  list<array<string, mixed>>  $extra
      *
      * @throws ContractRulesRefused
      */
-    public function addComponent(string $component, ?int $x, ?int $y): string
+    public function addComponent(string $component, array $extra = []): string
     {
         $definition = ComponentCatalogue::find($component);
 
@@ -105,32 +100,91 @@ final class CanvasEdits
             $this->parts[$part][] = $engine;
         }
 
+        foreach ($extra as $field) {
+            $card['data']['fields'][] = [...$field, 'ref' => $this->ref()];
+        }
+
+        $this->append($card['ref']);
         $this->parts[$part][] = $card;
         $this->touched[] = $part;
-        $this->place($card['ref'], $x, $y);
 
         return $definition['label'];
     }
 
     /**
-     * "+ New component": a card for this contract only, with no fields yet.
+     * Adds a copy of a library component (BlockLibrary::entry()) to the end of the contract. A second copy of one library component is refused.
+     *
+     * @param  array{type: string, key: null, data: array<string, mixed>}  $entry
      *
      * @throws ContractRulesRefused
      */
-    public function addCard(string $name, ?int $x, ?int $y): string
+    public function addEntry(array $entry): string
     {
-        $name = trim($name);
+        $name = (string) $entry['data']['name'];
+        $from = $entry['data']['source']['library_block_id'] ?? null;
 
-        if ($name === '') {
-            throw new ContractRulesRefused('Give the component a name.');
+        foreach ($this->cards() as $card) {
+            if ($from !== null && ($card['data']['source']['library_block_id'] ?? null) === $from) {
+                throw new ContractRulesRefused("“{$name}” is already on this contract.");
+            }
         }
 
-        $ref = $this->ref();
-        $this->parts[self::CUSTOM_PART->value][] = ['type' => BlueprintBlock::TYPE, 'key' => null, 'ref' => $ref, 'data' => ['name' => $name, 'icon' => 'tag', 'fields' => []]];
+        $entry['ref'] = $this->ref();
+
+        foreach ($entry['data']['fields'] as $row => $field) {
+            $entry['data']['fields'][$row]['ref'] = $this->ref();
+        }
+
+        $this->append($entry['ref']);
+        $this->parts[self::CUSTOM_PART->value][] = $entry;
         $this->touched[] = self::CUSTOM_PART->value;
-        $this->place($ref, $x, $y);
 
         return $name;
+    }
+
+    /**
+     * Renames a component that belongs to this contract's library copy. A ready-made component keeps its name.
+     *
+     * @throws ContractRulesRefused
+     */
+    public function renameCard(string $cardId, string $name): string
+    {
+        [$part, $at] = $this->locateCard($cardId);
+        $name = trim($name);
+
+        if ($this->parts[$part][$at]['data']['component'] ?? null) {
+            throw new ContractRulesRefused('A ready-made component keeps its name.');
+        }
+
+        if ($name === '' || mb_strlen($name) > 60) {
+            throw new ContractRulesRefused('Give the component a name of up to 60 characters.');
+        }
+
+        $this->parts[$part][$at]['data']['name'] = $name;
+        $this->touched[] = $part;
+
+        return $name;
+    }
+
+    /**
+     * Puts the fields of a component in a new order. Every field must be named once.
+     *
+     * @param  list<string>  $ids
+     *
+     * @throws ContractRulesRefused
+     */
+    public function reorderFields(string $cardId, array $ids): void
+    {
+        [$part, $at] = $this->locateCard($cardId);
+        $fields = $this->parts[$part][$at]['data']['fields'];
+        $rows = array_map(fn (string $id): int => $this->locateField($this->parts[$part][$at], $id), $ids);
+
+        if (count($rows) !== count($fields) || count(array_unique($rows)) !== count($fields)) {
+            throw new ContractRulesRefused('That order isn’t this component’s fields. Reload and try again.');
+        }
+
+        $this->parts[$part][$at]['data']['fields'] = array_map(fn (int $row): array => $fields[$row], $rows);
+        $this->touched[] = $part;
     }
 
     /**
@@ -163,6 +217,10 @@ final class CanvasEdits
 
         $type = CanvasBoard::typeOf($field);
         $mode = (string) ($input['mode'] ?? 'keep');
+
+        if (! $builtIn) {
+            $field = $this->withTarget(FieldSettings::apply($field, $input), $type);
+        }
 
         if ($type === 'choice') {
             $field = $this->withChoices($field, $mode, $input, $cardId, $builtIn);
@@ -224,112 +282,39 @@ final class CanvasEdits
         }
 
         $this->touched[] = $part;
-        $this->affected[] = $block['key'] ?? $cardId;
 
         return (string) $block['data']['name'];
     }
 
     /**
+     * Puts the components in a new order. Every component of the contract must be named once.
+     *
+     * @param  list<string>  $ids
+     *
      * @throws ContractRulesRefused
      */
-    public function moveCard(string $cardId, int $x, int $y): void
+    public function reorder(array $ids): void
     {
-        $this->locateCard($cardId);
-        $cardId = $this->alias[$cardId] ?? $cardId;
-        $this->layout[$cardId] = ['x' => $this->clamp($x), 'y' => $this->clamp($y)];
-        $this->affected[] = $cardId;
-    }
+        $ids = array_map(fn (string $id): string => $this->alias[$id] ?? $id, $ids);
+        $held = array_map(fn (array $card): string => CanvasBoard::idOf($card), $this->cards());
+        sort($held);
+        $given = $ids;
+        sort($given);
 
-    /**
-     * Puts the parts back as a snapshot held them. A card or block that has gone since gets a new key (a reference); a field in a
-     * card that is still there is brought back too. Answers that named something that came back are pointed at its new reference.
-     *
-     * @param  array<string, Blocks>  $snapshot  the parts as they were before the change being undone
-     * @param  array<string, array{x: int, y: int}>  $positions  card key => where it sat before the change
-     */
-    public function putBack(array $snapshot, array $positions): void
-    {
-        $held = [];
-
-        foreach ($this->parts as $blocks) {
-            foreach ($blocks as $block) {
-                $held[$block['key'] ?? ''] = array_column($block['data']['fields'] ?? [], null, 'key');
-            }
+        if ($held !== $given) {
+            throw new ContractRulesRefused('That order isn’t this contract’s components. Reload and try again.');
         }
 
-        $map = [];
-
-        foreach ($snapshot as $part => $blocks) {
-            foreach ($blocks as $index => $block) {
-                $isCard = $block['type'] === BlueprintBlock::TYPE;
-                $back = ! isset($held[$block['key']]);
-
-                if ($back) {
-                    $old = $block['key'];
-                    $snapshot[$part][$index]['key'] = null;
-
-                    if ($isCard) {
-                        $snapshot[$part][$index]['ref'] = $map[$old] = $this->ref();
-                    }
-                }
-
-                foreach ($isCard ? $block['data']['fields'] : [] as $row => $field) {
-                    if ($back || ! isset($held[$block['key']][$field['key']])) {
-                        $snapshot[$part][$index]['data']['fields'][$row]['key'] = null;
-                        $snapshot[$part][$index]['data']['fields'][$row]['ref'] = $map[$field['key']] = $this->ref();
-                    }
-                }
-            }
-        }
-
-        foreach ($snapshot as $part => $blocks) {
-            foreach ($blocks as $index => $block) {
-                foreach ($block['type'] === BlueprintBlock::TYPE ? $block['data']['fields'] : [] as $row => $field) {
-                    foreach (['from', 'vary_by'] as $answer) {
-                        foreach (['block', 'field'] as $side) {
-                            $value = $field[$answer][$side] ?? null;
-
-                            if (is_string($value) && isset($map[$value])) {
-                                $snapshot[$part][$index]['data']['fields'][$row][$answer][$side] = $map[$value];
-                            }
-                        }
-                    }
-                }
-            }
-
-            $this->parts[$part] = $snapshot[$part];
-            $this->touched[] = $part;
-        }
-
-        $kept = array_flip(array_filter(array_column($this->cards(), 'key')));
-
-        foreach ($positions as $key => $position) {
-            if (isset($map[$key])) {
-                $this->layout[$map[$key]] = $position;
-            } elseif (isset($kept[$key])) {
-                $this->layout[$key] = $position;
-            }
+        foreach ($ids as $order => $id) {
+            $this->layout[$id] = ['x' => 0, 'y' => $order];
         }
     }
 
-    /**
-     * The next free place for a card the person added without a position (a keyboard add).
-     *
-     * @return array{x: int, y: int}
-     */
-    public function freeSlot(): array
+    /** A new component goes to the end: one past the highest order on the list. */
+    private function append(string $ref): void
     {
-        return CanvasLayout::freeSlots([...$this->positions, ...$this->layout], 1)[0];
-    }
-
-    private function place(string $ref, ?int $x, ?int $y): void
-    {
-        $this->layout[$ref] = $x === null || $y === null ? $this->freeSlot() : ['x' => $this->clamp($x), 'y' => $this->clamp($y)];
-    }
-
-    private function clamp(int $value): int
-    {
-        return max(0, min(CanvasLayout::MAX_COORDINATE, $value));
+        $orders = CanvasBoard::orders($this->parts, [...$this->positions, ...$this->layout]);
+        $this->layout[$ref] = ['x' => 0, 'y' => CanvasLayout::nextOrder(array_map(fn (int $order): array => ['x' => 0, 'y' => $order], $orders))];
     }
 
     private function ref(): string
@@ -415,6 +400,31 @@ final class CanvasEdits
         }
 
         return ['block' => $card, 'field' => $field];
+    }
+
+    /**
+     * A relation or component field points at a component of the library, by its name.
+     *
+     * @param  array<string, mixed>  $field
+     * @return array<string, mixed>
+     *
+     * @throws ContractRulesRefused
+     */
+    private function withTarget(array $field, string $type): array
+    {
+        if (! in_array($type, ['relation', 'component'], true)) {
+            return $field;
+        }
+
+        $target = mb_strtolower(trim((string) ($field['settings']['target'] ?? '')));
+
+        if ($target === '' || ! isset($this->libraryNames[$target])) {
+            throw new ContractRulesRefused('Pick a component of the library.');
+        }
+
+        $field['settings']['target'] = $this->libraryNames[$target];
+
+        return $field;
     }
 
     /**

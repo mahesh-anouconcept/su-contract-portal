@@ -4,6 +4,7 @@ namespace App\ContractEngine;
 
 use App\ContractEngine\Blocks\BlueprintBlock;
 use App\ContractEngine\Components\ComponentCatalogue;
+use App\ContractEngine\Components\FieldSettings;
 use App\Enums\CheckoutFieldType;
 use App\Enums\DeliveryDestination;
 use App\Enums\FieldFilledBy;
@@ -114,7 +115,8 @@ final class ContractSnapshot
     /**
      * Every custom field in the contract, in part and block order. A blueprint card's fields come out in the same shape
      * (no `unit`, no answers), which is how they reach checkout. Built-in fields (`engine`) never do: the engine reads
-     * them from its own block. A pick list that takes its choices from another field gets them from that field when they
+     * them from its own block. Neither do the types checkout cannot ask yet (long text, email, phone, file, colour, relation, component),
+     * a staff-only field, or a pick list that takes more than one choice: they wait for the Fill step (BP3). A pick list that takes its choices from another field gets them from that field when they
      * are typed or held by an engine block, and is left out while it has none (it cannot be answered before Fill, BP3).
      *
      * @param  array<string, mixed>  $snapshot
@@ -131,7 +133,7 @@ final class ContractSnapshot
                     array_push($fields, ...$block['data']['fields']);
                 } elseif ($block['type'] === BlueprintBlock::TYPE) {
                     foreach ($block['data']['fields'] as $field) {
-                        if (($field['engine'] ?? null) !== null) {
+                        if (($field['engine'] ?? null) !== null || ! FieldSettings::askedAtCheckout($field)) {
                             continue;
                         }
 
@@ -325,7 +327,7 @@ final class ContractSnapshot
         $label = self::label($field['label'] ?? null, 'Give every field a label of up to '.self::MAX_LABEL_LENGTH.' characters.');
         $type = (string) ($field['type'] ?? '');
 
-        if (array_diff(array_keys($field), ['key', 'label', 'type', 'required', 'filled_by', 'shows_on', 'choices', 'unit', 'engine', 'own', 'from', 'vary_by']) !== []) {
+        if (array_diff(array_keys($field), ['key', 'label', 'type', 'required', 'filled_by', 'shows_on', 'choices', 'unit', 'engine', 'own', 'from', 'vary_by', 'settings', 'unique', 'private']) !== []) {
             throw new ContractRulesRefused("The field “{$label}” has a setting the portal doesn’t know.");
         }
 
@@ -344,7 +346,20 @@ final class ContractSnapshot
         }
 
         // A built-in pick list, or one that takes its choices from another field, holds none of its own.
-        $tidy = self::field($field, $keys, $engine !== null || $from !== null);
+        $tidy = self::field($field, $keys, $engine !== null || $from !== null, blueprint: true);
+        $extra = FieldSettings::tidy($type, $field);
+
+        try {
+            FieldSettings::check($field);
+        } catch (ContractRulesRefused) {
+            throw new ContractRulesRefused("The field “{$label}” has a setting its type can’t have.");
+        }
+
+        if (($field['settings'] ?? null) !== ($extra['settings'] ?? null)) {
+            throw new ContractRulesRefused("The field “{$label}” has a setting the portal doesn’t know.");
+        }
+
+        $tidy = [...$tidy, ...$extra];
 
         if (($field['unit'] ?? null) !== null) {
             if ($field['unit'] !== BlueprintBlock::MONEY_UNIT || $type !== CheckoutFieldType::Number->value) {
@@ -452,14 +467,16 @@ final class ContractSnapshot
      * @param  bool  $choicesElsewhere  a pick list whose choices an engine block or another field holds
      * @return Field
      */
-    private static function field(mixed $field, array &$keys, bool $choicesElsewhere = false): array
+    private static function field(mixed $field, array &$keys, bool $choicesElsewhere = false, bool $blueprint = false): array
     {
         if (! is_array($field)) {
             throw new ContractRulesRefused('A field in this contract is not set up correctly.');
         }
 
         $label = self::label($field['label'] ?? null, 'Give every field a label of up to '.self::MAX_LABEL_LENGTH.' characters.');
-        $type = CheckoutFieldType::tryFrom((string) ($field['type'] ?? ''));
+        $type = $blueprint
+            ? (in_array($field['type'] ?? null, FieldSettings::TYPES, true) ? (string) $field['type'] : null)
+            : CheckoutFieldType::tryFrom((string) ($field['type'] ?? ''))?->value;
         $filledBy = FieldFilledBy::tryFrom((string) ($field['filled_by'] ?? ''));
         $showsOn = array_map(fn (mixed $place): ?FieldShowsOn => is_string($place) ? FieldShowsOn::tryFrom($place) : null, self::list($field['shows_on'] ?? []));
 
@@ -469,7 +486,7 @@ final class ContractSnapshot
 
         $choices = [];
 
-        if ($type === CheckoutFieldType::Choice) {
+        if ($type === CheckoutFieldType::Choice->value) {
             $choices = array_map(fn (mixed $choice): string => self::label($choice, "Each choice in “{$label}” needs a label of up to ".self::MAX_LABEL_LENGTH.' characters.'), self::list($field['choices'] ?? []));
 
             if (($choices === [] && ! $choicesElsewhere) || count($choices) > self::MAX_CHOICES || count(array_unique($choices)) !== count($choices)) {
@@ -480,7 +497,7 @@ final class ContractSnapshot
         return [
             'key' => self::key($field['key'] ?? null, $keys),
             'label' => $label,
-            'type' => $type->value,
+            'type' => $type,
             'filled_by' => $filledBy->value,
             'shows_on' => array_values(array_unique(array_map(fn (FieldShowsOn $place): string => $place->value, $showsOn))),
             'required' => filter_var($field['required'] ?? false, FILTER_VALIDATE_BOOLEAN),

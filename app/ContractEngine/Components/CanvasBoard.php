@@ -6,30 +6,41 @@ use App\ContractEngine\Blocks\BlueprintBlock;
 use App\ContractEngine\CanvasLayout;
 
 /**
- * What the canvas shows: one plain array for the screen, worked out from the stored parts, the cards derived for a contract saved
- * before BP2 (DerivedCards), and where the cards sit. Nothing here writes. A card or field is named by its key, or by its `tmp:<n>`
- * reference while it is only derived. Labels and choices are data; the screen shows them as text only.
+ * What the Contract builder page shows: one plain array for the screen, worked out from the stored parts, the cards derived for a
+ * contract saved before BP2 (DerivedCards), and the order of the components. Nothing here writes. A card or field is named by its key,
+ * or by its `tmp:<n>` reference while it is only derived. Labels and choices are data; the screen shows them as text only.
  *
  * @phpstan-import-type Blocks from ComponentCatalogue
  */
 final class CanvasBoard
 {
-    /** The six field types people see, in the order of the palette: key, name, swatch text, swatch colour. */
+    /**
+     * The field types of the type grid, in the owner-approved mock's order: key, name, what it holds, colour.
+     * The page shows each with its heroicon (resources/views/filament/staff/builder/type-icon.blade.php).
+     */
     public const TYPES = [
-        ['text', 'Text', 'Ab', '#4f46e5'],
-        ['choice', 'Pick list', '☰', '#0891b2'],
-        ['number', 'Number', '123', '#d97706'],
-        ['money', 'Money', '$', '#16a34a'],
-        ['date', 'Date', '📅', '#db2777'],
-        ['yes_no', 'Yes or no', '✓', '#7c3aed'],
+        ['text', 'Text', 'A short line of text', '#328048'],
+        ['long_text', 'Long text', 'Several lines of text', '#328048'],
+        ['phone', 'Phone', 'An Australian phone number', '#d02b20'],
+        ['file', 'File upload', 'Documents or images, with allowed types and size', '#9736e8'],
+        ['colour', 'Colour', 'A colour', '#d9822f'],
+        ['choice', 'Pick list', 'Choices: pick one or several', '#7b79ff'],
+        ['number', 'Number', 'Whole or decimal numbers', '#d02b20'],
+        ['money', 'Money', 'A dollar amount', '#328048'],
+        ['date', 'Date', 'A date', '#d9822f'],
+        ['yes_no', 'Yes or no', 'A tick box', '#328048'],
+        ['email', 'Email', 'An email address', '#d02b20'],
+        ['relation', 'Relation', 'Links to another component', '#4945ff'],
+        ['component', 'Component', 'A group of fields you can reuse', '#666687'],
     ];
 
     /**
      * @param  array<string, Blocks>  $parts  part name => the part's blocks, derived cards already added
-     * @param  array<string, array{x: int, y: int}>  $positions  card id => position (stored keys and derived references)
+     * @param  array<string, array{x: int, y: int}>  $positions  card id => order (`y`), for stored keys and derived references
+     * @param  list<array<string, mixed>>  $library  what the "Add a component" grid may offer (ComponentLibrary::all())
      * @return array<string, mixed>
      */
-    public static function build(array $parts, array $positions, bool $canEdit, bool $canUndo): array
+    public static function build(array $parts, array $positions, bool $canEdit, array $library = []): array
     {
         $cards = [];
 
@@ -41,22 +52,47 @@ final class CanvasBoard
             }
         }
 
-        $slots = CanvasLayout::freeSlots($positions, count($cards));
+        $orders = self::orders($parts, $positions);
         $out = [];
 
-        foreach ($cards as $card) {
-            $id = self::idOf($card['block']);
-            $position = $positions[$id] ?? array_shift($slots);
-            $out[] = self::card($card['block'], $card['siblings'], $position, $card['part']);
+        foreach ($cards as $at => $card) {
+            $out[] = ['order' => $orders[self::idOf($card['block'])], 'at' => $at, 'card' => self::card($card['block'], $card['siblings'], $card['part'])];
         }
 
+        usort($out, fn (array $a, array $b): int => [$a['order'], $a['at']] <=> [$b['order'], $b['at']]);
+
         return [
-            'cards' => $out,
-            'palette' => self::palette($cards),
-            'types' => array_map(fn (array $type): array => ['key' => $type[0], 'name' => $type[1], 'icon' => $type[2], 'color' => $type[3]], self::TYPES),
+            'cards' => array_column($out, 'card'),
+            'library' => self::library($cards, $library),
+            'types' => array_map(fn (array $type): array => ['key' => $type[0], 'name' => $type[1], 'about' => $type[2], 'color' => $type[3]], self::TYPES),
             'canEdit' => $canEdit,
-            'canUndo' => $canUndo,
         ];
+    }
+
+    /**
+     * The order of every card of a contract: the stored one, or (for a card nothing is stored for) its place by stage.
+     *
+     * @param  array<string, Blocks>  $parts
+     * @param  array<string, array{x: int, y: int}>  $positions
+     * @return array<string, int> card id => order
+     */
+    public static function orders(array $parts, array $positions): array
+    {
+        $orders = [];
+        $at = 0;
+
+        foreach ($parts as $blocks) {
+            foreach ($blocks as $block) {
+                if ($block['type'] === BlueprintBlock::TYPE) {
+                    $id = self::idOf($block);
+                    $stage = ComponentCatalogue::stageOf($block['data']['component'] ?? null);
+                    $orders[$id] = $positions[$id]['y'] ?? CanvasLayout::defaultOrder(ComponentCatalogue::stageRank($stage), $at);
+                    $at++;
+                }
+            }
+        }
+
+        return $orders;
     }
 
     /**
@@ -82,10 +118,9 @@ final class CanvasBoard
     /**
      * @param  array<string, mixed>  $block
      * @param  Blocks  $siblings
-     * @param  array{x: int, y: int}  $position
      * @return array<string, mixed>
      */
-    private static function card(array $block, array $siblings, array $position, string $part): array
+    private static function card(array $block, array $siblings, string $part): array
     {
         $component = $block['data']['component'] ?? null;
         $definition = ComponentCatalogue::find($component);
@@ -124,39 +159,46 @@ final class CanvasBoard
                 'from' => isset($field['from']) ? ['card' => $field['from']['block'], 'field' => $field['from']['field']] : null,
                 'vary' => is_array($vary) && isset($vary['block']) ? ['card' => $vary['block'], 'field' => $vary['field']] : null,
                 'varySetIn' => is_array($vary) && isset($vary['set_in']),
+                'required' => ($field['required'] ?? false) === true,
+                'unique' => ($field['unique'] ?? false) === true,
+                'private' => ($field['private'] ?? false) === true,
+                'settings' => (object) ($field['settings'] ?? []),
             ];
         }
+
+        $source = $block['data']['source']['library_block_id'] ?? null;
 
         return [
             'id' => self::idOf($block),
             'name' => (string) $block['data']['name'],
+            'stage' => $definition !== null ? ComponentCatalogue::STAGES[$definition['stage']] : ($source !== null ? ComponentCatalogue::STAGES[ComponentCatalogue::SHARED] : 'This contract only'),
             'part' => $part,
             'component' => $component,
+            'source' => $source,
             'derived' => ($block['key'] ?? null) === null,
             'locked' => $definition !== null && $definition['required'],
-            'settings' => $definition !== null && $definition['block'] !== null,
-            'changed' => array_filter($fields, fn (array $field): bool => $field['own']) !== [],
-            'x' => $position['x'],
-            'y' => $position['y'],
+            'renamable' => $component === null,
             'fields' => $fields,
         ];
     }
 
     /**
+     * The grid of "Add a component": every library component, with whether this contract already has it.
+     *
      * @param  list<array{part: string, block: array<string, mixed>, siblings: Blocks}>  $cards
+     * @param  list<array<string, mixed>>  $library
      * @return list<array<string, mixed>>
      */
-    private static function palette(array $cards): array
+    private static function library(array $cards, array $library): array
     {
-        $placed = [];
-
-        foreach ($cards as $card) {
-            $placed[(string) ($card['block']['data']['component'] ?? '')] = true;
-        }
-
+        $ready = [];
+        $shared = [];
         $hasBlock = [];
 
         foreach ($cards as $card) {
+            $ready[(string) ($card['block']['data']['component'] ?? '')] = true;
+            $shared[(int) ($card['block']['data']['source']['library_block_id'] ?? 0)] = true;
+
             foreach ($card['siblings'] as $sibling) {
                 $hasBlock[$sibling['type']] = true;
             }
@@ -164,17 +206,15 @@ final class CanvasBoard
 
         $items = [];
 
-        foreach (ComponentCatalogue::all() as $key => $component) {
-            $fields = count(array_filter($component['fields'], fn (array $field): bool => ($field['reserved'] ?? false) !== true)) + count($component['starter'] ?? []);
-            $needsSetup = $component['placeable'] && $component['defaults'] === null && $component['block'] !== null && ! isset($hasBlock[$component['block']]);
+        foreach ($library as $entry) {
+            $definition = ComponentCatalogue::find($entry['key']);
+            $needsSetup = $entry['kind'] === 'ready' && $definition !== null && $definition['placeable'] && $definition['defaults'] === null && $definition['block'] !== null && ! isset($hasBlock[$definition['block']]);
+            $used = $entry['kind'] === 'ready' ? isset($ready[$entry['key']]) : isset($shared[(int) $entry['id']]);
 
             $items[] = [
-                'key' => $key,
-                'label' => $component['label'],
-                'count' => $fields,
-                'placed' => isset($placed[$key]),
-                'disabled' => ! $component['placeable'] || $needsSetup,
-                'hint' => ! $component['placeable'] ? 'Coming later' : ($needsSetup ? 'Needs set-up first' : ''),
+                'ref' => $entry['ref'], 'name' => $entry['name'], 'stage' => $entry['stageName'], 'count' => $entry['count'], 'used' => $used,
+                'disabled' => ! $entry['placeable'] || $needsSetup,
+                'hint' => ! $entry['placeable'] ? 'Coming later' : ($needsSetup ? 'Needs set-up first' : ''),
             ];
         }
 

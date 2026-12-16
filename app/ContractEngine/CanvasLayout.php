@@ -11,7 +11,8 @@ use Illuminate\Support\Facades\DB;
 use Lunar\Admin\Models\Staff;
 
 /**
- * Where the cards sit on the current contract's canvas.
+ * The order of the components on the current contract's page (BP2b: the Strapi-style Contract builder). A component's order is the `y` of its
+ * stored position (`x` is always 0); the page lists them by `y`. It is still one audited row per contract, kept apart from the parts.
  * - A write names only the cards that moved, and merges them into the stored row under a row lock,
  *   so two editors who move different cards never overwrite each other.
  * - A write that names a card the contract does not hold is refused. A read drops stored positions
@@ -112,25 +113,21 @@ final class CanvasLayout
     }
 
     /**
-     * The next free places on the grid, for cards that have no position yet (Guided, derived cards, a keyboard add).
+     * The order a card gets when it goes to the end of the list: one past the highest order held.
      *
      * @param  array<string, array{x: int, y: int}>  $taken
-     * @return list<array{x: int, y: int}>
      */
-    public static function freeSlots(array $taken, int $count): array
+    public static function nextOrder(array $taken): int
     {
-        $used = array_map(fn (array $position): string => $position['x'].','.$position['y'], $taken);
-        $slots = [];
+        return min(self::MAX_COORDINATE, $taken === [] ? 0 : max(array_column($taken, 'y')) + 1);
+    }
 
-        for ($at = 0; count($slots) < $count && $at < self::MAX_CARDS; $at++) {
-            $slot = ['x' => 40 + ($at % 3) * 320, 'y' => 40 + intdiv($at, 3) * 300];
-
-            if (! in_array($slot['x'].','.$slot['y'], $used, true)) {
-                $slots[] = $slot;
-            }
-        }
-
-        return $slots;
+    /**
+     * Where a component sits when nothing is stored for it yet: after every stored one, by stage, then in the order given.
+     */
+    public static function defaultOrder(int $stageRank, int $index): int
+    {
+        return 1000 + $stageRank * 100 + $index;
     }
 
     /**

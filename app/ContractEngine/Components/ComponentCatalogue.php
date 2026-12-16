@@ -2,6 +2,7 @@
 
 namespace App\ContractEngine\Components;
 
+use App\Auth\ClientPermissions;
 use App\ContractEngine\Blocks\ApprovalBlock;
 use App\ContractEngine\Blocks\BlueprintBlock;
 use App\ContractEngine\Blocks\InvoiceScheduleBlock;
@@ -20,7 +21,7 @@ use App\Enums\DeliveryDestination;
  * field's `engine` are set here and never taken from the browser (seal()).
  *
  * @phpstan-type EngineField array{key: string, label: string, type: string, unit?: string, choices?: list<string>, sync?: string, list?: bool, reserved?: bool, varies_by?: list<string>}
- * @phpstan-type Component array{label: string, icon: string, part: ContractPartName, block: string|null, required: bool, placeable: bool, filled_by: string, shows_on: list<string>, fields: list<EngineField>, starter?: list<array{label: string, type: string}>, defaults: array<string, mixed>|null}
+ * @phpstan-type Component array{label: string, stage: string, icon: string, part: ContractPartName, block: string|null, required: bool, placeable: bool, filled_by: string, shows_on: list<string>, fields: list<EngineField>, starter?: list<array{label: string, type: string}>, defaults: array<string, mixed>|null}
  * @phpstan-type Blocks list<array{type: string, key: string|null, data: array<string, mixed>}>
  */
 final class ComponentCatalogue
@@ -36,8 +37,31 @@ final class ComponentCatalogue
         'sites.site_name' => 'account_id',
     ];
 
+    /** The stages a contract is read in, in order: key => name. The library groups its components by them; "Shared" is every component a person made. */
+    public const STAGES = [
+        'client' => 'Client and contract', 'admin' => 'Admin account', 'people' => 'People', 'products' => 'Products and prices',
+        'ordering' => 'Ordering rules', 'payment' => 'Payment', 'delivery' => 'Delivery', 'returns' => 'Returns', 'invoicing' => 'Invoicing',
+        self::SHARED => 'Shared',
+    ];
+
+    public const SHARED = 'shared';
+
     /** @var array<string, Component>|null */
     private static ?array $all = null;
+
+    /** The position of a stage in the contract's reading order (a component with no stage is last). */
+    public static function stageRank(?string $stage): int
+    {
+        $at = array_search($stage, array_keys(self::STAGES), true);
+
+        return $at === false ? count(self::STAGES) - 1 : $at;
+    }
+
+    /** The stage of a ready-made component. */
+    public static function stageOf(?string $component): string
+    {
+        return self::find($component)['stage'] ?? self::SHARED;
+    }
 
     /**
      * @return array<string, Component>
@@ -281,8 +305,45 @@ final class ComponentCatalogue
         $fixed = fn (array $choices): array => array_values($choices);
 
         return [
+            'client_details' => [
+                'stage' => 'client', 'label' => 'Client details', 'icon' => 'building', 'part' => ContractPartName::BasicInfo, 'block' => 'client_details', 'required' => true, 'placeable' => true,
+                'filled_by' => $su, 'shows_on' => $orderForm,
+                'fields' => [
+                    ['key' => 'client_name', 'label' => 'Client name', 'type' => 'text'],
+                    ['key' => 'contact_name', 'label' => 'Main contact', 'type' => 'text'],
+                    ['key' => 'contact_email', 'label' => 'Contact email', 'type' => 'email'],
+                    ['key' => 'contact_phone', 'label' => 'Contact phone', 'type' => 'phone'],
+                ],
+                // No safe default: the block needs the client's name, so it comes from set-up.
+                'defaults' => null,
+            ],
+            'contract_period' => [
+                'stage' => 'client', 'label' => 'Contract period', 'icon' => 'document', 'part' => ContractPartName::BasicInfo, 'block' => 'contract_dates', 'required' => false, 'placeable' => true,
+                'filled_by' => $su, 'shows_on' => $orderForm,
+                'fields' => [['key' => 'ends_on', 'label' => 'Last day of ordering', 'type' => 'date']],
+                'defaults' => ['ends_on' => null],
+            ],
+            'main_admin' => [
+                'stage' => 'admin', 'label' => 'Main admin', 'icon' => 'shield', 'part' => ContractPartName::ClientAccess, 'block' => 'access_ceiling', 'required' => true, 'placeable' => true,
+                'filled_by' => $su, 'shows_on' => $orderForm,
+                'fields' => [['key' => 'permissions', 'label' => 'What they can do', 'type' => 'choice', 'choices' => array_values(ClientPermissions::LABELS)]],
+                // No safe default: the ceiling decides what a client admin can do, so a person ticks it.
+                'defaults' => null,
+            ],
+            'account_structure' => [
+                'stage' => 'admin', 'label' => 'Account structure', 'icon' => 'users', 'part' => ContractPartName::PeopleAccounts, 'block' => 'structure_limits', 'required' => false, 'placeable' => true,
+                'filled_by' => $su, 'shows_on' => $orderForm,
+                'fields' => [
+                    ['key' => 'levels', 'label' => 'Levels', 'type' => 'number'],
+                    ['key' => 'clients_add_branches', 'label' => 'Clients can add branches', 'type' => 'yes_no'],
+                    ['key' => 'max_branches', 'label' => 'Most branches', 'type' => 'number'],
+                    ['key' => 'max_users', 'label' => 'Most users', 'type' => 'number'],
+                    ['key' => 'max_users_per_branch', 'label' => 'Most users per branch', 'type' => 'number'],
+                ],
+                'defaults' => ['levels' => 5, 'level_names' => [], 'clients_add_branches' => true, 'max_branches' => null, 'max_users' => null, 'max_users_per_branch' => null],
+            ],
             'staff_details' => [
-                'label' => 'Staff details', 'icon' => 'users', 'part' => ContractPartName::PeopleAccounts, 'block' => 'staff_details', 'required' => false, 'placeable' => true,
+                'stage' => 'people', 'label' => 'Staff details', 'icon' => 'users', 'part' => ContractPartName::PeopleAccounts, 'block' => 'staff_details', 'required' => false, 'placeable' => true,
                 'filled_by' => $su, 'shows_on' => $orderForm,
                 'fields' => [
                     ['key' => 'department', 'label' => 'Department', 'type' => 'choice', 'sync' => 'departments', 'list' => true],
@@ -292,7 +353,7 @@ final class ComponentCatalogue
                 'defaults' => ['departments' => [], 'job_titles' => [], 'employment_types' => []],
             ],
             'sites' => [
-                'label' => 'Sites', 'icon' => 'building', 'part' => ContractPartName::PeopleAccounts, 'block' => 'branches', 'required' => false, 'placeable' => true,
+                'stage' => 'people', 'label' => 'Sites', 'icon' => 'building', 'part' => ContractPartName::PeopleAccounts, 'block' => 'branches', 'required' => false, 'placeable' => true,
                 'filled_by' => $su, 'shows_on' => $orderForm,
                 'fields' => [
                     ['key' => 'site_name', 'label' => 'Site name', 'type' => 'text', 'list' => true],
@@ -301,7 +362,7 @@ final class ComponentCatalogue
                 'defaults' => ['label' => 'Branch'],
             ],
             'allowance' => [
-                'label' => 'Allowance', 'icon' => 'star', 'part' => ContractPartName::Ordering, 'block' => 'allowance', 'required' => false, 'placeable' => true,
+                'stage' => 'ordering', 'label' => 'Allowance', 'icon' => 'star', 'part' => ContractPartName::Ordering, 'block' => 'allowance', 'required' => false, 'placeable' => true,
                 'filled_by' => $su, 'shows_on' => $orderForm,
                 'fields' => [
                     ['key' => 'items_per_year', 'label' => 'Items per year', 'type' => 'number', 'varies_by' => array_keys(self::ALLOWANCE_DIMENSIONS)],
@@ -310,25 +371,25 @@ final class ComponentCatalogue
                 'defaults' => ['period_months' => 12, 'reset_basis' => 'anniversary', 'fixed_reset_date' => null, 'cover_days' => 60],
             ],
             'who_pays' => [
-                'label' => 'Who pays', 'icon' => 'receipt', 'part' => ContractPartName::Payments, 'block' => 'who_pays', 'required' => true, 'placeable' => true,
+                'stage' => 'payment', 'label' => 'Who pays', 'icon' => 'receipt', 'part' => ContractPartName::Payments, 'block' => 'who_pays', 'required' => true, 'placeable' => true,
                 'filled_by' => $su, 'shows_on' => $orderForm,
                 'fields' => [['key' => 'payer', 'label' => 'Who pays', 'type' => 'choice', 'choices' => $fixed(WhoPaysBlock::MODELS)]],
                 'defaults' => ['payer_model' => 'allowance', 'card_extras_allowed' => true],
             ],
             'approval' => [
-                'label' => 'Approval', 'icon' => 'shield', 'part' => ContractPartName::Ordering, 'block' => 'approval', 'required' => true, 'placeable' => true,
+                'stage' => 'ordering', 'label' => 'Approval', 'icon' => 'shield', 'part' => ContractPartName::Ordering, 'block' => 'approval', 'required' => true, 'placeable' => true,
                 'filled_by' => $su, 'shows_on' => $orderForm,
                 'fields' => [['key' => 'approver', 'label' => 'Who approves', 'type' => 'choice', 'choices' => $fixed(ApprovalBlock::MODES)]],
                 'defaults' => ['mode' => 'su', 'over_allocation_approver' => null, 'expiry_days' => 14],
             ],
             'who_can_order' => [
-                'label' => 'Who can order', 'icon' => 'user', 'part' => ContractPartName::Ordering, 'block' => 'who_can_order', 'required' => true, 'placeable' => true,
+                'stage' => 'ordering', 'label' => 'Who can order', 'icon' => 'user', 'part' => ContractPartName::Ordering, 'block' => 'who_can_order', 'required' => true, 'placeable' => true,
                 'filled_by' => $su, 'shows_on' => $orderForm,
                 'fields' => [['key' => 'who_orders', 'label' => 'Who places orders', 'type' => 'choice', 'choices' => $fixed(WhoCanOrderBlock::OPTIONS)]],
                 'defaults' => ['who_orders' => 'both', 'order_edit_hours' => 24],
             ],
             'delivery' => [
-                'label' => 'Delivery', 'icon' => 'truck', 'part' => ContractPartName::Delivery, 'block' => 'delivery', 'required' => true, 'placeable' => true,
+                'stage' => 'delivery', 'label' => 'Delivery', 'icon' => 'truck', 'part' => ContractPartName::Delivery, 'block' => 'delivery', 'required' => true, 'placeable' => true,
                 'filled_by' => $su, 'shows_on' => $orderForm,
                 'fields' => [
                     ['key' => 'deliver_to', 'label' => 'Deliver to', 'type' => 'choice', 'choices' => $fixed(DeliveryDestination::options())],
@@ -338,7 +399,7 @@ final class ComponentCatalogue
                 'defaults' => ['destinations' => ['branch'], 'default_destination' => 'branch'],
             ],
             'returns' => [
-                'label' => 'Returns', 'icon' => 'cube', 'part' => ContractPartName::Returns, 'block' => 'returns', 'required' => true, 'placeable' => true,
+                'stage' => 'returns', 'label' => 'Returns', 'icon' => 'cube', 'part' => ContractPartName::Returns, 'block' => 'returns', 'required' => true, 'placeable' => true,
                 'filled_by' => $su, 'shows_on' => $orderForm,
                 'fields' => [
                     ['key' => 'return_days', 'label' => 'Days to return', 'type' => 'number'],
@@ -347,7 +408,7 @@ final class ComponentCatalogue
                 'defaults' => ['return_days' => 30, 'reasons' => ['Wrong size', 'Faulty item']],
             ],
             'invoices' => [
-                'label' => 'Invoices', 'icon' => 'document', 'part' => ContractPartName::Invoices, 'block' => 'invoice_schedule', 'required' => true, 'placeable' => true,
+                'stage' => 'invoicing', 'label' => 'Invoices', 'icon' => 'document', 'part' => ContractPartName::Invoices, 'block' => 'invoice_schedule', 'required' => true, 'placeable' => true,
                 'filled_by' => $su, 'shows_on' => $orderForm,
                 'fields' => [
                     ['key' => 'how_often', 'label' => 'How often', 'type' => 'choice', 'choices' => $fixed(InvoiceScheduleBlock::CYCLES)],
@@ -357,11 +418,11 @@ final class ComponentCatalogue
                 'defaults' => null,
             ],
             'embroidery' => [
-                'label' => 'Embroidery', 'icon' => 'tag', 'part' => ContractPartName::ProductsPrices, 'block' => 'decoration', 'required' => false, 'placeable' => false,
+                'stage' => 'products', 'label' => 'Embroidery', 'icon' => 'tag', 'part' => ContractPartName::ProductsPrices, 'block' => 'decoration', 'required' => false, 'placeable' => false,
                 'filled_by' => $su, 'shows_on' => $orderForm, 'fields' => [], 'defaults' => null,
             ],
             'cost_centre' => [
-                'label' => 'Cost centre', 'icon' => 'tag', 'part' => ContractPartName::Ordering, 'block' => null, 'required' => false, 'placeable' => true,
+                'stage' => 'ordering', 'label' => 'Cost centre', 'icon' => 'tag', 'part' => ContractPartName::Ordering, 'block' => null, 'required' => false, 'placeable' => true,
                 'filled_by' => 'orderer', 'shows_on' => $orderForm, 'fields' => [], 'starter' => [['label' => 'Code', 'type' => 'choice']], 'defaults' => null,
             ],
         ];
