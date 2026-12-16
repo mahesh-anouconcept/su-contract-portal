@@ -284,7 +284,7 @@ trait EditsContractDetails
      * The fields people added to a field group (not the built-in ones), sorted by where each value is entered. Null when it has none.
      *
      * @param  array<string, mixed>  $card  a card of the board
-     * @return array{card: string, part: ContractPartName, blockKey: string, title: string, hasEngine: bool, editable: list<array<string, mixed>>, lines: list<string>, link: bool, values: array<string, mixed>}|null
+     * @return array{card: string, part: ContractPartName, blockKey: string, title: string, hasEngine: bool, editable: list<array<string, mixed>>, person: list<array<string, mixed>>, elsewhere: list<array{array<string, mixed>, string}>, lines: list<string>, link: bool, values: array<string, mixed>}|null
      */
     private function addedFields(array $card): ?array
     {
@@ -305,6 +305,7 @@ trait EditsContractDetails
         $perPerson = ($block['data']['component'] ?? null) === FieldValues::PEOPLE_COMPONENT;
         $editable = [];
         $person = [];
+        $elsewhere = [];
         $lines = [];
         $link = false;
 
@@ -317,7 +318,7 @@ trait EditsContractDetails
             } elseif (($field['from'] ?? null) !== null) {
                 $lines[] = $label.': Takes its choices from another field, so it is filled in a later step.';
             } elseif ($home === FieldValues::ORDER_FORM) {
-                $lines[] = $label.': '.(FieldSettings::askedAtCheckout($field) ? 'Asked on the order form' : 'Asked on the order form in a later step');
+                $elsewhere[] = [$field, FieldSettings::askedAtCheckout($field) ? 'Asked on the order form, so people fill it in when they order.' : 'Asked on the order form in a later step.'];
             } elseif ($home === FieldValues::PERSON) {
                 $person[] = $field;
             } else {
@@ -327,7 +328,7 @@ trait EditsContractDetails
 
         return [
             'card' => (string) $card['id'], 'part' => ContractPartName::from((string) $card['part']), 'blockKey' => (string) $block['key'], 'title' => (string) $card['name'],
-            'hasEngine' => (ComponentCatalogue::find($card['component'])['block'] ?? null) !== null, 'editable' => $editable, 'person' => $person, 'lines' => $lines, 'link' => $link,
+            'hasEngine' => (ComponentCatalogue::find($card['component'])['block'] ?? null) !== null, 'editable' => $editable, 'person' => $person, 'elsewhere' => $elsewhere, 'lines' => $lines, 'link' => $link,
             'values' => (array) ($block['data']['values'] ?? []),
         ];
     }
@@ -347,6 +348,7 @@ trait EditsContractDetails
             ->schema([
                 ...array_map(fn (array $field): Component => FieldValueInputs::make($field, $canEdit), $group['editable']),
                 ...$this->peopleRows($group, $canEdit),
+                ...array_map(fn (array $shown): Component => FieldValueInputs::make($shown[0], false)->statePath('none.'.$shown[0]['key'])->dehydrated(false)->helperText($shown[1]), $group['elsewhere']),
                 ...array_map(fn (string $line): Text => Text::make($line)->color('gray'), $group['lines']),
                 ...($people === null ? [] : [Actions::make([Action::make('openPeople'.$group['card'])->label('Open People')->icon('heroicon-m-arrow-top-right-on-square')->color('gray')->url($people)])]),
             ]);
@@ -365,12 +367,12 @@ trait EditsContractDetails
             return [];
         }
 
-        $labels = implode(', ', array_column($group['person'], 'label'));
         $people = $this->contractPeople();
 
         if ($people->isEmpty()) {
             return [
-                Text::make("{$labels}: filled in for each person. This contract has no people yet. Add them on People and sites, one by one or by importing a file with a column called ".implode(', ', array_map(fn (array $field): string => '“'.$field['label'].'”', $group['person'])).'.'),
+                ...array_map(fn (array $field): Component => FieldValueInputs::make($field, false)->statePath('none.'.$field['key'])->dehydrated(false)
+                    ->helperText('Filled in for each person. This contract has no people yet: add them on People and sites, and a box appears here for each of them.'), $group['person']),
                 Actions::make([Action::make('addPeople'.$group['card'])->label('Go to People and sites')->color('gray')->url(static::getUrl(['contract' => $this->contract()->slug, 'tab' => 'people']))]),
             ];
         }

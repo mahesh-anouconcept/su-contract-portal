@@ -80,7 +80,7 @@ describe('values of added fields on Details', function () {
         $key = $this->keys[$this->a->id]['group'];
         $gate = cfField($this->a, 'Gate code');
 
-        cfStep($this->a, $key)->assertSee('Gate rules')->assertSee('Gate code')->assertSee('Order note: Asked on the order form')
+        cfStep($this->a, $key)->assertSee('Gate rules')->assertSee('Gate code')->assertSee('Order note')->assertSee('Asked on the order form, so people fill it in when they order.')
             ->assertSee('File fields are added in a later step')
             ->set("data.values.$key.$gate", 'A-1234')->call('saveStep')->assertNotified('Gate rules saved');
 
@@ -143,7 +143,7 @@ describe('values of added fields on Details', function () {
     it('says where people are added when the contract has none yet, naming the import column', function () {
         signedIn($this->admin);
 
-        cfStep($this->a, 'staff_details')->assertSee('This contract has no people yet')->assertSee('“Badge number”')
+        cfStep($this->a, 'staff_details')->assertSee('Badge number')->assertSee('a box appears here for each of them')
             ->assertSee('Go to People and sites');
     });
 
