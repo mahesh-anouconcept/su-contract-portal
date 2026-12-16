@@ -331,7 +331,9 @@ Paths per task are listed in each task's pull request plan.
   - `/admin/contract-builder` (left panel), `/admin/contract-builder/{slug}` (components in order), `/admin/contract-builder/components/{slug}` (library component). Docs: `docs/features/task-bp2b-contract-builder.md`.
   - Four new library components (Client details, Contract period, Main admin, Account structure); 13 field types; types checkout cannot ask are left out of `customFields()`.
   - Not built: "Where used", component locks. "End on a later date" is a disabled placeholder until BP3.
+- **BP2e Contracts area (owner-approved option A, 16/12/2026):** one menu item, Contracts, with child items All contracts, Templates, Field groups, Relationships. List at `/admin/contracts`; contract page `/admin/contract-builder/{slug}` with tabs Details, People and sites (placeholders), Structure, History, and a Setup guide with Go live on drafts; settings under `/admin/contract-settings`. Built-in links of the ready-made field groups are declared in `ComponentCatalogue` and shown read only. Docs: `docs/features/task-bp2e-contracts-area.md`.
 - **Next step:**
+  0. Owner verdict on the Contracts area; Fable or Opus review of BP2e. Then BP2d (Templates, Guided start), BP3 (Details, People and sites).
   1. Owner verdict on the canvas.
   2. One fresh Opus code review covering BP2a fixes plus BP2b.
   3. BP2c, the Components tab.

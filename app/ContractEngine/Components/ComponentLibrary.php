@@ -439,6 +439,7 @@ final class ComponentLibrary
                 'id' => 'b:'.$field['key'], 'label' => $field['label'], 'type' => isset($field['unit']) ? 'money' : $field['type'], 'builtIn' => true,
                 'list' => ($field['list'] ?? false) === true, 'choices' => array_values($field['choices'] ?? []), 'settings' => (object) [],
                 'required' => false, 'unique' => false, 'private' => false, 'from' => null, 'vary' => null,
+                'links' => ComponentCatalogue::linkSentences($key, $field['key']),
             ];
         }
 

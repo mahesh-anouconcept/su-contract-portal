@@ -4,9 +4,17 @@
     $group = $isPage ? $page::getNavigationGroup() : null;
     $label = $isPage ? $page::getNavigationLabel() : null;
     $trail = $isPage && method_exists($page, 'trail') ? $page::trail(request()->route('contract')) : null;
+    $crumbs = $isPage && method_exists($page, 'crumbs') ? $page::crumbs(request()->route('contract') ?? request()->route('component')) : null;
 @endphp
 
-@if ($trail)
+@if ($crumbs)
+<nav aria-label="Breadcrumb" class="su-breadcrumb">
+    @foreach ($crumbs as $crumb)
+        @if (! $loop->first)<x-filament::icon icon="heroicon-m-chevron-right" aria-hidden="true" />@endif
+        @if ($crumb['url'])<a href="{{ $crumb['url'] }}">{{ $crumb['label'] }}</a>@else<span class="su-breadcrumb-current" aria-current="page">{{ $crumb['label'] }}</span>@endif
+    @endforeach
+</nav>
+@elseif ($trail)
 <nav aria-label="Breadcrumb" class="su-breadcrumb">
     <a href="{{ $trail['url'] }}">{{ $trail['label'] }}</a><x-filament::icon icon="heroicon-m-chevron-right" aria-hidden="true" /><span class="su-breadcrumb-current">{{ $trail['current'] }}</span>
 </nav>

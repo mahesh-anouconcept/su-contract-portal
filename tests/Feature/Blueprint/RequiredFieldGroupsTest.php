@@ -1,0 +1,64 @@
+<?php
+
+use App\ContractEngine\Components\ComponentCatalogue;
+use App\ContractEngine\Components\RequiredFieldGroups;
+use App\Enums\ContractStatus;
+use App\Filament\Staff\Pages\ContractBlueprint;
+use App\Filament\Staff\Pages\ContractList;
+use App\Models\Contract;
+use App\Support\ContractContext;
+use Livewire\Livewire;
+
+describe('required field groups', function () {
+    it('are exactly the ones the owner named', function () {
+        $labels = array_map(fn (string $key): string => ComponentCatalogue::find($key)['label'], RequiredFieldGroups::keys());
+
+        expect($labels)->toEqualCanonicalizing(['Client details', 'Contract period', 'Main admin', 'Who pays', 'Delivery', 'Returns', 'Invoices', 'Approval', 'Who can order']);
+    });
+
+    it('start every new Custom contract', function () {
+        signedIn(staffWith(['ViewAny:Contract', 'Create:Contract', 'Update:Contract']));
+
+        Livewire::test(ContractList::class)->callAction('create', ['name' => 'Starter Co']);
+        $contract = Contract::query()->where('name', 'Starter Co')->firstOrFail();
+        $page = Livewire::test(ContractBlueprint::class, ['contract' => $contract->slug]);
+        $names = collect($page->instance()->board()['cards'])->pluck('name')->all();
+
+        expect($names)->toContain('Who pays', 'Delivery', 'Returns', 'Approval', 'Who can order')->not->toContain('Client details', 'Invoices');
+    });
+
+    it('cannot be removed, in the page or on the server', function () {
+        $admin = staffWith(['ViewAny:Contract', 'Create:Contract', 'Update:Contract']);
+        signedIn($admin);
+        Livewire::test(ContractList::class)->callAction('create', ['name' => 'Keep Co']);
+        $contract = Contract::query()->where('name', 'Keep Co')->firstOrFail();
+        $page = Livewire::test(ContractBlueprint::class, ['contract' => $contract->slug]);
+        $card = collect($page->instance()->board()['cards'])->firstWhere('name', 'Delivery');
+
+        expect($card['locked'])->toBeTrue();
+        $result = $page->instance()->removeCard($card['id']);
+
+        expect($result['ok'])->toBeFalse()->and($result['message'])->toContain('can’t be removed');
+    });
+
+    it('are never offered by Add a field group', function () {
+        signedIn(staffWith(['ViewAny:Contract', 'Create:Contract', 'Update:Contract']));
+        Livewire::test(ContractList::class)->callAction('create', ['name' => 'Offer Co']);
+        $contract = Contract::query()->where('name', 'Offer Co')->firstOrFail();
+        $library = Livewire::test(ContractBlueprint::class, ['contract' => $contract->slug])->instance()->board()['library'];
+        $offered = collect($library)->where('used', false)->where('required', false)->pluck('name')->all();
+
+        expect($offered)->not->toContain('Delivery', 'Returns', 'Client details')->and(collect($library)->firstWhere('name', 'Delivery')['required'])->toBeTrue();
+    });
+
+    it('are added to a contract that lacks them, once, and a second run changes nothing', function () {
+        $admin = staffWith(['ViewAny:Contract', 'Update:Contract']);
+        signedIn($admin);
+        $draft = Contract::factory()->create(['status' => ContractStatus::Draft]);
+        $run = fn (): array => app(ContractContext::class)->run($draft, fn () => app(RequiredFieldGroups::class)->ensure($admin));
+
+        $first = $run();
+        expect($first)->not->toBeEmpty();
+        expect($run())->toBe([]);
+    });
+});

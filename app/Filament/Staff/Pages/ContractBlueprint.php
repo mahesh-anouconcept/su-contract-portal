@@ -2,25 +2,25 @@
 
 namespace App\Filament\Staff\Pages;
 
+use App\Audit\ActivityLog;
 use App\Auth\PanelAccess;
 use App\Auth\StaffContracts;
 use App\ContractEngine\BlockLibrary;
-use App\ContractEngine\CanvasLayout;
-use App\ContractEngine\Components\CanvasBoard;
 use App\ContractEngine\Components\CanvasEdits;
 use App\ContractEngine\Components\ComponentLibrary;
-use App\ContractEngine\Components\DerivedCards;
+use App\ContractEngine\Components\ContractBoards;
 use App\ContractEngine\ContractParts;
+use App\ContractEngine\ContractPublisher;
 use App\ContractEngine\ContractRulesRefused;
-use App\Enums\ContractPartName;
+use App\ContractEngine\ContractVersions;
+use App\Enums\ContractStatus;
 use App\Exceptions\Refusal;
-use App\Filament\Staff\Support\HasBuilderShell;
+use App\Filament\Staff\Pages\Concerns\EditsContractBoard;
+use App\Filament\Staff\Pages\Concerns\PublishesContract;
+use App\Models\Audit;
 use App\Models\Contract;
-use App\Models\ContractPart;
 use App\Models\LibraryBlock;
 use App\Support\ContractContext;
-use Closure;
-use Filament\Facades\Filament;
 use Filament\Pages\Page;
 use Filament\Panel;
 use Filament\Schemas\Components\View;
@@ -28,9 +28,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\View\View as ViewContract;
-use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
-use Lunar\Admin\Models\Staff;
 
 /**
  * The contract page of the Contract builder (`/admin/contract-builder/{slug}`), in the owner-approved Strapi layout: the contract's
@@ -47,20 +45,25 @@ use Lunar\Admin\Models\Staff;
  */
 class ContractBlueprint extends Page
 {
-    use HasBuilderShell;
+    use EditsContractBoard;
+    use PublishesContract;
 
-    public const STALE = 'Someone else changed this contract. Reload to see their change.';
+    public const DETAILS = 'details';
 
-    /**
-     * What each part held when this screen last read it (ContractParts::token).
-     *
-     * @var array<string, string>
-     */
+    public const PEOPLE = 'people';
+
+    public const STRUCTURE = 'structure';
+
+    public const HISTORY = 'history';
+
+    public const TABS = [self::DETAILS, self::PEOPLE, self::STRUCTURE, self::HISTORY];
+
+    /** Which tab is open. Fixed when the page opens: a tab is a separate address. */
     #[Locked]
-    public array $loaded = [];
+    public string $tab = self::STRUCTURE;
 
-    #[Locked]
-    public int $contractId = 0;
+    /** Set by Go live when the publisher refuses: the "Actions required" panel is open. */
+    public bool $requiredOpen = false;
 
     protected static ?string $slug = 'contracts/blueprint';
 
@@ -109,6 +112,8 @@ class ContractBlueprint extends Page
         $this->contractId = $found->id;
         $this->enterContract();
         $this->loaded = $this->tokens();
+        $tab = (string) request()->query('tab', self::STRUCTURE);
+        $this->tab = in_array($tab, self::TABS, true) && ($tab !== self::HISTORY || self::canSeeHistory()) ? $tab : self::STRUCTURE;
     }
 
     public function hydrate(): void
@@ -119,6 +124,18 @@ class ContractBlueprint extends Page
     public function getTitle(): string
     {
         return $this->contract()->name;
+    }
+
+    /**
+     * The top bar's breadcrumb: the last item is this page, unlinked.
+     *
+     * @return list<array{label: string, url: string|null}>
+     */
+    public static function crumbs(?string $slug): array
+    {
+        $found = StaffContracts::findBySlug($slug);
+
+        return [['label' => 'Contracts', 'url' => ContractList::getUrl()], ['label' => $found instanceof Contract ? (string) $found->name : 'Contract', 'url' => null]];
     }
 
     public function getBreadcrumbs(): array
@@ -136,19 +153,122 @@ class ContractBlueprint extends Page
         return null;
     }
 
+    public static function canSeeHistory(): bool
+    {
+        return PanelAccess::staffCan(StaffActivityLog::PERMISSION);
+    }
+
+    /** The address of one tab of a contract. */
+    public static function tabUrl(string $slug, string $tab): string
+    {
+        return static::getUrl(['contract' => $slug, 'tab' => $tab]);
+    }
+
+    /** Go live: nothing blocks, so the publish dialog opens (it rechecks); otherwise the real reasons are listed on the page. */
+    public function goLive(): void
+    {
+        abort_unless(self::permits(ContractVersions::PUBLISH_PERMISSION), 403);
+        $this->enterContract();
+        abort_unless($this->contract()->status === ContractStatus::Draft, 403);
+        $this->requiredOpen = $this->requiredActions() !== [];
+
+        if (! $this->requiredOpen) {
+            $this->mountAction('publish');
+        }
+    }
+
+    /**
+     * What stops this draft going live, as the publisher reports it: the rule parts that are not complete, then the other blockers.
+     *
+     * @return list<array{text: string, url: string|null}>
+     */
+    private function requiredActions(): array
+    {
+        $out = [];
+
+        foreach ($this->publishSummary()['missing'] as $part) {
+            foreach ($part['reasons'] as $reason) {
+                $out[] = ['text' => $part['label'].': '.$reason, 'url' => $part['url']];
+            }
+        }
+
+        foreach ($this->blockers() as $reason) {
+            $out[] = ['text' => $reason, 'url' => null];
+        }
+
+        return $out;
+    }
+
+    /**
+     * The Setup guide: a step is ticked only where the portal really checks it. Details has no check yet, so it never shows a tick.
+     *
+     * @return list<array{key: string, label: string, tab: string|null, done: bool|null}>
+     */
+    private function guide(): array
+    {
+        $publisher = app(ContractPublisher::class);
+
+        return [
+            ['key' => 'structure', 'label' => 'Structure', 'tab' => self::STRUCTURE, 'done' => $this->missing(fresh: true) === []],
+            ['key' => 'details', 'label' => 'Details', 'tab' => self::DETAILS, 'done' => null],
+            ['key' => 'people', 'label' => 'People and sites', 'tab' => self::PEOPLE, 'done' => $publisher->hasMainAdmin() ? true : null],
+            ['key' => 'live', 'label' => 'Go live', 'tab' => null, 'done' => null],
+        ];
+    }
+
+    /**
+     * The audit rows of this contract only (ActivityLog limits them to what the person may see, then this contract's id).
+     *
+     * @return list<array{when: string, who: string, what: string}>
+     */
+    private function history(): array
+    {
+        if (! self::canSeeHistory()) {
+            return [];
+        }
+
+        return app(ActivityLog::class)->forStaff()->where('audits.contract_id', $this->contractId)->limit(50)->get()->map(fn (Audit $audit): array => [
+            'when' => $audit->created_at->timezone('Australia/Sydney')->format('d/m/Y H:i'),
+            'who' => ActivityLog::actorName($audit),
+            'what' => ActivityLog::eventLabel($audit).' · '.ActivityLog::recordLabel($audit),
+        ])->all();
+    }
+
     public function content(Schema $schema): Schema
     {
         return $schema->components([
             View::make('filament.staff.contract-builder.contract')->viewData(fn (): array => [
-                'shell' => $this->shell(),
                 'slug' => $this->contract()->slug,
-                'board' => $this->board(),
+                'tab' => $this->tab,
+                'tabs' => $this->tabList(),
+                'status' => $this->contract()->status,
+                'guide' => $this->contract()->status === ContractStatus::Draft ? $this->guide() : [],
+                'canGoLive' => self::permits(ContractVersions::PUBLISH_PERMISSION),
+                'required' => $this->requiredOpen ? $this->requiredActions() : [],
+                'history' => $this->tab === self::HISTORY ? $this->history() : [],
+                'board' => $this->tab === self::STRUCTURE ? $this->board() : null,
                 'contractName' => $this->contract()->name,
                 'canRename' => self::permits(ContractParts::UPDATE_PERMISSION),
                 'componentNames' => array_values(app(ComponentLibrary::class)->names()),
                 'stale' => self::STALE,
+                'backUrl' => ContractList::getUrl(),
             ]),
         ]);
+    }
+
+    /** @return list<array{key: string, label: string, url: string}> */
+    private function tabList(): array
+    {
+        $labels = [self::DETAILS => 'Details', self::PEOPLE => 'People and sites', self::STRUCTURE => 'Structure', self::HISTORY => 'History'];
+        $out = [];
+
+        foreach ($labels as $key => $label) {
+            if ($key !== self::HISTORY || self::canSeeHistory()) {
+                $out[] = ['key' => $key, 'label' => $label, 'url' => self::tabUrl($this->contract()->slug, $key)];
+            }
+        }
+
+        return $out;
     }
 
     // ---- what the screen shows ----
@@ -160,15 +280,7 @@ class ContractBlueprint extends Page
      */
     public function board(): array
     {
-        $stored = $this->storedParts();
-        $derived = app(DerivedCards::class)->for($stored);
-
-        return CanvasBoard::build(
-            self::withDerived($stored, $derived['blocks']),
-            [...app(CanvasLayout::class)->read(), ...$derived['layout']],
-            self::permits(ContractParts::UPDATE_PERMISSION),
-            app(ComponentLibrary::class)->all(),
-        );
+        return app(ContractBoards::class)->board(self::permits(ContractParts::UPDATE_PERMISSION), app(ComponentLibrary::class)->all());
     }
 
     // ---- changes: each one is worked out on a copy of the stored parts, then saved through saveMany ----
@@ -303,130 +415,9 @@ class ContractBlueprint extends Page
     // ---- helpers ----
 
     /**
-     * One change: the stored parts and the derived cards are copied, the change is made on the copy, and the result is saved.
-     *
-     * @param  Closure(CanvasEdits): string  $make  makes the change and names what it touched
-     * @param  Closure(string): string  $done  the message for a saved change
-     * @return array{ok: bool, message: string, board: array<string, mixed>}
+     * @return array<string, mixed>
      */
-    private function change(Closure $make, Closure $done): array
-    {
-        $this->requireUpdate();
-        $this->enterContract();
-        $names = app(ComponentLibrary::class)->names();
-        $stored = $this->storedParts();
-        $derived = app(DerivedCards::class)->for($stored);
-        $positions = [...app(CanvasLayout::class)->read(), ...$derived['layout']];
-        $work = self::withDerived($stored, $derived['blocks']);
-
-        try {
-            $make(new CanvasEdits($work, $positions, CanvasEdits::highestRef($work) + 1, [], $names));
-        } catch (Refusal $refused) {
-            return $this->answer(false, $refused->getMessage());
-        }
-
-        // The first change by an editor stores the derived cards, then makes the change on the stored cards (so a field added to a
-        // ready-made card counts as the contract's own). The change names a derived card by its reference, which is mapped to its key.
-        $alias = [];
-
-        if ($derived['blocks'] !== []) {
-            $alias = $this->storeDerived($stored, $derived);
-
-            if (! is_array($alias)) {
-                return $this->answer(false, $alias);
-            }
-
-            $stored = $this->storedParts();
-            $positions = app(CanvasLayout::class)->read();
-            $work = $stored;
-        }
-
-        $edits = new CanvasEdits($work, $positions, CanvasEdits::highestRef($work) + 1, $alias, $names);
-
-        try {
-            $name = $make($edits);
-        } catch (Refusal $refused) {
-            return $this->answer(false, $refused->getMessage());
-        }
-
-        return $this->commit($edits, $done($name));
-    }
-
-    /**
-     * Stores the cards derived for a contract saved before BP2, with their places, in one save.
-     *
-     * @param  array<string, list<array<string, mixed>>>  $stored
-     * @param  array{blocks: array<string, list<array<string, mixed>>>, layout: array<string, array{x: int, y: int}>}  $derived
-     * @return array<string, string>|string the reference => key map, or the reason it was not saved
-     */
-    private function storeDerived(array $stored, array $derived): array|string
-    {
-        $changes = [];
-
-        foreach ($derived['blocks'] as $part => $cards) {
-            $changes[$part] = [[...($stored[$part] ?? []), ...$cards], $this->loaded[$part] ?? ''];
-        }
-
-        try {
-            $saved = app(ContractParts::class)->saveMany($changes, $derived['layout'], $this->staff());
-        } catch (ValidationException $invalid) {
-            return (string) collect($invalid->errors())->flatten()->first();
-        } catch (Refusal|AuthorizationException $refused) {
-            return str_starts_with($refused->getMessage(), 'Someone else changed') ? self::STALE : $refused->getMessage();
-        }
-
-        $alias = [];
-
-        foreach ($derived['blocks'] as $part => $cards) {
-            $offset = count($stored[$part] ?? []);
-
-            foreach ($cards as $at => $card) {
-                $now = $saved[$part]->blocks[$offset + $at];
-                $alias[$card['ref']] = $now['key'];
-
-                foreach ($card['data']['fields'] as $row => $field) {
-                    $alias[$field['ref']] = $now['data']['fields'][$row]['key'];
-                }
-            }
-        }
-
-        $this->loaded = $this->tokens();
-
-        return $alias;
-    }
-
-    /**
-     * Saves the edits through saveMany (the parts they touched, and the order).
-     *
-     * @return array{ok: bool, message: string, board: array<string, mixed>}
-     */
-    private function commit(CanvasEdits $edits, string $message): array
-    {
-        $changes = [];
-
-        foreach (ContractPartName::cases() as $name) {
-            if (in_array($name->value, $edits->touched(), true)) {
-                $changes[$name->value] = [$edits->parts()[$name->value] ?? [], $this->loaded[$name->value] ?? ''];
-            }
-        }
-
-        try {
-            app(ContractParts::class)->saveMany($changes, $edits->layout(), $this->staff());
-        } catch (ValidationException $invalid) {
-            return $this->answer(false, (string) collect($invalid->errors())->flatten()->first());
-        } catch (Refusal|AuthorizationException $refused) {
-            return $this->answer(false, str_starts_with($refused->getMessage(), 'Someone else changed') ? self::STALE : $refused->getMessage());
-        }
-
-        $this->loaded = $this->tokens();
-
-        return $this->answer(true, $message);
-    }
-
-    /**
-     * @return array{ok: bool, message: string, board: array<string, mixed>}
-     */
-    private function answer(bool $ok, string $message): array
+    protected function answer(bool $ok, string $message): array
     {
         // The page holds the answer; it needs no new render.
         $this->skipRender();
@@ -434,60 +425,8 @@ class ContractBlueprint extends Page
         return ['ok' => $ok, 'message' => $message, 'board' => $this->board()];
     }
 
-    /**
-     * @param  array<string, list<array<string, mixed>>>  $stored
-     * @param  array<string, list<array<string, mixed>>>  $derived
-     * @return array<string, list<array<string, mixed>>>
-     */
-    private static function withDerived(array $stored, array $derived): array
-    {
-        foreach ($derived as $part => $cards) {
-            $stored[$part] = [...($stored[$part] ?? []), ...$cards];
-        }
-
-        return $stored;
-    }
-
-    /**
-     * The stored blocks of every part of this contract (read fresh each time).
-     *
-     * @return array<string, list<array<string, mixed>>>
-     */
-    private function storedParts(): array
-    {
-        return array_map(fn (ContractPart $part): array => $part->blocks, app(ContractParts::class)->all());
-    }
-
-    /** @return array<string, string> */
-    private function tokens(): array
-    {
-        $parts = app(ContractParts::class);
-
-        return array_combine(ContractPartName::values(), array_map(fn (ContractPartName $name): string => $parts->token($name), ContractPartName::cases()));
-    }
-
-    private function requireUpdate(): void
-    {
-        abort_unless(self::permits(ContractParts::UPDATE_PERMISSION), 403);
-    }
-
-    private function staff(): Staff
-    {
-        $by = Filament::auth()->user();
-        abort_unless($by instanceof Staff, 403);
-
-        return $by;
-    }
-
-    private function contract(): Contract
+    protected function contract(): Contract
     {
         return app(ContractContext::class)->contract();
-    }
-
-    private function enterContract(): void
-    {
-        // Checked on every request: a contract the person may no longer see is a 404.
-        $contract = StaffContracts::query()->findOrFail($this->contractId);
-        app(ContractContext::class)->set($contract);
     }
 }

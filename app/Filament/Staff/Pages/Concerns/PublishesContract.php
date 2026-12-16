@@ -43,7 +43,7 @@ trait PublishesContract
     /** @var array<string, list<string>>|null */
     private ?array $missing = null;
 
-    protected function publishAction(): Action
+    public function publishAction(): Action
     {
         $ready = fn (): bool => $this->missing() === [] && $this->blockers() === [];
 

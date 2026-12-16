@@ -55,6 +55,9 @@
             <div x-show="st.tab === 0">
                 <label class="l" for="cb-field-name">Name</label>
                 <input type="text" id="cb-field-name" x-ref="fieldName" x-model="st.label" maxlength="60" placeholder="e.g. Cost centre" :readonly="st.engine">
+                <div x-show="st.links && st.links.length" style="margin:-6px 0 16px;padding:10px 12px;background:var(--bg);border-radius:4px;font-size:13px;color:var(--mute)">
+                    <template x-for="l in st.links" :key="l"><div><svg class="cb-i" style="vertical-align:-3px"><use href="#cb-lock"/></svg> <b>Built in.</b> <span x-text="l"></span></div></template>
+                </div>
 
                 {{-- Relation --}}
                 <template x-if="st.type === 'relation'">
@@ -313,7 +316,7 @@ window.cbBuilder = function (cfg) {
             if (f && f.from) { mode = 'from'; }
             if (['number', 'money', 'yes_no'].includes(type)) { mode = f && f.vary ? 'vary' : (f && f.varySetIn ? 'keep' : 'same'); }
             this.st = {open: true, tab: 0, isNew: !f, cardId: c.id, cardName: c.name, fieldId: f ? f.id : null, type, label: f ? f.label : '', required: f ? f.required : false, unique: f ? f.unique : false, private: f ? f.private : false,
-                settings, mode, choices: f ? f.choices.join('\n') : '', source, engine: f ? f.engine : false, fixed: f ? f.fixed : false, varyOnly: f ? f.varyOnly : false, error: ''};
+                settings, mode, links: f ? (f.links || []) : [], choices: f ? f.choices.join('\n') : '', source, engine: f ? f.engine : false, fixed: f ? f.fixed : false, varyOnly: f ? f.varyOnly : false, error: ''};
             const ref = f && (f.from || f.vary);
             if (ref) {
                 const at = this.sources().findIndex(s => this.mode === 'contract' ? (s.card === ref.card && s.field === ref.field) : (s.component === ref.component && s.field === ref.field));

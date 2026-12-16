@@ -5,8 +5,8 @@ namespace App\Filament\Staff\Pages;
 use App\Auth\PanelAccess;
 use App\ContractEngine\Components\CanvasBoard;
 use App\ContractEngine\Components\ComponentLibrary;
+use App\ContractEngine\Components\FieldGroupUsage;
 use App\Exceptions\Refusal;
-use App\Filament\Staff\Support\HasBuilderShell;
 use Filament\Facades\Filament;
 use Filament\Pages\Page;
 use Filament\Panel;
@@ -20,15 +20,13 @@ use Livewire\Attributes\Locked;
 use Lunar\Admin\Models\Staff;
 
 /**
- * A component of the shared library (`/admin/contract-builder/components/{slug}`): its fields as a table, an editable name and "Add another
+ * A field group of the shared library (`/admin/contract-settings/field-groups/{slug}`): its fields as a table, an editable name and "Add another
  * field to this component". The library is global, so a change here never touches a contract that already holds a copy (adding a component to a
- * contract copies it). Anyone who may see contracts can look; every change needs "Manage block library", re-read on each write
+ * contract copies it). It is for whoever holds "Manage block library", which every change also needs, re-read on each write
  * (ComponentLibrary), and the screen sends the version it loaded, so a component that has moved on is refused.
  */
 class ComponentPage extends Page
 {
-    use HasBuilderShell;
-
     public const STALE = 'Someone else changed this component. Reload to see their change.';
 
     #[Locked]
@@ -37,13 +35,13 @@ class ComponentPage extends Page
     #[Locked]
     public int $version = 0;
 
-    protected static ?string $title = 'Component';
+    protected static ?string $title = 'Field group';
 
     protected static bool $shouldRegisterNavigation = false;
 
     public static function getRoutePath(Panel $panel): string
     {
-        return '/contract-builder/components/{component}';
+        return '/contract-settings/field-groups/{component}';
     }
 
     public static function getRelativeRouteName(Panel $panel): string
@@ -53,7 +51,7 @@ class ComponentPage extends Page
 
     public static function canAccess(): bool
     {
-        return PanelAccess::staffCan(ContractList::VIEW_PERMISSION);
+        return PanelAccess::staffCan(ComponentLibrary::PERMISSION);
     }
 
     public static function urlFor(string $slug): string
@@ -77,7 +75,19 @@ class ComponentPage extends Page
 
     public function getTitle(): string
     {
-        return (string) ($this->entry()['name'] ?? 'Component');
+        return (string) ($this->entry()['name'] ?? 'Field group');
+    }
+
+    /**
+     * The top bar's breadcrumb: the last item is this page, unlinked.
+     *
+     * @return list<array{label: string, url: string|null}>
+     */
+    public static function crumbs(?string $slug): array
+    {
+        $entry = $slug === null ? null : app(ComponentLibrary::class)->find($slug);
+
+        return [['label' => 'Contracts', 'url' => ContractList::getUrl()], ['label' => 'Contract settings', 'url' => ContractSettingsHub::getUrl()], ['label' => 'Field groups', 'url' => FieldGroupList::getUrl()], ['label' => (string) ($entry['name'] ?? 'Field group'), 'url' => null]];
     }
 
     public function getBreadcrumbs(): array
@@ -99,7 +109,8 @@ class ComponentPage extends Page
     {
         return $schema->components([
             View::make('filament.staff.contract-builder.component')->viewData(fn (): array => [
-                'shell' => $this->shell(),
+                'backUrl' => FieldGroupList::getUrl(),
+                'usedIn' => app(FieldGroupUsage::class)->all()[(string) ($this->entry()['ref'] ?? '')] ?? [],
                 'entry' => $this->entry(),
                 'canEdit' => ContractBlueprint::permits(ComponentLibrary::PERMISSION),
                 'componentNames' => array_values(app(ComponentLibrary::class)->names()),

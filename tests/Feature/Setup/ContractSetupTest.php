@@ -3,6 +3,7 @@
 use App\Auth\ClientInvitations;
 use App\Auth\Notifications\ClientInvited;
 use App\ContractEngine\ContractVersions;
+use App\Filament\Staff\Pages\ContractBlueprint;
 use App\Filament\Staff\Pages\ContractList;
 use App\Filament\Staff\Pages\ContractSetup;
 use App\Models\Account;
@@ -80,7 +81,7 @@ describe('access', function () {
     it('is where a new contract leads', function () {
         signedIn(staffWith([...SETUP_STAFF, 'Create:Contract']));
 
-        Livewire::test(ContractList::class)->callAction('create', ['name' => 'Fresh Co'])->assertRedirect(ContractSetup::getUrl(['contract' => Contract::query()->where('name', 'Fresh Co')->value('slug')]));
+        Livewire::test(ContractList::class)->callAction('create', ['name' => 'Fresh Co'])->assertRedirect(ContractBlueprint::urlFor((string) Contract::query()->where('name', 'Fresh Co')->value('slug')));
     });
 });
 

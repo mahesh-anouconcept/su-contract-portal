@@ -3,15 +3,18 @@
 namespace App\Filament\Staff\Navigation;
 
 use App\Auth\PanelAccess;
-use App\Filament\Staff\Pages\ContractBuilderList;
+use App\Filament\Staff\Pages\ContractList;
+use App\Filament\Staff\Pages\FieldGroupList;
 use App\Filament\Staff\Pages\InvoicesPage;
 use App\Filament\Staff\Pages\OrderApprovalsPage;
 use App\Filament\Staff\Pages\OrdersDesk;
 use App\Filament\Staff\Pages\RecycleBinPage;
+use App\Filament\Staff\Pages\RelationshipList;
 use App\Filament\Staff\Pages\ReturnsDesk;
 use App\Filament\Staff\Pages\SettingsHub;
 use App\Filament\Staff\Pages\StaffActivityLog;
 use App\Filament\Staff\Pages\StaffReports;
+use App\Filament\Staff\Pages\TemplatesPage;
 use App\Filament\Staff\Resources\Products\ProductResource;
 use App\Lunar\StaffDashboard;
 use App\Reports\DashboardPeriod;
@@ -41,9 +44,7 @@ final class StaffNavigation
                 self::item('Invoices', InvoicesPage::class, 'invoices', ['pages.invoices', 'pages.invoices.*']),
             ],
             'Manage' => [
-                // Hidden on the owner's instruction (16/12/2026): the old contract screens stay reachable by
-                // address for running contracts, but the menu shows only the Contract builder until Fill replaces them.
-                self::item('Contract builder', ContractBuilderList::class, 'contract-builder', ['pages.contract-builder-list', 'pages.contract-blueprint', 'pages.contract-component']),
+                self::contracts(),
                 self::item('Products', ProductResource::class, 'products', ['resources.catalogue-products.*']),
                 self::item('Reports', StaffReports::class, 'reports', ['pages.reports']),
             ],
@@ -82,6 +83,39 @@ final class StaffNavigation
         }
 
         return $item;
+    }
+
+    /**
+     * Contracts, with Shopify-style child items while the person is in the Contracts area: All contracts, and for whoever holds the
+     * library permission Templates, Field groups and Relationships. The old contract screens stay reachable by address, not by the menu.
+     */
+    private static function contracts(): ?NavigationItem
+    {
+        $item = self::item('Contracts', ContractList::class, 'contract-builder', ['pages.contracts', 'pages.contract-builder-list', 'pages.contract-blueprint', 'pages.contract-component', 'pages.contract-settings', 'pages.contract-templates', 'pages.field-groups', 'pages.relationships']);
+
+        if ($item === null) {
+            return null;
+        }
+
+        $children = array_filter([
+            self::child('All contracts', ContractList::class, ['pages.contracts', 'pages.contract-builder-list', 'pages.contract-blueprint']),
+            self::child('Templates', TemplatesPage::class, ['pages.contract-templates']),
+            self::child('Field groups', FieldGroupList::class, ['pages.field-groups', 'pages.contract-component']),
+            self::child('Relationships', RelationshipList::class, ['pages.relationships']),
+        ]);
+
+        return $item->childItems(array_values($children));
+    }
+
+    /**
+     * @param  class-string  $page
+     * @param  list<string>  $routes
+     */
+    private static function child(string $label, string $page, array $routes): ?NavigationItem
+    {
+        return $page::canAccess()
+            ? NavigationItem::make($label)->url($page::getUrl(panel: PanelAccess::STAFF_PANEL))->isActiveWhen(fn (): bool => request()->routeIs(array_map(fn (string $route): string => 'filament.lunar.'.$route, $routes)))
+            : null;
     }
 
     /** "Activity & trash" opens the activity log; the recycle bin is the other half for a person who may only restore. */

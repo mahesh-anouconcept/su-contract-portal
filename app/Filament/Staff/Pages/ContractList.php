@@ -7,14 +7,17 @@ use App\Auth\StaffContractGrants;
 use App\Auth\StaffContracts;
 use App\Auth\StaffRoles;
 use App\ContractEngine\AccountTree;
+use App\ContractEngine\Components\RequiredFieldGroups;
 use App\ContractEngine\ContractDates;
+use App\ContractEngine\ContractParts;
 use App\Enums\ContractStatus;
 use App\Models\Contract;
-use BackedEnum;
+use App\Support\ContractContext;
 use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\EmbeddedTable;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
@@ -24,11 +27,11 @@ use Filament\Tables\Table;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Lunar\Admin\Models\Staff;
-use UnitEnum;
 
 /**
- * Every contract: name, client, status and end date, with search and a status filter. Staff with
- * "See contracts" open one in the builder; "Create a contract" adds a new draft.
+ * The Contracts area's front page: every contract the person may see (name, template, status and last day of ordering), with search and a
+ * status filter. A row opens the contract page. "Contract settings" is for whoever holds the library permission; "New contract" needs
+ * "Create a contract" and is the only place a contract is added.
  */
 class ContractList extends Page implements HasTable
 {
@@ -42,11 +45,7 @@ class ContractList extends Page implements HasTable
 
     protected static ?string $title = 'Contracts';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Manage';
-
-    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-rectangle-stack';
-
-    protected static ?int $navigationSort = 1;
+    protected static bool $shouldRegisterNavigation = false;
 
     public static function canAccess(): bool
     {
@@ -60,7 +59,17 @@ class ContractList extends Page implements HasTable
 
     public function getSubheading(): ?string
     {
-        return 'Set up each client’s contract here: what they can order, who pays, where it goes.';
+        return 'Every contract you can see. Open one to set it up, or start a new one.';
+    }
+
+    /**
+     * The top bar's breadcrumb: the last item is this page, unlinked.
+     *
+     * @return list<array{label: string, url: string|null}>
+     */
+    public static function crumbs(?string $ignored = null): array
+    {
+        return [['label' => 'Contracts', 'url' => null]];
     }
 
     public function content(Schema $schema): Schema
@@ -71,14 +80,23 @@ class ContractList extends Page implements HasTable
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('settings')
+                ->label('Contract settings')
+                ->icon('heroicon-m-cog-6-tooth')
+                ->color('gray')
+                ->visible(fn (): bool => ContractSettingsHub::canAccess())
+                ->url(fn (): string => ContractSettingsHub::getUrl()),
             Action::make('create')
                 ->label('New contract')
                 ->icon('heroicon-m-plus')
                 ->visible(fn (): bool => self::permits(self::CREATE_PERMISSION))
-                ->modalHeading('Create a contract')
-                ->modalDescription('It starts as a draft. Nobody can order until you set it up and publish it.')
+                ->modalHeading('New contract')
+                ->modalDescription('Choose how to start.')
+                ->modalSubmitActionLabel('Create custom contract')
+                ->modalWidth('2xl')
                 ->schema([
-                    TextInput::make('name')->label('Contract name')->required()->maxLength(120)->helperText('How your team refers to it, for example “Harbour Hotels 2027”.'),
+                    View::make('filament.staff.contract-builder.new-contract-choice'),
+                    TextInput::make('name')->label('Contract name')->required()->maxLength(120)->helperText('How your team refers to it, for example “Harbour Hotels 2027”. It starts as a draft: nobody can order until it is set up and live.'),
                 ])
                 ->action(function (array $data) {
                     abort_unless(self::permits(self::CREATE_PERMISSION), 403);
@@ -99,7 +117,12 @@ class ContractList extends Page implements HasTable
                         return $contract;
                     });
 
-                    return $this->redirect(ContractSetup::getUrl(['contract' => $contract->slug]));
+                    // Every contract starts with the required field groups (Client details, Contract period, Main admin, Who pays and the rest).
+                    if ($by instanceof Staff && $by->can(ContractParts::UPDATE_PERMISSION)) {
+                        app(ContractContext::class)->run($contract, fn () => app(RequiredFieldGroups::class)->ensure($by));
+                    }
+
+                    return $this->redirect(ContractBlueprint::urlFor((string) $contract->slug));
                 }),
         ];
     }
@@ -122,13 +145,15 @@ class ContractList extends Page implements HasTable
             ->defaultSort('name')
             ->paginated([10, 25, 50])
             ->defaultPaginationPageOption(25)
+            ->searchPlaceholder('Search contracts')
             ->columns([
-                TextColumn::make('name')->label('Contract')->searchable()->sortable()->weight('medium'),
-                TextColumn::make('client_name')->label('Client')->searchable()->placeholder('Not set yet'),
+                TextColumn::make('name')->label('Contract')->searchable()->sortable()->weight('medium')->limit(48)->tooltip(fn (Contract $record): string => (string) $record->name),
+                // Contract templates arrive with Guided start (BP2d); until then every contract is built by hand.
+                TextColumn::make('template')->label('Template')->state('Custom')->color('gray'),
                 TextColumn::make('status')->label('Status')->badge()
                     ->formatStateUsing(fn (ContractStatus $state): string => $state->label())
                     ->color(fn (ContractStatus $state): string => $state->color()),
-                TextColumn::make('live_ends_on')->label('Ends')->state(fn (Contract $record): ?string => $this->endDateOf($record))->date('j M Y')->placeholder('Continues'),
+                TextColumn::make('live_ends_on')->label('Last day of ordering')->state(fn (Contract $record): ?string => $this->endDateOf($record))->date('d/m/Y')->placeholder('—'),
             ])
             ->filters([
                 SelectFilter::make('status')->label('Status')->options([
@@ -139,13 +164,9 @@ class ContractList extends Page implements HasTable
                     ContractStatus::Ended->value => 'Ended',
                 ]),
             ])
-            ->recordUrl(fn (Contract $record): string => ContractHub::getUrl(['contract' => $record->slug]))
-            ->recordActions([
-                Action::make('open')->label('Open')->icon('heroicon-m-arrow-right')->color('gray')
-                    ->url(fn (Contract $record): string => ContractHub::getUrl(['contract' => $record->slug])),
-            ])
+            ->recordUrl(fn (Contract $record): string => ContractBlueprint::urlFor((string) $record->slug))
             ->emptyStateHeading('No contracts yet')
-            ->emptyStateDescription('Create the first one.')
+            ->emptyStateDescription('Start the first one with New contract.')
             ->emptyStateIcon('heroicon-o-rectangle-stack');
     }
 }

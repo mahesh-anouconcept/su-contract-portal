@@ -1,0 +1,140 @@
+<?php
+
+namespace App\Filament\Staff\Pages;
+
+use App\Auth\PanelAccess;
+use App\ContractEngine\Components\ComponentLibrary;
+use App\ContractEngine\Components\FieldGroupUsage;
+use App\Exceptions\Refusal;
+use Filament\Actions\Action;
+use Filament\Facades\Filament;
+use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
+use Filament\Pages\Page;
+use Filament\Panel;
+use Filament\Schemas\Components\EmbeddedTable;
+use Filament\Schemas\Schema;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Concerns\InteractsWithTable;
+use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Table;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Contracts\View\View as ViewContract;
+use Illuminate\Support\Collection;
+use Lunar\Admin\Models\Staff;
+
+/**
+ * Field groups (`/admin/contract-settings/field-groups`): the library of reusable groups of fields, with the field tags and how many
+ * contracts use each ("Used in (n)", counted only over the contracts the person may see). Whoever holds "Manage block library" may open it
+ * and add a field group; each field group has its own page. Nothing here changes a contract.
+ */
+class FieldGroupList extends Page implements HasTable
+{
+    use InteractsWithTable;
+
+    protected static ?string $slug = 'contract-settings/field-groups';
+
+    protected static ?string $title = 'Field groups';
+
+    protected static bool $shouldRegisterNavigation = false;
+
+    public static function getRelativeRouteName(Panel $panel): string
+    {
+        return 'field-groups';
+    }
+
+    public static function canAccess(): bool
+    {
+        return PanelAccess::staffCan(ComponentLibrary::PERMISSION);
+    }
+
+    /**
+     * The top bar's breadcrumb: the last item is this page, unlinked.
+     *
+     * @return list<array{label: string, url: string|null}>
+     */
+    public static function crumbs(?string $ignored = null): array
+    {
+        return [['label' => 'Contracts', 'url' => ContractList::getUrl()], ['label' => 'Contract settings', 'url' => ContractSettingsHub::getUrl()], ['label' => 'Field groups', 'url' => null]];
+    }
+
+    public function getSubheading(): ?string
+    {
+        return 'Reusable groups of fields. Changing one here never changes a contract that already has it.';
+    }
+
+    public function getBreadcrumbs(): array
+    {
+        return [];
+    }
+
+    public function getHeader(): ?ViewContract
+    {
+        return view('filament.staff.contract-builder.page-header', ['backUrl' => ContractSettingsHub::getUrl(), 'backLabel' => 'Contract settings']);
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('create')
+                ->label('New field group')
+                ->icon('heroicon-m-plus')
+                ->authorize(fn (): bool => self::canAccess())
+                ->modalHeading('New field group')
+                ->modalSubmitActionLabel('Create')
+                ->schema([TextInput::make('name')->label('Name')->required()->maxLength(60)->placeholder('e.g. Uniform sizes')])
+                ->action(function (array $data) {
+                    $by = Filament::auth()->user();
+                    abort_unless($by instanceof Staff && self::canAccess(), 403);
+
+                    try {
+                        $block = app(ComponentLibrary::class)->create((string) $data['name'], $by);
+                    } catch (Refusal|AuthorizationException $refused) {
+                        Notification::make()->title($refused->getMessage())->danger()->send();
+
+                        return null;
+                    }
+
+                    return $this->redirect(ComponentPage::urlFor((string) $block->slug));
+                }),
+        ];
+    }
+
+    public function content(Schema $schema): Schema
+    {
+        return $schema->components([EmbeddedTable::make()]);
+    }
+
+    public function table(Table $table): Table
+    {
+        return $table
+            ->records(function (?string $search): Collection {
+                abort_unless(self::canAccess(), 403);
+                $used = app(FieldGroupUsage::class)->all();
+                $needle = mb_strtolower(trim((string) $search));
+
+                return collect(app(ComponentLibrary::class)->all())
+                    ->map(fn (array $entry): array => [
+                        'slug' => $entry['slug'],
+                        'name' => $entry['name'],
+                        'stage' => $entry['stageName'],
+                        'fields' => array_map(fn (array $field): string => (string) $field['label'], $entry['fields']),
+                        'used' => count($used[$entry['ref']] ?? []),
+                    ])
+                    ->filter(fn (array $row): bool => $needle === '' || str_contains(mb_strtolower($row['name'].' '.implode(' ', $row['fields'])), $needle))
+                    ->keyBy('slug');
+            })
+            ->searchPlaceholder('Search field groups')
+            ->paginated(false)
+            ->columns([
+                TextColumn::make('name')->label('Field group')->weight('medium')->limit(40)->tooltip(fn (array $record): string => $record['name'])->searchable(),
+                TextColumn::make('stage')->label('Stage')->badge()->color('gray'),
+                TextColumn::make('fields')->label('Fields')->badge()->color('gray')->limitList(4)->expandableLimitedList()->placeholder('No fields yet'),
+                TextColumn::make('used')->label('Used in')->formatStateUsing(fn (int $state): string => "Used in ({$state})"),
+            ])
+            ->recordUrl(fn (array $record): string => ComponentPage::urlFor($record['slug']))
+            ->emptyStateHeading('No field groups found')
+            ->emptyStateDescription('Try a different search.')
+            ->emptyStateIcon('heroicon-o-squares-2x2');
+    }
+}

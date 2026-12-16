@@ -156,6 +156,7 @@ final class CanvasBoard
                 'varyOnly' => $setting !== null && isset($setting['varies_by']),
                 'fixed' => $setting !== null && ! isset($setting['sync']) && ($field['type'] ?? null) === 'choice',
                 'choices' => array_values($choices),
+                'links' => $engine === null ? [] : ComponentCatalogue::linkSentences($component, $engine),
                 'from' => isset($field['from']) ? ['card' => $field['from']['block'], 'field' => $field['from']['field']] : null,
                 'vary' => is_array($vary) && isset($vary['block']) ? ['card' => $vary['block'], 'field' => $vary['field']] : null,
                 'varySetIn' => is_array($vary) && isset($vary['set_in']),
@@ -212,7 +213,7 @@ final class CanvasBoard
             $used = $entry['kind'] === 'ready' ? isset($ready[$entry['key']]) : isset($shared[(int) $entry['id']]);
 
             $items[] = [
-                'ref' => $entry['ref'], 'name' => $entry['name'], 'stage' => $entry['stageName'], 'count' => $entry['count'], 'used' => $used,
+                'ref' => $entry['ref'], 'name' => $entry['name'], 'stage' => $entry['stageName'], 'count' => $entry['count'], 'used' => $used, 'required' => $entry['kind'] === 'ready' && in_array($entry['key'], RequiredFieldGroups::keys(), true),
                 'disabled' => ! $entry['placeable'] || $needsSetup,
                 'hint' => ! $entry['placeable'] ? 'Coming later' : ($needsSetup ? 'Needs set-up first' : ''),
             ];

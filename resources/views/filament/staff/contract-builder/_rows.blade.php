@@ -9,6 +9,7 @@
     <span class="cb-tb sm" :style="tiStyle(f.type)"><svg class="cb-i"><use :href="'#cb-t-' + f.type"/></svg></span>
     <span class="cb-nm" x-text="f.label"></span>
     <span class="cb-ty" x-text="fieldNote({{ $c }}, f)"></span>
+    <span class="cb-ty cb-trunc" style="font-size:12px;min-width:0;flex:1" x-show="(f.links || []).length" :title="(f.links || []).join('; ')" x-text="'Built in: ' + (f.links || []).join('; ')"></span>
     <span class="cb-r">
         <span x-show="f.engine" title="Built in, so it can’t be removed." style="display:grid;place-items:center"><svg class="cb-i"><use href="#cb-lock"/></svg></span>
         <button type="button" x-show="!f.engine" :disabled="!canEdit || busy" :aria-label="'Remove ' + f.label" title="Remove" @click.stop="removeField({{ $c }}, f)"><svg class="cb-i"><use href="#cb-trash"/></svg></button>

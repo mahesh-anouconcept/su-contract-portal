@@ -1,4 +1,4 @@
-<x-contract-builder.shell :shell="$shell" :active="$entry['slug']" active-kind="component">
+<x-contract-builder.shell :back="['url' => $backUrl, 'label' => 'Field groups']">
     @include('filament.staff.contract-builder._styles')
     <div x-data="cbBuilder(@js(['mode' => 'library', 'entry' => $entry, 'types' => $types, 'canEdit' => $canEdit, 'componentNames' => $componentNames, 'sources' => $sources, 'stale' => $stale]))" wire:ignore
          @keydown.escape.window="tg.open = st.open = false" x-cloak>
@@ -7,9 +7,9 @@
         <template x-for="c in cards" :key="c.id">
             <div>
                 <div class="cb-top">
-                    <input type="text" class="cb-name-edit" x-model="c.nameEdit" :size="Math.max(8, (c.nameEdit || '').length)" maxlength="60" aria-label="Component name"
+                    <input type="text" class="cb-name-edit" x-model="c.nameEdit" :size="Math.max(8, (c.nameEdit || '').length)" maxlength="60" aria-label="Field group name"
                            :readonly="!c.renamable || !canEdit" @blur="finishName(c)" @keydown.enter.prevent="$el.blur()"
-                           :title="c.renamable ? '' : 'A ready-made component keeps its name'">
+                           :title="c.renamable ? '' : 'A ready-made field group keeps its name'">
                     <span class="cb-ty" x-text="'· ' + c.stage"></span>
                 </div>
                 <div class="cb-list" role="list">
@@ -17,11 +17,26 @@
                         @include('filament.staff.contract-builder._rows', ['c' => 'c'])
                     </template>
                     <div class="cb-empty" x-show="!c.fields.length">No fields yet</div>
-                    <button type="button" class="cb-add" :disabled="!canEdit" @click="openTypes(c)"><i><svg class="cb-i"><use href="#cb-plus"/></svg></i>Add another field to this component</button>
+                    <button type="button" class="cb-add" :disabled="!canEdit" @click="openTypes(c)"><i><svg class="cb-i"><use href="#cb-plus"/></svg></i>Add another field to this field group</button>
                 </div>
             </div>
         </template>
 
         @include('filament.staff.contract-builder.editor')
     </div>
+
+    <h2 style="font-size:16px;font-weight:700;margin:28px 0 10px">Used in ({{ count($usedIn) }})</h2>
+    @if ($usedIn === [])
+        <div class="cb-list" style="padding:32px;text-align:center;color:var(--mute);border-radius:8px">No contract uses this field group yet.</div>
+    @else
+        <table class="cb-list" style="width:100%;border-collapse:collapse;table-layout:fixed;border-radius:8px;overflow:hidden">
+            <colgroup><col><col style="width:160px"></colgroup>
+            <thead><tr><th style="text-align:left;padding:10px 16px;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--mute);background:#fafafc">Contract</th><th style="text-align:left;padding:10px 16px;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--mute);background:#fafafc">Status</th></tr></thead>
+            <tbody>
+                @foreach ($usedIn as $contract)
+                    <tr><td style="padding:12px 16px;border-top:1px solid #f0f0f5"><span class="cb-trunc" title="{{ $contract['name'] }}">{{ $contract['name'] }}</span></td><td style="padding:12px 16px;border-top:1px solid #f0f0f5"><x-filament::badge :color="match ($contract['status']) { 'Live' => 'success', 'Draft', 'Archived' => 'gray', 'Ended' => 'danger', default => 'warning' }">{{ $contract['status'] }}</x-filament::badge></td></tr>
+                @endforeach
+            </tbody>
+        </table>
+    @endif
 </x-contract-builder.shell>

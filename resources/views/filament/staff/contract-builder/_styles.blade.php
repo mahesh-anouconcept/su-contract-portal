@@ -1,6 +1,6 @@
 <style>
-    .cb-top{display:flex;align-items:center;gap:10px;margin-bottom:28px;flex-wrap:wrap}
-    .cb-top h1{margin:0;font-size:32px;font-weight:700;line-height:1.2;color:var(--ink)}
+    .cb-top{display:flex;align-items:center;gap:10px;margin-bottom:20px;flex-wrap:wrap}
+    .cb-top h1{margin:0;font-size:24px;font-weight:700;line-height:1.2;color:var(--ink)}
     .cb-top .acts{margin-left:auto;display:flex;gap:8px}
     .cb-ibtn{border:0;background:none;color:#8e8ea9;cursor:pointer;padding:6px;border-radius:4px;display:inline-grid;place-items:center}
     .cb-ibtn:hover:not(:disabled),.cb-ibtn:focus-visible{color:var(--p);background:var(--pl);outline:0}
@@ -25,7 +25,8 @@
     .cb-add i{width:26px;height:26px;border-radius:50%;background:#e0e0ff;display:grid;place-items:center;font-style:normal}
     .cb-add:disabled{opacity:.5;cursor:not-allowed}
     .cb-empty{padding:40px;text-align:center;color:var(--mute)}
-    .cb-name-edit{font-size:32px;font-weight:700;line-height:1.2;border:0;background:transparent;color:var(--ink);padding:0;min-width:200px}
+    .cb input.cb-name-edit{width:auto;margin:0;border-radius:4px;max-width:70%}
+    .cb-name-edit{font-size:24px;font-weight:700;line-height:1.2;border:0;background:transparent;color:var(--ink);padding:0;min-width:200px}
     .cb-name-edit:hover:not([readonly]){outline:1px dashed #c0c0cf;outline-offset:3px}
     .cb-name-edit:focus{outline:2px solid var(--p);outline-offset:3px}
     .cb-stale{background:#fff4e5;border:1px solid #f3d3a0;border-radius:4px;padding:10px 14px;margin-bottom:16px;display:flex;gap:10px;align-items:center}

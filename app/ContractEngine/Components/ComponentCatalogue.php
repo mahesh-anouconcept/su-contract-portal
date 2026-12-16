@@ -20,7 +20,7 @@ use App\Enums\DeliveryDestination;
  * It also holds the one guard that decides what the browser may set: a card's `component` and a
  * field's `engine` are set here and never taken from the browser (seal()).
  *
- * @phpstan-type EngineField array{key: string, label: string, type: string, unit?: string, choices?: list<string>, sync?: string, list?: bool, reserved?: bool, varies_by?: list<string>}
+ * @phpstan-type EngineField array{key: string, label: string, type: string, unit?: string, choices?: list<string>, sync?: string, list?: bool, reserved?: bool, varies_by?: list<string>, links?: list<array{how: string, to: array{component: string, field: string}}>}
  * @phpstan-type Component array{label: string, stage: string, icon: string, part: ContractPartName, block: string|null, required: bool, placeable: bool, filled_by: string, shows_on: list<string>, fields: list<EngineField>, starter?: list<array{label: string, type: string}>, defaults: array<string, mixed>|null}
  * @phpstan-type Blocks list<array{type: string, key: string|null, data: array<string, mixed>}>
  */
@@ -103,6 +103,50 @@ final class ComponentCatalogue
     public static function engineFields(?string $component): array
     {
         return array_column(self::find($component)['fields'] ?? [], null, 'key');
+    }
+
+    /**
+     * Every link the engine makes between built-in fields, declared once next to the fields (what the engine really does, read from its code):
+     * the Relationships list and the field group pages show them as read-only lines ("Built in"). A link only appears in a contract that holds
+     * the card. `to` names a component and one of its built-in fields.
+     *
+     * @return list<array{component: string, field: string, label: string, how: string, to: array{component: string, field: string}}>
+     */
+    public static function builtInLinks(): array
+    {
+        $links = [];
+
+        foreach (self::all() as $key => $component) {
+            foreach ($component['fields'] as $field) {
+                foreach ($field['links'] ?? [] as $link) {
+                    $links[] = ['component' => $key, 'field' => $field['key'], 'label' => $field['label'], 'how' => $link['how'], 'to' => $link['to']];
+                }
+            }
+        }
+
+        return $links;
+    }
+
+    /**
+     * The built-in links of one built-in field, as plain text for a read-only line: "uses the address of the person’s branch or site, from Sites › Address".
+     *
+     * @return list<string>
+     */
+    public static function linkSentences(?string $component, ?string $engine): array
+    {
+        $out = [];
+
+        foreach (self::engineFields($component)[$engine]['links'] ?? [] as $link) {
+            $out[] = $link['how'].' '.self::label($link['to']['component'], $link['to']['field']);
+        }
+
+        return $out;
+    }
+
+    /** "Sites › Address": a component and one of its built-in fields, by name. */
+    public static function label(string $component, string $field): string
+    {
+        return (self::find($component)['label'] ?? $component).' › '.(self::engineFields($component)[$field]['label'] ?? $field);
     }
 
     /** Is this built-in field a list the card offers as a source for a pick list, and for "different for each"? */
@@ -318,7 +362,7 @@ final class ComponentCatalogue
                 'defaults' => null,
             ],
             'contract_period' => [
-                'stage' => 'client', 'label' => 'Contract period', 'icon' => 'document', 'part' => ContractPartName::BasicInfo, 'block' => 'contract_dates', 'required' => false, 'placeable' => true,
+                'stage' => 'client', 'label' => 'Contract period', 'icon' => 'document', 'part' => ContractPartName::BasicInfo, 'block' => 'contract_dates', 'required' => true, 'placeable' => true,
                 'filled_by' => $su, 'shows_on' => $orderForm,
                 'fields' => [['key' => 'ends_on', 'label' => 'Last day of ordering', 'type' => 'date']],
                 'defaults' => ['ends_on' => null],
@@ -334,9 +378,9 @@ final class ComponentCatalogue
                 'stage' => 'admin', 'label' => 'Account structure', 'icon' => 'users', 'part' => ContractPartName::PeopleAccounts, 'block' => 'structure_limits', 'required' => false, 'placeable' => true,
                 'filled_by' => $su, 'shows_on' => $orderForm,
                 'fields' => [
-                    ['key' => 'levels', 'label' => 'Levels', 'type' => 'number'],
+                    ['key' => 'levels', 'label' => 'Levels', 'type' => 'number', 'links' => [['how' => 'limits how many levels deep', 'to' => ['component' => 'sites', 'field' => 'site_name']]]],
                     ['key' => 'clients_add_branches', 'label' => 'Clients can add branches', 'type' => 'yes_no'],
-                    ['key' => 'max_branches', 'label' => 'Most branches', 'type' => 'number'],
+                    ['key' => 'max_branches', 'label' => 'Most branches', 'type' => 'number', 'links' => [['how' => 'limits how many', 'to' => ['component' => 'sites', 'field' => 'site_name']]]],
                     ['key' => 'max_users', 'label' => 'Most users', 'type' => 'number'],
                     ['key' => 'max_users_per_branch', 'label' => 'Most users per branch', 'type' => 'number'],
                 ],
@@ -365,7 +409,12 @@ final class ComponentCatalogue
                 'stage' => 'ordering', 'label' => 'Allowance', 'icon' => 'star', 'part' => ContractPartName::Ordering, 'block' => 'allowance', 'required' => false, 'placeable' => true,
                 'filled_by' => $su, 'shows_on' => $orderForm,
                 'fields' => [
-                    ['key' => 'items_per_year', 'label' => 'Items per year', 'type' => 'number', 'varies_by' => array_keys(self::ALLOWANCE_DIMENSIONS)],
+                    ['key' => 'items_per_year', 'label' => 'Items per year', 'type' => 'number', 'varies_by' => array_keys(self::ALLOWANCE_DIMENSIONS), 'links' => [
+                        ['how' => 'can be different for each', 'to' => ['component' => 'staff_details', 'field' => 'department']],
+                        ['how' => 'can be different for each', 'to' => ['component' => 'staff_details', 'field' => 'job_title']],
+                        ['how' => 'can be different for each', 'to' => ['component' => 'staff_details', 'field' => 'employment_type']],
+                        ['how' => 'can be different for each', 'to' => ['component' => 'sites', 'field' => 'site_name']],
+                    ]],
                     ['key' => 'money_per_year', 'label' => 'Money per year', 'type' => 'number', 'unit' => BlueprintBlock::MONEY_UNIT, 'reserved' => true],
                 ],
                 'defaults' => ['period_months' => 12, 'reset_basis' => 'anniversary', 'fixed_reset_date' => null, 'cover_days' => 60],
@@ -373,13 +422,13 @@ final class ComponentCatalogue
             'who_pays' => [
                 'stage' => 'payment', 'label' => 'Who pays', 'icon' => 'receipt', 'part' => ContractPartName::Payments, 'block' => 'who_pays', 'required' => true, 'placeable' => true,
                 'filled_by' => $su, 'shows_on' => $orderForm,
-                'fields' => [['key' => 'payer', 'label' => 'Who pays', 'type' => 'choice', 'choices' => $fixed(WhoPaysBlock::MODELS)]],
+                'fields' => [['key' => 'payer', 'label' => 'Who pays', 'type' => 'choice', 'choices' => $fixed(WhoPaysBlock::MODELS), 'links' => [['how' => 'spends what the company pays against', 'to' => ['component' => 'allowance', 'field' => 'items_per_year']]]]],
                 'defaults' => ['payer_model' => 'allowance', 'card_extras_allowed' => true],
             ],
             'approval' => [
                 'stage' => 'ordering', 'label' => 'Approval', 'icon' => 'shield', 'part' => ContractPartName::Ordering, 'block' => 'approval', 'required' => true, 'placeable' => true,
                 'filled_by' => $su, 'shows_on' => $orderForm,
-                'fields' => [['key' => 'approver', 'label' => 'Who approves', 'type' => 'choice', 'choices' => $fixed(ApprovalBlock::MODES)]],
+                'fields' => [['key' => 'approver', 'label' => 'Who approves', 'type' => 'choice', 'choices' => $fixed(ApprovalBlock::MODES), 'links' => [['how' => 'needs a client admin who may approve orders, as set in', 'to' => ['component' => 'main_admin', 'field' => 'permissions']]]]],
                 'defaults' => ['mode' => 'su', 'over_allocation_approver' => null, 'expiry_days' => 14],
             ],
             'who_can_order' => [
@@ -392,7 +441,7 @@ final class ComponentCatalogue
                 'stage' => 'delivery', 'label' => 'Delivery', 'icon' => 'truck', 'part' => ContractPartName::Delivery, 'block' => 'delivery', 'required' => true, 'placeable' => true,
                 'filled_by' => $su, 'shows_on' => $orderForm,
                 'fields' => [
-                    ['key' => 'deliver_to', 'label' => 'Deliver to', 'type' => 'choice', 'choices' => $fixed(DeliveryDestination::options())],
+                    ['key' => 'deliver_to', 'label' => 'Deliver to', 'type' => 'choice', 'choices' => $fixed(DeliveryDestination::options()), 'links' => [['how' => 'uses the address of the person’s branch or site, from', 'to' => ['component' => 'sites', 'field' => 'address']]]],
                     // The charged choices are not offered: the publisher refuses them until checkout can charge freight.
                     ['key' => 'freight', 'label' => 'Freight', 'type' => 'choice', 'choices' => ['Free freight', 'Included in the item price']],
                 ],
@@ -412,7 +461,7 @@ final class ComponentCatalogue
                 'filled_by' => $su, 'shows_on' => $orderForm,
                 'fields' => [
                     ['key' => 'how_often', 'label' => 'How often', 'type' => 'choice', 'choices' => $fixed(InvoiceScheduleBlock::CYCLES)],
-                    ['key' => 'send_to', 'label' => 'Send to', 'type' => 'text'],
+                    ['key' => 'send_to', 'label' => 'Send to', 'type' => 'text', 'links' => [['how' => 'receives the invoices for what the company pays, as set in', 'to' => ['component' => 'who_pays', 'field' => 'payer']]]],
                 ],
                 // No safe default: the block needs a real recipient, so the starter has to ask for one.
                 'defaults' => null,

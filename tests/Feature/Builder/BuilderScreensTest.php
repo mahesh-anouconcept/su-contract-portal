@@ -91,26 +91,25 @@ describe('who can open the pages', function () {
 });
 
 describe('the contracts list', function () {
-    it('shows name, client, status and end date, with an empty state when there are none', function () {
+    it('shows name, template, status and last day of ordering, with an empty state when there are none', function () {
         signedIn(staffWith(['ViewAny:Contract']));
 
-        Livewire::test(ContractList::class)->searchTable('no such contract at all')->assertSee('No contracts yet')->assertSee('Create the first one');
+        Livewire::test(ContractList::class)->searchTable('no such contract at all')->assertSee('No contracts yet')->assertSee('Start the first one');
 
         $live = Contract::factory()->create(['name' => 'Harbour', 'status' => ContractStatus::Live]);
         DB::table('contracts')->where('id', $live->id)->update(['client_name' => 'Harbour Hotels Pty Ltd']);
         inContract($live, fn () => publishContractVersion([...orderRuleParts(), 'basic_info' => [['type' => 'client_details', 'data' => ['client_name' => 'Harbour Hotels Pty Ltd']], ['type' => 'contract_dates', 'data' => ['ends_on' => '2028-06-30']]]]));
 
-        Livewire::test(ContractList::class)->assertSee('Harbour Hotels Pty Ltd')->assertSee('Live')->assertSee('30 Jun 2028')->assertCanSeeTableRecords([$live]);
+        Livewire::test(ContractList::class)->assertSee('Harbour')->assertSee('Live')->assertSee('30/06/2028')->assertSee('Custom')->assertCanSeeTableRecords([$live]);
     });
 
-    it('searches by name and client, and filters by status', function () {
+    it('searches by name, and filters by status', function () {
         signedIn(staffWith(['ViewAny:Contract']));
         $live = Contract::factory()->create(['name' => 'Zq-Zeta', 'status' => ContractStatus::Live]);
         DB::table('contracts')->where('id', $live->id)->update(['client_name' => 'Zq-Zebra Foods']);
 
         Livewire::test(ContractList::class)
             ->searchTable('zq-zeta')->assertCanSeeTableRecords([$live])->assertCanNotSeeTableRecords([$this->a, $this->b])
-            ->searchTable('zq-zebra')->assertCanSeeTableRecords([$live])->assertCanNotSeeTableRecords([$this->a])
             ->searchTable('')->filterTable('status', 'live')->assertCanSeeTableRecords([$live])->assertCanNotSeeTableRecords([$this->a, $this->b]);
     });
 

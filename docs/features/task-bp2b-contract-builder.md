@@ -1,5 +1,7 @@
 # BP2b: The Contract builder (Strapi-style)
 
+> Navigation, names and addresses of the screens were changed by BP2e (`task-bp2e-contracts-area.md`): the menu item is Contracts, a component is a field group, the library pages are under `/admin/contract-settings`, and the left panel is gone. The rules below about saving still hold.
+
 The Contract builder is at `/admin/contract-builder` (owner decision 16/12/2026; design: `blueprint-mock/contract-builder-strapi.html`). It has three screens:
 
 - `/admin/contract-builder`: the secondary left panel (Search, CONTRACTS +, COMPONENTS + grouped by stage) and the list of contracts.

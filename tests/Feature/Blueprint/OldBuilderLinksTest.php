@@ -67,7 +67,7 @@ describe('the contract area has one editor: every link goes to the Blueprint', f
     it('opens the contract page for a part’s fix link (the page lists every component, so a focus changes nothing)', function () {
         signedIn(staffWith(['ViewAny:Contract']));
 
-        $this->get($this->url.'?focus=delivery')->assertOk()->assertSee('Add a component');
+        $this->get($this->url.'?focus=delivery')->assertOk()->assertSee('Add a field group');
     });
 
     it('does not link to the old contract builder from any screen of the app', function () {

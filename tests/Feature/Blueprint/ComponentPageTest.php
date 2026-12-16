@@ -4,7 +4,7 @@ use App\Auth\StaffRoles;
 use App\ContractEngine\Components\ComponentLibrary;
 use App\ContractEngine\ContractRulesRefused;
 use App\Filament\Staff\Pages\ComponentPage;
-use App\Filament\Staff\Pages\ContractBuilderList;
+use App\Filament\Staff\Pages\FieldGroupList;
 use App\Models\LibraryBlock;
 use Filament\Facades\Filament;
 use Livewire\Features\SupportTesting\Testable;
@@ -16,7 +16,7 @@ beforeEach(function () {
     $this->editor = staffWith(['ViewAny:Contract', 'Manage:BlockLibrary']);
     $this->viewer = staffWith(['ViewAny:Contract']);
     $this->slug = asStaff($this->editor, fn () => app(ComponentLibrary::class)->create('Uniform sizes', $this->editor)->slug);
-    $this->url = "/admin/contract-builder/components/{$this->slug}";
+    $this->url = "/admin/contract-settings/field-groups/{$this->slug}";
 });
 
 /** @return array<string, mixed> */
@@ -33,19 +33,20 @@ function componentCall(Testable $page, string $method, mixed ...$args): array
 }
 
 describe('who can open the component page', function () {
-    it('opens for staff who see contracts, with the field table and the add button', function () {
-        signedIn($this->viewer);
+    it('opens for staff who hold the library permission, with the field table, the add button and Used in', function () {
+        signedIn($this->editor);
 
-        $this->get($this->url)->assertOk()->assertSee('Uniform sizes')->assertSee('Add another field to this component');
+        $this->get($this->url)->assertOk()->assertSee('Uniform sizes')->assertSee('Add another field to this field group')->assertSee('Used in (0)');
     });
 
-    it('refuses staff without "See contracts" and answers 404 for an unknown component', function () {
-        signedIn(staffWith(['Manage:BlockLibrary']));
+    it('refuses ordinary staff, even with "See contracts", and answers 404 for an unknown field group', function () {
+        signedIn($this->viewer);
         $this->get($this->url)->assertForbidden();
 
         $this->flushSession();
-        signedIn($this->viewer);
-        $this->get('/admin/contract-builder/components/no-such-component')->assertNotFound();
+        signedIn(staffWith(['Manage:BlockLibrary']));
+        $this->get($this->url)->assertOk();
+        $this->get('/admin/contract-settings/field-groups/no-such-component')->assertNotFound();
     });
 
     it('keeps guests and client people out', function () {
@@ -56,17 +57,20 @@ describe('who can open the component page', function () {
         $this->get($this->url)->assertRedirect('/admin');
     });
 
-    it('shows the library in the left panel of the list page, with the component’s link', function () {
-        signedIn($this->viewer);
+    it('lists the field group on the Field groups page, and refuses that page to ordinary staff', function () {
+        signedIn($this->editor);
+        $this->get('/admin/contract-settings/field-groups')->assertOk()->assertSee('Uniform sizes')->assertSeeHtml($this->url)->assertSee('Used in (0)');
 
-        $this->get('/admin/contract-builder')->assertOk()->assertSee('Uniform sizes')->assertSeeHtml($this->url);
+        $this->flushSession();
+        signedIn($this->viewer);
+        $this->get('/admin/contract-settings/field-groups')->assertForbidden();
     });
 
     it('escapes a component name', function () {
         signedIn($this->editor);
         $slug = app(ComponentLibrary::class)->create('<img src=x onerror=alert(1)>', $this->editor)->slug;
 
-        $this->get("/admin/contract-builder/components/{$slug}")->assertOk()->assertDontSee('<img src=x onerror=alert(1)>', false);
+        $this->get("/admin/contract-settings/field-groups/{$slug}")->assertOk()->assertDontSee('<img src=x onerror=alert(1)>', false);
     });
 });
 
@@ -125,12 +129,24 @@ describe('editing a library component', function () {
 });
 
 describe('who may change the library', function () {
-    it('refuses every write to staff without Manage:BlockLibrary, and changes nothing', function (string $method, array $args) {
+    it('refuses ordinary staff the page and every write, and changes nothing', function (string $method, array $args) {
         signedIn($this->viewer);
+
+        Livewire::test(ComponentPage::class, ['component' => $this->slug])->assertForbidden();
+        expect(app(ComponentLibrary::class)->find($this->slug)['fields'])->toBe([])->and(app(ComponentLibrary::class)->find($this->slug)['name'])->toBe('Uniform sizes');
+    })->with([
+        'adding a field' => ['saveField', [null, ['type' => 'text', 'label' => 'X']]],
+        'renaming' => ['renameComponent', ['Hacked']],
+    ]);
+
+    it('refuses a write when a person without the permission signs in on the same page', function (string $method, array $args) {
+        signedIn($this->editor);
         $page = Livewire::test(ComponentPage::class, ['component' => $this->slug]);
+        $this->flushSession();
+        signedIn($this->viewer);
 
         $page->call($method, ...$args)->assertForbidden();
-        expect(app(ComponentLibrary::class)->find($this->slug)['fields'])->toBe([])->and(app(ComponentLibrary::class)->find($this->slug)['name'])->toBe('Uniform sizes');
+        expect(app(ComponentLibrary::class)->find($this->slug)['fields'])->toBe([]);
     })->with([
         'adding a field' => ['saveField', [null, ['type' => 'text', 'label' => 'X']]],
         'removing a field' => ['removeField', ['x']],
@@ -138,18 +154,18 @@ describe('who may change the library', function () {
         'renaming' => ['renameComponent', ['Hacked']],
     ]);
 
-    it('lets only library managers create a component', function () {
+    it('lets only library managers create a field group', function () {
         signedIn($this->viewer);
-        Livewire::test(ContractBuilderList::class)->call('createComponent', 'Sneaky')->assertForbidden();
+        Livewire::test(FieldGroupList::class)->assertForbidden();
         expect(LibraryBlock::query()->where('name', 'Sneaky')->exists())->toBeFalse();
 
         $this->flushSession();
         signedIn($this->editor);
-        $made = componentCall(Livewire::test(ContractBuilderList::class), 'createComponent', 'Fresh one');
-        expect($made['ok'])->toBeTrue()->and($made['url'])->toContain('/admin/contract-builder/components/fresh-one');
+        Livewire::test(FieldGroupList::class)->callAction('create', ['name' => 'Fresh one'])->assertRedirect('/admin/contract-settings/field-groups/fresh-one');
+        expect(LibraryBlock::query()->where('name', 'Fresh one')->exists())->toBeTrue();
 
-        $dup = componentCall(Livewire::test(ContractBuilderList::class), 'createComponent', 'Fresh one');
-        expect($dup['url'])->not->toBe($made['url']);
+        Livewire::test(FieldGroupList::class)->callAction('create', ['name' => 'Fresh one']);
+        expect(LibraryBlock::query()->where('name', 'Fresh one')->count())->toBe(1);
     });
 
     it('does not let a library component take the name of a ready-made one', function () {
