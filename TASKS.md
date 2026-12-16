@@ -318,3 +318,20 @@ Paths per task are listed in each task's pull request plan.
   3. A fresh Opus code review of BP1b. Its scope edits go beyond the plan: `ContractHub`, `StaffNavigation`, `BlockRegistry` messages.
   4. BP1c: the library page, save back, publish check.
   5. Then BP2 (Fill).
+
+### Progress, 16/12/2026 (later): BP2 contract canvas (PR #85, `claude/blueprint-builder`)
+
+- **Owner model:** Blueprint is the foundation, built in its own menu area, "Contract builder". The contract tabs that gather data are generated from the blueprint (BP3). The client dashboard is generated from blueprint plus data.
+- **Plan:** `docs/plans/task-bp2-contract-canvas.md`, after 3 reviews. §14.x (MFA plus `Edit:ContractBlueprint`) is deferred by the owner; its WIP is on `claude/blueprint-mfa`.
+- **BP2a backend:** built, and Opus review fixes applied. The fixes sit in commit 181732c by mistake; a fresh re-review is still due.
+- **BP2b canvas:**
+  - Built at `/admin/contract-builder` (list) and `/admin/contract-builder/{slug}` (canvas).
+  - The Blueprint tab is removed from the contract hub, and the old builder route is closed.
+  - Checked in the browser by the lead: drag a field onto a card, save, reload.
+- **Next step:**
+  1. Owner verdict on the canvas.
+  2. One fresh Opus code review covering BP2a fixes plus BP2b.
+  3. BP2c, the Components tab.
+  4. BP2d, Guided or Custom start.
+  5. BP3 plan: generated contract tabs.
+  6. Later: LR (late return exception), MA (money allowances), MFA §14.x.
