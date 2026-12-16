@@ -148,7 +148,7 @@ class ContractHub extends Page implements HasTable
         $found = ctype_digit($contract) ? StaffContracts::find((int) $contract) : StaffContracts::findBySlug($contract);
         abort_if($found === null, 404);
 
-        $url = $isOldHub ? static::getUrl(['contract' => $found->slug]) : ContractBuilder::getUrl(['contract' => $found->slug]);
+        $url = $isOldHub ? static::getUrl(['contract' => $found->slug]) : ContractBlueprint::urlFor($found->slug);
         $query = request()->getQueryString();
 
         throw new HttpResponseException(new RedirectResponse($url.($query === null ? '' : '?'.$query), 301));
@@ -310,8 +310,8 @@ class ContractHub extends Page implements HasTable
                 ->url(fn (): string => ContractSetup::getUrl(['contract' => $this->contract()->slug])),
             Action::make('editRules')
                 ->label('Edit rules')->icon('heroicon-o-pencil-square')->color('gray')
-                ->visible(fn (): bool => ContractBuilder::canAccess())
-                ->url(fn (): string => ContractBuilder::getUrl(['contract' => $this->contract()->slug])),
+                ->visible(fn (): bool => ContractBlueprint::canAccess())
+                ->url(fn (): string => ContractBlueprint::urlFor($this->contract()->slug)),
             $this->invitePeopleAction()->icon('heroicon-o-envelope'),
             ActionGroup::make([$pin, $this->importAction(), $this->suspendAction(), $this->resumeAction(), $this->endLaterAction(), $this->endAction()])->label('More actions')->icon('heroicon-m-ellipsis-horizontal')->color('gray')->iconButton(),
         ];
@@ -367,17 +367,17 @@ class ContractHub extends Page implements HasTable
             });
     }
 
-    /** "End on a later date": the end date is a contract rule, so this points to the builder. */
+    /** "End on a later date": the end date is a contract rule, so this points to the Blueprint's Contract basics. */
     private function endLaterAction(): Action
     {
         return Action::make('endContractLater')
             ->label('End on a later date')->icon('heroicon-m-calendar-days')->color('gray')
-            ->authorize(fn (): bool => self::permits(ContractLifecycle::END_PERMISSION) && ContractBuilder::canAccess())
+            ->authorize(fn (): bool => self::permits(ContractLifecycle::END_PERMISSION) && ContractBlueprint::canEditBasics())
             ->visible(fn (): bool => in_array($this->contract()->status, [ContractStatus::Live, ContractStatus::Ending, ContractStatus::Suspended], true))
             ->modalHeading('End on a later date')
             ->modalDescription('To end on a later date, or to extend, change the end date in the contract rules and publish.')
             ->modalSubmitActionLabel('Open the contract rules')
-            ->action(fn () => $this->redirect(ContractBuilder::getUrl(['contract' => $this->contract()->slug, 'tab' => 'basic_info'])));
+            ->action(fn () => $this->redirect(ContractBlueprint::urlFor($this->contract()->slug, basics: 'dates')));
     }
 
     /** @param  \Closure(): void  $change */
@@ -546,7 +546,7 @@ class ContractHub extends Page implements HasTable
             'recent' => $recent,
             'ordersUrl' => $canOrders ? $this->filtered(OrdersDesk::getUrl()) : null,
             'rules' => $cards->rules(),
-            'rulesUrl' => ContractBuilder::canAccess() ? ContractBuilder::getUrl(['contract' => $this->contract()->slug]) : null,
+            'rulesUrl' => ContractBlueprint::canAccess() ? ContractBlueprint::urlFor($this->contract()->slug) : null,
             'billing' => $canInvoices ? $cards->billing() : [],
             'showAdmins' => self::canSeePeople(),
             'admins' => $admins->map(fn (Membership $admin): array => [
