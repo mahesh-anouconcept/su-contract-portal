@@ -45,6 +45,7 @@ Only edit files inside your task's paths. Shared files (`composer.json`, `routes
 | D1 | Demo data and owner testing guide | Claude | Codex | Merged (PR #50) 11/12/2026 and (PR #58) 12/12/2026. Loaded on local `su_portal` | Owner tests with `docs/demo/testing-guide.md` |
 | 11 | Back office for Southern Uniforms staff (scope: launch scope map, PR #14) | Claude | Codex | Split into 11A and 11B (see above) | See 11A, 11B |
 | 6B | Cart pricing stage and cart guards | Claude | Codex | Merged (PR #22) 10/12/2026 | GST mode becomes a super-admin setting with audited price conversion (Task 15) |
+| MA | Money allowances (ledger and payer split): allowances in dollars as well as items, with reserve, release and refund (owner, 16/12/2026) | Claude | Codex | Not started. Money-reviewed (Opus). Reserved by the BP2 plan (`docs/plans/task-bp2-contract-canvas.md` §4) | Plan and Fable review. Must be done before BP3 Fill completes. |
 
 Paths per task are listed in each task's pull request plan.
 

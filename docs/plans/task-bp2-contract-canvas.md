@@ -14,7 +14,7 @@ One Blueprint screen per contract, at the existing route `pages.contract-bluepri
 
 | Tab | What staff do |
 |---|---|
-| **This contract** (opens first) | A free canvas. Drag components on, move them, remove them. Drag a field type onto a card to add a field for this contract only. Click a field to change it. Undo. |
+| **This contract** (opens first) | A free canvas. Drag components on, move them, remove them. "+ New component" makes a card for this contract only; nothing is added to the library. Drag a field type onto a card to add a field for this contract only. Click a field to change it. A ready-made card also has **Settings**: its engine block's existing form (section 4). Undo. |
 | **Components** | The shared library. A list of components on the left. The chosen component's fields show as a table, with "+ Add another field" and a type grid. Strapi style. |
 
 **Words on screen:**
@@ -45,7 +45,7 @@ Anything the questions do not cover is always done on the canvas. **"Like anothe
 | Action | Permission (server checks it on every call) |
 |---|---|
 | Open the Blueprint screen (both tabs) | `ViewAny:Contract`, plus staff access to that contract, after MFA |
-| Change the canvas: cards, fields, answers, positions, Undo | `Update:Contract` |
+| Change the canvas: cards, "+ New component" (a contract-only card), fields, answers, card Settings, positions, Undo | `Update:Contract` |
 | Change a shared component, or press Save to components | `Manage:BlockLibrary` plus `ViewAny:Contract`. Without them, the controls are hidden and the server refuses. |
 | Create a contract (Guided or Custom) | `Create:Contract` (existing) |
 | Like another contract (BP2e) | `Create:Contract`, plus staff access to the source contract |
@@ -76,8 +76,15 @@ The page and each Livewire method check the permission again. Rule 1 applies: de
 
 - `ContractVersions`, `ContractSnapshot`, `ContractPublisher`, `CheckoutFields` and the stale token all read parts. Removing them would rewrite working code (reuse rule).
 - **Part of a ready-made card:** its engine block's `part()`.
-- **Part of a custom card:** Ordering, as in BP1b. The part is internal, and `customFields()` reads every part.
+- **Part of a custom card:** always Ordering, one hidden group (Fable, KISS). The part is internal, and `customFields()` reads every part. Revisit this only if a real contract hits the limit.
 - **The limits stay:** 20 blocks and 30 own fields in each part. The canvas shows the refusal in plain words.
+
+### 3.2a Existing contracts (cards for blocks saved before BP2)
+
+- Existing drafts and frozen snapshots hold engine blocks with no card. **They stay valid.**
+- **On read, the page derives a card** for each engine block that the catalogue maps and that has no card yet. A derived card is shown only and is not stored, so a viewer without `Update:Contract` never writes.
+- **The first change by an editor stores the derived cards** in the same outer save (6a), with their default positions.
+- Frozen versions are never rewritten. Rollback restores them as they are, with no cards. The page derives the cards again.
 
 ### 3.3 Field shape (`BlueprintBlock::rules()` and the snapshot's strict arm)
 
@@ -122,7 +129,8 @@ The page and each Livewire method check the permission again. Rule 1 applies: de
 | No field points at its own card, and there is no circle | As BP1a |
 | A field that another field uses cannot be removed | "“Employment type” is used by “Allowance › Items per year”. Change that answer first." |
 | An engine `vary_by` is one the engine supports (section 4) | "Allowance can be different for each Department, Employment type, Job title or Site only." |
-| A card's engine block exists, and the engine block keeps its card | The old builder cannot remove an engine block that a card binds to. |
+| **One way only, card to block:** a card with `component` needs its engine block in the same part | "“Allowance” has lost its settings. Undo, or remove the card." An engine block with no card is valid (3.2a). This check never refuses an existing draft, publish or rollback. |
+| Allowance drift (4.1) | Runs at publish and in the "Before it can go live" panel. It is skipped on rollback: rules are live data, not part of a snapshot. |
 
 ## 4. Ready-made components → engine blocks (`ComponentCatalogue`)
 
@@ -139,28 +147,56 @@ Engine behaviour stays in the existing `Block` classes and services, unchanged.
 |---|---|---|---|
 | Staff details | `StaffDetailsBlock` | Department, Job title, Employment type (Pick list) | Its three lists. The choices are stored only in the engine block's data. |
 | Sites | `BranchesBlock`, `StructureLimitsBlock`, `accounts` | Site name (Text), Address (Text) | Site name (the contract's accounts) |
-| Allowance | `AllowanceBlock`, `AllowanceRules` | Items per year (Number), Resets (Pick list) | n/a. `vary_by` maps to the existing rule dimensions `department`, `employment_type`, `job_role` and `account_id`. |
+| Allowance | `AllowanceBlock`, `AllowanceRules` | Items per year (Number, a declaration only: see 4.1), Money per year (reserved, disabled "Coming later") | n/a. `vary_by` maps to the rule dimensions `department`, `employment_type`, `job_role` and `account_id`. |
 | Who pays | `WhoPaysBlock` | Who pays (Pick list, fixed choices from `MODELS`) | n/a |
 | Approval | `ApprovalBlock` | Who approves (Pick list, fixed choices from `MODES`) | n/a |
 | Who can order | `WhoCanOrderBlock` | Who places orders (Pick list) | n/a |
-| Delivery | `DeliveryBlock`, `FreightBlock` | Deliver to (Pick list), Freight (Pick list) | n/a |
+| Delivery | `DeliveryBlock`, `FreightBlock` | Deliver to (Pick list), Freight (Pick list: "Free freight" and "Included in the item price". The charged choices show as disabled "Coming later", because the publisher refuses them today.) | n/a |
 | Returns | `ReturnsBlock` | Days to return (Number), Reasons (Pick list) | Reasons |
 | Invoices | `InvoiceScheduleBlock` | How often (Pick list), Send to (Text) | n/a |
-| Embroidery | `DecorationBlock` | Logo position (Pick list), Price (Money) | n/a |
+| Embroidery | `DecorationBlock` | A disabled "Coming later" palette item in BP2 (Fable). It cannot be placed. | n/a |
 | Cost centre | None: a plain checkout field (`customFields()`) | Code (Pick list, filled by the person ordering) | Code |
 
 **Rules:**
 - **Engine settings are written only through the existing block `rules()`.** When a dialog changes an engine field, for example Staff details choices, the server writes the paired engine block in the same save, under the same lock.
 - **Engine fields never reach checkout.** `customFields()` skips any field with `engine` set.
-- **Money allowance:** the Allowance card shows "Money per year" as a disabled "Coming later" placeholder. Today `allowance_rules` holds `quantity` only. The owner wants money allowances too (16/12/2026), and they get their own task.
-- **Behind the scenes, never on the canvas:** Client details, Contract dates, Help contact, Access ceiling and Products. These are created at contract creation as they are today, and are edited on their own screens: Overview, Catalogue and Access. Slice BP2a confirms where each one is created today.
+- **Money allowance:**
+  - The catalogue reserves the engine field `money_per_year`. The card shows it as a disabled "Coming later" placeholder.
+  - Today `allowance_rules` holds `quantity` only. The owner wants money allowances too (16/12/2026).
+  - They get their own money-reviewed task, "Money allowances (ledger and payer split)", in `TASKS.md`. It is scheduled before BP3 Fill completes.
+- **Settings (the rest of each engine block):**
+  - A card shows only some of its block's settings as fields. For example, AllowanceBlock also has `period_months`, `reset_basis`, `fixed_reset_date` and `cover_days`.
+  - Until BP3, staff edit every setting through the card's **Settings** button. It opens that block's existing Filament form (`Block::schema()`) in a dialog on the canvas, and saves through `ContractParts::save()`, as today. No form is rebuilt.
+  - The behind-the-scenes blocks (next point) use the same dialog, from a header button: **Contract basics**.
+- **Behind the scenes, never on the canvas:** Client details, Contract dates, Help contact, Access ceiling and Products. These are created at contract creation as they are today. They are edited in **Contract basics** on the Blueprint screen, and products stay in the Catalogue. Slice BP2a confirms where each one is created today.
 - **Required engine blocks** (Who pays, Approval, Who can order, Delivery, Returns, Invoices) have a locked ✕, with the ⓘ "Every contract needs this."
+
+### 4.1 Allowance: what the card reads and writes
+
+The amounts live in `allowance_rules`. Each rule holds a group, a kind (starter or replacement), a quantity and optional dimensions. These are live tables, not the draft, and they stay that way.
+
+| Card part | Reads | Writes |
+|---|---|---|
+| Items per year (field) | Nothing. It is a declaration: "this contract counts items". It holds no number. | Nothing in `allowance_rules` |
+| Its answer "Same for everyone" or "Different for each X" (`vary_by`) | The draft card | Only the draft card. X must be Staff details › Department, Job title or Employment type, or Sites › Site name. |
+| "Set amounts" link on the card | n/a | Opens the existing Allowance set-up screen of this contract. Groups, kinds and quantities are saved there through `AllowanceRules::saveRules()`, unchanged, until Fill (BP3). |
+| Settings | `AllowanceBlock` data | `period_months`, `reset_basis`, `fixed_reset_date` and `cover_days`, through the block's form |
+
+**Drift between the card and the real rules is refused at publish.** The check also shows in the "Before it can go live" panel.
+
+| Card says | Refused when |
+|---|---|
+| Same for everyone | Any rule sets a dimension: "Allowance is the same for everyone, but Allowance set-up has amounts for each employment type. Change one of them." |
+| Different for each X | A rule sets a dimension other than X, or a rule's X value is not a choice of that list. A choice with no rule is allowed: the engine's existing default-rule behaviour is unchanged. |
+
+- `saveRules()` is not changed. Live balances are therefore never blocked by a draft answer.
+- **A contract whose rules use two or more dimensions** gets a derived card that says "Different for each… (set in Allowance set-up)". The answer is read-only, and only the "value is a choice" check runs.
 
 ## 5. Starting a contract
 
 | Way | What happens |
 |---|---|
-| **Guided** (the default button) | About five questions (below). One server action, `CanvasStarter::guided($answers)`, places the cards with valid engine defaults, the fields, the connections and the positions. Then the canvas opens. |
+| **Guided** (the default button) | Up to five questions (below). One server action, `CanvasStarter::guided($answers)`, places the cards with valid engine defaults, the fields, the connections and the positions, in one all-or-nothing save (6a). Then the canvas opens. |
 | **Custom** | A blank canvas. The publish check (section 6) lists what the contract still needs, for example "Add Who pays". |
 | **Like another contract** (BP2e, optional, under Guided) | Copies the source's cards, fields, connections and positions, with new keys. `from` and `vary_by` keys are remapped. Typed choices and all data are left out, as in save back. |
 
@@ -174,7 +210,11 @@ Engine behaviour stays in the existing `Block` classes and services, unchanged.
 | Does the client have more than one site? | One place · Several sites | Sites, and Staff details › Site with `from` Sites › Site name |
 | Do orders need approval? | No · The client admin · Southern Uniforms · Both · Only past the allowance | Approval |
 
-Delivery, Returns, Invoices and Who can order are always placed, with defaults. The publisher's existing rule (a person who pays for everything cannot have "only past the allowance") is checked on the answers too.
+**Rules for the questions (Fable, acting for the owner):**
+- Questions 2 and 3 show only when the answer to question 1 is "The company up to an allowance".
+- "Only past the allowance" is offered only when there is an allowance. This matches the publisher's existing rule.
+- **Defaults:** the company pays up to an allowance; items; same for everyone; one place; Southern Uniforms approves.
+- Delivery, Returns, Invoices and Who can order are always placed, with defaults.
 
 ## 6. Live-contract safety
 
@@ -183,10 +223,23 @@ Delivery, Returns, Invoices and Who can order are always placed, with defaults. 
 | Editing a published contract | Every change goes to the draft (`contract_parts`). The live version stays frozen until the existing publish dialog runs. |
 | Completeness | The canvas shows a "Before it can go live" panel, using `ContractPublisher::missing()` and `blockers()` as they are today. Messages use component names. |
 | Publish check | `recheckAcrossBlocks()` runs `BlueprintConnections` and the catalogue binding check. Rollback runs them on the frozen snapshot (`recheckFrozen`). |
-| Two editors | Every card or field change saves through `ContractParts::save()`, with that part's stale token, under the contract lock. A refusal says: "Someone else changed this. Reload to see their change." Position saves merge per card (3.4). |
+| Two editors | A change to one part saves through `ContractParts::save()`, with that part's stale token, under the contract lock. A change to several parts uses 6a. A refusal says: "Someone else changed this. Reload to see their change." Position saves merge per card (3.4). |
+| Existing contracts | Cards are derived on read and stored on the first change (3.2a). The binding check is one-way (3.6), so existing drafts, publish and rollback are never refused for a missing card. |
 | Field data in use | Orders keep a copy of each label. Guards for Fill data in use arrive with BP3. Before Fill, there is nothing to guard. |
 | Audit | `contract_parts` (existing), `contract_canvas_layouts` and `library_blocks` are audited. `library_block_versions` is append-only. A save happens on Save in the dialog, on drop and on remove. It never happens per key press. |
 | Undo | Covers this screen's own actions in this session, up to 50 steps. Each Undo sends the opposite change as a normal save, with the current token, so it can be refused. Save to components cannot be undone: it adds a library version. Its step shows "Can't undo: saved to components". |
+
+### 6a. One save for several parts
+
+Guided, storing derived cards, Like another contract, and an Undo that spans parts all change several parts plus the layout. They use a new method, `ContractParts::saveMany(array $changes, array $layout, Staff $by)`:
+- `$changes` is `part => [blocks, loaded token]`. There is one token for each part.
+- **One outer `DB::transaction`:** the permission is re-read, the contract row is locked once, and each changed part is locked in part order.
+- Every token is checked first. **One stale token refuses the whole save.**
+- Each part is normalised by the registry, with the same `blueprint: true` rules as `save()`. The shared per-part code is extracted from `save()`, not copied.
+- `BlueprintConnections` and the binding check run once, on the final state of all parts.
+- The layout entries are written last, in the same transaction.
+- **All or nothing:** any refusal rolls back every part and the layout. Audit rows are written only for what commits.
+- `save()` stays the path for a single part, and its behaviour is unchanged.
 
 ## 7. Security
 
@@ -244,12 +297,23 @@ Delivery, Returns, Invoices and Who can order are always placed, with defaults. 
 | BP1c (library page) | Dropped. The Components tab replaces it. |
 | PR #84 | Not touched |
 
+**The old builder (`ContractBuilder`) when BP2b ships.** The owner wants one contract area, so only one editor of the same blocks may be in the navigation.
+
+| Today | From BP2b |
+|---|---|
+| `ContractHub` links to the old builder: the rules link (`rulesUrl`, line 549), the header action (lines 313 to 314) and the End action's redirect to the `basic_info` tab (line 380) | All three point to the Blueprint screen: the canvas, or **Contract basics** for client details and dates |
+| The old builder page is reachable | `ContractBuilder::canAccess()` returns false, so the route answers 404. Its file, its manifest entry and its own tests are deleted in BP3, when Fill replaces its last uses. Each change is a lead-owned edit, with tests in both directions. |
+| `save(blueprint: false)`, `keepStoredBlueprint` and `pickerFor()` | Kept. `ContractSetup::saveClient()` and `DemoSeeder` still use the old path. |
+
+- Every setting that the old builder edits stays editable: on the card's Settings, in Contract basics, or in Allowance set-up.
+- BP2b's acceptance walk checks this, block by block.
+
 ## 10. Slices (one at a time, each shippable)
 
 | Slice | Content | Done when |
 |---|---|---|
-| **BP2a** | Backend: the field shape (3.3), `BlueprintConnections`, `ComponentCatalogue` with engine sync, `contract_canvas_layouts`, the `library_blocks.component` migration, snapshot and `customFields()` changes | Backend tests green |
-| **BP2b** | The This contract tab: palette, cards, drag and keyboard, positions, field dialog with plain questions, lines, remove, Undo, the "Before it can go live" panel. Replaces BP1b. | Page tests plus a manual walk against the mock |
+| **BP2a** | Backend: the field shape (3.3); `BlueprintConnections` with the one-way binding check; `ComponentCatalogue` with engine sync and derived cards; the allowance drift check (4.1); `ContractParts::saveMany()`; `contract_canvas_layouts`; the `library_blocks.component` migration; snapshot and `customFields()` changes | Backend tests green |
+| **BP2b** | The This contract tab: palette, cards, "+ New component", drag and keyboard, positions, field dialog with plain questions, lines, remove, Undo, card Settings, Contract basics, the "Before it can go live" panel. Replaces BP1b. Moves the hub links and closes the old builder (section 9). | Page tests plus a manual walk against the mock |
 | **BP2c** | The Components tab: list, field table, add or remove a field, Save to components, versions, a "newer version" disabled placeholder | Library tests plus a walk |
 | **BP2d** | New contract: the Guided or Custom choice, `CanvasStarter`, the real-path journey test | Journey test green |
 | **BP2e** (optional, later) | Like another contract | Copy and two-client tests |
@@ -274,6 +338,18 @@ Delivery, Returns, Invoices and Who can order are always placed, with defaults. 
   - Like another contract without access to the source is refused.
 - **Connections:** valid `from` and `vary_by`; wrong type; self; circle; removing a used field (the refusal names the user); an engine `vary_by` outside the four dimensions.
 - **Engine binding:** an engine field cannot be removed, retyped or forged; Staff details choices write the engine block; the old builder cannot remove a bound engine block; engine fields never reach checkout.
+- **Existing contracts:**
+  - a draft with engine blocks and no cards opens with derived cards and writes nothing for a viewer;
+  - the editor's first change stores them;
+  - publish, and rollback to a version with no cards, both succeed.
+- **saveMany:** one stale token among several parts refuses everything (no part, layout or audit row changes); Guided is all or nothing.
+- **Allowance drift:**
+  - "same for everyone" with an employment-type rule: publish refused;
+  - "different for each employment type" with a department rule, or a value outside the list: refused;
+  - matching rules: publish passes;
+  - `saveRules()` behaviour is unchanged (regression).
+- **Old builder (BP2b):** the hub links go to the Blueprint; the old builder route answers 404 for every role; every old setting can still be edited from the canvas, Contract basics or Allowance set-up.
+- **Guided rules:** questions 2 and 3 are hidden unless there is an allowance; "only past the allowance" is refused without one.
 - **Layout:** two editors move different cards and both moves stay; out-of-range coordinates and unknown keys are refused or dropped; audited.
 - **Library:** copy on add issues new keys; a library change leaves contracts unchanged; save back strips choices and stores connections by name; resolve on add; append-only versions.
 - **Concurrency:** two tabs on one part, so the second save is refused; Undo after someone else's change is refused.
@@ -295,7 +371,9 @@ Delivery, Returns, Invoices and Who can order are always placed, with defaults. 
 |---|---|
 | Card and engine block drift apart | One save writes both, under the contract lock. The binding check runs on save and on publish. |
 | Laymen still find it hard | Guided places most cards. Only plain questions, ⓘ help and the owner's mock. Walk against the mock before "done". |
-| Custom cards fill the Ordering part (30 fields) | A plain refusal. Fable can move custom cards to a less-used part later, if real contracts hit the limit. |
+| Custom cards fill the Ordering part (30 fields) | A plain refusal. Revisit only if a real contract hits the limit (Fable decision). |
+| The canvas answer and the live allowance rules disagree | Drift check at publish (4.1) |
+| Two editors of the same blocks | The old builder is closed when BP2b ships (section 9) |
 | `from` with a Text source has no values before Fill | It is not offered until BP3 (3.3) |
 | Money allowance expected now | The placeholder is visible. It needs its own task (the owner's 16/12/2026 decision). |
 | Rewriting BP1b loses working parts | Backend kept. Only the page and views are replaced, and the save path is unchanged. |
@@ -305,11 +383,20 @@ Delivery, Returns, Invoices and Who can order are always placed, with defaults. 
 
 **For the owner:** none. The screen, the two start ways and money allowances are already decided.
 
-**For the Fable plan review to settle:**
-1. The final list of guided questions (section 5) and their defaults.
-2. The home part for custom cards: Ordering, or spread by who fills them in.
-3. Whether Embroidery and Freight ship as ready-made components in BP2, or wait for Fill.
+**For Fable:** none left. The first review settled all three (section 14).
 
 ## 14. Review record
 
-- 16/12/2026: plan written. A fresh Fable or Opus review is pending.
+- **16/12/2026:** plan written.
+- **16/12/2026, Fable review 1: CHANGES NEEDED.** All six fixes are applied:
+  1. The binding check is one-way, card to block. Cards for existing contracts are derived on read and stored on the first change. Publish and rollback of drafts and snapshots with no cards are never refused (3.2a, 3.6, section 6).
+  2. Allowance is defined exactly. Items per year is a declaration only. `vary_by` is a draft answer. The amounts stay in the live `allowance_rules` through Allowance set-up. Drift is refused at publish (4.1).
+  3. The rest of each engine block is edited through the card's Settings, which reuses the block's own form, and through Contract basics, until BP3 (section 4).
+  4. Saves across several parts use `ContractParts::saveMany()`: one outer transaction, one token for each part, all or nothing (6a).
+  5. The old builder is closed when BP2b ships. The hub links move to the Blueprint, and the route answers 404. The file is deleted in BP3 (section 9).
+  6. "+ New component" on the canvas makes a contract-only card under `Update:Contract` (sections 1 and 2).
+- **Decisions by Fable, acting for the owner:**
+  - **Guided:** keep the five questions. Questions 2 and 3 show only with an allowance. "Only past the allowance" is offered only with an allowance. Defaults: allowance, items, same for everyone, one place, Southern Uniforms approves.
+  - **Custom components:** one hidden group, Ordering (KISS). Revisit only if a real contract hits the limit.
+  - **Embroidery:** a disabled "Coming later" palette item. **Freight** stays inside Delivery with the two publishable choices. The charged choices are disabled.
+  - **Money allowances:** a placeholder is acceptable in BP2. The Money field is reserved in the catalogue. The separate task "Money allowances (ledger and payer split)" is added to `TASKS.md`, before BP3 Fill completes (lead's OK for that row).
