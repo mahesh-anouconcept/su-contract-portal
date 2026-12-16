@@ -4,6 +4,8 @@ use App\Auth\StaffRoles;
 use App\ContractEngine\Components\RequiredFieldGroups;
 use App\Enums\ContractStatus;
 use App\Filament\Staff\Pages\ContractBlueprint;
+use App\Filament\Staff\Pages\OrdersDesk;
+use App\Filament\Staff\Pages\PeopleDirectory;
 use App\Models\Account;
 use App\Models\ClientRole;
 use App\Models\Contract;
@@ -43,12 +45,14 @@ function storedData(Contract $contract, string $part, string $type): array
 }
 
 describe('the Details tab', function () {
-    it('shows the stored values of a live and a draft contract, one card for each field group', function () {
+    it('shows the stored values of a live and a draft contract, one card for each field group, under its step', function () {
         signedIn($this->admin);
 
         foreach ([[$this->live, 'Alpha Hotels Pty Ltd'], [$this->draft, 'Bravo Hospital Group']] as [$contract, $client]) {
             $this->get(ContractBlueprint::urlFor($contract->slug))->assertOk()
-                ->assertSee('Client details')->assertSee('Who pays')->assertSee('Invoices')->assertDontSee('Coming later');
+                ->assertSee('Client details')->assertSee('Payment')->assertSee('Invoicing')->assertDontSee('Coming later');
+            $this->get(ContractBlueprint::urlFor($contract->slug).'?tab=details&step=payment')->assertOk()->assertSee('Who pays');
+            $this->get(ContractBlueprint::urlFor($contract->slug).'?tab=details&step=invoicing')->assertOk()->assertSee('Invoices');
         }
 
         detailsPage($this->draft)->assertSet('data.client_details.client_name', 'Bravo Hospital Group')->assertSet('data.who_pays.payer_model', 'allowance')
@@ -163,3 +167,34 @@ function detailsPageOn(Contract $contract, string $tab): Testable
 {
     return Livewire::withQueryParams(['tab' => $tab])->test(ContractBlueprint::class, ['contract' => $contract->slug]);
 }
+
+describe('Details steps', function () {
+    it('splits Details into one step per stage and shows only the open step\'s field groups, with Back and Next', function () {
+        signedIn(superAdmin());
+        $contract = $this->draft;
+
+        $first = $this->get(ContractBlueprint::urlFor($contract->slug))->assertOk()
+            ->assertSee('Client and contract')->assertSee('Ordering rules')->assertSee('Next: ')->assertDontSee('Back: ');
+        $first->assertSee('Client details');
+
+        $this->get(ContractBlueprint::urlFor($contract->slug).'?tab=details&step=ordering')->assertOk()
+            ->assertSee('Which orders need approval?')->assertDontSee('Client name')->assertSee('Back: ');
+    });
+});
+
+describe('orders and people stay in their own lists', function () {
+    it('links a contract to the Orders and People lists, opened with that contract chosen in the filter', function () {
+        signedIn(superAdmin());
+
+        $this->get(ContractBlueprint::urlFor($this->draft->slug))->assertOk()
+            ->assertSeeHtml('order-desk?contract='.$this->draft->slug)->assertSeeHtml('people-directory?contract='.$this->draft->slug);
+        Livewire::withQueryParams(['contract' => $this->draft->slug])->test(OrdersDesk::class)->assertSet('tableFilters.contract.value', $this->draft->id);
+        Livewire::withQueryParams(['contract' => $this->draft->slug])->test(PeopleDirectory::class)->assertSet('tableFilters.contract.value', $this->draft->id);
+    });
+
+    it('never chooses a contract the staff member may not see', function () {
+        signedIn(limitedStaff(['ViewAny:OrderDetail'], [$this->live]));
+
+        Livewire::withQueryParams(['contract' => $this->draft->slug])->test(OrdersDesk::class)->assertSet('tableFilters.contract.value', null);
+    });
+});

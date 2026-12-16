@@ -1,6 +1,6 @@
 {{-- The line above the Details cards: what the tab is, and why it may be empty or read-only. Names are shown as text only. --}}
 <div class="flex flex-col gap-2 text-sm text-gray-600 dark:text-gray-400" data-test="details-intro">
-    <p>The values of this contract, one card for each field group. Save each card on its own.</p>
+    <p>The values of this contract, one step at a time. Save each card before you move on.</p>
     @if ($live)
         <p data-test="details-live">This contract is live. Changes you save here are drafts and reach clients when you publish.</p>
     @endif

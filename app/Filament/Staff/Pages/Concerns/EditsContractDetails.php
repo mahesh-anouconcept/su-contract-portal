@@ -8,6 +8,7 @@ use App\ContractEngine\Blocks\BlueprintBlock;
 use App\ContractEngine\Blocks\CustomFieldsBlock;
 use App\ContractEngine\Blocks\ProductsBlock;
 use App\ContractEngine\Components\ComponentCatalogue;
+use App\ContractEngine\Components\GoLiveChecklist;
 use App\ContractEngine\ContractParts;
 use App\Enums\ContractPartName;
 use App\Filament\Outcome;
@@ -39,7 +40,9 @@ trait EditsContractDetails
         $open = $this->tab === ContractBlueprint::DETAILS && $this->contractId !== 0;
         $open && $this->enterContract(); // Filament builds the form before mount and hydrate have run
 
-        foreach ($open ? $this->detailEntries() : [] as $entry) {
+        $step = $open ? $this->currentDetailStep() : null;
+
+        foreach ($step === null ? [] : $step['entries'] as $entry) {
             $block = $entry['block'];
             $type = $entry['type'];
             $editable = $block->rules() !== [];
@@ -135,7 +138,7 @@ trait EditsContractDetails
      * One entry for each field group that holds engine values, in the Structure tab's order, then any stored engine block that has no
      * field group. A field group you made yourself has no engine values here, so it is left out (see `ownGroups()`).
      *
-     * @return list<array{type: string, part: ContractPartName, title: string, block: Block}>
+     * @return list<array{type: string, part: ContractPartName, title: string, block: Block, stage: string}>
      */
     protected function detailEntries(): array
     {
@@ -148,7 +151,7 @@ trait EditsContractDetails
 
             if ($type !== null && ! isset($entries[$type])) {
                 $block = $registry->forPart($definition['part'])[$type] ?? null;
-                $block instanceof Block && $entries[$type] = ['type' => $type, 'part' => $definition['part'], 'title' => (string) $card['name'], 'block' => $block];
+                $block instanceof Block && $entries[$type] = ['type' => $type, 'part' => $definition['part'], 'title' => (string) $card['name'], 'block' => $block, 'stage' => (string) $definition['stage']];
             }
         }
 
@@ -157,12 +160,61 @@ trait EditsContractDetails
                 $block = ContractPartName::tryFrom($part) === null ? null : ($registry->forPart(ContractPartName::from($part))[$stored['type']] ?? null);
 
                 if ($block instanceof Block && ! $block instanceof BlueprintBlock && ! $block instanceof CustomFieldsBlock && ! isset($entries[$stored['type']])) {
-                    $entries[$stored['type']] = ['type' => $stored['type'], 'part' => ContractPartName::from($part), 'title' => $block->label(), 'block' => $block];
+                    $entries[$stored['type']] = ['type' => $stored['type'], 'part' => ContractPartName::from($part), 'title' => $block->label(), 'block' => $block, 'stage' => self::stageOfBlock($stored['type'])];
                 }
             }
         }
 
         return array_values($entries);
+    }
+
+    /**
+     * The Details steps: one per stage (Client and contract, Admin account, People, Ordering rules, Payment, Delivery, Returns,
+     * Invoicing, Products and prices), in the contract's reading order, holding that stage's field groups. A step is done when the
+     * Go live check finds nothing missing in any of its field groups.
+     *
+     * @return list<array{key: string, label: string, entries: list<array{type: string, part: ContractPartName, title: string, block: Block, stage: string}>, done: bool}>
+     */
+    protected function detailSteps(): array
+    {
+        $missing = collect(app(GoLiveChecklist::class)->items())->pluck('group')->all();
+        $steps = [];
+
+        foreach ($this->detailEntries() as $entry) {
+            $steps[$entry['stage']] ??= ['key' => $entry['stage'], 'label' => $entry['stage'] === ComponentCatalogue::SHARED ? 'Other' : (ComponentCatalogue::STAGES[$entry['stage']] ?? 'Other'), 'entries' => [], 'done' => true];
+            $steps[$entry['stage']]['entries'][] = $entry;
+            in_array($entry['title'], $missing, true) && $steps[$entry['stage']]['done'] = false;
+        }
+
+        uksort($steps, fn (string $a, string $b): int => ComponentCatalogue::stageRank($a) <=> ComponentCatalogue::stageRank($b));
+
+        return array_values($steps);
+    }
+
+    /**
+     * The open step: the one in the address (`?step=`), or the first. Filament builds the form before mount, so the address is read
+     * here too.
+     *
+     * @return array{key: string, label: string, entries: list<array{type: string, part: ContractPartName, title: string, block: Block, stage: string}>, done: bool}|null
+     */
+    protected function currentDetailStep(): ?array
+    {
+        $steps = $this->detailSteps();
+        $wanted = $this->step !== '' ? $this->step : (string) request()->query('step', '');
+
+        return collect($steps)->firstWhere('key', $wanted) ?? ($steps[0] ?? null);
+    }
+
+    /** The stage of an engine block that is stored but not on the board: the stage of the ready-made field group built on it. */
+    private static function stageOfBlock(string $type): string
+    {
+        foreach (ComponentCatalogue::all() as $definition) {
+            if (($definition['block'] ?? null) === $type) {
+                return (string) $definition['stage'];
+            }
+        }
+
+        return ComponentCatalogue::SHARED;
     }
 
     /** How many field groups of this contract have no values to fill in here (the ones people made themselves). */

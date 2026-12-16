@@ -27,6 +27,7 @@ use App\Support\ContractContext;
 use Filament\Pages\Page;
 use Filament\Panel;
 use Filament\Schemas\Components\EmbeddedSchema;
+use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
@@ -70,6 +71,9 @@ class ContractBlueprint extends Page
     /** Which tab is open. Fixed when the page opens: a tab is a separate address. */
     #[Locked]
     public string $tab = self::DETAILS;
+
+    /** The open Details step (a stage key, such as "client"). Fixed when the page opens: a step is a separate address. */
+    public string $step = '';
 
     /** The account whose switches the People and sites tab shows (read inside this contract on every use). */
     public int $selected = 0;
@@ -134,6 +138,7 @@ class ContractBlueprint extends Page
         $this->tab = in_array($tab, self::TABS, true) && ($tab !== self::HISTORY || self::canSeeHistory()) ? $tab : self::DETAILS;
 
         if ($this->tab === self::DETAILS) {
+            $this->step = (string) ($this->currentDetailStep()['key'] ?? '');
             $this->fillDetails();
         }
     }
@@ -277,6 +282,10 @@ class ContractBlueprint extends Page
                 'board' => $this->tab === self::STRUCTURE ? $this->board() : null,
                 'contractName' => $this->contract()->name,
                 'canRename' => self::permits(ContractParts::UPDATE_PERMISSION),
+                'related' => array_values(array_filter([
+                    OrdersDesk::canAccess() ? ['label' => 'Orders', 'url' => OrdersDesk::getUrl(['contract' => $this->contract()->slug])] : null,
+                    PeopleDirectory::canAccess() ? ['label' => 'People', 'url' => PeopleDirectory::getUrl(['contract' => $this->contract()->slug])] : null,
+                ])),
                 'componentNames' => array_values(app(ComponentLibrary::class)->names()),
                 'stale' => self::STALE,
                 'backUrl' => ContractList::getUrl(),
@@ -304,13 +313,36 @@ class ContractBlueprint extends Page
                     'structureUrl' => self::tabUrl($this->contract()->slug, self::STRUCTURE),
                     'empty' => $this->detailEntries() === [],
                 ]),
-                EmbeddedSchema::make('form'),
+                Grid::make(['default' => 1, 'lg' => 4])->schema([
+                    View::make('filament.staff.contract-builder.details-steps')->viewData(fn (): array => $this->stepsView())->columnSpan(['default' => 1, 'lg' => 1]),
+                    Group::make([
+                        EmbeddedSchema::make('form'),
+                        View::make('filament.staff.contract-builder.details-pager')->viewData(fn (): array => $this->stepsView()),
+                    ])->columnSpan(['default' => 1, 'lg' => 3]),
+                ]),
             ])->extraAttributes($frame)],
             self::PEOPLE => [Group::make([
                 View::make('filament.staff.hub.accounts')->viewData(fn (): array => $this->accountsView() + ['held' => app(SetupOverview::class)->read()['held']]),
             ])->extraAttributes($frame)],
             default => [],
         };
+    }
+
+    /**
+     * The Details step list and the Back and Next links.
+     *
+     * @return array{steps: list<array{key: string, label: string, url: string, done: bool, count: int}>, current: int}
+     */
+    private function stepsView(): array
+    {
+        $slug = (string) $this->contract()->slug;
+        $steps = array_map(fn (array $step): array => [
+            'key' => $step['key'], 'label' => $step['label'], 'done' => $step['done'], 'count' => count($step['entries']),
+            'url' => static::getUrl(['contract' => $slug, 'tab' => self::DETAILS, 'step' => $step['key']]),
+        ], $this->detailSteps());
+        $current = array_search($this->step, array_column($steps, 'key'), true);
+
+        return ['steps' => $steps, 'current' => $current === false ? 0 : $current];
     }
 
     /** @return list<array{key: string, label: string, url: string}> */

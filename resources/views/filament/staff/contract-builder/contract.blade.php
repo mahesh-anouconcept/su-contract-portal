@@ -41,6 +41,13 @@
             @if ($canRename)
                 <button type="button" class="cb-ibtn" style="font-size:18px" title="Rename contract" aria-label="Rename contract" @click="open = true"><svg class="cb-i"><use href="#cb-pencil"/></svg></button>
             @endif
+            @if ($related !== [])
+                <div class="acts">
+                    @foreach ($related as $link)
+                        <x-filament::button tag="a" :href="$link['url']" color="gray" size="sm" icon="heroicon-m-arrow-top-right-on-square" icon-position="after">{{ $link['label'] }}</x-filament::button>
+                    @endforeach
+                </div>
+            @endif
         </div>
         <div class="cb-modal" x-show="open" x-cloak @click.self="open = false">
             <form class="cb-box" style="width:440px" role="dialog" aria-modal="true" aria-labelledby="cb-ce-title" @submit.prevent="save()">

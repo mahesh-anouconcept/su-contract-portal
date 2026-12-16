@@ -83,8 +83,10 @@ function screenRoutes(string $panel): array
 {
     $manifests = app(FeatureManifests::class);
 
-    // pages.contract-hub-old only redirects to the hub (CleanContractUrlsTest), so the walk leaves it out.
-    return array_values(array_diff(array_unique($panel === 'staff' ? $manifests->staffRoutes() : $manifests->clientRoutes()), ['pages.contract-hub-old']));
+    // pages.contract-hub-old only redirects to the hub (CleanContractUrlsTest), and pages.contract-builder-list only redirects to
+    // the Contracts list (ContractsAreaTest), and the retired old builder pages.contract-builder answers 404 by design (BP2b),
+    // so the walk leaves them out.
+    return array_values(array_diff(array_unique($panel === 'staff' ? $manifests->staffRoutes() : $manifests->clientRoutes()), ['pages.contract-hub-old', 'pages.contract-builder-list', 'pages.contract-builder']));
 }
 
 /**
@@ -97,7 +99,7 @@ function screenUrl(string $prefix, string $name, array $records): string
     $route = Route::getRoutes()->getByName($prefix.$name);
     expect($route)->not->toBeNull("$prefix$name is declared but not served");
 
-    $paths = ['contract' => $prefix === SCREENS_STAFF_PREFIX ? $records['slug'] : $records['contract'], 'orderId' => $records['order'], 'productId' => $records['product']];
+    $paths = ['contract' => $prefix === SCREENS_STAFF_PREFIX ? $records['slug'] : $records['contract'], 'orderId' => $records['order'], 'productId' => $records['product'], 'component' => 'staff-details'];
     $parameters = [];
 
     foreach ($route->parameterNames() as $parameter) {

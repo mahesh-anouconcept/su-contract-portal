@@ -83,6 +83,7 @@ class PeopleDirectory extends Page implements HasTable
             ->filters([
                 SelectFilter::make('contract')->label('Contract')
                     ->options(fn (): array => StaffContracts::query()->orderBy('name')->pluck('name', 'id')->all())
+                    ->default(fn (): ?int => StaffContracts::findBySlug(request()->query('contract'))?->id)
                     ->query(fn (Builder $query, array $data): Builder => is_numeric($data['value'] ?? null) ? $query->where('contract_user.contract_id', (int) $data['value']) : $query),
                 Filter::make('left')->label('Leavers only')
                     ->query(fn (Builder $query): Builder => $query->whereNotNull('contract_user.left_on')),
