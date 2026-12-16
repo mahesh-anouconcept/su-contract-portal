@@ -163,6 +163,7 @@ final class CanvasBoard
                 'required' => ($field['required'] ?? false) === true,
                 'unique' => ($field['unique'] ?? false) === true,
                 'private' => ($field['private'] ?? false) === true,
+                'filledBy' => (string) ($field['filled_by'] ?? ''),
                 'settings' => (object) ($field['settings'] ?? []),
             ];
         }

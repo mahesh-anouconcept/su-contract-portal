@@ -55,6 +55,17 @@
             <div x-show="st.tab === 0">
                 <label class="l" for="cb-field-name">Name</label>
                 <input type="text" id="cb-field-name" x-ref="fieldName" x-model="st.label" maxlength="60" placeholder="e.g. Cost centre" :readonly="st.engine">
+                <template x-if="!st.engine && !['relation', 'component'].includes(st.type)">
+                    <div>
+                        <label class="l" for="cb-field-who">Who fills it in?</label>
+                        <select id="cb-field-who" x-model="st.filledBy">
+                            <option value="">As usual for this field group</option>
+                            <option value="southern_uniforms">Southern Uniforms, on the contract's Details tab</option>
+                            <option value="client_admin">The client admin, for each person</option>
+                            <option value="orderer">The person ordering, on the order form</option>
+                        </select>
+                    </div>
+                </template>
                 <div x-show="st.links && st.links.length" style="margin:-6px 0 16px;padding:10px 12px;background:var(--bg);border-radius:4px;font-size:13px;color:var(--mute)">
                     <template x-for="l in st.links" :key="l"><div><svg class="cb-i" style="vertical-align:-3px"><use href="#cb-lock"/></svg> <b>Built in.</b> <span x-text="l"></span></div></template>
                 </div>
@@ -321,7 +332,7 @@ window.cbBuilder = function (cfg) {
             let mode = 'type', source = 0;
             if (f && f.from) { mode = 'from'; }
             if (['number', 'money', 'yes_no'].includes(type)) { mode = f && f.vary ? 'vary' : (f && f.varySetIn ? 'keep' : 'same'); }
-            this.st = {open: true, tab: 0, isNew: !f, cardId: c.id, cardName: c.name, fieldId: f ? f.id : null, type, label: f ? f.label : '', required: f ? f.required : false, unique: f ? f.unique : false, private: f ? f.private : false,
+            this.st = {open: true, tab: 0, isNew: !f, cardId: c.id, cardName: c.name, fieldId: f ? f.id : null, type, label: f ? f.label : '', required: f ? f.required : false, unique: f ? f.unique : false, private: f ? f.private : false, filledBy: f ? (f.filledBy || '') : '',
                 settings, mode, links: f ? (f.links || []) : [], choices: f ? f.choices.join('\n') : '', source, engine: f ? f.engine : false, fixed: f ? f.fixed : false, varyOnly: f ? f.varyOnly : false, error: ''};
             const ref = f && (f.from || f.vary);
             if (ref) {
@@ -335,7 +346,7 @@ window.cbBuilder = function (cfg) {
             const st = this.st;
             if (st.type === 'long_text' && !Number.isInteger(st.settings.max_length)) { st.error = 'The maximum length is a whole number.'; return; }
             const pick = (st.mode === 'from' || st.mode === 'vary') ? this.sources()[st.source] : null;
-            const input = {type: st.type, label: st.label, required: st.required, unique: st.unique, private: st.private, settings: {...st.settings}, mode: st.engine && st.type !== 'choice' ? 'keep' : st.mode, choices: st.choices,
+            const input = {type: st.type, label: st.label, required: st.required, unique: st.unique, private: st.private, filled_by: st.filledBy || null, settings: {...st.settings}, mode: st.engine && st.type !== 'choice' ? 'keep' : st.mode, choices: st.choices,
                 source: pick ? (this.mode === 'contract' ? {card: pick.card, field: pick.field} : {component: pick.component, field: pick.field}) : null};
             const res = await this.call('saveField', this.fargs(st.cardId, st.isNew ? null : st.fieldId, input));
             if (!res.ok) { st.error = res.message; return; }
