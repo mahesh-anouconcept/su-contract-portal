@@ -9,7 +9,6 @@ use App\Filament\Staff\Pages\ContractBuilder;
 use App\Filament\Staff\Pages\ContractBuilderList;
 use App\Filament\Staff\Pages\ContractHub;
 use App\Filament\Staff\Pages\ContractList;
-use App\Filament\Staff\Pages\ContractSettingsHub;
 use App\Filament\Staff\Pages\ContractSetup;
 use App\Filament\Staff\Pages\ContractVersionHistory;
 use App\Filament\Staff\Pages\FieldGroupList;
@@ -24,7 +23,6 @@ return [
             ContractBuilder::class => ['routes' => ['pages.contract-builder'], 'shield_exclude' => true],
             ContractBuilderList::class => ['routes' => ['pages.contract-builder-list'], 'shield_exclude' => true],
             ContractBlueprint::class => ['routes' => ['pages.contract-blueprint'], 'shield_exclude' => true],
-            ContractSettingsHub::class => ['routes' => ['pages.contract-settings'], 'shield_exclude' => true],
             TemplatesPage::class => ['routes' => ['pages.contract-templates'], 'shield_exclude' => true],
             FieldGroupList::class => ['routes' => ['pages.field-groups'], 'shield_exclude' => true],
             RelationshipList::class => ['routes' => ['pages.relationships'], 'shield_exclude' => true],

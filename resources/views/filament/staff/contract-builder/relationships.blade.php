@@ -1,4 +1,4 @@
-<x-contract-builder.shell :back="['url' => $backUrl, 'label' => 'Contract settings']">
+<x-contract-builder.shell :back="$backUrl ? ['url' => $backUrl, 'label' => 'Contracts'] : null">
     @include('filament.staff.contract-builder._styles')
     <style>
         .cb-sent{display:flex;align-items:center;gap:16px;padding:14px 22px;border-bottom:1px solid var(--line)}

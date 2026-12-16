@@ -25,7 +25,8 @@
     .cb-add i{width:26px;height:26px;border-radius:50%;background:#e0e0ff;display:grid;place-items:center;font-style:normal}
     .cb-add:disabled{opacity:.5;cursor:not-allowed}
     .cb-empty{padding:40px;text-align:center;color:var(--mute)}
-    .cb input.cb-name-edit{width:auto;margin:0;border-radius:4px;max-width:70%}
+    .cb input.cb-name-edit[type=text]{width:auto;margin:0;border-radius:4px;max-width:70%;font-size:24px;font-weight:700;line-height:1.2;border:0;background:transparent;padding:2px 4px;margin-left:-4px;color:var(--ink)}
+    .cb input.cb-name-edit[readonly]{background:transparent;color:var(--ink)}
     .cb-name-edit{font-size:24px;font-weight:700;line-height:1.2;border:0;background:transparent;color:var(--ink);padding:0;min-width:200px}
     .cb-name-edit:hover:not([readonly]){outline:1px dashed #c0c0cf;outline-offset:3px}
     .cb-name-edit:focus{outline:2px solid var(--p);outline-offset:3px}

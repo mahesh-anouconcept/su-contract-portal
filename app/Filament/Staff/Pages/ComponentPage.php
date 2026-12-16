@@ -5,6 +5,7 @@ namespace App\Filament\Staff\Pages;
 use App\Auth\PanelAccess;
 use App\ContractEngine\Components\CanvasBoard;
 use App\ContractEngine\Components\ComponentLibrary;
+use App\ContractEngine\Components\FieldGroupHistory;
 use App\ContractEngine\Components\FieldGroupUsage;
 use App\Exceptions\Refusal;
 use Filament\Facades\Filament;
@@ -20,7 +21,7 @@ use Livewire\Attributes\Locked;
 use Lunar\Admin\Models\Staff;
 
 /**
- * A field group of the shared library (`/admin/contract-settings/field-groups/{slug}`): its fields as a table, an editable name and "Add another
+ * A field group of the shared library (`/admin/contracts/field-groups/{slug}`): its fields as a table, an editable name and "Add another
  * field to this component". The library is global, so a change here never touches a contract that already holds a copy (adding a component to a
  * contract copies it). It is for whoever holds "Manage block library", which every change also needs, re-read on each write
  * (ComponentLibrary), and the screen sends the version it loaded, so a component that has moved on is refused.
@@ -41,7 +42,7 @@ class ComponentPage extends Page
 
     public static function getRoutePath(Panel $panel): string
     {
-        return '/contract-settings/field-groups/{component}';
+        return '/contracts/field-groups/{component}';
     }
 
     public static function getRelativeRouteName(Panel $panel): string
@@ -87,7 +88,7 @@ class ComponentPage extends Page
     {
         $entry = $slug === null ? null : app(ComponentLibrary::class)->find($slug);
 
-        return [['label' => 'Contracts', 'url' => ContractList::getUrl()], ['label' => 'Contract settings', 'url' => ContractSettingsHub::getUrl()], ['label' => 'Field groups', 'url' => FieldGroupList::getUrl()], ['label' => (string) ($entry['name'] ?? 'Field group'), 'url' => null]];
+        return [['label' => 'Contracts', 'url' => ContractList::getUrl()], ['label' => 'Field groups', 'url' => FieldGroupList::getUrl()], ['label' => (string) ($entry['name'] ?? 'Field group'), 'url' => null]];
     }
 
     public function getBreadcrumbs(): array
@@ -111,6 +112,7 @@ class ComponentPage extends Page
             View::make('filament.staff.contract-builder.component')->viewData(fn (): array => [
                 'backUrl' => FieldGroupList::getUrl(),
                 'usedIn' => app(FieldGroupUsage::class)->all()[(string) ($this->entry()['ref'] ?? '')] ?? [],
+                'history' => app(FieldGroupHistory::class)->for($this->entry()),
                 'entry' => $this->entry(),
                 'canEdit' => ContractBlueprint::permits(ComponentLibrary::PERMISSION),
                 'componentNames' => array_values(app(ComponentLibrary::class)->names()),

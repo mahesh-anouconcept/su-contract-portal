@@ -12,11 +12,11 @@ use Filament\Support\Enums\Width;
 use Illuminate\Contracts\View\View as ViewContract;
 
 /**
- * Templates (`/admin/contract-settings/templates`): a placeholder until Guided start (BP2d). It holds no data and changes nothing.
+ * Templates (`/admin/contracts/templates`): a placeholder until Guided start (BP2d). It holds no data and changes nothing.
  */
 class TemplatesPage extends Page
 {
-    protected static ?string $slug = 'contract-settings/templates';
+    protected static ?string $slug = 'contracts/templates';
 
     protected static ?string $title = 'Templates';
 
@@ -39,7 +39,7 @@ class TemplatesPage extends Page
      */
     public static function crumbs(?string $ignored = null): array
     {
-        return [['label' => 'Contracts', 'url' => ContractList::getUrl()], ['label' => 'Contract settings', 'url' => ContractSettingsHub::getUrl()], ['label' => 'Templates', 'url' => null]];
+        return [['label' => 'Contracts', 'url' => ContractList::getUrl()], ['label' => 'Templates', 'url' => null]];
     }
 
     public function getMaxContentWidth(): Width
@@ -64,6 +64,6 @@ class TemplatesPage extends Page
 
     public function content(Schema $schema): Schema
     {
-        return $schema->components([View::make('filament.staff.contract-builder.templates')->viewData(fn (): array => ['backUrl' => ContractSettingsHub::getUrl()])]);
+        return $schema->components([View::make('filament.staff.contract-builder.templates')->viewData(fn (): array => ['backUrl' => null])]);
     }
 }

@@ -10,6 +10,7 @@
                     <input type="text" class="cb-name-edit" x-model="c.nameEdit" :size="Math.max(8, (c.nameEdit || '').length)" maxlength="60" aria-label="Field group name"
                            :readonly="!c.renamable || !canEdit" @blur="finishName(c)" @keydown.enter.prevent="$el.blur()"
                            :title="c.renamable ? '' : 'A ready-made field group keeps its name'">
+                    <svg class="cb-i" x-show="c.renamable && canEdit" style="color:var(--mute)" aria-hidden="true"><use href="#cb-pencil"/></svg>
                     <span class="cb-ty" x-text="'· ' + c.stage"></span>
                 </div>
                 <div class="cb-list" role="list">
@@ -35,6 +36,20 @@
             <tbody>
                 @foreach ($usedIn as $contract)
                     <tr><td style="padding:12px 16px;border-top:1px solid #f0f0f5"><span class="cb-trunc" title="{{ $contract['name'] }}">{{ $contract['name'] }}</span></td><td style="padding:12px 16px;border-top:1px solid #f0f0f5"><x-filament::badge :color="match ($contract['status']) { 'Live' => 'success', 'Draft', 'Archived' => 'gray', 'Ended' => 'danger', default => 'warning' }">{{ $contract['status'] }}</x-filament::badge></td></tr>
+                @endforeach
+            </tbody>
+        </table>
+    @endif
+    <h2 style="font-size:16px;font-weight:700;margin:28px 0 10px">History</h2>
+    @if ($history === [])
+        <div class="cb-list" style="padding:32px;text-align:center;color:var(--mute);border-radius:8px">No changes yet. This field group is as the system supplied it.</div>
+    @else
+        <table class="cb-list" style="width:100%;border-collapse:collapse;table-layout:fixed;border-radius:8px;overflow:hidden">
+            <colgroup><col style="width:180px"><col style="width:200px"><col></colgroup>
+            <thead><tr>@foreach (['When', 'Who', 'What changed'] as $heading)<th style="text-align:left;padding:10px 16px;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--mute);background:#fafafc">{{ $heading }}</th>@endforeach</tr></thead>
+            <tbody>
+                @foreach ($history as $row)
+                    <tr><td style="padding:12px 16px;border-top:1px solid #f0f0f5;color:var(--mute)">{{ $row['when'] }}</td><td style="padding:12px 16px;border-top:1px solid #f0f0f5">{{ $row['who'] }}</td><td style="padding:12px 16px;border-top:1px solid #f0f0f5">{{ $row['what'] }}</td></tr>
                 @endforeach
             </tbody>
         </table>

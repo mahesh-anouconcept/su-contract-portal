@@ -57,7 +57,7 @@ describe('the built-in links of the ready-made field groups', function () {
         Contract::factory()->count(3)->create(['status' => ContractStatus::Draft]);
 
         signedIn($admin);
-        $html = $this->get('/admin/contract-settings/relationships')->assertOk()->assertSee('Built in (every contract)')->assertSee('Set by the system. It cannot be changed here.')->getContent();
+        $html = $this->get('/admin/contracts/relationships')->assertOk()->assertSee('Built in (every contract)')->assertSee('Set by the system. It cannot be changed here.')->getContent();
 
         expect(substr_count($html, 'uses the address of the person’s branch or site, from'))->toBe(1)
             ->and(app(Relationships::class)->all())->each(fn ($contract) => $contract->relationships->each(fn ($row) => $row->not->toHaveKey('builtIn')));

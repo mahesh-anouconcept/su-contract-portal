@@ -5,6 +5,7 @@ namespace App\Filament\Staff\Pages;
 use App\Auth\PanelAccess;
 use App\ContractEngine\Components\ComponentLibrary;
 use App\ContractEngine\Components\FieldGroupUsage;
+use App\ContractEngine\Components\RequiredFieldGroups;
 use App\Exceptions\Refusal;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
@@ -24,7 +25,7 @@ use Illuminate\Support\Collection;
 use Lunar\Admin\Models\Staff;
 
 /**
- * Field groups (`/admin/contract-settings/field-groups`): the library of reusable groups of fields, with the field tags and how many
+ * Field groups (`/admin/contracts/field-groups`): the library of reusable groups of fields, with the field tags and how many
  * contracts use each ("Used in (n)", counted only over the contracts the person may see). Whoever holds "Manage block library" may open it
  * and add a field group; each field group has its own page. Nothing here changes a contract.
  */
@@ -32,7 +33,7 @@ class FieldGroupList extends Page implements HasTable
 {
     use InteractsWithTable;
 
-    protected static ?string $slug = 'contract-settings/field-groups';
+    protected static ?string $slug = 'contracts/field-groups';
 
     protected static ?string $title = 'Field groups';
 
@@ -55,7 +56,7 @@ class FieldGroupList extends Page implements HasTable
      */
     public static function crumbs(?string $ignored = null): array
     {
-        return [['label' => 'Contracts', 'url' => ContractList::getUrl()], ['label' => 'Contract settings', 'url' => ContractSettingsHub::getUrl()], ['label' => 'Field groups', 'url' => null]];
+        return [['label' => 'Contracts', 'url' => ContractList::getUrl()], ['label' => 'Field groups', 'url' => null]];
     }
 
     public function getSubheading(): ?string
@@ -70,7 +71,7 @@ class FieldGroupList extends Page implements HasTable
 
     public function getHeader(): ?ViewContract
     {
-        return view('filament.staff.contract-builder.page-header', ['backUrl' => ContractSettingsHub::getUrl(), 'backLabel' => 'Contract settings']);
+        return view('filament.staff.contract-builder.page-header', ['backUrl' => null, 'backLabel' => null]);
     }
 
     protected function getHeaderActions(): array
@@ -118,6 +119,11 @@ class FieldGroupList extends Page implements HasTable
                         'slug' => $entry['slug'],
                         'name' => $entry['name'],
                         'stage' => $entry['stageName'],
+                        'kind' => match (true) {
+                            $entry['kind'] !== 'ready' => 'Custom',
+                            in_array($entry['key'], RequiredFieldGroups::keys(), true) => 'Required',
+                            default => 'Optional',
+                        },
                         'fields' => array_map(fn (array $field): string => (string) $field['label'], $entry['fields']),
                         'used' => count($used[$entry['ref']] ?? []),
                     ])
@@ -128,11 +134,27 @@ class FieldGroupList extends Page implements HasTable
             ->paginated(false)
             ->columns([
                 TextColumn::make('name')->label('Field group')->weight('medium')->limit(40)->tooltip(fn (array $record): string => $record['name'])->searchable(),
+                TextColumn::make('kind')->label('Kind')->badge()
+                    ->color(fn (string $state): string => match ($state) {
+                        'Required' => 'gray',
+                        'Optional' => 'info',
+                        default => 'success',
+                    })
+                    ->icon(fn (string $state): ?string => $state === 'Required' ? 'heroicon-m-lock-closed' : null)
+                    ->tooltip(fn (string $state): string => match ($state) {
+                        'Required' => 'On every contract. It cannot be removed, but you can rename it and add fields.',
+                        'Optional' => 'Ready-made. Add it to a contract that needs it.',
+                        default => 'Made by your team.',
+                    }),
                 TextColumn::make('stage')->label('Stage')->badge()->color('gray'),
                 TextColumn::make('fields')->label('Fields')->badge()->color('gray')->limitList(4)->expandableLimitedList()->placeholder('No fields yet'),
                 TextColumn::make('used')->label('Used in')->formatStateUsing(fn (int $state): string => "Used in ({$state})"),
             ])
             ->recordUrl(fn (array $record): string => ComponentPage::urlFor($record['slug']))
+            ->recordActions([
+                Action::make('edit')->label('Edit')->icon('heroicon-m-pencil-square')->iconButton()->tooltip('Edit field group')
+                    ->url(fn (array $record): string => ComponentPage::urlFor($record['slug'])),
+            ])
             ->emptyStateHeading('No field groups found')
             ->emptyStateDescription('Try a different search.')
             ->emptyStateIcon('heroicon-o-squares-2x2');

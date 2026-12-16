@@ -31,7 +31,7 @@ function sidebar(): array
  * allowance set-up and people, emails, contract access) left the sidebar and are reached through the
  * contract hub. The fixture no longer lists them; ContractHubTest proves each is still reachable.
  */
-it('lists the ten Figma items and keeps every other staff page one click away under Settings', function () {
+it('lists the sidebar items (the ten Figma items plus the Contracts heading\'s pages) and keeps every other staff page one click away under Settings', function () {
     signedIn(superAdmin());
 
     $now = collect(sidebar())->flatten()->sort()->values()->all();
@@ -43,7 +43,7 @@ it('lists the ten Figma items and keeps every other staff page one click away un
         ->and($cards)->toBe($moved);
 });
 
-it('shows only the three headings, in order, with the dashboard above them', function () {
+it('shows only the four headings, in order, with the dashboard above them', function () {
     signedIn(superAdmin());
 
     $groups = sidebar();
@@ -52,13 +52,14 @@ it('shows only the three headings, in order, with the dashboard above them', fun
         ->and($groups[''])->toBe(['/admin/dashboard']);
 });
 
-it('puts the work screens under Work, contracts and products under Manage, and settings under Admin', function () {
+it('puts the work screens under Work, the contract pages under a Contracts heading, products under Manage, and settings under Admin', function () {
     signedIn(superAdmin());
 
     $groups = sidebar();
 
     expect($groups['Work'])->toBe(['/admin/order-desk', '/admin/order-approvals', '/admin/returns-desk', '/admin/invoices'])
-        ->and($groups['Manage'])->toBe(['/admin/contracts', '/admin/catalogue-products', '/admin/reports'])
+        ->and($groups['Contracts'])->toBe(['/admin/contracts', '/admin/contracts/templates', '/admin/contracts/field-groups', '/admin/contracts/relationships'])
+        ->and($groups['Manage'])->toBe(['/admin/catalogue-products', '/admin/reports'])
         ->and($groups['Admin'])->toBe(['/admin/activity', '/admin/settings']);
 });
 

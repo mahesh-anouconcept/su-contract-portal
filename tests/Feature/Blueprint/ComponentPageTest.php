@@ -16,7 +16,7 @@ beforeEach(function () {
     $this->editor = staffWith(['ViewAny:Contract', 'Manage:BlockLibrary']);
     $this->viewer = staffWith(['ViewAny:Contract']);
     $this->slug = asStaff($this->editor, fn () => app(ComponentLibrary::class)->create('Uniform sizes', $this->editor)->slug);
-    $this->url = "/admin/contract-settings/field-groups/{$this->slug}";
+    $this->url = "/admin/contracts/field-groups/{$this->slug}";
 });
 
 /** @return array<string, mixed> */
@@ -46,7 +46,7 @@ describe('who can open the component page', function () {
         $this->flushSession();
         signedIn(staffWith(['Manage:BlockLibrary']));
         $this->get($this->url)->assertOk();
-        $this->get('/admin/contract-settings/field-groups/no-such-component')->assertNotFound();
+        $this->get('/admin/contracts/field-groups/no-such-component')->assertNotFound();
     });
 
     it('keeps guests and client people out', function () {
@@ -59,18 +59,40 @@ describe('who can open the component page', function () {
 
     it('lists the field group on the Field groups page, and refuses that page to ordinary staff', function () {
         signedIn($this->editor);
-        $this->get('/admin/contract-settings/field-groups')->assertOk()->assertSee('Uniform sizes')->assertSeeHtml($this->url)->assertSee('Used in (0)');
+        $this->get('/admin/contracts/field-groups')->assertOk()->assertSee('Uniform sizes')->assertSeeHtml($this->url)->assertSee('Used in (0)');
 
         $this->flushSession();
         signedIn($this->viewer);
-        $this->get('/admin/contract-settings/field-groups')->assertForbidden();
+        $this->get('/admin/contracts/field-groups')->assertForbidden();
     });
 
     it('escapes a component name', function () {
         signedIn($this->editor);
         $slug = app(ComponentLibrary::class)->create('<img src=x onerror=alert(1)>', $this->editor)->slug;
 
-        $this->get("/admin/contract-settings/field-groups/{$slug}")->assertOk()->assertDontSee('<img src=x onerror=alert(1)>', false);
+        $this->get("/admin/contracts/field-groups/{$slug}")->assertOk()->assertDontSee('<img src=x onerror=alert(1)>', false);
+    });
+});
+
+describe('the field group history and kind', function () {
+    it('shows who created the field group, who added and removed fields and who renamed it, newest first', function () {
+        signedIn($this->editor);
+        $page = Livewire::test(ComponentPage::class, ['component' => $this->slug]);
+        componentCall($page, 'saveField', null, ['type' => 'text', 'label' => 'Chest size']);
+        $id = componentCall($page, 'saveField', null, ['type' => 'text', 'label' => 'Waist size'])['entry']['fields'][1]['id'];
+        componentCall($page, 'removeField', $id);
+        componentCall($page, 'renameComponent', 'Body sizes');
+        $who = trim($this->editor->first_name.' '.$this->editor->last_name);
+
+        $html = $this->get('/admin/contracts/field-groups/'.LibraryBlock::query()->where('name', 'Body sizes')->value('slug'))->assertOk();
+        $html->assertSeeInOrder(['History', 'Renamed from Uniform sizes to Body sizes', 'Removed Waist size', 'Added Waist size', 'Added Chest size', 'Created the field group'])
+            ->assertSee($who);
+    });
+
+    it('marks each field group in the list as Required, Optional or Custom', function () {
+        signedIn($this->editor);
+
+        $this->get('/admin/contracts/field-groups')->assertOk()->assertSee('Required')->assertSee('Optional')->assertSee('Custom');
     });
 });
 
@@ -161,7 +183,7 @@ describe('who may change the library', function () {
 
         $this->flushSession();
         signedIn($this->editor);
-        Livewire::test(FieldGroupList::class)->callAction('create', ['name' => 'Fresh one'])->assertRedirect('/admin/contract-settings/field-groups/fresh-one');
+        Livewire::test(FieldGroupList::class)->callAction('create', ['name' => 'Fresh one'])->assertRedirect('/admin/contracts/field-groups/fresh-one');
         expect(LibraryBlock::query()->where('name', 'Fresh one')->exists())->toBeTrue();
 
         Livewire::test(FieldGroupList::class)->callAction('create', ['name' => 'Fresh one']);

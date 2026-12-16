@@ -11,7 +11,6 @@ use App\ContractEngine\Components\ComponentLibrary;
 use App\ContractEngine\Components\ContractBoards;
 use App\ContractEngine\Components\GoLiveChecklist;
 use App\ContractEngine\ContractParts;
-use App\ContractEngine\ContractPublisher;
 use App\ContractEngine\ContractRulesRefused;
 use App\ContractEngine\ContractVersions;
 use App\Enums\ContractStatus;
@@ -181,7 +180,7 @@ class ContractBlueprint extends Page
     /**
      * What stops this draft going live, as the publisher reports it: the rule parts that are not complete, then the other blockers.
      *
-     * @return list<array{group: string, text: string, url: string|null, link: string}>
+     * @return list<array{group: string, text: string, where: string, url: string|null, link: string}>
      */
     private function requiredActions(): array
     {
@@ -194,24 +193,33 @@ class ContractBlueprint extends Page
         ];
         $labels = ['structure' => 'Open Structure', 'details' => 'Open Details', 'people' => 'Open People and sites', 'catalogue' => 'Open catalogue'];
 
-        return array_map(fn (array $item): array => ['group' => $item['group'], 'text' => $item['text'], 'url' => $urls[$item['where']], 'link' => $labels[$item['where']]], app(GoLiveChecklist::class)->items());
+        return array_map(fn (array $item): array => ['group' => $item['group'], 'text' => $item['text'], 'where' => $item['where'], 'url' => $urls[$item['where']], 'link' => $labels[$item['where']]], app(GoLiveChecklist::class)->items());
     }
 
     /**
-     * The Setup guide: a step is ticked only where the portal really checks it. Details has no check yet, so it never shows a tick.
+     * The Setup guide, Shopify style: one card with the steps in order, each with what it is for, what is still missing and a button.
+     * A step is done only when the Go live check finds nothing missing for it, so the card and the Go live check always agree.
      *
-     * @return list<array{key: string, label: string, tab: string|null, done: bool|null}>
+     * @return list<array{key: string, label: string, about: string, url: string|null, button: string, done: bool, missing: list<string>}>
      */
     private function guide(): array
     {
-        $publisher = app(ContractPublisher::class);
-
-        return [
-            ['key' => 'structure', 'label' => 'Structure', 'tab' => self::STRUCTURE, 'done' => app(GoLiveChecklist::class)->structureComplete()],
-            ['key' => 'details', 'label' => 'Details', 'tab' => self::DETAILS, 'done' => null],
-            ['key' => 'people', 'label' => 'People and sites', 'tab' => self::PEOPLE, 'done' => $publisher->hasMainAdmin() ? true : null],
-            ['key' => 'live', 'label' => 'Go live', 'tab' => null, 'done' => null],
+        $open = collect($this->requiredActions());
+        $missing = fn (string $where): array => $open->filter(fn (array $item): bool => $item['where'] === $where)
+            ->map(fn (array $item): string => $item['group'].': '.$item['text'])->values()->all();
+        $slug = (string) $this->contract()->slug;
+        $steps = [
+            ['key' => 'structure', 'label' => 'Choose the field groups', 'about' => 'Pick which field groups this contract uses. The required ones are already there.', 'url' => self::tabUrl($slug, self::STRUCTURE), 'button' => 'Open Structure'],
+            ['key' => 'details', 'label' => 'Fill in the contract details', 'about' => 'Enter this contract’s own values, such as the client name, who pays and how often to invoice.', 'url' => self::tabUrl($slug, self::DETAILS), 'button' => 'Open Details'],
+            ['key' => 'people', 'label' => 'Add the main admin and sites', 'about' => 'Choose the client’s main admin, and the sites people order for.', 'url' => self::tabUrl($slug, self::PEOPLE), 'button' => 'Open People and sites'],
+            ['key' => 'catalogue', 'label' => 'Add products and prices', 'about' => 'Choose the products this contract can order, with the contract price for each.', 'url' => ContractCatalogue::canAccess() ? ContractCatalogue::getUrl(['contract' => $slug]) : null, 'button' => 'Open catalogue'],
         ];
+
+        return array_map(function (array $step) use ($missing): array {
+            $still = $missing($step['key']);
+
+            return [...$step, 'done' => $still === [] && ($step['key'] !== 'structure' || app(GoLiveChecklist::class)->structureComplete()), 'missing' => $still];
+        }, $steps);
     }
 
     /**
@@ -257,7 +265,7 @@ class ContractBlueprint extends Page
     /** @return list<array{key: string, label: string, url: string}> */
     private function tabList(): array
     {
-        $labels = [self::DETAILS => 'Details', self::PEOPLE => 'People and sites', self::STRUCTURE => 'Structure', self::HISTORY => 'History'];
+        $labels = [self::STRUCTURE => 'Structure', self::DETAILS => 'Details', self::PEOPLE => 'People and sites', self::HISTORY => 'History'];
         $out = [];
 
         foreach ($labels as $key => $label) {

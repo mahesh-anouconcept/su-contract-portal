@@ -18,7 +18,7 @@ use Filament\Support\Enums\Width;
 use Illuminate\Contracts\View\View as ViewContract;
 
 /**
- * Relationships (`/admin/contract-settings/relationships`): every connection between fields in the contracts the person may see, as a
+ * Relationships (`/admin/contracts/relationships`): every connection between fields in the contracts the person may see, as a
  * plain sentence ("Staff details › Site takes its choices from Sites › Site name"), with a contract filter. "New relationship" and
  * "Change" open a dialog (This field, How, That field). The save goes through the same path as the Contract page (CanvasEdits, then
  * ContractParts::saveMany), so it needs "Change how a contract is set up" and every rule and refusal there applies. The page is for
@@ -28,7 +28,7 @@ class RelationshipList extends Page
 {
     use EditsContractBoard;
 
-    protected static ?string $slug = 'contract-settings/relationships';
+    protected static ?string $slug = 'contracts/relationships';
 
     protected static ?string $title = 'Relationships';
 
@@ -56,7 +56,7 @@ class RelationshipList extends Page
      */
     public static function crumbs(?string $ignored = null): array
     {
-        return [['label' => 'Contracts', 'url' => ContractList::getUrl()], ['label' => 'Contract settings', 'url' => ContractSettingsHub::getUrl()], ['label' => 'Relationships', 'url' => null]];
+        return [['label' => 'Contracts', 'url' => ContractList::getUrl()], ['label' => 'Relationships', 'url' => null]];
     }
 
     public function getMaxContentWidth(): Width
@@ -83,7 +83,7 @@ class RelationshipList extends Page
     {
         return $schema->components([
             View::make('filament.staff.contract-builder.relationships')->viewData(fn (): array => [
-                'backUrl' => ContractSettingsHub::getUrl(),
+                'backUrl' => null,
                 'contracts' => app(Relationships::class)->all(),
                 'builtIn' => Relationships::builtIn(),
                 'canEdit' => self::permits(ContractParts::UPDATE_PERMISSION),

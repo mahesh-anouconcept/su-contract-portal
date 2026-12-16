@@ -26,7 +26,7 @@ use Filament\Navigation\NavigationItem;
 use Filament\Resources\Resource;
 
 /**
- * The staff sidebar, exactly as in Figma 13:2: Home, then Work, Manage and Admin with ten items in all. An item
+ * The staff sidebar: Home, then Work, Contracts, Manage and Admin. Contracts is a heading only (owner, 17/12/2026); its four pages sit under it. An item
  * is listed only when the person may open its page (canAccess), and a heading with no items is left out.
  * The count badges come from the same readers as the dashboard tiles, so they count only what the person may see.
  * Pages the design drops from the sidebar sit under Settings (SettingsCards).
@@ -43,8 +43,13 @@ final class StaffNavigation
                 self::item('Returns', ReturnsDesk::class, 'returns', ['pages.returns-desk', 'pages.returns-desk.*'], badge: fn (): int => self::counts()['returns_to_inspect']),
                 self::item('Invoices', InvoicesPage::class, 'invoices', ['pages.invoices', 'pages.invoices.*']),
             ],
+            'Contracts' => [
+                self::item('All contracts', ContractList::class, 'contracts', ['pages.contracts', 'pages.contract-builder-list', 'pages.contract-blueprint']),
+                self::item('Templates', TemplatesPage::class, 'templates', ['pages.contract-templates']),
+                self::item('Field groups', FieldGroupList::class, 'field-groups', ['pages.field-groups', 'pages.contract-component']),
+                self::item('Relationships', RelationshipList::class, 'relationships', ['pages.relationships']),
+            ],
             'Manage' => [
-                self::contracts(),
                 self::item('Products', ProductResource::class, 'products', ['resources.catalogue-products.*']),
                 self::item('Reports', StaffReports::class, 'reports', ['pages.reports']),
             ],
@@ -83,39 +88,6 @@ final class StaffNavigation
         }
 
         return $item;
-    }
-
-    /**
-     * Contracts, with Shopify-style child items while the person is in the Contracts area: All contracts, and for whoever holds the
-     * library permission Templates, Field groups and Relationships. The old contract screens stay reachable by address, not by the menu.
-     */
-    private static function contracts(): ?NavigationItem
-    {
-        $item = self::item('Contracts', ContractList::class, 'contract-builder', ['pages.contracts', 'pages.contract-builder-list', 'pages.contract-blueprint', 'pages.contract-component', 'pages.contract-settings', 'pages.contract-templates', 'pages.field-groups', 'pages.relationships']);
-
-        if ($item === null) {
-            return null;
-        }
-
-        $children = array_filter([
-            self::child('All contracts', ContractList::class, ['pages.contracts', 'pages.contract-builder-list', 'pages.contract-blueprint']),
-            self::child('Templates', TemplatesPage::class, ['pages.contract-templates']),
-            self::child('Field groups', FieldGroupList::class, ['pages.field-groups', 'pages.contract-component']),
-            self::child('Relationships', RelationshipList::class, ['pages.relationships']),
-        ]);
-
-        return $item->childItems(array_values($children));
-    }
-
-    /**
-     * @param  class-string  $page
-     * @param  list<string>  $routes
-     */
-    private static function child(string $label, string $page, array $routes): ?NavigationItem
-    {
-        return $page::canAccess()
-            ? NavigationItem::make($label)->url($page::getUrl(panel: PanelAccess::STAFF_PANEL))->isActiveWhen(fn (): bool => request()->routeIs(array_map(fn (string $route): string => 'filament.lunar.'.$route, $routes)))
-            : null;
     }
 
     /** "Activity & trash" opens the activity log; the recycle bin is the other half for a person who may only restore. */

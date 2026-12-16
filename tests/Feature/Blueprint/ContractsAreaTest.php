@@ -58,13 +58,14 @@ describe('the Contracts list', function () {
         $this->get('/admin/contract-builder')->assertRedirect('/admin/contracts');
     });
 
-    it('shows "Contract settings" only to whoever holds the library permission, and Contracts with its child items in the menu', function () {
+    it('lists Templates, Field groups and Relationships under the Contracts heading only for whoever holds the library permission, with no separate settings page', function () {
         signedIn($this->viewer);
         $this->get('/admin/contracts')->assertDontSee('Contract settings')->assertSee('All contracts')->assertDontSee('Field groups');
 
         $this->flushSession();
         signedIn($this->admin);
-        $this->get('/admin/contracts')->assertSee('Contract settings')->assertSee('All contracts')->assertSee('Templates')->assertSee('Field groups')->assertSee('Relationships');
+        $this->get('/admin/contracts')->assertDontSee('Contract settings')->assertSee('All contracts')->assertSee('Templates')->assertSee('Field groups')->assertSee('Relationships');
+        $this->get('/admin/contract-settings')->assertNotFound();
     });
 
     it('creates a custom draft from New contract, and only for people who may create', function () {
@@ -94,13 +95,12 @@ describe('the contract settings pages', function () {
         $this->flushSession();
         signedIn($this->admin);
         $this->get($path)->assertOk();
-    })->with(['/admin/contract-settings', '/admin/contract-settings/templates', '/admin/contract-settings/field-groups', '/admin/contract-settings/relationships']);
+    })->with(['/admin/contracts/templates', '/admin/contracts/field-groups', '/admin/contracts/relationships']);
 
-    it('shows the three settings, with Templates as a placeholder', function () {
+    it('shows Templates as a placeholder', function () {
         signedIn($this->admin);
 
-        $this->get('/admin/contract-settings')->assertOk()->assertSee('Templates')->assertSee('Field groups')->assertSee('Relationships')->assertSee('Coming later');
-        $this->get('/admin/contract-settings/templates')->assertOk()->assertSee('Coming later');
+        $this->get('/admin/contracts/templates')->assertOk()->assertSee('Coming later');
     });
 
     it('counts the contracts that use a field group, only among the contracts the person may see', function () {
@@ -111,13 +111,13 @@ describe('the contract settings pages', function () {
 
         signedIn($this->admin);
         expect(app(FieldGroupUsage::class)->all()['c:staff_details'])->toHaveCount(2);
-        $this->get('/admin/contract-settings/field-groups/staff-details')->assertOk()->assertSee('Used in (2)')->assertSee('Charlie Foods')->assertSee('Bravo Hospital');
+        $this->get('/admin/contracts/field-groups/staff-details')->assertOk()->assertSee('Used in (2)')->assertSee('Charlie Foods')->assertSee('Bravo Hospital');
 
         $this->flushSession();
         $limited = limitedStaff(['ViewAny:Contract', 'Manage:BlockLibrary'], [$this->c]);
         signedIn($limited);
         expect(app(FieldGroupUsage::class)->all()['c:staff_details'])->toHaveCount(1);
-        $this->get('/admin/contract-settings/field-groups/staff-details')->assertSee('Used in (1)')->assertDontSee('Bravo Hospital');
+        $this->get('/admin/contracts/field-groups/staff-details')->assertSee('Used in (1)')->assertDontSee('Bravo Hospital');
     });
 });
 
@@ -193,7 +193,7 @@ describe('relationships', function () {
 
         $listed = relationshipsOf($this->c);
         expect($listed)->toHaveCount(1)->and($listed[0]['this'])->toBe('Staff › Site')->and($listed[0]['sentence'])->toBe('takes its choices from')->and($listed[0]['that'])->toBe('Sites › Site name');
-        $this->get('/admin/contract-settings/relationships')->assertSee('takes its choices from');
+        $this->get('/admin/contracts/relationships')->assertSee('takes its choices from');
         expect(DB::table('audits')->where('auditable_type', ContractPart::class)->where('event', 'updated')->where('contract_id', $this->c->id)->exists())->toBeTrue();
     });
 

@@ -119,7 +119,7 @@ describe('the sidebar', function () {
     it('lists the Figma items and moves the rest under Settings', function () {
         signedIn(superAdmin());
 
-        expect(sidebarLabels())->toBe(['Home', 'Orders', 'Approvals', 'Returns', 'Invoices', 'Contracts', 'Products', 'Reports', 'Activity & trash', 'Settings']);
+        expect(sidebarLabels())->toBe(['Home', 'Orders', 'Approvals', 'Returns', 'Invoices', 'All contracts', 'Templates', 'Field groups', 'Relationships', 'Products', 'Reports', 'Activity & trash', 'Settings']);
     });
 
     it('counts only the approvals the person may see', function () {

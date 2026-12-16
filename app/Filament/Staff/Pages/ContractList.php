@@ -80,12 +80,6 @@ class ContractList extends Page implements HasTable
     protected function getHeaderActions(): array
     {
         return [
-            Action::make('settings')
-                ->label('Contract settings')
-                ->icon('heroicon-m-cog-6-tooth')
-                ->color('gray')
-                ->visible(fn (): bool => ContractSettingsHub::canAccess())
-                ->url(fn (): string => ContractSettingsHub::getUrl()),
             Action::make('create')
                 ->label('New contract')
                 ->icon('heroicon-m-plus')

@@ -1,4 +1,4 @@
-<x-contract-builder.shell :back="['url' => $backUrl, 'label' => 'Contract settings']">
+<x-contract-builder.shell :back="$backUrl ? ['url' => $backUrl, 'label' => 'Contracts'] : null">
     @include('filament.staff.contract-builder._styles')
     <div class="cb-top"><h1>Templates</h1><x-filament::badge color="gray">Coming later</x-filament::badge></div>
     <p class="cb-sub">The starting point for a Guided contract: field groups, default values and required fields.</p>
