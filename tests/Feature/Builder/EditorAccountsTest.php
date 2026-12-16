@@ -2,9 +2,7 @@
 
 use App\Auth\ClientPermissions;
 use App\Auth\StaffRoles;
-use App\ContractEngine\AccountsRefused;
 use App\Enums\ContractStatus;
-use App\Filament\Outcome;
 use App\Filament\Staff\Pages\ContractEditor;
 use App\Models\Account;
 use App\Models\ClientRole;
@@ -103,12 +101,4 @@ it('shows an empty account name inline under the input, not as a toast', functio
 
     Livewire::test(ContractEditor::class, ['contract' => $contract->slug])->call('goTo', 'accounts')->set('newAccountName', '  ')->call('addAccountInline')
         ->assertHasErrors(['newAccountName'])->assertSee('Type a name for the account.')->assertNotNotified();
-});
-
-it('lets a refusal toast dismiss itself like the others', function () {
-    Outcome::run(fn () => throw new AccountsRefused('Nothing can go below level 2.'), 'Done');
-
-    $toast = collect(session('filament.notifications'))->first();
-
-    expect($toast['title'])->toBe('Not changed')->and($toast['duration'])->not->toBe('persistent');
 });

@@ -3,11 +3,13 @@
 use App\Auth\StaffRoles;
 use App\ContractEngine\AccountsRefused;
 use App\ContractEngine\AccountTree;
+use App\ContractEngine\StructureLimits;
 use App\Enums\ContractStatus;
 use App\Filament\Staff\Pages\ContractEditor;
 use App\Models\Account;
 use App\Models\Contract;
 use Filament\Facades\Filament;
+use Filament\Notifications\Notification;
 use Livewire\Livewire;
 
 /* Levels are a server rule: a move or an add that would make a level the contract does not allow is refused, in the service. */
@@ -46,7 +48,8 @@ it('lists only valid targets for a move, and refuses the move from the editor', 
         expect(app(AccountTree::class)->moveTargets($this->westA->id))->not->toHaveKey($this->eastA->id)->and(app(AccountTree::class)->moveTargets($this->westA->id))->toHaveKey($this->headA->id);
     });
 
-    Livewire::test(ContractEditor::class, ['contract' => $this->a->slug])->call('goTo', 'accounts')->call('moveAccountInline', $this->westA->id, $this->eastA->id);
+    Livewire::test(ContractEditor::class, ['contract' => $this->a->slug])->call('goTo', 'accounts')->call('moveAccountInline', $this->westA->id, $this->eastA->id)
+        ->assertNotified(Notification::make()->danger()->title('Not changed')->body('This contract allows 2 levels of accounts, so nothing can go below level 2.'.StructureLimits::ASK));
     expect(Account::query()->withoutGlobalScopes()->find($this->westA->id)->parent_id)->toBe($this->headA->id);
 });
 
