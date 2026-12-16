@@ -5,6 +5,7 @@ namespace App\Filament\Staff\Pages\Concerns;
 use App\ContractEngine\Blocks\Block;
 use App\ContractEngine\Blocks\BlockRegistry;
 use App\ContractEngine\Blocks\BlueprintBlock;
+use App\ContractEngine\Blocks\ContractDatesBlock;
 use App\ContractEngine\Blocks\CustomFieldsBlock;
 use App\ContractEngine\Blocks\ProductsBlock;
 use App\ContractEngine\Components\ComponentCatalogue;
@@ -15,9 +16,12 @@ use App\Filament\Outcome;
 use App\Filament\Staff\Pages\ContractBlueprint;
 use App\Filament\Staff\Pages\ContractCatalogue;
 use App\Models\ContractPart;
+use App\Models\ContractVersion;
+use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Text;
 use Filament\Schemas\Schema;
 use Illuminate\Validation\ValidationException;
 
@@ -51,6 +55,7 @@ trait EditsContractDetails
                 ->description($block->description())
                 ->statePath($type)
                 ->schema([
+                    ...($block instanceof ContractDatesBlock ? [$this->startLine()] : []),
                     ...$block->fields(),
                     ...($block instanceof ProductsBlock ? [$this->catalogueLink()] : []),
                 ])
@@ -198,8 +203,8 @@ trait EditsContractDetails
     }
 
     /**
-     * The Details steps: one per stage (Client and contract, Admin account, People, Ordering rules, Payment, Delivery, Returns,
-     * Invoicing, Products and prices), in the contract's reading order, holding that stage's field groups. A step is done when the
+     * The Details steps: one per field group, with the same name and in the same order as the Structure tab, so a field group in
+     * Structure is the step of the same name here. A step is done when the
      * Go live check finds nothing missing in any of its field groups
      * and each of its cards has been saved at least once.
      *
@@ -212,15 +217,11 @@ trait EditsContractDetails
         $steps = [];
 
         foreach ($this->detailEntries() as $entry) {
-            $steps[$entry['stage']] ??= ['key' => $entry['stage'], 'label' => $entry['stage'] === ComponentCatalogue::SHARED ? 'Other' : (ComponentCatalogue::STAGES[$entry['stage']] ?? 'Other'), 'entries' => [], 'done' => true];
-            $steps[$entry['stage']]['entries'][] = $entry;
             $unsaved = $entry['block']->rules() !== [] && ! isset($stored[$entry['type']]);
-            (in_array($entry['title'], $missing, true) || $unsaved) && $steps[$entry['stage']]['done'] = false;
+            $steps[] = ['key' => $entry['type'], 'label' => $entry['title'], 'entries' => [$entry], 'done' => ! in_array($entry['title'], $missing, true) && ! $unsaved];
         }
 
-        uksort($steps, fn (string $a, string $b): int => ComponentCatalogue::stageRank($a) <=> ComponentCatalogue::stageRank($b));
-
-        return array_values($steps);
+        return $steps;
     }
 
     /**
@@ -235,6 +236,17 @@ trait EditsContractDetails
         $wanted = $this->step !== '' ? $this->step : (string) request()->query('step', '');
 
         return collect($steps)->firstWhere('key', $wanted) ?? ($steps[0] ?? null);
+    }
+
+    /** When orders open: the first version's start on a live contract; on a draft it is chosen in the Go live dialog. */
+    private function startLine(): Text
+    {
+        $first = ContractVersion::query()->where('contract_id', $this->contractId)->orderBy('effective_from')->value('effective_from');
+        $text = $first === null
+            ? 'Orders open on the start date you choose when you press Go live.'
+            : 'Orders opened on '.CarbonImmutable::parse($first)->timezone('Australia/Sydney')->format('d/m/Y').', when the contract went live.';
+
+        return Text::make($text);
     }
 
     /** The stage of an engine block that is stored but not on the board: the stage of the ready-made field group built on it. */

@@ -54,8 +54,8 @@
             </div>
         </div>
 
-        <h2 class="cb-sec" style="margin-top:28px">Built in (every contract)</h2>
-        <p class="cb-sub" style="margin-top:0">Set by the system inside the ready-made field groups. They cannot be changed here.</p>
+        <h2 class="cb-sec" style="margin-top:28px">Built in</h2>
+        <p class="cb-sub" style="margin-top:0">Set by the system inside the ready-made field groups. A built-in link works only in a contract that has both of its field groups, for example only where Account structure has been added. They cannot be changed here.</p>
         <div class="cb-list" style="border-radius:8px;overflow:hidden">
             @foreach ($builtIn as $link)
                 <div class="cb-sent">

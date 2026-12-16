@@ -50,9 +50,9 @@ describe('the Details tab', function () {
 
         foreach ([[$this->live, 'Alpha Hotels Pty Ltd'], [$this->draft, 'Bravo Hospital Group']] as [$contract, $client]) {
             $this->get(ContractBlueprint::urlFor($contract->slug))->assertOk()
-                ->assertSee('Client details')->assertSee('Payment')->assertSee('Invoicing')->assertDontSee('Coming later');
-            $this->get(ContractBlueprint::urlFor($contract->slug).'?tab=details&step=payment')->assertOk()->assertSee('Who pays');
-            $this->get(ContractBlueprint::urlFor($contract->slug).'?tab=details&step=invoicing')->assertOk()->assertSee('Invoices');
+                ->assertSee('Client details')->assertSee('Who pays')->assertSee('Invoices')->assertDontSee('Coming later');
+            $this->get(ContractBlueprint::urlFor($contract->slug).'?tab=details&step=who_pays')->assertOk()->assertSee('Who pays');
+            $this->get(ContractBlueprint::urlFor($contract->slug).'?tab=details&step=invoice_schedule')->assertOk()->assertSee('Invoices');
         }
 
         detailsPage($this->draft)->assertSet('data.client_details.client_name', 'Bravo Hospital Group')->assertSet('data.who_pays.payer_model', 'allowance')
@@ -169,15 +169,15 @@ function detailsPageOn(Contract $contract, string $tab): Testable
 }
 
 describe('Details steps', function () {
-    it('splits Details into one step per stage and shows only the open step\'s field groups, with Back and Save and continue', function () {
+    it('splits Details into one step per field group, named as in Structure, and shows only the open step\'s field group, with Back and Save and continue', function () {
         signedIn(superAdmin());
         $contract = $this->draft;
 
         $first = $this->get(ContractBlueprint::urlFor($contract->slug))->assertOk()
-            ->assertSee('Client and contract')->assertSee('Ordering rules')->assertSee('Save and continue')->assertSee('Step 1 of');
+            ->assertSee('Client details')->assertSee('Approval')->assertSee('Save and continue')->assertSee('Step 1 of');
         $first->assertSee('Client details');
 
-        $this->get(ContractBlueprint::urlFor($contract->slug).'?tab=details&step=ordering')->assertOk()
+        $this->get(ContractBlueprint::urlFor($contract->slug).'?tab=details&step=approval')->assertOk()
             ->assertSee('Which orders need approval?')->assertDontSee('Client name')->assertSee('Back');
     });
 });
@@ -197,5 +197,16 @@ describe('orders and people stay in their own lists', function () {
         signedIn(limitedStaff(['ViewAny:OrderDetail'], [$this->live]));
 
         Livewire::withQueryParams(['contract' => $this->draft->slug])->test(OrdersDesk::class)->assertSet('tableFilters.contract.value', null);
+    });
+});
+
+describe('Structure and Details stay linked', function () {
+    it('gives each Structure field group with values a Fill in link to its Details step, and says when orders open', function () {
+        signedIn($this->admin);
+
+        $this->get(ContractBlueprint::urlFor($this->draft->slug).'?tab=structure')->assertOk()
+            ->assertSee('Fill in')->assertSeeHtml('step=client_details');
+        $this->get(ContractBlueprint::urlFor($this->draft->slug).'?tab=details&step=contract_dates')->assertOk()
+            ->assertSee('Orders open on the start date you choose when you press Go live.');
     });
 });

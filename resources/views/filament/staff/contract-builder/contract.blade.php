@@ -12,6 +12,8 @@
         .cb-tbl th{text-align:left;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--mute);padding:10px 16px;border-bottom:1px solid var(--line);background:#fafafc}
         .cb-tbl td{padding:12px 16px;border-bottom:1px solid #f0f0f5}
         .cb-tabs{margin:0 0 20px}
+        .cb-fill{font-size:13px;font-weight:600;color:var(--p);text-decoration:none;margin-right:6px;white-space:nowrap}
+        .cb-fill:hover{text-decoration:underline}
     </style>
 
     <div x-data="{open: false, name: @js($contractName), error: '', busy: false,
@@ -111,6 +113,7 @@
                         <div class="cb-chips"><template x-for="f in c.fields" :key="f.id"><span x-text="f.label"></span></template><em x-show="!c.fields.length">No fields yet</em></div>
                     </div>
                     <span class="cb-r">
+                        <a x-data="{ urls: @js((object) $fillUrls) }" x-show="urls[c.component]" :href="urls[c.component]" class="cb-fill">Fill in</a>
                         <button type="button" :aria-label="'Edit ' + c.name" title="Edit" @click="openEditor(c)"><svg class="cb-i"><use href="#cb-pencil"/></svg></button>
                         <span x-show="c.locked" aria-hidden="true" style="display:inline-block;width:28px;height:28px"></span>
                         <button type="button" x-show="!c.locked" :disabled="!canEdit || busy" :aria-label="'Remove ' + c.name + ' from this contract'" title="Remove from this contract" @click="removeCard(c)"><svg class="cb-i"><use href="#cb-trash"/></svg></button>

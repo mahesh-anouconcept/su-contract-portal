@@ -7,6 +7,7 @@ use App\Auth\PanelAccess;
 use App\Auth\StaffContracts;
 use App\ContractEngine\BlockLibrary;
 use App\ContractEngine\Components\CanvasEdits;
+use App\ContractEngine\Components\ComponentCatalogue;
 use App\ContractEngine\Components\ComponentLibrary;
 use App\ContractEngine\Components\ContractBoards;
 use App\ContractEngine\Components\GoLiveChecklist;
@@ -267,6 +268,7 @@ class ContractBlueprint extends Page
                 'required' => $this->requiredOpen ? $this->requiredActions() : [],
                 'history' => $this->tab === self::HISTORY ? $this->history() : [],
                 'board' => $this->tab === self::STRUCTURE ? $this->board() : null,
+                'fillUrls' => $this->tab === self::STRUCTURE ? $this->fillUrls() : [],
                 'contractName' => $this->contract()->name,
                 'canRename' => self::permits(ContractParts::UPDATE_PERMISSION),
                 'related' => $this->contract()->status === ContractStatus::Draft ? [] : array_values(array_filter([
@@ -333,7 +335,7 @@ class ContractBlueprint extends Page
         if ($this->contract()->status === ContractStatus::Draft) {
             $open = collect(app(GoLiveChecklist::class)->items())->pluck('where')->all();
             $steps[] = ['key' => 'people', 'label' => 'Main admin and sites', 'done' => ! in_array('people', $open, true), 'url' => self::tabUrl($slug, self::PEOPLE)];
-            $steps[] = ['key' => 'catalogue', 'label' => 'Products and prices', 'done' => ! in_array('catalogue', $open, true), 'url' => ContractCatalogue::canAccess() ? ContractCatalogue::getUrl(['contract' => $slug]) : null];
+            in_array('products', array_column($steps, 'key'), true) || $steps[] = ['key' => 'catalogue', 'label' => 'Products and prices', 'done' => ! in_array('catalogue', $open, true), 'url' => ContractCatalogue::canAccess() ? ContractCatalogue::getUrl(['contract' => $slug]) : null];
         }
 
         $at = $this->tab === self::PEOPLE ? 'people' : $this->step;
@@ -353,6 +355,24 @@ class ContractBlueprint extends Page
 
         return collect(app(GoLiveChecklist::class)->items())->filter(fn (array $item): bool => in_array($item['group'], $titles, true))
             ->map(fn (array $item): string => $item['group'].': '.$item['text'])->values()->all();
+    }
+
+    /**
+     * For each field group on the Structure tab that has values, the address of its step on Details ("Fill in").
+     *
+     * @return array<string, string> component key => address
+     */
+    private function fillUrls(): array
+    {
+        $slug = (string) $this->contract()->slug;
+        $urls = [];
+
+        foreach ($this->board()['cards'] as $card) {
+            $type = ComponentCatalogue::find($card['component'])['block'] ?? null;
+            $type === null || $urls[(string) $card['component']] = static::getUrl(['contract' => $slug, 'tab' => self::DETAILS, 'step' => $type]);
+        }
+
+        return $urls;
     }
 
     /** The address of the step after the open one, or null on the last. */
