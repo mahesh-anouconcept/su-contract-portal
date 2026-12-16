@@ -67,8 +67,10 @@ describe('the catalogue', function () {
             }
 
             $definition = ComponentCatalogue::find($key);
-            $saved = saveBlueprintPart($definition['part']->value, [$engine], $this->by);
-            expect($saved->blocks[0]['type'])->toBe($definition['block']);
+            $part = $definition['part']->value;
+            $stored = ContractPart::query()->where('part', $part)->first()?->blocks ?? [];
+            $saved = saveBlueprintPart($part, [...$stored, $engine], $this->by);
+            expect(collect($saved->blocks)->pluck('type')->all())->toContain($definition['block']);
         }
     });
 
@@ -78,6 +80,57 @@ describe('the catalogue', function () {
         expect($card['data']['component'])->toBe($component)
             ->and(array_column($card['data']['fields'], 'engine'))->toBe(array_values(array_filter(array_map(fn (array $field): ?string => ($field['reserved'] ?? false) ? null : $field['key'], ComponentCatalogue::find($component)['fields']))));
     })->with(array_values(array_diff(ComponentCatalogue::placeableKeys(), ['invoices'])));
+});
+
+describe('one card per component', function () {
+    it('refuses a second card for the same engine block on save, saveMany and publish', function () {
+        completeContract($this->by);
+        $first = addComponent('staff_details', $this->by);
+        $second = ComponentCatalogue::card('staff_details');
+        $stored = ContractPart::query()->where('part', 'people_accounts')->sole()->blocks;
+
+        expect(fn () => saveBlueprintPart('people_accounts', [...$stored, $second], $this->by))->toThrow(ContractRulesRefused::class, 'only one “Staff details” card')
+            ->and(fn () => saveManyParts(['people_accounts' => [...$stored, [...$second, 'ref' => 'tmp:1']]], [], $this->by))->toThrow(ContractRulesRefused::class, 'only one “Staff details” card')
+            ->and(ContractPart::query()->where('part', 'people_accounts')->sole()->blocks)->toHaveCount(count($stored));
+
+        // A duplicate that got in below the builder (a manual edit) cannot publish.
+        $dup = [...$first, 'key' => '01JDUPLICATE000000000000000'];
+        DB::table('contract_parts')->where('part', 'people_accounts')->update(['blocks' => json_encode([...$stored, $dup])]);
+
+        expect(fn () => ($this->publish)())->toThrow(ContractRulesRefused::class, 'only one “Staff details” card');
+    });
+
+    it('lets components with no engine block repeat', function () {
+        addComponent('cost_centre', $this->by);
+        $stored = ContractPart::query()->where('part', 'ordering')->sole()->blocks;
+
+        expect(saveBlueprintPart('ordering', [...$stored, ComponentCatalogue::card('cost_centre')], $this->by)->blocks)->toHaveCount(2);
+    });
+});
+
+describe('rollback and the catalogue', function () {
+    it('never refuses a frozen snapshot because the catalogue changed later', function () {
+        completeContract($this->by);
+        $staff = addComponent('staff_details', $this->by);
+        addComponent('allowance', $this->by);
+        $v1 = ($this->publish)();
+        expect(collect($v1->snapshot['parts']['people_accounts'])->where('type', 'blueprint_block'))->toHaveCount(1);
+
+        $catalogue = new ReflectionProperty(ComponentCatalogue::class, 'all');
+        $original = ComponentCatalogue::all();
+        $changed = $original;
+        $changed['staff_details']['fields'][] = ['key' => 'new_field', 'label' => 'New field', 'type' => 'text'];
+        unset($changed['allowance']);
+        $catalogue->setValue(null, $changed);
+
+        try {
+            $v2 = asStaff($this->by, fn () => app(ContractPublisher::class)->rollBack($v1, now('Australia/Sydney')->toDateString(), $this->by));
+        } finally {
+            $catalogue->setValue(null, $original);
+        }
+
+        expect($v2->snapshot['parts'])->toEqual($v1->snapshot['parts'])->and($staff['key'])->not->toBeNull();
+    });
 });
 
 describe('what the browser may not set', function () {

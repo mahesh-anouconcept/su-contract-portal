@@ -26,10 +26,12 @@ final class BlueprintConnections
     /**
      * @param  array<string, Blocks>  $parts  part name => the part's blocks
      * @param  array<string, Blocks>  $before  the parts as stored before this change, so a removed field can be named
+     * @param  bool  $frozen  the parts are an old frozen snapshot (rollback): a catalogue that changed since never refuses it, so the built-in
+     *                        field and unknown-component checks are skipped
      *
      * @throws ContractRulesRefused
      */
-    public static function check(array $parts, array $before = []): void
+    public static function check(array $parts, array $before = [], bool $frozen = false): void
     {
         $cards = [];
 
@@ -41,7 +43,7 @@ final class BlueprintConnections
             }
         }
 
-        self::checkBindings($cards);
+        self::checkBindings($cards, $frozen);
         $edges = self::checkAnswers($cards, self::labels($before));
         $state = [];
 
@@ -59,19 +61,38 @@ final class BlueprintConnections
      *
      * @throws ContractRulesRefused
      */
-    private static function checkBindings(array $cards): void
+    private static function checkBindings(array $cards, bool $frozen): void
     {
+        $seen = [];
+
         foreach ($cards as $card) {
             $name = (string) $card['block']['data']['name'];
             $component = $card['block']['data']['component'] ?? null;
             $definition = ComponentCatalogue::find($component);
 
+            // At most one card per component that has an engine block (the block holds one set of settings).
+            if ($definition !== null && $definition['block'] !== null) {
+                if (isset($seen[$component])) {
+                    throw new ContractRulesRefused("A contract can have only one “{$definition['label']}” card. Remove the second one.");
+                }
+
+                $seen[$component] = true;
+            }
+
             if ($component !== null && $definition === null) {
+                if ($frozen) {
+                    continue;
+                }
+
                 throw new ContractRulesRefused("“{$name}” has lost its settings. Undo, or remove the card.");
             }
 
             if ($definition !== null && $definition['block'] !== null && ! in_array($definition['block'], array_column($card['blocks'], 'type'), true)) {
                 throw new ContractRulesRefused("“{$name}” has lost its settings. Undo, or remove the card.");
+            }
+
+            if ($frozen) {
+                continue;
             }
 
             $built = ComponentCatalogue::engineFields($component);

@@ -244,7 +244,7 @@ final class ContractPublisher
             }
         }
 
-        $this->recheckAcrossBlocks($parts);
+        $this->recheckAcrossBlocks($parts, frozen: true);
     }
 
     /**
@@ -252,9 +252,9 @@ final class ContractPublisher
      *
      * @throws ContractRulesRefused
      */
-    private function recheckAcrossBlocks(array $parts): void
+    private function recheckAcrossBlocks(array $parts, bool $frozen = false): void
     {
-        BlueprintConnections::check($parts);
+        BlueprintConnections::check($parts, [], $frozen);
         $data = $this->dataByType($parts);
         $this->refuseChargesTheShopCannotMakeYet($data);
 

@@ -144,7 +144,7 @@ final class ContractParts
                 $stored[$name->value] = ContractPart::query()->where('part', $name->value)->lockForWrite()->first();
                 $given = $changes[$name->value];
 
-                if (! is_array($given) || ! isset($given[1]) || ! is_string($given[1])) {
+                if (! is_array($given) || ! array_key_exists(0, $given) || ! isset($given[1]) || ! is_string($given[1])) {
                     throw new ContractRulesRefused('A change to a part needs its blocks and the token the screen loaded.');
                 }
 

@@ -135,7 +135,8 @@ describe('saveMany: several parts in one save', function () {
 
     it('refuses an archived contract, an unknown part and a change with no token', function () {
         expect(fn () => asStaff($this->by, fn () => app(ContractParts::class)->saveMany(['nonsense' => [[], 'x']], [], $this->by)))->toThrow(ContractRulesRefused::class, 'part the portal doesn’t know')
-            ->and(fn () => asStaff($this->by, fn () => app(ContractParts::class)->saveMany(['returns' => [[]]], [], $this->by)))->toThrow(ContractRulesRefused::class, 'needs its blocks and the token');
+            ->and(fn () => asStaff($this->by, fn () => app(ContractParts::class)->saveMany(['returns' => [[]]], [], $this->by)))->toThrow(ContractRulesRefused::class, 'needs its blocks and the token')
+            ->and(fn () => asStaff($this->by, fn () => app(ContractParts::class)->saveMany(['returns' => [1 => 'x']], [], $this->by)))->toThrow(ContractRulesRefused::class, 'needs its blocks and the token');
 
         $this->a->forceFill(['status' => ContractStatus::Archived])->save();
         expect(fn () => saveManyParts(['returns' => [bpBlock('A')]], [], $this->by))->toThrow(ContractRulesRefused::class, 'archived');
