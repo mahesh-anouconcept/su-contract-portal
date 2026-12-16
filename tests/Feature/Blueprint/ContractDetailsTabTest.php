@@ -169,25 +169,26 @@ function detailsPageOn(Contract $contract, string $tab): Testable
 }
 
 describe('Details steps', function () {
-    it('splits Details into one step per stage and shows only the open step\'s field groups, with Back and Next', function () {
+    it('splits Details into one step per stage and shows only the open step\'s field groups, with Back and Save and continue', function () {
         signedIn(superAdmin());
         $contract = $this->draft;
 
         $first = $this->get(ContractBlueprint::urlFor($contract->slug))->assertOk()
-            ->assertSee('Client and contract')->assertSee('Ordering rules')->assertSee('Next: ')->assertDontSee('Back: ');
+            ->assertSee('Client and contract')->assertSee('Ordering rules')->assertSee('Save and continue')->assertSee('Step 1 of');
         $first->assertSee('Client details');
 
         $this->get(ContractBlueprint::urlFor($contract->slug).'?tab=details&step=ordering')->assertOk()
-            ->assertSee('Which orders need approval?')->assertDontSee('Client name')->assertSee('Back: ');
+            ->assertSee('Which orders need approval?')->assertDontSee('Client name')->assertSee('Back');
     });
 });
 
 describe('orders and people stay in their own lists', function () {
-    it('links a contract to the Orders and People lists, opened with that contract chosen in the filter', function () {
+    it('links a live contract to the Orders and People lists, opened with that contract chosen in the filter, and a draft to neither', function () {
         signedIn(superAdmin());
 
-        $this->get(ContractBlueprint::urlFor($this->draft->slug))->assertOk()
-            ->assertSeeHtml('order-desk?contract='.$this->draft->slug)->assertSeeHtml('people-directory?contract='.$this->draft->slug);
+        $this->get(ContractBlueprint::urlFor($this->live->slug))->assertOk()
+            ->assertSeeHtml('order-desk?contract='.$this->live->slug)->assertSeeHtml('people-directory?contract='.$this->live->slug);
+        $this->get(ContractBlueprint::urlFor($this->draft->slug))->assertOk()->assertDontSeeHtml('order-desk?contract=');
         Livewire::withQueryParams(['contract' => $this->draft->slug])->test(OrdersDesk::class)->assertSet('tableFilters.contract.value', $this->draft->id);
         Livewire::withQueryParams(['contract' => $this->draft->slug])->test(PeopleDirectory::class)->assertSet('tableFilters.contract.value', $this->draft->id);
     });

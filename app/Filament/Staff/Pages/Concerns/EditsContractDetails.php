@@ -45,7 +45,6 @@ trait EditsContractDetails
         foreach ($step === null ? [] : $step['entries'] as $entry) {
             $block = $entry['block'];
             $type = $entry['type'];
-            $editable = $block->rules() !== [];
 
             $sections[] = Section::make($entry['title'])
                 ->id('details-'.$type)
@@ -54,9 +53,6 @@ trait EditsContractDetails
                 ->schema([
                     ...$block->fields(),
                     ...($block instanceof ProductsBlock ? [$this->catalogueLink()] : []),
-                    Actions::make([
-                        Action::make('save_'.$type)->label('Save')->icon('heroicon-m-check')->action(fn () => $this->saveDetails($type)),
-                    ])->visible($canEdit && $editable),
                 ])
                 ->disabled(! $canEdit);
         }
@@ -85,10 +81,48 @@ trait EditsContractDetails
     {
         abort_unless(self::permits(ContractParts::UPDATE_PERMISSION), 403);
         $this->enterContract();
-
         $entry = collect($this->detailEntries())->firstWhere('type', $type);
         abort_if($entry === null || $entry['block']->rules() === [], 404);
 
+        $this->resetErrorBag();
+        Outcome::run(fn () => $this->storeCard($entry), "{$entry['title']} saved");
+    }
+
+    /**
+     * "Save and continue": stores every card of the open step, in order, and opens the next step. The first refusal stops it, shows
+     * its reason and keeps the step open; the cards saved before it stay saved.
+     */
+    public function saveStep(): void
+    {
+        abort_unless(self::permits(ContractParts::UPDATE_PERMISSION), 403);
+        $this->enterContract();
+        $step = $this->currentDetailStep();
+        abort_if($step === null, 404);
+
+        $this->resetErrorBag();
+        $editable = array_filter($step['entries'], fn (array $entry): bool => $entry['block']->rules() !== []);
+        $saved = Outcome::run(function () use ($editable): void {
+            foreach ($editable as $entry) {
+                $this->storeCard($entry);
+            }
+        }, "{$step['label']} saved");
+
+        $next = $saved ? $this->nextStepUrl() : null;
+
+        if ($next !== null) {
+            $this->redirect($next);
+        }
+    }
+
+    /**
+     * Stores one card. The block is put back among the part's stored blocks and the whole part is saved through the engine, which
+     * checks everything again. The form sends only the values; the type and the key come from here.
+     *
+     * @param  array{type: string, part: ContractPartName, title: string, block: Block, stage: string}  $entry
+     */
+    private function storeCard(array $entry): void
+    {
+        $type = $entry['type'];
         $part = $entry['part'];
         $values = (array) ($this->getSchema('form')?->getRawState()[$type] ?? []);
         $given = [];
@@ -111,27 +145,22 @@ trait EditsContractDetails
             $given[] = ['type' => $type, 'key' => null, 'data' => self::relist($values)];
         }
 
-        $this->resetErrorBag();
         $parts = app(ContractParts::class);
-        $saved = Outcome::run(function () use ($parts, $part, $given, $type, $entry, $values): void {
-            try {
-                // The block's own rules first, so each message lands on its field. The engine checks the same rules again when it saves.
-                $entry['block']->validate(self::relist($values));
-                $parts->save($part, $given, $this->staff(), $this->loaded[$part->value] ?? '');
-            } catch (ValidationException $invalid) {
-                foreach ($invalid->errors() as $key => $messages) {
-                    $this->addError("data.{$type}.{$key}", (string) $messages[0]);
-                }
 
-                throw $invalid;
+        try {
+            // The block's own rules first, so each message lands on its field. The engine checks the same rules again when it saves.
+            $entry['block']->validate(self::relist($values));
+            $parts->save($part, $given, $this->staff(), $this->loaded[$part->value] ?? '');
+        } catch (ValidationException $invalid) {
+            foreach ($invalid->errors() as $key => $messages) {
+                $this->addError("data.{$type}.{$key}", (string) $messages[0]);
             }
-        }, "{$entry['title']} saved");
 
-        if ($saved) {
-            $this->loaded[$part->value] = $parts->token($part);
-            $this->resetErrorBag();
-            $this->getSchema('form')?->fill([...(array) $this->getSchema('form')->getRawState(), $type => $this->storedBlocks()[$type]['data'] ?? []]);
+            throw $invalid;
         }
+
+        $this->loaded[$part->value] = $parts->token($part);
+        $this->getSchema('form')?->fill([...(array) $this->getSchema('form')->getRawState(), $type => $this->storedBlocks()[$type]['data'] ?? []]);
     }
 
     /**
@@ -171,19 +200,22 @@ trait EditsContractDetails
     /**
      * The Details steps: one per stage (Client and contract, Admin account, People, Ordering rules, Payment, Delivery, Returns,
      * Invoicing, Products and prices), in the contract's reading order, holding that stage's field groups. A step is done when the
-     * Go live check finds nothing missing in any of its field groups.
+     * Go live check finds nothing missing in any of its field groups
+     * and each of its cards has been saved at least once.
      *
      * @return list<array{key: string, label: string, entries: list<array{type: string, part: ContractPartName, title: string, block: Block, stage: string}>, done: bool}>
      */
     protected function detailSteps(): array
     {
         $missing = collect(app(GoLiveChecklist::class)->items())->pluck('group')->all();
+        $stored = $this->storedBlocks();
         $steps = [];
 
         foreach ($this->detailEntries() as $entry) {
             $steps[$entry['stage']] ??= ['key' => $entry['stage'], 'label' => $entry['stage'] === ComponentCatalogue::SHARED ? 'Other' : (ComponentCatalogue::STAGES[$entry['stage']] ?? 'Other'), 'entries' => [], 'done' => true];
             $steps[$entry['stage']]['entries'][] = $entry;
-            in_array($entry['title'], $missing, true) && $steps[$entry['stage']]['done'] = false;
+            $unsaved = $entry['block']->rules() !== [] && ! isset($stored[$entry['type']]);
+            (in_array($entry['title'], $missing, true) || $unsaved) && $steps[$entry['stage']]['done'] = false;
         }
 
         uksort($steps, fn (string $a, string $b): int => ComponentCatalogue::stageRank($a) <=> ComponentCatalogue::stageRank($b));

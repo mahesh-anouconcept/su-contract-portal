@@ -1,29 +1,11 @@
 <x-contract-builder.shell :back="['url' => $backUrl, 'label' => 'Contracts']">
     @include('filament.staff.contract-builder._styles')
     <style>
-        .cb-sg{background:#fff;border:1px solid var(--line);border-radius:10px;padding:18px 20px 8px;margin-bottom:20px;box-shadow:0 1px 3px rgba(33,33,52,.06)}
-        .cb-sg-head{display:flex;gap:16px;align-items:flex-start;justify-content:space-between}
-        .cb-sg-head h2{margin:0;font-size:16px;font-weight:700}
-        .cb-sg-head p{margin:2px 0 0;color:var(--mute)}
-        .cb-sg-bar{display:flex;align-items:center;gap:12px;margin:14px 0 6px;color:var(--mute);font-size:13px}
-        .cb-sg-bar i{flex:1;max-width:220px;height:6px;border-radius:99px;background:#eaeaef;overflow:hidden}
-        .cb-sg-bar b{display:block;height:100%;background:#328048;border-radius:99px}
-        .cb-sg ol{list-style:none;margin:6px 0 0;padding:0}
-        .cb-sg li{border-top:1px solid #f0f0f5}
-        .cb-sg li.on{background:#fafafc;border-radius:8px;border-top-color:transparent}
-        .cb-sg-row{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:12px;width:100%;padding:12px 8px;cursor:pointer;border-radius:8px}
-        .cb-sg-row:focus-visible{outline:2px solid var(--p)}
-        .cb-sg-dot{width:24px;height:24px;border-radius:50%;border:1.5px dashed #a5a5ba;display:grid;place-items:center;font-size:12px;font-weight:700;color:var(--mute);flex:none}
-        .cb-sg li.done .cb-sg-dot{border:0;background:#328048;color:#fff}
-        .cb-sg-t{font-weight:600;flex:1}
-        .cb-sg li.done .cb-sg-t{color:var(--mute)}
-        .cb-sg-s{font-size:12px;color:var(--mute)}
-        .cb-sg li:not(.done) .cb-sg-s{color:#b45309;font-weight:600}
-        .cb-sg-body{padding:0 8px 16px 44px}
-        .cb-sg-body p{margin:0 0 8px;color:var(--mute)}
-        .cb-sg-body ul{margin:0 0 12px;padding-left:18px;list-style:disc;display:grid;gap:4px}
-        .cb-sg-body a.cb-btn{text-decoration:none}
-        .cb-req{background:#fffbeb;border:1px solid #fde68a;color:#78350f;border-radius:8px;padding:10px 14px;margin:8px 0}
+        .cb-bar{display:flex;align-items:center;gap:16px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin-bottom:16px}
+        .cb-bar-t{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;flex:1;color:var(--mute)}
+        .cb-bar-t b{color:var(--ink)}
+        .cb-req{background:#fffbeb;border:1px solid #fde68a;color:#78350f;border-radius:8px;padding:12px 16px;margin:0 0 16px}
+        .cb-req ul{margin:6px 0 0;padding-left:20px;list-style:disc;display:grid;gap:4px}
         .cb-soon{background:#fff;border:1px dashed #c0c0cf;border-radius:8px;padding:56px 24px;text-align:center;color:var(--mute)}
         .cb-soon b{display:block;color:var(--ink);font-size:16px;margin-bottom:4px}
         .cb-tbl{width:100%;border-collapse:collapse;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 1px 4px rgba(33,33,52,.1);table-layout:fixed}
@@ -62,46 +44,25 @@
         </div>
     </div>
 
-    @if ($guide !== [])
-        @php($doneCount = collect($guide)->where('done', true)->count())
-        @php($firstOpen = collect($guide)->search(fn (array $step): bool => ! $step['done']))
-        <section class="cb-sg" aria-labelledby="cb-sg-title" x-data="{ open: @js($firstOpen === false ? null : $firstOpen) }">
-            <div class="cb-sg-head">
-                <div>
-                    <h2 id="cb-sg-title">Setup guide</h2>
-                    <p>This contract is a draft. Clients cannot see it yet. Finish these steps, then press Go live.</p>
-                </div>
-                @if ($canGoLive)
-                    <button type="button" class="cb-btn {{ $doneCount === count($guide) ? 's' : '' }}" wire:click="goLive" wire:loading.attr="disabled" wire:target="goLive">
-                        <span wire:loading.remove wire:target="goLive">Go live</span><span wire:loading wire:target="goLive">Checking…</span>
-                    </button>
+    @if ($setup !== null)
+        <div class="cb-bar" role="status">
+            <div class="cb-bar-t">
+                <b>Setup guide</b>
+                <span>Draft. Clients cannot see it yet. {{ $setup['done'] }} of {{ $setup['total'] }} steps done.</span>
+                @if ($setup['next'] && $setup['next']['url'])
+                    <x-filament::link :href="$setup['next']['url']" size="sm">Continue: {{ $setup['next']['label'] }}</x-filament::link>
                 @endif
             </div>
-            <div class="cb-sg-bar"><span>{{ $doneCount }} of {{ count($guide) }} steps done</span><i><b style="width:{{ (int) round($doneCount / count($guide) * 100) }}%"></b></i></div>
-            @if ($required !== [])
-                <div class="cb-req" role="alert"><b>Actions required before Go live.</b> Finish the steps marked below.</div>
+            @if ($canGoLive)
+                <x-filament::button :color="$setup['done'] === $setup['total'] ? 'primary' : 'gray'" wire:click="goLive" wire:loading.attr="disabled" wire:target="goLive">Go live</x-filament::button>
             @endif
-            <ol>
-                @foreach ($guide as $index => $step)
-                    <li class="{{ $step['done'] ? 'done' : '' }}" :class="open === {{ $index }} && 'on'">
-                        <button type="button" class="cb-sg-row" @click="open = open === {{ $index }} ? null : {{ $index }}" :aria-expanded="open === {{ $index }}">
-                            <span class="cb-sg-dot" aria-hidden="true">@if ($step['done'])<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3.5 8.5l3 3 6-7"/></svg>@else{{ $index + 1 }}@endif</span>
-                            <span class="cb-sg-t">{{ $step['label'] }}</span>
-                            <span class="cb-sg-s">{{ $step['done'] ? 'Done' : (count($step['missing']) === 0 ? 'To do' : count($step['missing']).' to do') }}</span>
-                        </button>
-                        <div class="cb-sg-body" x-show="open === {{ $index }}" x-cloak>
-                            <p>{{ $step['about'] }}</p>
-                            @if ($step['missing'] !== [])
-                                <ul>@foreach ($step['missing'] as $line)<li>{{ $line }}</li>@endforeach</ul>
-                            @endif
-                            @if ($step['url'])
-                                <a class="cb-btn {{ $step['done'] ? '' : 's' }}" href="{{ $step['url'] }}">{{ $step['button'] }}</a>
-                            @endif
-                        </div>
-                    </li>
-                @endforeach
-            </ol>
-        </section>
+        </div>
+        @if ($required !== [])
+            <div class="cb-req" role="alert">
+                <b>Actions required before Go live</b>
+                <ul>@foreach ($required as $item)<li><strong>{{ $item['group'] }}:</strong> {{ $item['text'] }}@if ($item['url']) <x-filament::link :href="$item['url']" size="sm" style="margin-left:6px">{{ $item['link'] }}</x-filament::link>@endif</li>@endforeach</ul>
+            </div>
+        @endif
     @endif
 
     <x-filament::tabs class="cb-tabs" label="Contract sections">

@@ -224,29 +224,16 @@ class ContractBlueprint extends Page
     }
 
     /**
-     * The Setup guide, Shopify style: one card with the steps in order, each with what it is for, what is still missing and a button.
-     * A step is done only when the Go live check finds nothing missing for it, so the card and the Go live check always agree.
+     * The slim Setup guide line above the tabs on a draft: how many steps are done, and the first one still to do.
      *
-     * @return list<array{key: string, label: string, about: string, url: string|null, button: string, done: bool, missing: list<string>}>
+     * @return array{done: int, total: int, next: array{label: string, url: string|null}|null}
      */
-    private function guide(): array
+    private function setupBar(): array
     {
-        $open = collect($this->requiredActions());
-        $missing = fn (string $where): array => $open->filter(fn (array $item): bool => $item['where'] === $where)
-            ->map(fn (array $item): string => $item['group'].': '.$item['text'])->values()->all();
-        $slug = (string) $this->contract()->slug;
-        $steps = [
-            ['key' => 'structure', 'label' => 'Choose the field groups', 'about' => 'Pick which field groups this contract uses. The required ones are already there.', 'url' => self::tabUrl($slug, self::STRUCTURE), 'button' => 'Open Structure'],
-            ['key' => 'details', 'label' => 'Fill in the contract details', 'about' => 'Enter this contract’s own values, such as the client name, who pays and how often to invoice.', 'url' => self::tabUrl($slug, self::DETAILS), 'button' => 'Open Details'],
-            ['key' => 'people', 'label' => 'Add the main admin and sites', 'about' => 'Choose the client’s main admin, and the sites people order for.', 'url' => self::tabUrl($slug, self::PEOPLE), 'button' => 'Open People and sites'],
-            ['key' => 'catalogue', 'label' => 'Add products and prices', 'about' => 'Choose the products this contract can order, with the contract price for each.', 'url' => ContractCatalogue::canAccess() ? ContractCatalogue::getUrl(['contract' => $slug]) : null, 'button' => 'Open catalogue'],
-        ];
+        $steps = $this->stepsView()['steps'];
+        $next = collect($steps)->first(fn (array $step): bool => ! $step['done']);
 
-        return array_map(function (array $step) use ($missing): array {
-            $still = $missing($step['key']);
-
-            return [...$step, 'done' => $still === [] && ($step['key'] !== 'structure' || app(GoLiveChecklist::class)->structureComplete()), 'missing' => $still];
-        }, $steps);
+        return ['done' => count(array_filter($steps, fn (array $step): bool => $step['done'])), 'total' => count($steps), 'next' => $next === null ? null : ['label' => $next['label'], 'url' => $next['url']]];
     }
 
     /**
@@ -275,14 +262,14 @@ class ContractBlueprint extends Page
                 'tab' => $this->tab,
                 'tabs' => $this->tabList(),
                 'status' => $this->contract()->status,
-                'guide' => $this->contract()->status === ContractStatus::Draft ? $this->guide() : [],
+                'setup' => $this->contract()->status === ContractStatus::Draft ? $this->setupBar() : null,
                 'canGoLive' => self::permits(ContractVersions::PUBLISH_PERMISSION),
                 'required' => $this->requiredOpen ? $this->requiredActions() : [],
                 'history' => $this->tab === self::HISTORY ? $this->history() : [],
                 'board' => $this->tab === self::STRUCTURE ? $this->board() : null,
                 'contractName' => $this->contract()->name,
                 'canRename' => self::permits(ContractParts::UPDATE_PERMISSION),
-                'related' => array_values(array_filter([
+                'related' => $this->contract()->status === ContractStatus::Draft ? [] : array_values(array_filter([
                     OrdersDesk::canAccess() ? ['label' => 'Orders', 'url' => OrdersDesk::getUrl(['contract' => $this->contract()->slug])] : null,
                     PeopleDirectory::canAccess() ? ['label' => 'People', 'url' => PeopleDirectory::getUrl(['contract' => $this->contract()->slug])] : null,
                 ])),
@@ -309,6 +296,7 @@ class ContractBlueprint extends Page
                 View::make('filament.staff.contract-builder.details-intro')->viewData(fn (): array => [
                     'live' => $this->contract()->status === ContractStatus::Live,
                     'own' => $this->ownGroups(),
+                    'stillNeeded' => $this->stillNeeded(),
                     'readOnly' => ! self::permits(ContractParts::UPDATE_PERMISSION),
                     'structureUrl' => self::tabUrl($this->contract()->slug, self::STRUCTURE),
                     'empty' => $this->detailEntries() === [],
@@ -317,7 +305,7 @@ class ContractBlueprint extends Page
                     View::make('filament.staff.contract-builder.details-steps')->viewData(fn (): array => $this->stepsView())->columnSpan(['default' => 1, 'lg' => 1]),
                     Group::make([
                         EmbeddedSchema::make('form'),
-                        View::make('filament.staff.contract-builder.details-pager')->viewData(fn (): array => $this->stepsView()),
+                        View::make('filament.staff.contract-builder.details-pager')->viewData(fn (): array => $this->stepsView() + ['canEdit' => self::permits(ContractParts::UPDATE_PERMISSION)]),
                     ])->columnSpan(['default' => 1, 'lg' => 3]),
                 ]),
             ])->extraAttributes($frame)],
@@ -331,18 +319,48 @@ class ContractBlueprint extends Page
     /**
      * The Details step list and the Back and Next links.
      *
-     * @return array{steps: list<array{key: string, label: string, url: string, done: bool, count: int}>, current: int}
+     * @return array{steps: list<array{key: string, label: string, url: string|null, done: bool}>, current: int}
      */
     private function stepsView(): array
     {
         $slug = (string) $this->contract()->slug;
         $steps = array_map(fn (array $step): array => [
-            'key' => $step['key'], 'label' => $step['label'], 'done' => $step['done'], 'count' => count($step['entries']),
+            'key' => $step['key'], 'label' => $step['label'], 'done' => $step['done'],
             'url' => static::getUrl(['contract' => $slug, 'tab' => self::DETAILS, 'step' => $step['key']]),
         ], $this->detailSteps());
-        $current = array_search($this->step, array_column($steps, 'key'), true);
+
+        // On a draft the same list carries on past Details, so it is the one guide to going live.
+        if ($this->contract()->status === ContractStatus::Draft) {
+            $open = collect(app(GoLiveChecklist::class)->items())->pluck('where')->all();
+            $steps[] = ['key' => 'people', 'label' => 'Main admin and sites', 'done' => ! in_array('people', $open, true), 'url' => self::tabUrl($slug, self::PEOPLE)];
+            $steps[] = ['key' => 'catalogue', 'label' => 'Products and prices', 'done' => ! in_array('catalogue', $open, true), 'url' => ContractCatalogue::canAccess() ? ContractCatalogue::getUrl(['contract' => $slug]) : null];
+        }
+
+        $at = $this->tab === self::PEOPLE ? 'people' : $this->step;
+        $current = array_search($at, array_column($steps, 'key'), true);
 
         return ['steps' => $steps, 'current' => $current === false ? 0 : $current];
+    }
+
+    /**
+     * What the Go live check still misses in the open Details step, in plain words, such as "Client details: enter Client name".
+     *
+     * @return list<string>
+     */
+    private function stillNeeded(): array
+    {
+        $titles = array_column($this->currentDetailStep()['entries'] ?? [], 'title');
+
+        return collect(app(GoLiveChecklist::class)->items())->filter(fn (array $item): bool => in_array($item['group'], $titles, true))
+            ->map(fn (array $item): string => $item['group'].': '.$item['text'])->values()->all();
+    }
+
+    /** The address of the step after the open one, or null on the last. */
+    protected function nextStepUrl(): ?string
+    {
+        $view = $this->stepsView();
+
+        return $view['steps'][$view['current'] + 1]['url'] ?? null;
     }
 
     /** @return list<array{key: string, label: string, url: string}> */
