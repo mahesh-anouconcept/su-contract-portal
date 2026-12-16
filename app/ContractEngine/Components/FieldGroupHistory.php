@@ -33,8 +33,7 @@ final class FieldGroupHistory
         /** @var Collection<int, LibraryBlockVersion> $versions */
         $versions = LibraryBlockVersion::query()->where('library_block_id', $block->getKey())->orderBy('number')->get();
         /** @var Collection<int, Audit> $renames */
-        $renames = Audit::query()->where('auditable_type', LibraryBlock::class)->where('auditable_id', $block->getKey())
-            ->where('event', 'updated')->orderBy('id')->get()
+        $renames = app(ActivityLog::class)->forGlobalRecord($block)->where('audits.event', 'updated')->orderBy('audits.id')->get()
             ->filter(fn (Audit $audit): bool => isset($audit->old_values['name'], $audit->new_values['name']));
         $names = Staff::query()->whereIn('id', $versions->pluck('created_by')->filter()->unique())->get()
             ->mapWithKeys(fn (Staff $staff): array => [$staff->getKey() => trim($staff->first_name.' '.$staff->last_name)]);
