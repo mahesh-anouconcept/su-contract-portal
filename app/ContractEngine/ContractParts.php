@@ -87,7 +87,7 @@ final class ContractParts
             }
 
             if (! $blueprint) {
-                $blocks = $this->keepStoredBlueprint($blocks, $part?->blocks ?? []);
+                $blocks = $this->keepStoredBlueprint($blocks, $part->blocks ?? []);
             }
 
             $part ??= new ContractPart;

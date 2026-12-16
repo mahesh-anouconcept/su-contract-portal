@@ -68,7 +68,10 @@ final class BlueprintRelations
         }
     }
 
-    /** @param  array<string, list<string>>  $edges */
+    /**
+     * @param  array<string, list<string>>  $edges
+     * @param  array<string, true>  $seen
+     */
     private static function reaches(array $edges, string $from, string $target, array $seen = []): bool
     {
         foreach ($edges[$from] ?? [] as $next) {

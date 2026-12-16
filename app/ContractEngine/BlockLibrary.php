@@ -62,7 +62,7 @@ final class BlockLibrary
      */
     public function addToPart(LibraryBlock $block, ContractPartName $part, Staff $by, ?int $version = null): ContractPart
     {
-        $current = ContractPart::query()->where('part', $part->value)->first()?->blocks ?? [];
+        $current = ContractPart::query()->where('part', $part->value)->first()->blocks ?? [];
 
         return $this->parts->save($part, [...$current, $this->entry($block, $version)], $by, $this->parts->token($part), blueprint: true);
     }
@@ -77,7 +77,7 @@ final class BlockLibrary
     {
         StaffActor::require($by, self::PERMISSION);
 
-        $stored = ContractPart::query()->where('part', $part->value)->first()?->blocks ?? [];
+        $stored = ContractPart::query()->where('part', $part->value)->first()->blocks ?? [];
         $block = collect($stored)->first(fn (array $block): bool => $block['type'] === BlueprintBlock::TYPE && $block['key'] === $blockKey)
             ?? throw new ContractRulesRefused('That block isn’t in this contract.');
         $fields = array_values(array_map(
