@@ -119,6 +119,18 @@ final class StructureLimits
         }
     }
 
+    /** True when a move would stay inside the contract's levels (the picker lists only such targets). */
+    public function canMove(int $accountId, int $newParentId): bool
+    {
+        try {
+            $this->assertCanMove($accountId, $newParentId);
+        } catch (AccountsRefused) {
+            return false;
+        }
+
+        return true;
+    }
+
     /** Refuses a move that would push the account, or anything below it, past the last level. */
     public function assertCanMove(int $accountId, int $newParentId): void
     {

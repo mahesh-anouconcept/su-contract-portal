@@ -93,3 +93,17 @@ it('never shows or saves another contract\'s branding', function () {
     brandingTab($this->a)->assertSet('data.brand.primary', null)->set('data.brand.primary', '#1B3A6B')->call('applyBranding');
     expect($b->fresh()->brand_primary)->toBe('#123456');
 });
+
+it('enables Apply and updates the AFTER preview live when the heading or colour is typed', function () {
+    $button = fn (string $html): string => preg_match('/<button[^>]*apply-branding[^>]*>/s', $html, $m) === 1 ? $m[0] : 'none';
+    $page = brandingTab($this->a);
+    expect($button($page->html()))->toContain('disabled="disabled"');
+
+    $page->set('data.brand.welcome_heading', 'Hello team')->call('$refresh');
+    expect($page->html())->toContain('Hello team')->and($button($page->html()))->not->toContain('disabled="disabled"')->not->toBe('none');
+
+    $page->call('discardBranding')->call('$refresh');
+    expect($button($page->html()))->toContain('disabled="disabled"');
+
+    $page->set('data.brand.primary', '#112233')->call('$refresh')->assertSee('#112233');
+});

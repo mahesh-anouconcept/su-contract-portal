@@ -219,6 +219,10 @@ class ContractEditor extends Page
         session([$this->sessionKey() => $this->group]);
         $this->loadBlocks();
         $this->formSchema()->fill($this->data);
+
+        if ($this->group === self::REVIEW) {
+            $this->openReview();
+        }
     }
 
     public function hydrate(): void
@@ -344,7 +348,7 @@ class ContractEditor extends Page
     {
         $type = explode('.', (string) $key)[0];
 
-        if ($type !== '' && ! in_array($type, ['internal_label', 'brand'], true)) {
+        if ($type !== '' && ! in_array($type, ['internal_label', 'brand', 'publish'], true)) {
             $this->autosave($type);
         }
     }
@@ -1127,8 +1131,8 @@ class ContractEditor extends Page
                 ->disabled(fn (): bool => ! self::permits(ContractBranding::PERMISSION))
                 ->schema([
                     Grid::make(['default' => 1, 'md' => 2])->schema([
-                        ColorPicker::make('primary')->label('Primary colour')->helperText('Buttons and links. White text on it must be easy to read.')->regex(ContractBrand::HEX),
-                        ColorPicker::make('accent')->label('Accent colour (optional)')->regex(ContractBrand::HEX),
+                        ColorPicker::make('primary')->live()->label('Primary colour')->helperText('Buttons and links. White text on it must be easy to read.')->regex(ContractBrand::HEX),
+                        ColorPicker::make('accent')->live()->label('Accent colour (optional)')->regex(ContractBrand::HEX),
                     ])->statePath('brand'),
                     View::make('filament.staff.editor.branding-logo')->viewData(fn (): array => $this->brandingView()),
                 ])->key('card-branding'),
@@ -1140,8 +1144,8 @@ class ContractEditor extends Page
                 ->disabled(fn (): bool => ! self::permits(ContractBranding::PERMISSION))
                 ->schema([
                     Group::make([
-                        TextInput::make('welcome_heading')->label('Sign-in heading')->maxLength(80)->placeholder('Uniforms for the team'),
-                        TextInput::make('welcome_message')->label('Sign-in message')->maxLength(200)->placeholder('Order your staff uniform, see your allowance and track deliveries.'),
+                        TextInput::make('welcome_heading')->live(debounce: 300)->label('Sign-in heading')->maxLength(80)->placeholder('Uniforms for the team'),
+                        TextInput::make('welcome_message')->live(debounce: 300)->label('Sign-in message')->maxLength(200)->placeholder('Order your staff uniform, see your allowance and track deliveries.'),
                     ])->statePath('brand')->columns(['default' => 1, 'md' => 2]),
                     View::make('filament.staff.editor.branding-preview')->viewData(fn (): array => $this->brandingView()),
                 ])->key('card-signin'),
@@ -1196,7 +1200,7 @@ class ContractEditor extends Page
 
     private function brandChanged(): bool
     {
-        return $this->logo !== null || ($this->data['brand']['remove_logo'] ?? false) === true || $this->data['brand'] !== $this->brandFrom($this->contract());
+        return $this->logo !== null || ($this->data['brand']['remove_logo'] ?? false) === true || array_map(fn (mixed $v): mixed => $v === '' ? null : $v, (array) $this->data['brand']) != array_map(fn (mixed $v): mixed => $v === '' ? null : $v, $this->brandFrom($this->contract()));
     }
 
     /** @return array<string, mixed> */
@@ -1565,14 +1569,14 @@ class ContractEditor extends Page
     /** "Publish version N": asks to confirm (naming a scheduled version it replaces), and for a fresh code when the draft ends the contract sooner. */
     public function publishVersionAction(): Action
     {
-        $on = fn (): string => (string) ($this->data['publish']['on'] ?? now(TimeWindows::ZONE)->toDateString());
+        $on = fn (): string => (string) ($this->data['publish']['on'] ?? '');
 
         return Action::make('publishVersion')
             ->label(fn (): string => 'Publish version '.app(ContractReview::class)->nextNumber())
             ->icon('heroicon-m-paper-airplane')
             ->visible(fn (): bool => self::permits(ContractVersions::PUBLISH_PERMISSION) && $this->contract()->status !== ContractStatus::Archived)
             ->authorize(fn (): bool => self::permits(ContractVersions::PUBLISH_PERMISSION))
-            ->disabled(fn (): bool => $this->toFix() > 0)
+            ->disabled(fn (): bool => $this->toFix() > 0 || ! $this->publishChoicesValid())
             ->extraAttributes(['class' => 'w-full'])
             ->requiresConfirmation()
             ->modalHeading(fn (): string => 'Publish version '.app(ContractReview::class)->nextNumber().'?')
@@ -1580,17 +1584,30 @@ class ContractEditor extends Page
                 $scheduled = app(ContractReview::class)->scheduled();
                 $replaces = $scheduled === null ? '' : 'Publishing now replaces the version scheduled for '.$scheduled->effective_from->timezone(TimeWindows::ZONE)->format('d/m/Y').'. ';
 
-                return $replaces.'This version starts on '.CarbonImmutable::parse($on())->format('d/m/Y').'. Orders keep the version they were placed under.';
+                return $replaces.'This version starts on '.CarbonImmutable::parse(substr($on(), 0, 10))->format('d/m/Y').'. Orders keep the version they were placed under.';
             })
             ->schema([Outcome::codeField(fn (): bool => $this->draftMovesEndEarlier() || ($this->publishReopens($on()) && app(ContractLifecycle::class)->reopenNeedsEndCode($this->contract())))])
             ->action(function (array $data) use ($on): void {
                 abort_unless(self::permits(ContractVersions::PUBLISH_PERMISSION), 403);
-                $mode = AllowanceMode::tryFrom((string) ($this->data['publish']['mode'] ?? '')) ?? abort(422);
-                $effective = CarbonImmutable::parse($on(), TimeWindows::ZONE);
-                abort_if($effective->lt(now(TimeWindows::ZONE)->startOfDay()), 422);
+                abort_unless($this->publishChoicesValid(), 422);
+                $mode = AllowanceMode::from((string) $this->data['publish']['mode']);
+                $effective = CarbonImmutable::parse(substr($on(), 0, 10), TimeWindows::ZONE);
 
                 $this->runPublish($effective->toDateString(), $mode, $data['code'] ?? null, $this->publishSeenVersion);
             });
+    }
+
+    /** The effective date is a real date from today (Sydney) on, and an allowance choice is made: both checked here, on the server. */
+    private function publishChoicesValid(): bool
+    {
+        $on = is_string($this->data['publish']['on'] ?? null) ? substr($this->data['publish']['on'], 0, 10) : null;
+
+        if ($on === null || preg_match('/^\d{4}-\d{2}-\d{2}$/', $on) !== 1 || ! checkdate((int) substr($on, 5, 2), (int) substr($on, 8, 2), (int) substr($on, 0, 4))) {
+            return false;
+        }
+
+        return AllowanceMode::tryFrom((string) ($this->data['publish']['mode'] ?? '')) !== null
+            && CarbonImmutable::parse($on, TimeWindows::ZONE)->gte(now(TimeWindows::ZONE)->startOfDay());
     }
 
     private function partOf(ContractGroup $group, string $type): ?ContractPartName

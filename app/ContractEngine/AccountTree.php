@@ -131,7 +131,9 @@ final class AccountTree
         $account = $this->find($accountId);
         $excluded = $this->subtreeIds($account);
 
-        return collect($this->paths())->except($excluded)->all();
+        $limits = app(StructureLimits::class);
+
+        return collect($this->paths())->except($excluded)->filter(fn (string $path, int $id): bool => $limits->canMove($accountId, $id))->all();
     }
 
     /**

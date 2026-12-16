@@ -1,0 +1,62 @@
+<?php
+
+use App\Auth\StaffRoles;
+use App\ContractEngine\AccountsRefused;
+use App\ContractEngine\AccountTree;
+use App\Enums\ContractStatus;
+use App\Filament\Staff\Pages\ContractEditor;
+use App\Models\Account;
+use App\Models\Contract;
+use Filament\Facades\Filament;
+use Livewire\Livewire;
+
+/* Levels are a server rule: a move or an add that would make a level the contract does not allow is refused, in the service. */
+
+beforeEach(function () {
+    app(StaffRoles::class)->seedRoles();
+    Filament::setCurrentPanel(Filament::getPanel('lunar'));
+    $this->a = Contract::factory()->create(['name' => 'Alpha', 'status' => ContractStatus::Draft]);
+    $this->b = Contract::factory()->create(['name' => 'Bravo', 'status' => ContractStatus::Draft]);
+    $this->by = signedIn(builderStaff(['Create:Account', 'Update:Account', 'ViewAny:Account']));
+    inContract($this->a, function () {
+        setLimits(['levels' => 2]);
+        $this->headA = Account::factory()->create(['name' => 'Head office']);
+        $this->eastA = Account::factory()->create(['name' => 'East', 'parent_id' => $this->headA->id]);
+        $this->westA = Account::factory()->create(['name' => 'West', 'parent_id' => $this->headA->id]);
+    });
+    inContract($this->b, function () {
+        setLimits(['levels' => 5]);
+        $this->headB = Account::factory()->create(['name' => 'Head office']);
+        $this->eastB = Account::factory()->create(['name' => 'East', 'parent_id' => $this->headB->id]);
+        $this->westB = Account::factory()->create(['name' => 'West', 'parent_id' => $this->headB->id]);
+    });
+});
+
+it('refuses, in the service, a move or an add that makes a level the contract does not allow', function () {
+    inContract($this->a, function () {
+        $tree = app(AccountTree::class);
+        expect(fn () => $tree->move($this->westA->id, $this->eastA->id, $this->by))->toThrow(AccountsRefused::class)
+            ->and(fn () => $tree->addBranch($this->eastA->id, 'Store', $this->by))->toThrow(AccountsRefused::class)
+            ->and($this->westA->fresh()->parent_id)->toBe($this->headA->id);
+    });
+});
+
+it('lists only valid targets for a move, and refuses the move from the editor', function () {
+    inContract($this->a, function () {
+        expect(app(AccountTree::class)->moveTargets($this->westA->id))->not->toHaveKey($this->eastA->id)->and(app(AccountTree::class)->moveTargets($this->westA->id))->toHaveKey($this->headA->id);
+    });
+
+    Livewire::test(ContractEditor::class, ['contract' => $this->a->slug])->call('goTo', 'accounts')->call('moveAccountInline', $this->westA->id, $this->eastA->id);
+    expect(Account::query()->withoutGlobalScopes()->find($this->westA->id)->parent_id)->toBe($this->headA->id);
+});
+
+it('lets a contract with more levels do the same move, and never reaches the other contract', function () {
+    inContract($this->b, function () {
+        app(AccountTree::class)->move($this->westB->id, $this->eastB->id, $this->by);
+        expect($this->westB->fresh()->parent_id)->toBe($this->eastB->id);
+    });
+
+    inContract($this->a, function () {
+        expect(fn () => app(AccountTree::class)->move($this->westA->id, $this->eastB->id, $this->by))->toThrow(Exception::class);
+    });
+});

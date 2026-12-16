@@ -5,6 +5,7 @@ use App\Enums\ContractStatus;
 use App\Filament\Staff\Pages\ContractEditor;
 use App\Models\Account;
 use App\Models\Contract;
+use App\Models\ContractVersion;
 use Filament\Facades\Filament;
 use Livewire\Livewire;
 
@@ -73,4 +74,43 @@ it('says each finished group in plain words: accounts, people, delivery, the all
 
     expect($html)->toContain('1 head office')->toContain('within limits')->toContain('1 person · 0 invites held')->toContain('To each person’s branch')
         ->toContain('Teachers get 4 starter items, then 3 a year from their start anniversary.')->toContain('Items can be returned within ')->toContain(' days for ');
+});
+
+function publishButton(string $html): string
+{
+    preg_match('/data-test="review-publish".*?<button[^>]*>/s', $html, $match);
+
+    return $match[0] ?? 'missing';
+}
+
+it('prefills the effective date with today in Sydney when the review page opens from its address', function () {
+    signedIn(builderStaff());
+
+    Livewire::withQueryParams(['group' => 'review'])->test(ContractEditor::class, ['contract' => $this->a->slug])
+        ->assertSet('data.publish.on', fn ($on) => str_starts_with($on, now('Australia/Sydney')->toDateString()))->assertSet('data.publish.mode', 'next_reset');
+});
+
+it('refuses to publish with a missing date or choice, and creates no version', function (string $field, mixed $value) {
+    $by = signedIn(builderStaff());
+    inContract($this->a, function () use ($by) {
+        completeContract($by);
+        builderProduct('Jacket');
+        clientMember(Account::factory()->create(['name' => 'Head office']), null, mainAdmin: true);
+    });
+
+    $page = Livewire::withQueryParams(['group' => 'review'])->test(ContractEditor::class, ['contract' => $this->a->slug])->set("data.publish.{$field}", $value)->call('$refresh');
+    expect(publishButton($page->html()))->toContain('disabled="disabled"');
+
+    expect(ContractVersion::query()->withoutGlobalScopes()->where('contract_id', $this->a->id)->exists())->toBeFalse();
+})->with([['on', ''], ['on', 'not-a-date'], ['on', '2020-01-01'], ['mode', '']]);
+
+it('keeps Publish enabled with a valid date and choice on a finished contract', function () {
+    $by = signedIn(builderStaff());
+    inContract($this->a, function () use ($by) {
+        completeContract($by);
+        builderProduct('Jacket');
+        clientMember(Account::factory()->create(['name' => 'Head office']), null, mainAdmin: true);
+    });
+
+    Livewire::withQueryParams(['group' => 'review'])->test(ContractEditor::class, ['contract' => $this->a->slug])->tap(fn ($page) => expect(publishButton($page->html()))->not->toContain('disabled="disabled"'));
 });
