@@ -387,7 +387,7 @@ final class ComponentCatalogue
                 'defaults' => ['levels' => 5, 'level_names' => [], 'clients_add_branches' => true, 'max_branches' => null, 'max_users' => null, 'max_users_per_branch' => null],
             ],
             'staff_details' => [
-                'stage' => 'people', 'label' => 'Staff details', 'icon' => 'users', 'part' => ContractPartName::PeopleAccounts, 'block' => 'staff_details', 'required' => false, 'placeable' => true,
+                'stage' => 'people', 'label' => 'Staff details', 'icon' => 'users', 'part' => ContractPartName::PeopleAccounts, 'block' => 'staff_details', 'required' => true, 'placeable' => true,
                 'filled_by' => $su, 'shows_on' => $orderForm,
                 'fields' => [
                     ['key' => 'department', 'label' => 'Department', 'type' => 'choice', 'sync' => 'departments', 'list' => true],

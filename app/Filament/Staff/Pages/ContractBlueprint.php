@@ -9,6 +9,7 @@ use App\ContractEngine\BlockLibrary;
 use App\ContractEngine\Components\CanvasEdits;
 use App\ContractEngine\Components\ComponentLibrary;
 use App\ContractEngine\Components\ContractBoards;
+use App\ContractEngine\Components\GoLiveChecklist;
 use App\ContractEngine\ContractParts;
 use App\ContractEngine\ContractPublisher;
 use App\ContractEngine\ContractRulesRefused;
@@ -180,23 +181,20 @@ class ContractBlueprint extends Page
     /**
      * What stops this draft going live, as the publisher reports it: the rule parts that are not complete, then the other blockers.
      *
-     * @return list<array{text: string, url: string|null}>
+     * @return list<array{group: string, text: string, url: string|null, link: string}>
      */
     private function requiredActions(): array
     {
-        $out = [];
+        $slug = (string) $this->contract()->slug;
+        $urls = [
+            'structure' => self::tabUrl($slug, self::STRUCTURE),
+            'details' => self::tabUrl($slug, self::DETAILS),
+            'people' => self::tabUrl($slug, self::PEOPLE),
+            'catalogue' => ContractCatalogue::canAccess() ? ContractCatalogue::getUrl(['contract' => $slug]) : null,
+        ];
+        $labels = ['structure' => 'Open Structure', 'details' => 'Open Details', 'people' => 'Open People and sites', 'catalogue' => 'Open catalogue'];
 
-        foreach ($this->publishSummary()['missing'] as $part) {
-            foreach ($part['reasons'] as $reason) {
-                $out[] = ['text' => $part['label'].': '.$reason, 'url' => $part['url']];
-            }
-        }
-
-        foreach ($this->blockers() as $reason) {
-            $out[] = ['text' => $reason, 'url' => null];
-        }
-
-        return $out;
+        return array_map(fn (array $item): array => ['group' => $item['group'], 'text' => $item['text'], 'url' => $urls[$item['where']], 'link' => $labels[$item['where']]], app(GoLiveChecklist::class)->items());
     }
 
     /**
@@ -209,7 +207,7 @@ class ContractBlueprint extends Page
         $publisher = app(ContractPublisher::class);
 
         return [
-            ['key' => 'structure', 'label' => 'Structure', 'tab' => self::STRUCTURE, 'done' => $this->missing(fresh: true) === []],
+            ['key' => 'structure', 'label' => 'Structure', 'tab' => self::STRUCTURE, 'done' => app(GoLiveChecklist::class)->structureComplete()],
             ['key' => 'details', 'label' => 'Details', 'tab' => self::DETAILS, 'done' => null],
             ['key' => 'people', 'label' => 'People and sites', 'tab' => self::PEOPLE, 'done' => $publisher->hasMainAdmin() ? true : null],
             ['key' => 'live', 'label' => 'Go live', 'tab' => null, 'done' => null],

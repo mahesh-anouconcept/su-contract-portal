@@ -6,10 +6,8 @@
         .cb-guide a:hover{color:var(--p)}
         .cb-guide .done{color:#328048}
         .cb-guide .sep{color:#c0c0cf}
-        .cb-req{background:#fcecea;border:1px solid #f5c0b8;border-radius:8px;padding:14px 18px;margin-bottom:14px}
-        .cb-req ul{margin:8px 0 0;padding-left:20px}
-        .cb-req a{color:#b72b1a;font-weight:600;white-space:nowrap}
-        .cb-req a:hover{text-decoration:underline}
+        .cb-req{background:#fffbeb;border:1px solid #fde68a;color:#78350f;border-radius:8px;padding:14px 18px;margin-bottom:14px}
+        .cb-req ul{margin:8px 0 0;padding-left:20px;list-style:disc;display:grid;gap:6px}
         .cb-soon{background:#fff;border:1px dashed #c0c0cf;border-radius:8px;padding:56px 24px;text-align:center;color:var(--mute)}
         .cb-soon b{display:block;color:var(--ink);font-size:16px;margin-bottom:4px}
         .cb-tbl{width:100%;border-collapse:collapse;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 1px 4px rgba(33,33,52,.1);table-layout:fixed}
@@ -64,7 +62,7 @@
                 <b>Actions required before Go live</b>
                 <ul>
                     @foreach ($required as $item)
-                        <li>{{ $item['text'] }}@if ($item['url']) <a href="{{ $item['url'] }}">Open Structure</a>@endif</li>
+                        <li><strong>{{ $item['group'] }}:</strong> {{ $item['text'] }}@if ($item['url']) <x-filament::link :href="$item['url']" size="sm" style="margin-left:6px">{{ $item['link'] }}</x-filament::link>@endif</li>
                     @endforeach
                 </ul>
             </div>

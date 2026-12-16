@@ -155,7 +155,7 @@ describe('the contract page', function () {
         $this->get(ContractBlueprint::urlFor($this->b->slug))->assertSee('Setup guide')->assertDontSee('Actions required');
 
         $page = Livewire::test(ContractBlueprint::class, ['contract' => $this->b->slug])->call('goLive');
-        $page->assertSee('Actions required before Go live')->assertSee('A contract can’t go live without the client’s details', false)->assertSee('Choose the main admin');
+        $page->assertSee('Actions required before Go live')->assertSee('Client details')->assertSee('Main admin');
         expect($page->get('requiredOpen'))->toBeTrue();
         expect(preg_match('/✓\s*Details/u', $page->html()))->toBe(0);
     });

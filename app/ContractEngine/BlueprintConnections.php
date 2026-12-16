@@ -43,7 +43,7 @@ final class BlueprintConnections
             }
         }
 
-        self::checkBindings($cards, $frozen);
+        self::checkBindings($cards, $frozen, $before);
         $edges = self::checkAnswers($cards, self::labels($before));
         $state = [];
 
@@ -58,10 +58,11 @@ final class BlueprintConnections
      * One way, card to block: the engine block and every built-in field must be there.
      *
      * @param  array<string, array{part: string, blocks: Blocks, block: array<string, mixed>, fields: array<string, array<string, mixed>>}>  $cards
+     * @param  array<string, Blocks>  $before  the parts as stored before this change
      *
      * @throws ContractRulesRefused
      */
-    private static function checkBindings(array $cards, bool $frozen): void
+    private static function checkBindings(array $cards, bool $frozen, array $before = []): void
     {
         $seen = [];
 
@@ -88,7 +89,10 @@ final class BlueprintConnections
             }
 
             // A required field group may be structure only: its values (the engine block) come later, and the publisher lists them as missing.
-            if ($definition !== null && $definition['block'] !== null && ! $definition['required'] && ! in_array($definition['block'], array_column($card['blocks'], 'type'), true)) {
+            // Once the engine block exists it cannot be taken away from under the card.
+            $hadBlock = in_array($definition['block'] ?? null, array_column($before[$card['part']] ?? [], 'type'), true);
+
+            if ($definition !== null && $definition['block'] !== null && (! $definition['required'] || $hadBlock) && ! in_array($definition['block'], array_column($card['blocks'], 'type'), true)) {
                 throw new ContractRulesRefused("“{$name}” has lost its settings. Undo, or remove the card.");
             }
 

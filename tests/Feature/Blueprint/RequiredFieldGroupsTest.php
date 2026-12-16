@@ -1,7 +1,9 @@
 <?php
 
 use App\ContractEngine\Components\ComponentCatalogue;
+use App\ContractEngine\Components\GoLiveChecklist;
 use App\ContractEngine\Components\RequiredFieldGroups;
+use App\ContractEngine\ContractPublisher;
 use App\Enums\ContractStatus;
 use App\Filament\Staff\Pages\ContractBlueprint;
 use App\Filament\Staff\Pages\ContractList;
@@ -13,7 +15,7 @@ describe('required field groups', function () {
     it('are exactly the ones the owner named', function () {
         $labels = array_map(fn (string $key): string => ComponentCatalogue::find($key)['label'], RequiredFieldGroups::keys());
 
-        expect($labels)->toEqualCanonicalizing(['Client details', 'Contract period', 'Main admin', 'Who pays', 'Delivery', 'Returns', 'Invoices', 'Approval', 'Who can order']);
+        expect($labels)->toEqualCanonicalizing(['Client details', 'Contract period', 'Main admin', 'Who pays', 'Delivery', 'Returns', 'Invoices', 'Approval', 'Who can order', 'Staff details']);
     });
 
     it('start every new Custom contract', function () {
@@ -71,5 +73,37 @@ describe('required field groups', function () {
         expect(collect($page->instance()->board()['cards'])->pluck('name')->all())->toContain('Client details', 'Contract period', 'Main admin', 'Invoices');
 
         $page->call('goLive')->assertSet('requiredOpen', true)->assertSee('Client details');
+    });
+
+    it('say what is missing in field group words, with no engine words, for every reason the publisher gives', function () {
+        $admin = staffWith(['ViewAny:Contract', 'Create:Contract', 'Update:Contract', 'Publish:Contract']);
+        signedIn($admin);
+        Livewire::test(ContractList::class)->callAction('create', ['name' => 'Words Co']);
+        $contract = Contract::query()->where('name', 'Words Co')->firstOrFail();
+
+        $items = inContract($contract, fn () => app(GoLiveChecklist::class)->items());
+        $publisher = inContract($contract, fn () => [...array_keys(app(ContractPublisher::class)->missing()), ...app(ContractPublisher::class)->blockers()]);
+        $text = collect($items)->map(fn ($item) => $item['group'].': '.$item['text'])->implode("\n");
+
+        expect($publisher)->not->toBeEmpty()->and($items)->not->toBeEmpty()
+            ->and($text)->toContain('Client details: enter Client name')->toContain('Products: add at least one product')->toContain('Main admin: choose the main admin')
+            ->and(strtolower($text))->not->toContain('block')->not->toContain('ceiling')->not->toContain('people and accounts')
+            ->and(collect($items)->firstWhere('group', 'Client details')['where'])->toBe('details')
+            ->and(collect($items)->firstWhere('group', 'Products')['where'])->toBe('catalogue');
+    });
+
+    it('says "add this field group" only when the field group is truly absent', function () {
+        $admin = staffWith(['ViewAny:Contract', 'Update:Contract']);
+        signedIn($admin);
+        $draft = Contract::factory()->create(['status' => ContractStatus::Draft]);
+
+        $items = inContract($draft, fn () => app(GoLiveChecklist::class)->items());
+        expect(collect($items)->where('where', 'structure')->isNotEmpty())->toBeTrue();
+
+        inContract($draft, fn () => app(RequiredFieldGroups::class)->ensure($admin));
+        $after = inContract($draft, fn () => app(GoLiveChecklist::class)->items());
+
+        expect(collect($after)->where('where', 'structure'))->toBeEmpty()
+            ->and(inContract($draft, fn () => app(GoLiveChecklist::class)->structureComplete()))->toBeTrue();
     });
 });

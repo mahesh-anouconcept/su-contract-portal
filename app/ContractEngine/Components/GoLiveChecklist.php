@@ -1,0 +1,160 @@
+<?php
+
+namespace App\ContractEngine\Components;
+
+use App\ContractEngine\Blocks\BlockRegistry;
+use App\ContractEngine\ContractPublisher;
+use App\Enums\ContractPartName;
+
+/**
+ * What stops the contract in context going live, in the words of the screen: the field group, and what is missing in it. It reads the same
+ * facts as the publisher (a required block that is absent or unfinished, the first-publish blockers) and names the field group that holds each.
+ *
+ * `where` says which place fixes it: `structure` (the field group is not on the contract), `details` (its values are missing), `people`
+ * (the main admin) or `catalogue` (products).
+ */
+final class GoLiveChecklist
+{
+    /** What a person must give for a field group whose block holds values only they can provide (the labels of its built-in fields that are required). */
+    private const NEEDS = [
+        'client_details' => 'enter Client name',
+        'access_ceiling' => 'choose what they can do',
+        'staff_details' => 'add at least one department, job title or employment type',
+    ];
+
+    public function __construct(private readonly BlockRegistry $registry, private readonly ContractBoards $boards, private readonly ContractPublisher $publisher) {}
+
+    /**
+     * @return list<array{group: string, text: string, where: string}>
+     */
+    public function items(): array
+    {
+        $stored = $this->boards->stored();
+        $cards = ComponentCatalogue::all();
+        $present = [];
+
+        foreach (ContractBoards::merge($stored, $this->boards->derived($stored)['blocks']) as $blocks) {
+            foreach ($blocks as $block) {
+                if (isset($block['data']['component'])) {
+                    $present[$block['data']['component']] = true;
+                }
+            }
+        }
+
+        $items = [];
+
+        foreach (ContractPartName::cases() as $part) {
+            $blocks = $stored[$part->value] ?? [];
+            $reasons = $this->registry->missing($part, $blocks);
+
+            if ($reasons === []) {
+                continue;
+            }
+
+            $handled = false;
+
+            foreach ($this->registry->forPart($part) as $type => $definition) {
+                $component = $this->componentOf($type);
+                $block = collect($blocks)->firstWhere('type', $type);
+                $unfinished = $block === null ? $definition->required() : ! $definition->isComplete($block['data']);
+
+                if (! $unfinished) {
+                    continue;
+                }
+
+                $handled = true;
+
+                if ($component === null) {
+                    // The product selection is the catalogue, not a field group.
+                    $items[] = $type === 'products'
+                        ? ['group' => 'Products', 'text' => 'add at least one product to this contract’s catalogue', 'where' => 'catalogue']
+                        : ['group' => $definition->label(), 'text' => 'finish its settings', 'where' => 'details'];
+
+                    continue;
+                }
+
+                $label = $cards[$component]['label'];
+                $items[] = isset($present[$component])
+                    ? ['group' => $label, 'text' => self::needs($component, $type), 'where' => 'details']
+                    : ['group' => $label, 'text' => 'add this field group', 'where' => 'structure'];
+            }
+
+            // A part with no block at all (nothing chosen): name the field group it asks for.
+            if (! $handled && $blocks === []) {
+                $items[] = $this->forEmptyPart($part, $present, $cards);
+            }
+        }
+
+        foreach ($this->publisher->blockers() as $reason) {
+            if (str_contains($reason, 'product')) {
+                if (! collect($items)->contains('where', 'catalogue')) {
+                    $items[] = ['group' => 'Products', 'text' => 'add at least one product to this contract’s catalogue', 'where' => 'catalogue'];
+                }
+            } else {
+                $items[] = ['group' => 'Main admin', 'text' => 'choose the main admin: invite them or add them to a head office', 'where' => 'people'];
+            }
+        }
+
+        return $items;
+    }
+
+    /** True when every required field group is on the contract (the Setup guide's Structure tick). */
+    public function structureComplete(): bool
+    {
+        $stored = $this->boards->stored();
+        $present = [];
+
+        foreach (ContractBoards::merge($stored, $this->boards->derived($stored)['blocks']) as $blocks) {
+            foreach ($blocks as $block) {
+                $present[] = $block['data']['component'] ?? null;
+            }
+        }
+
+        return array_diff(RequiredFieldGroups::keys(), $present) === [];
+    }
+
+    private function componentOf(string $blockType): ?string
+    {
+        foreach (ComponentCatalogue::all() as $key => $component) {
+            if ($component['block'] === $blockType && $component['placeable']) {
+                return $key;
+            }
+        }
+
+        return null;
+    }
+
+    private static function needs(string $component, string $blockType): string
+    {
+        $block = ComponentCatalogue::find($component)['block'] ?? $blockType;
+
+        if (isset(self::NEEDS[$block])) {
+            return self::NEEDS[$block];
+        }
+
+        $labels = array_values(array_map(fn (array $field): string => $field['label'], array_filter(ComponentCatalogue::engineFields($component), fn (array $field): bool => ($field['reserved'] ?? false) !== true)));
+
+        return $labels === [] ? 'finish its settings' : 'choose '.implode(' and ', array_map('lcfirst', array_slice($labels, 0, 2)));
+    }
+
+    /**
+     * @param  array<string, true>  $present
+     * @param  array<string, array<string, mixed>>  $cards
+     * @return array{group: string, text: string, where: string}
+     */
+    private function forEmptyPart(ContractPartName $part, array $present, array $cards): array
+    {
+        $key = match ($part) {
+            ContractPartName::PeopleAccounts => 'staff_details',
+            default => null,
+        };
+
+        if ($key === null) {
+            return ['group' => $part->label(), 'text' => 'add this field group', 'where' => 'structure'];
+        }
+
+        return isset($present[$key])
+            ? ['group' => $cards[$key]['label'], 'text' => self::needs($key, $key), 'where' => 'details']
+            : ['group' => $cards[$key]['label'], 'text' => 'add this field group', 'where' => 'structure'];
+    }
+}
