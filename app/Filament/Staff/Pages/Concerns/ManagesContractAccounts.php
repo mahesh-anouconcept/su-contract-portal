@@ -61,6 +61,13 @@ trait ManagesContractAccounts
         $this->enterContract();
         $parent = $this->newAccountParent ?? app(AccountTree::class)->headOffice()?->getKey();
         abort_if($parent === null, 404);
+        $this->resetErrorBag('newAccountName');
+
+        if (trim($this->newAccountName) === '') {
+            $this->addError('newAccountName', 'Type a name for the account.');
+
+            return;
+        }
 
         if (Outcome::run(fn () => app(AccountTree::class)->addBranch((int) $parent, $this->newAccountName, $this->staff()), 'Branch added')) {
             $this->newAccountName = '';

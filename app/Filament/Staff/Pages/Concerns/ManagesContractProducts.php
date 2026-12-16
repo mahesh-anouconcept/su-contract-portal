@@ -77,8 +77,12 @@ trait ManagesContractProducts
         $this->priceInputs[$variantId] = $value;
     }
 
+    /** Changes when typed prices are thrown away, so the inputs are drawn again with the saved price. */
+    public int $priceEpoch = 0;
+
     public function discardPriceChanges(): void
     {
+        $this->priceEpoch++;
         $this->priceInputs = [];
         $this->priceErrors = [];
         $this->priceReason = '';

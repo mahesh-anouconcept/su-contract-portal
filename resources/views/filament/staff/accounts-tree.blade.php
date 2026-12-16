@@ -44,8 +44,9 @@
                                 <span class="truncate text-xs leading-4 text-[#667085]">{{ $account->parent_id === null ? ($showAdmin && isset($mainAdmins[$account->id]) ? 'Main admin: '.$mainAdmins[$account->id] : 'Head office') : ($account->is_sub_agent ? 'Sub-agent · orders for itself' : 'Branch') }} · {{ $row['people'] }} {{ $row['people'] === 1 ? 'person' : 'people' }}</span>
                             </span>
                         </button>
-                        <form x-show="renaming" x-cloak class="flex min-w-0 flex-1 items-center gap-2" x-on:submit.prevent="$wire.renameAccountInline({{ $account->id }}, $refs.name.value); renaming = false">
-                            <input type="text" x-ref="name" value="{{ $account->name }}" maxlength="100" class="h-8 min-w-0 flex-1 rounded-lg border border-[#d0d5dd] px-2.5 text-sm" aria-label="Account name">
+                        <form x-show="renaming" x-cloak x-data="{ blank: false }" class="flex w-full min-w-0 flex-1 flex-wrap items-center gap-2" x-on:submit.prevent="if (! $refs.name.value.trim()) { blank = true; return } blank = false; $wire.renameAccountInline({{ $account->id }}, $refs.name.value); renaming = false">
+                            <input type="text" x-ref="name" value="{{ $account->name }}" maxlength="100" class="h-8 w-full min-w-[12rem] flex-1 basis-2/3 rounded-lg border px-2.5 text-sm" x-bind:class="blank ? 'border-[#d92d20]' : 'border-[#d0d5dd]'" aria-label="Account name">
+                            <span x-show="blank" x-cloak class="w-full text-xs text-[#b42318]" data-test="rename-error">Type a name for the account.</span>
                             <button type="submit" class="text-[13px] font-medium text-[#2451c2]">Save</button>
                             <button type="button" class="text-[13px] font-medium text-[#667085]" x-on:click="renaming = false">Cancel</button>
                         </form>
@@ -86,12 +87,13 @@
             <button type="button" x-show="! adding" x-on:click="adding = true; $nextTick(() => $refs.addName.focus())" class="flex items-center gap-2 text-[13px] font-medium leading-[18px] text-[#2451c2] hover:underline" data-test="add-account-link"><x-filament::icon icon="heroicon-m-plus" class="size-3.5" />Add an account under {{ mb_strtolower($rows[0]['account']->name ?? 'head office') }}</button>
             <form x-show="adding" x-cloak class="flex flex-wrap items-center gap-2" wire:submit="addAccountInline" x-on:keydown.escape="adding = false" data-test="add-account-row">
                 <x-filament::icon icon="heroicon-m-plus" class="size-4 text-[#2451c2]" />
-                <input type="text" x-ref="addName" wire:model="newAccountName" maxlength="100" placeholder="Account name, then Enter" aria-label="New account name" class="h-9 min-w-0 flex-1 rounded-lg border border-[#d0d5dd] px-3 text-sm" @disabled($limits['branches_full'])>
+                <input type="text" x-ref="addName" wire:model="newAccountName" maxlength="100" placeholder="Account name, then Enter" aria-label="New account name" class="h-9 w-full min-w-[14rem] flex-1 basis-1/2 rounded-lg border px-3 text-sm {{ $errors->has('newAccountName') ? 'border-[#d92d20]' : 'border-[#d0d5dd]' }}" @disabled($limits['branches_full'])>
                 <select wire:model="newAccountParent" aria-label="Add under" class="h-9 rounded-lg border border-[#d0d5dd] px-2 text-sm">
                     @foreach (app(\App\ContractEngine\AccountTree::class)->paths() as $id => $path)
                         <option value="{{ $id }}">{{ $path }}</option>
                     @endforeach
                 </select>
+                @error('newAccountName')<span class="w-full text-xs text-[#b42318]" data-test="add-account-error">{{ $message }}</span>@enderror
             </form>
         @endif
 

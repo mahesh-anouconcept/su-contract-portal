@@ -70,3 +70,19 @@ it('refuses staff who may not update the contract, and the block outside its gro
     signedIn(builderStaff());
     Livewire::test(ContractEditor::class, ['contract' => $this->a->slug])->call('goTo', 'delivery')->call('autosave', 'who_pays')->assertNotFound();
 });
+
+it('never blocks the step for any payer, and shows the card-for-extras note that fits', function (string $payer, string $note, bool $toggleShown) {
+    signedIn(builderStaff());
+
+    $page = Livewire::test(ContractEditor::class, ['contract' => $this->a->slug])->call('goTo', 'payment')->assertSee('No effect until you choose who pays');
+    $page->set('data.who_pays.payer_model', $payer)->assertSet('status.who_pays.state', 'saved')->call('$refresh')->assertSee($note)->assertDontSee('No effect until you choose who pays');
+    expect(str_contains($page->html(), 'data-test="card-extras-toggle"'))->toBe($toggleShown);
+
+    if ($toggleShown) {
+        $page->call('toggleCardExtras')->assertSet('status.who_pays.state', 'saved')->call('toggleCardExtras')->assertSet('status.who_pays.state', 'saved');
+    }
+})->with([
+    ['person', 'every line is already paid by card', false],
+    ['employer', 'nobody pays by card', false],
+    ['allowance', 'Off: an order past the allowance is refused', true],
+]);

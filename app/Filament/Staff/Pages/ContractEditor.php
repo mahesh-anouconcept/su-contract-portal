@@ -687,8 +687,8 @@ class ContractEditor extends Page
             ])->columnSpanFull(), summary: fn (): string => WhoPaysBlock::MODELS[$this->data['who_pays']['payer_model'] ?? ''] ?? 'Not chosen', openText: 'Required. Decides the payer for each line at checkout.', headerBefore: [View::make('filament.staff.editor.not-chosen')->viewData(fn (): array => ['chosen' => $chosen()])])
                 ->extraAttributes(fn (): array => $chosen() ? [] : ['class' => 'ring-1 ring-[#d92d20]']),
             $this->blockCard('payments', 'who_pays', 'heroicon-o-credit-card', Group::make([
-                View::make('filament.staff.editor.card-extras-toggle')->viewData(fn (): array => ['on' => (bool) ($this->data['who_pays']['card_extras_allowed'] ?? true)]),
-                View::make('filament.staff.editor.note')->viewData(['text' => 'No effect until you choose who pays. With “The person pays by card”, every line is already paid by card.', 'tone' => 'warning']),
+                View::make('filament.staff.editor.card-extras-toggle')->viewData(fn (): array => ['on' => (bool) ($this->data['who_pays']['card_extras_allowed'] ?? true)])->visible(fn (): bool => in_array($this->data['who_pays']['payer_model'] ?? null, [null, 'allowance'], true) || ! $chosen()),
+                View::make('filament.staff.editor.note')->viewData(fn (): array => $this->cardExtrasNote($chosen())),
             ])->statePath('who_pays')->columnSpanFull()->extraAttributes(['class' => 'flex flex-col gap-3']), summary: fn (): string => ($this->data['who_pays']['card_extras_allowed'] ?? true) ? 'Card payments for extras allowed' : 'Card payments for extras not allowed', openText: 'Let people pay by card for anything their allowance or the employer does not cover.', title: 'Card for extras', id: 'card-card-extras', required: false),
             View::make('filament.staff.editor.note')->viewData(['text' => 'On a live contract, a change of payer applies to the next checkout. Earlier orders keep the payer they were placed with, and refunds go back to that payer. Allowance balances stay.']),
         ];
@@ -891,6 +891,17 @@ class ContractEditor extends Page
         $this->enterContract();
         $this->data['who_pays']['card_extras_allowed'] = ! ($this->data['who_pays']['card_extras_allowed'] ?? true);
         $this->autosave('who_pays');
+    }
+
+    /** The note under "Card for extras", by who pays: shown only when it applies. @return array{text: string, tone: string} */
+    private function cardExtrasNote(bool $chosen): array
+    {
+        return match ($chosen ? ($this->data['who_pays']['payer_model'] ?? null) : null) {
+            'person' => ['text' => 'Not used: with “The person pays by card”, every line is already paid by card.', 'tone' => 'info'],
+            'employer' => ['text' => 'Not used: with “The employer pays”, the employer is invoiced for every line and nobody pays by card.', 'tone' => 'info'],
+            'allowance' => ['text' => 'On: the person pays by card for what the allowance does not cover. Off: an order past the allowance is refused.', 'tone' => 'info'],
+            default => ['text' => 'No effect until you choose who pays. With “The person pays by card”, every line is already paid by card.', 'tone' => 'warning'],
+        };
     }
 
     /** @return array<string, array{string, string}> the "Who pays" cards: stored value => title and description */

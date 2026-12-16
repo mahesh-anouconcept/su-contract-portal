@@ -2,7 +2,9 @@
 
 use App\Auth\ClientPermissions;
 use App\Auth\StaffRoles;
+use App\ContractEngine\AccountsRefused;
 use App\Enums\ContractStatus;
+use App\Filament\Outcome;
 use App\Filament\Staff\Pages\ContractEditor;
 use App\Models\Account;
 use App\Models\ClientRole;
@@ -92,4 +94,21 @@ it('refuses another contract’s account by id, and a person without the account
     signedIn(builderStaff());
     accountsEditor($this->a)->set('newAccountName', 'Sneaky')->call('addAccountInline')->assertForbidden();
     expect(inContract($this->a, fn () => Account::query()->where('name', 'Sneaky')->exists()))->toBeFalse();
+});
+
+it('shows an empty account name inline under the input, not as a toast', function () {
+    signedIn(builderStaff(['Create:Account', 'ViewAny:Account']));
+    $contract = Contract::factory()->create(['name' => 'Inline', 'status' => ContractStatus::Draft]);
+    inContract($contract, fn () => Account::factory()->create(['name' => 'Head office']));
+
+    Livewire::test(ContractEditor::class, ['contract' => $contract->slug])->call('goTo', 'accounts')->set('newAccountName', '  ')->call('addAccountInline')
+        ->assertHasErrors(['newAccountName'])->assertSee('Type a name for the account.')->assertNotNotified();
+});
+
+it('lets a refusal toast dismiss itself like the others', function () {
+    Outcome::run(fn () => throw new AccountsRefused('Nothing can go below level 2.'), 'Done');
+
+    $toast = collect(session('filament.notifications'))->first();
+
+    expect($toast['title'])->toBe('Not changed')->and($toast['duration'])->not->toBe('persistent');
 });

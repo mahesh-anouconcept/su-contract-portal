@@ -179,3 +179,14 @@ it('refuses an inline decoration on another contract’s product', function () {
 
     editorCatalogue($this->a)->set('newDecoration', ['product_id' => $theirs, 'name' => 'Logo', 'position' => 'back', 'artwork' => ''])->call('addDecorationRow')->assertSet('decorationErrors.product_id', 'Choose a product.');
 });
+
+it('draws the inputs again with the saved price when typed prices are discarded', function () {
+    signedIn(editorCatalogueStaff());
+    [, $variant] = editorSellVariant($this->a, 'Polo shirt', 'POLO-2', 4200);
+
+    $page = editorCatalogue($this->a)->call('stageProductPrice', $variant, '55.00')->assertSet('priceEpoch', 0);
+    expect($page->html())->toContain('value="55.00"');
+
+    $page->call('discardPriceChanges')->assertSet('priceEpoch', 1)->assertSet('priceInputs', []);
+    expect($page->html())->not->toContain('value="55.00"')->toContain('price-')->toContain('-1"');
+});

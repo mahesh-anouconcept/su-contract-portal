@@ -43,7 +43,7 @@
                                     @if ($row['varies'] && ! $row['pending'])
                                         <button type="button" wire:click="toggleProductRow({{ $row['id'] }})" class="rounded-lg border border-[#d0d5dd] px-2.5 py-1 text-sm font-medium text-[#344054]" data-test="varies-{{ $row['id'] }}">Varies {{ $open ? '▴' : '▾' }}</button>
                                     @elseif ($canPrice)
-                                        <input type="text" inputmode="decimal" value="{{ $row['typed'] ?? $row['price'] }}" placeholder="Base price" aria-label="Contract price for {{ $row['product'] }}" x-on:change="$wire.stageProductRowPrice({{ $row['id'] }}, $event.target.value)" class="h-8 w-28 rounded-lg border px-2 text-sm {{ $row['error'] ? 'border-[#b42318]' : 'border-[#d0d5dd]' }}">
+                                        <input type="text" inputmode="decimal" wire:key="price-{{ $row['id'] }}-{{ $this->priceEpoch }}" value="{{ $row['typed'] ?? $row['price'] }}" placeholder="Base price" aria-label="Contract price for {{ $row['product'] }}" x-on:change="$wire.stageProductRowPrice({{ $row['id'] }}, $event.target.value)" class="h-8 w-28 rounded-lg border px-2 text-sm {{ $row['error'] ? 'border-[#b42318]' : 'border-[#d0d5dd]' }}">
                                         @if ($row['error'])<p class="mt-1 text-xs text-[#b42318]">{{ $row['error'] }}</p>@endif
                                     @else
                                         {{ $row['price'] !== null ? '$'.$row['price'] : 'Base price' }}
@@ -67,7 +67,7 @@
                                         <td class="px-3 py-2 text-[#475467]">{{ $variant['base'] ?? '—' }}</td>
                                         <td class="px-3 py-2" colspan="2">
                                             @if ($canPrice)
-                                                <input type="text" inputmode="decimal" value="{{ $variant['typed'] ?? $variant['price'] }}" placeholder="Base price" aria-label="Contract price for {{ $row['product'] }} {{ $variant['option'] }}" x-on:change="$wire.stageProductPrice({{ $variant['id'] }}, $event.target.value)" class="h-8 w-28 rounded-lg border px-2 text-sm {{ $variant['error'] ? 'border-[#b42318]' : 'border-[#d0d5dd]' }}">
+                                                <input type="text" inputmode="decimal" wire:key="price-v{{ $variant['id'] }}-{{ $this->priceEpoch }}" value="{{ $variant['typed'] ?? $variant['price'] }}" placeholder="Base price" aria-label="Contract price for {{ $row['product'] }} {{ $variant['option'] }}" x-on:change="$wire.stageProductPrice({{ $variant['id'] }}, $event.target.value)" class="h-8 w-28 rounded-lg border px-2 text-sm {{ $variant['error'] ? 'border-[#b42318]' : 'border-[#d0d5dd]' }}">
                                             @else
                                                 {{ $variant['price'] !== null ? '$'.$variant['price'] : 'Base price' }}
                                             @endif
