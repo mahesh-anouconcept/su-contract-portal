@@ -17,13 +17,34 @@ function bpField(string $label = 'Cost centre', string $type = 'text', array $ex
 }
 
 /**
- * A field that links to another blueprint block's field.
+ * A pick list whose choices come from another card's field ("From another component › field").
  *
  * @return array<string, mixed>
  */
-function bpRelation(string $label, string $block, string $field, string $kind = 'one'): array
+function bpFrom(string $label, string $block, string $field): array
 {
-    return ['label' => $label, 'type' => 'relation', 'relation' => ['block' => $block, 'field' => $field, 'kind' => $kind]];
+    return bpField($label, 'choice', ['from' => ['block' => $block, 'field' => $field]]);
+}
+
+/**
+ * A number (or any type that can vary) that is different for each choice of another card's pick list.
+ *
+ * @return array<string, mixed>
+ */
+function bpVary(string $label, string $block, string $field, string $type = 'number'): array
+{
+    return bpField($label, $type, ['vary_by' => ['block' => $block, 'field' => $field]]);
+}
+
+/**
+ * A pick list with typed choices: what an answer can point at.
+ *
+ * @param  list<string>  $choices
+ * @return array<string, mixed>
+ */
+function bpList(string $label = 'Site code', array $choices = ['A', 'B']): array
+{
+    return bpField($label, 'choice', ['choices' => $choices]);
 }
 
 /**

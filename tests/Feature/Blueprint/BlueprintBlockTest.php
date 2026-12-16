@@ -1,7 +1,7 @@
 <?php
 
 use App\ContractEngine\Blocks\BlockRegistry;
-use App\ContractEngine\BlueprintRelations;
+use App\ContractEngine\BlueprintConnections;
 use App\ContractEngine\CheckoutFields;
 use App\ContractEngine\ContractParts;
 use App\ContractEngine\ContractPublisher;
@@ -82,17 +82,21 @@ describe('the block and its fields', function () {
         'an unknown type' => [bpField('Code', 'file')],
         'a unit that is not cents' => [bpField('Code', 'number', ['unit' => 'dollars'])],
         'more than 50 choices' => [bpField('Code', 'choice', ['choices' => ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9', 'c10', 'c11', 'c12', 'c13', 'c14', 'c15', 'c16', 'c17', 'c18', 'c19', 'c20', 'c21', 'c22', 'c23', 'c24', 'c25', 'c26', 'c27', 'c28', 'c29', 'c30', 'c31', 'c32', 'c33', 'c34', 'c35', 'c36', 'c37', 'c38', 'c39', 'c40', 'c41', 'c42', 'c43', 'c44', 'c45', 'c46', 'c47', 'c48', 'c49', 'c50', 'c51']])],
-        'a relation kind that does not exist' => [bpRelation('Link', 'abc', 'def', 'few')],
+        'an answer with a key it should not have' => [bpField('Pick', 'choice', ['from' => ['block' => 'abc', 'field' => 'def', 'x' => 1]])],
+        'a from that is not a key' => [bpField('Pick', 'choice', ['from' => ['block' => 'a b', 'field' => 'def']])],
+        'a vary_by that mixes a block and set_in' => [bpField('Items', 'number', ['vary_by' => ['block' => 'abc', 'field' => 'def', 'set_in' => 'allowance_setup']])],
+        'a set_in that is not allowance_setup' => [bpField('Items', 'number', ['vary_by' => ['set_in' => 'elsewhere']])],
+        'a vary_by with a block and no field' => [bpField('Items', 'number', ['vary_by' => ['block' => 'abc']])],
         'a filled-by that does not exist' => [bpField('Code', 'text', ['filled_by' => 'anyone'])],
     ]);
 
-    it('refuses an empty link or source instead of failing', function () {
-        $emptyRelation = bpBlock('Bad', [['label' => 'Link', 'type' => 'relation', 'relation' => []]]);
+    it('refuses an empty answer or source instead of failing', function () {
+        $emptyFrom = bpBlock('Bad', [bpField('Pick', 'choice', ['from' => []])]);
         $emptySource = bpBlock('Bad', null);
         $emptySource['data']['source'] = [];
-        $extraRelationKey = bpBlock('Bad', [['label' => 'Link', 'type' => 'relation', 'relation' => ['block' => 'a', 'field' => 'b', 'kind' => 'one', 'x' => 1]]]);
+        $emptyVary = bpBlock('Bad', [bpField('Items', 'number', ['vary_by' => []])]);
 
-        foreach ([$emptyRelation, $emptySource, $extraRelationKey] as $block) {
+        foreach ([$emptyFrom, $emptySource, $emptyVary] as $block) {
             expect(fn () => saveBlueprintPart('invoices', [$block], $this->by))->toThrow(ValidationException::class);
         }
     });
@@ -105,7 +109,7 @@ describe('the block and its fields', function () {
 
         expect(fn () => saveBlueprintPart('invoices', [$noName], $this->by))->toThrow(ValidationException::class)
             ->and(fn () => saveBlueprintPart('invoices', [$badIcon], $this->by))->toThrow(ValidationException::class)
-            ->and(fn () => saveBlueprintPart('invoices', [$noFilledBy], $this->by))->toThrow(ContractRulesRefused::class, 'who fills it in');
+            ->and(fn () => saveBlueprintPart('invoices', [$noFilledBy], $this->by))->toThrow(ValidationException::class, 'filled_by');
     });
 
     it('refuses a name over 60 characters', function () {
@@ -197,9 +201,9 @@ describe('who may save and read', function () {
 });
 
 describe('two clients', function () {
-    it('keeps contract B out of contract A: reading, saving by key, and linking', function () {
+    it('keeps contract B out of contract A: reading, saving by key, and answers', function () {
         $keys = app(ContractContext::class)->run($this->b, function () {
-            $block = addBlueprintBlock('invoices', 'B secret', [bpField('B field')], builderStaff());
+            $block = addBlueprintBlock('invoices', 'B secret', [bpList('B field')], builderStaff());
 
             return ['block' => $block['key'], 'field' => $block['data']['fields'][0]['key']];
         });
@@ -211,9 +215,10 @@ describe('two clients', function () {
         // Saving B's block key into A's part is refused: the part does not hold it.
         expect(fn () => saveBlueprintPart('invoices', [bpBlock('Stolen', null, $keys['block'])], $this->by))->toThrow(ContractRulesRefused::class, 'doesn’t know');
 
-        // Linking to B's block and field is refused: the target is not in contract A.
-        $link = bpBlock('Linker', [bpRelation('Link', $keys['block'], $keys['field'])]);
-        expect(fn () => saveBlueprintPart('invoices', [$link], $this->by))->toThrow(ContractRulesRefused::class, 'isn’t in this contract');
+        // An answer that points at B's card and field is refused: the target is not in contract A (both answers).
+        foreach ([bpFrom('Link', $keys['block'], $keys['field']), bpVary('Amount', $keys['block'], $keys['field'])] as $answer) {
+            expect(fn () => saveBlueprintPart('invoices', [bpBlock('Linker', [$answer])], $this->by))->toThrow(ContractRulesRefused::class, 'isn’t in this contract');
+        }
 
         // Contract B is untouched.
         $b = app(ContractContext::class)->run($this->b, fn () => ContractPart::query()->sole()->blocks);
@@ -222,53 +227,69 @@ describe('two clients', function () {
     });
 });
 
-describe('relations', function () {
+describe('answers between cards', function () {
     beforeEach(function () {
-        $this->target = addBlueprintBlock('invoices', 'Site', [bpField('Name')], $this->by);
+        $this->target = addBlueprintBlock('invoices', 'Site', [bpList('Name')], $this->by);
         $this->targetField = $this->target['data']['fields'][0]['key'];
     });
 
-    it('stores a valid link to a block in another part, as one, many or many to many', function (string $kind) {
-        $saved = saveBlueprintPart('returns', [bpBlock('Person', [bpField('Code'), bpRelation('Works at', $this->target['key'], $this->targetField, $kind)])], $this->by);
+    it('stores a valid from and vary_by that point at a pick list in another part, and the server keeps the keys', function () {
+        $saved = saveBlueprintPart('returns', [bpBlock('Person', [bpField('Code'), bpFrom('Works at', $this->target['key'], $this->targetField), bpVary('Budget', $this->target['key'], $this->targetField, 'yes_no')])], $this->by);
 
-        expect($saved->blocks[0]['data']['fields'][1]['relation'])->toBe(['block' => $this->target['key'], 'field' => $this->targetField, 'kind' => $kind])
-            ->and($saved->blocks[0]['data']['fields'][1])->not->toHaveKey('filled_by');
-    })->with(['one', 'many', 'many_to_many']);
-
-    it('refuses a link from a block to itself', function () {
-        $own = addBlueprintBlock('returns', 'Person', [bpField('Code')], $this->by);
-        $stored = $own;
-        $stored['data']['fields'][] = bpRelation('Me', $own['key'], $own['data']['fields'][0]['key']);
-
-        expect(fn () => saveBlueprintPart('returns', [$stored], $this->by))->toThrow(ContractRulesRefused::class, 'links the block to itself');
+        expect($saved->blocks[0]['data']['fields'][1]['from'])->toBe(['block' => $this->target['key'], 'field' => $this->targetField])
+            ->and($saved->blocks[0]['data']['fields'][1]['choices'])->toBe([])
+            ->and($saved->blocks[0]['data']['fields'][2]['vary_by'])->toBe(['block' => $this->target['key'], 'field' => $this->targetField]);
     });
 
-    it('refuses a link to a block or field that does not exist', function (string $block, string $field) {
+    it('refuses an answer on a type that cannot have it', function (array $field) {
+        expect(fn () => saveBlueprintPart('returns', [bpBlock('Person', [$field])], $this->by))->toThrow(ContractRulesRefused::class);
+    })->with([
+        'from on a number' => [bpField('X', 'number', ['from' => ['block' => 'a', 'field' => 'b']])],
+        'vary_by on a pick list' => [bpField('X', 'choice', ['choices' => ['A'], 'vary_by' => ['block' => 'a', 'field' => 'b']])],
+        'vary_by on text' => [bpField('X', 'text', ['vary_by' => ['block' => 'a', 'field' => 'b']])],
+        'from with choices of its own' => [bpField('X', 'choice', ['choices' => ['A'], 'from' => ['block' => 'a', 'field' => 'b']])],
+    ]);
+
+    it('refuses an answer from a card to itself', function () {
+        $own = addBlueprintBlock('returns', 'Person', [bpList('Code')], $this->by);
+        $stored = $own;
+        $stored['data']['fields'][] = bpFrom('Me', $own['key'], $own['data']['fields'][0]['key']);
+
+        expect(fn () => saveBlueprintPart('returns', [$stored], $this->by))->toThrow(ContractRulesRefused::class, 'on its own card');
+    });
+
+    it('refuses an answer that points at a card or field that does not exist', function (string $block, string $field) {
         $block = $block === 'real' ? $this->target['key'] : $block;
         $field = $field === 'real' ? $this->targetField : $field;
 
-        expect(fn () => saveBlueprintPart('returns', [bpBlock('Person', [bpRelation('Works at', $block, $field)])], $this->by))->toThrow(ContractRulesRefused::class, 'isn’t in this contract');
+        expect(fn () => saveBlueprintPart('returns', [bpBlock('Person', [bpFrom('Works at', $block, $field)])], $this->by))->toThrow(ContractRulesRefused::class, 'isn’t in this contract');
     })->with([
-        'no such block' => ['01JNOSUCHBLOCK00000000000', 'real'],
+        'no such card' => ['01JNOSUCHBLOCK00000000000', 'real'],
         'no such field' => ['real', '01JNOSUCHFIELD00000000000'],
     ]);
 
-    it('refuses a circle of links', function () {
-        $person = saveBlueprintPart('returns', [bpBlock('Person', [bpField('Code'), bpRelation('Works at', $this->target['key'], $this->targetField)])], $this->by)->blocks[0];
+    it('refuses a target that is not a pick list or a built-in list', function (string $answer) {
+        $text = addBlueprintBlock('delivery', 'Notes', [bpField('Free text')], $this->by);
+        $point = $answer === 'from' ? bpFrom('Works at', $text['key'], $text['data']['fields'][0]['key']) : bpVary('Budget', $text['key'], $text['data']['fields'][0]['key']);
 
-        // The site now links back to the person.
+        expect(fn () => saveBlueprintPart('returns', [bpBlock('Person', [$point])], $this->by))->toThrow(ContractRulesRefused::class, 'only from a pick list or a list like Sites');
+    })->with(['from', 'vary_by']);
+
+    it('refuses a circle of answers', function () {
+        $person = saveBlueprintPart('returns', [bpBlock('Person', [bpList('Code'), bpFrom('Works at', $this->target['key'], $this->targetField)])], $this->by)->blocks[0];
+
+        // The site now takes its choices from the person.
         $site = $this->target;
-        $site['data']['fields'][] = bpRelation('Staff', $person['key'], $person['data']['fields'][0]['key']);
+        $site['data']['fields'][] = bpFrom('Staff', $person['key'], $person['data']['fields'][0]['key']);
 
         expect(fn () => saveBlueprintPart('invoices', [$site], $this->by))->toThrow(ContractRulesRefused::class, 'in a circle')
             ->and(ContractPart::query()->where('part', 'invoices')->sole()->blocks[0]['data']['fields'])->toHaveCount(1);
     });
 
-    it('checks a long chain of diamonds quickly, and finds a circle of three blocks', function () {
-        // 40 diamonds: each level links to two blocks that both link to the next level (2^40 paths).
-        $parts = ['invoices' => []];
-        $fields = fn (string $key, array $targets): array => array_map(fn (string $target): array => ['key' => "f{$key}{$target}", 'label' => 'Link', 'type' => 'relation', 'required' => false, 'relation' => ['block' => $target, 'field' => "t{$target}", 'kind' => 'one']], $targets);
-        $block = fn (string $key, array $targets): array => ['type' => 'blueprint_block', 'key' => $key, 'data' => ['name' => $key, 'icon' => 'tag', 'fields' => [['key' => "t{$key}", 'label' => 'T', 'type' => 'text', 'required' => false, 'filled_by' => 'orderer', 'shows_on' => [], 'choices' => []], ...$fields($key, $targets)]]];
+    it('checks a long chain of diamonds quickly, and finds a circle of three cards', function () {
+        // 40 diamonds: each level points at two cards that both point at the next level (2^40 paths).
+        $fields = fn (string $key, array $targets): array => array_map(fn (string $target): array => ['key' => "f{$key}{$target}", 'label' => 'Link', 'type' => 'choice', 'required' => false, 'filled_by' => 'orderer', 'shows_on' => [], 'choices' => [], 'from' => ['block' => $target, 'field' => "t{$target}"]], $targets);
+        $block = fn (string $key, array $targets): array => ['type' => 'blueprint_block', 'key' => $key, 'data' => ['name' => $key, 'icon' => 'tag', 'fields' => [['key' => "t{$key}", 'label' => 'T', 'type' => 'choice', 'required' => false, 'filled_by' => 'orderer', 'shows_on' => [], 'choices' => ['x']], ...$fields($key, $targets)]]];
         $blocks = [];
 
         for ($level = 0; $level < 40; $level++) {
@@ -282,53 +303,53 @@ describe('relations', function () {
         $blocks[] = $block('l40', []);
         $blocks[] = $block('r40', []);
         $started = microtime(true);
-        BlueprintRelations::check(['invoices' => $blocks]);
+        BlueprintConnections::check(['invoices' => $blocks]);
 
         expect(microtime(true) - $started)->toBeLessThan(1.0);
 
         $ring = [$block('a', ['b']), $block('b', ['c']), $block('c', ['a'])];
-        expect(fn () => BlueprintRelations::check(['invoices' => $ring]))->toThrow(ContractRulesRefused::class, 'in a circle');
+        expect(fn () => BlueprintConnections::check(['invoices' => $ring]))->toThrow(ContractRulesRefused::class, 'in a circle');
     });
 
-    it('keeps both changes safe when one save removes a target and another adds a link to it', function () {
+    it('keeps both changes safe when one save removes a target and another adds an answer that points at it', function () {
         $person = saveBlueprintPart('returns', [bpBlock('Person', [bpField('Code')])], $this->by);
         $returnsToken = app(ContractParts::class)->token(ContractPartName::Returns);
         $invoicesToken = app(ContractParts::class)->token(ContractPartName::Invoices);
 
-        // Save 1 (two tabs open): removes the site. Nothing links to it yet, so it succeeds.
+        // Save 1 (two tabs open): removes the site. Nothing uses it yet, so it succeeds.
         saveBlueprintPart('invoices', [], $this->by, $invoicesToken);
 
-        // Save 2: adds a link to the site that is now gone. Refused, and the person is unchanged.
+        // Save 2: adds an answer that points at the site that is now gone. Refused, and the person is unchanged.
         $link = [...$person->blocks[0]];
-        $link['data']['fields'][] = bpRelation('Works at', $this->target['key'], $this->targetField);
+        $link['data']['fields'][] = bpFrom('Works at', $this->target['key'], $this->targetField);
 
         expect(fn () => saveBlueprintPart('returns', [$link], $this->by, $returnsToken))->toThrow(ContractRulesRefused::class, 'isn’t in this contract')
             ->and(ContractPart::query()->where('part', 'returns')->sole()->blocks[0]['data']['fields'])->toHaveCount(1)
             ->and(ContractPart::query()->where('part', 'invoices')->sole()->blocks)->toBe([]);
     });
 
-    it('refuses removing a block or field that a link points at, and lists what uses it', function () {
-        saveBlueprintPart('returns', [bpBlock('Person', [bpRelation('Works at', $this->target['key'], $this->targetField)])], $this->by);
+    it('refuses removing a card or field that an answer points at, and names who uses it', function () {
+        saveBlueprintPart('returns', [bpBlock('Person', [bpFrom('Works at', $this->target['key'], $this->targetField)])], $this->by);
 
         $withoutBlock = fn () => saveBlueprintPart('invoices', [], $this->by);
         $withoutField = $this->target;
         $withoutField['data']['fields'] = [bpField('Other')];
 
-        expect($withoutBlock)->toThrow(ContractRulesRefused::class, 'is used by “Person”')
-            ->and(fn () => saveBlueprintPart('invoices', [$withoutField], $this->by))->toThrow(ContractRulesRefused::class, 'is used by “Person”')
+        expect($withoutBlock)->toThrow(ContractRulesRefused::class, '“Name” is used by “Person › Works at”. Change that answer first.')
+            ->and(fn () => saveBlueprintPart('invoices', [$withoutField], $this->by))->toThrow(ContractRulesRefused::class, 'is used by “Person › Works at”')
             ->and(ContractPart::query()->where('part', 'invoices')->sole()->blocks)->toHaveCount(1);
     });
 
-    it('lets the target go once nothing links to it', function () {
-        $person = saveBlueprintPart('returns', [bpBlock('Person', [bpRelation('Works at', $this->target['key'], $this->targetField)])], $this->by);
+    it('lets the target go once nothing uses it', function () {
+        $person = saveBlueprintPart('returns', [bpBlock('Person', [bpFrom('Works at', $this->target['key'], $this->targetField)])], $this->by);
         saveBlueprintPart('returns', [], $this->by);
 
         expect(saveBlueprintPart('invoices', [], $this->by)->blocks)->toBe([])
             ->and($person->blocks)->toHaveCount(1);
     });
 
-    it('cannot remove a link target through the old save path: the stored block is put back', function () {
-        saveBlueprintPart('returns', [bpBlock('Person', [bpRelation('Works at', $this->target['key'], $this->targetField)])], $this->by);
+    it('cannot remove an answer target through the old save path: the stored block is put back', function () {
+        saveBlueprintPart('returns', [bpBlock('Person', [bpFrom('Works at', $this->target['key'], $this->targetField)])], $this->by);
         $invoices = collect(builderBlocks()['invoices']);
 
         // The old path keeps blueprint blocks, so the site stays: nothing is removed...
@@ -340,32 +361,35 @@ describe('relations', function () {
 });
 
 describe('checkout', function () {
-    it('keeps custom fields exactly as before, and adds non-relation blueprint fields without unit or relation', function () {
+    it('keeps custom fields exactly as before, and adds blueprint fields without unit or answers', function () {
         $custom = ['label' => 'PO number', 'type' => 'text', 'filled_by' => 'orderer', 'shows_on' => ['order_form'], 'required' => true];
         $version = publishSnapshotDirect(['ordering' => [], ...contractParts(), 'invoices' => [
             ['type' => 'custom_fields', 'data' => ['fields' => [$custom]]],
-            ['type' => 'blueprint_block', 'data' => ['name' => 'Spend', 'icon' => 'tag', 'fields' => [
-                ['label' => 'Level', 'type' => 'choice', 'filled_by' => 'orderer', 'shows_on' => ['order_form'], 'required' => true, 'choices' => ['A', 'B']],
+            ['type' => 'blueprint_block', 'key' => 'spend', 'data' => ['name' => 'Spend', 'icon' => 'tag', 'fields' => [
+                ['key' => 'level', 'label' => 'Level', 'type' => 'choice', 'filled_by' => 'orderer', 'shows_on' => ['order_form'], 'required' => true, 'choices' => ['A', 'B']],
                 ['label' => 'Budget', 'type' => 'number', 'unit' => 'cents', 'filled_by' => 'orderer', 'shows_on' => [], 'required' => false],
                 ['label' => 'Note', 'type' => 'text', 'filled_by' => 'southern_uniforms', 'shows_on' => []],
             ]]],
             ['type' => 'blueprint_block', 'data' => ['name' => 'Links', 'icon' => 'tag', 'fields' => [
-                ['label' => 'Works at', 'type' => 'relation', 'relation' => ['block' => 'someblock', 'field' => 'somefield', 'kind' => 'one']],
+                ['label' => 'Works at', 'type' => 'choice', 'filled_by' => 'orderer', 'shows_on' => ['order_form'], 'from' => ['block' => 'spend', 'field' => 'level']],
+                ['label' => 'Lost', 'type' => 'choice', 'filled_by' => 'orderer', 'shows_on' => ['order_form'], 'from' => ['block' => 'spend', 'field' => 'nothing']],
             ]]],
         ]]);
 
         $fields = ContractSnapshot::customFields($version->snapshot);
 
-        expect(array_column($fields, 'label'))->toBe(['PO number', 'Level', 'Budget', 'Note'])
+        // "Works at" takes the choices of Spend › Level. "Lost" has no source to take choices from, so it is left out until Fill.
+        expect(array_column($fields, 'label'))->toBe(['PO number', 'Level', 'Budget', 'Note', 'Works at'])
             ->and($fields[0])->toBe(['key' => $fields[0]['key'], 'label' => 'PO number', 'type' => 'text', 'filled_by' => 'orderer', 'shows_on' => ['order_form'], 'required' => true, 'choices' => []])
             ->and(array_keys($fields[1]))->toBe(array_keys($fields[0]))
             ->and($fields[1]['choices'])->toBe(['A', 'B'])
             ->and($fields[2]['choices'])->toBe([])
-            ->and($fields)->each->not->toHaveKeys(['unit', 'relation']);
+            ->and($fields[4]['choices'])->toBe(['A', 'B'])
+            ->and($fields)->each->not->toHaveKeys(['unit', 'from', 'vary_by', 'engine']);
 
-        // The checkout reads only what the orderer fills in, and a relation never reaches the field type.
-        expect(array_column(CheckoutFields::forOrderer($version), 'label'))->toBe(['PO number', 'Level', 'Budget'])
-            ->and(array_keys(CheckoutFields::rules($version)))->toHaveCount(3);
+        // The checkout reads only what the orderer fills in.
+        expect(array_column(CheckoutFields::forOrderer($version), 'label'))->toBe(['PO number', 'Level', 'Budget', 'Works at'])
+            ->and(array_keys(CheckoutFields::rules($version)))->toHaveCount(4);
     });
 
     it('freezes a blueprint block strictly: unknown settings and bad shapes are refused', function (array $data) {
@@ -381,9 +405,14 @@ describe('checkout', function () {
         'a unit on a text field' => [['name' => 'X', 'icon' => 'tag', 'fields' => [['label' => 'L', 'type' => 'text', 'unit' => 'cents', 'filled_by' => 'orderer', 'shows_on' => []]]]],
         'a unit that is not cents' => [['name' => 'X', 'icon' => 'tag', 'fields' => [['label' => 'L', 'type' => 'number', 'unit' => 'dollars', 'filled_by' => 'orderer', 'shows_on' => []]]]],
         'a pick list with no choice' => [['name' => 'X', 'icon' => 'tag', 'fields' => [['label' => 'L', 'type' => 'choice', 'filled_by' => 'orderer', 'shows_on' => []]]]],
-        'a relation with filled_by' => [['name' => 'X', 'icon' => 'tag', 'fields' => [['label' => 'L', 'type' => 'relation', 'filled_by' => 'orderer', 'relation' => ['block' => 'a', 'field' => 'b', 'kind' => 'one']]]]],
-        'a relation of an unknown kind' => [['name' => 'X', 'icon' => 'tag', 'fields' => [['label' => 'L', 'type' => 'relation', 'relation' => ['block' => 'a', 'field' => 'b', 'kind' => 'few']]]]],
-        'a relation with an unknown key' => [['name' => 'X', 'icon' => 'tag', 'fields' => [['label' => 'L', 'type' => 'relation', 'relation' => ['block' => 'a', 'field' => 'b', 'kind' => 'one', 'x' => 1]]]]],
+        'the old relation type' => [['name' => 'X', 'icon' => 'tag', 'fields' => [['label' => 'L', 'type' => 'relation', 'relation' => ['block' => 'a', 'field' => 'b', 'kind' => 'one']]]]],
+        'a from on a number' => [['name' => 'X', 'icon' => 'tag', 'fields' => [['label' => 'L', 'type' => 'number', 'filled_by' => 'orderer', 'shows_on' => [], 'from' => ['block' => 'a', 'field' => 'b']]]]],
+        'a vary_by on a pick list' => [['name' => 'X', 'icon' => 'tag', 'fields' => [['label' => 'L', 'type' => 'choice', 'choices' => ['A'], 'filled_by' => 'orderer', 'shows_on' => [], 'vary_by' => ['block' => 'a', 'field' => 'b']]]]],
+        'an answer with an unknown key' => [['name' => 'X', 'icon' => 'tag', 'fields' => [['label' => 'L', 'type' => 'choice', 'filled_by' => 'orderer', 'shows_on' => [], 'from' => ['block' => 'a', 'field' => 'b', 'x' => 1]]]]],
+        'an answer that names a temporary reference' => [['name' => 'X', 'icon' => 'tag', 'fields' => [['label' => 'L', 'type' => 'choice', 'filled_by' => 'orderer', 'shows_on' => [], 'from' => ['block' => 'tmp:1', 'field' => 'b']]]]],
+        'a set_in that is not allowance_setup' => [['name' => 'X', 'icon' => 'tag', 'fields' => [['label' => 'L', 'type' => 'number', 'filled_by' => 'orderer', 'shows_on' => [], 'vary_by' => ['set_in' => 'elsewhere']]]]],
+        'an engine field on a card with no component' => [['name' => 'X', 'icon' => 'tag', 'fields' => [['label' => 'L', 'type' => 'text', 'filled_by' => 'orderer', 'shows_on' => [], 'engine' => 'items_per_year']]]],
+        'a component that cannot be placed' => [['name' => 'X', 'icon' => 'tag', 'component' => 'embroidery', 'fields' => []]],
         'a bad source' => [['name' => 'X', 'icon' => 'tag', 'source' => ['library_block_id' => 'x', 'version' => 1], 'fields' => []]],
     ]);
 
@@ -514,29 +543,29 @@ describe('publish and rollback', function () {
         expect(collect($v3->snapshot['parts']['invoices'])->firstWhere('type', 'blueprint_block')['data']['name'])->toBe('Cost centre');
     });
 
-    it('refuses to publish when a stored relation has lost its target', function () {
+    it('refuses to publish when a stored answer has lost its target', function () {
         $by = staffWith(['ViewAny:Contract', 'Update:Contract', 'Publish:Contract']);
         completeContract($by);
-        $target = addBlueprintBlock('ordering', 'Site', [bpField('Name')], $by);
-        addBlueprintBlock('invoices', 'Person', [bpRelation('Works at', $target['key'], $target['data']['fields'][0]['key'])], $by);
+        $target = addBlueprintBlock('ordering', 'Site', [bpList('Name')], $by);
+        addBlueprintBlock('invoices', 'Person', [bpFrom('Works at', $target['key'], $target['data']['fields'][0]['key'])], $by);
 
         // Something below the builder removes the target (a bad import, a manual database edit).
         $ordering = ContractPart::query()->where('part', 'ordering')->sole();
         DB::table('contract_parts')->where('id', $ordering->id)->update(['blocks' => json_encode(array_values(array_filter($ordering->blocks, fn (array $block): bool => $block['type'] !== 'blueprint_block')))]);
 
-        expect(fn () => publishNow($this->a, $by))->toThrow(ContractRulesRefused::class, '“Works at” in “Person”')
+        expect(fn () => publishNow($this->a, $by))->toThrow(ContractRulesRefused::class, '“Person › Works at”')
             ->and(ContractVersion::query()->count())->toBe(0);
     });
 
-    it('refuses a rollback to a version whose relation points nowhere', function () {
+    it('refuses a rollback to a version whose answer points nowhere', function () {
         $by = staffWith(['ViewAny:Contract', 'Update:Contract', 'Publish:Contract', 'RollBack:Contract']);
         $parts = [...contractParts(), 'invoices' => [['type' => 'blueprint_block', 'key' => 'person', 'data' => ['name' => 'Person', 'icon' => 'tag', 'fields' => [
-            ['key' => 'link', 'label' => 'Works at', 'type' => 'relation', 'required' => false, 'relation' => ['block' => 'nothere', 'field' => 'nofield', 'kind' => 'one']],
+            ['key' => 'link', 'label' => 'Works at', 'type' => 'choice', 'required' => false, 'filled_by' => 'orderer', 'shows_on' => [], 'choices' => [], 'from' => ['block' => 'nothere', 'field' => 'nofield']],
         ]]]]];
         $stale = publishSnapshotDirect($parts);
         publishSnapshotDirect(contractParts());
 
         expect(fn () => asStaff($by, fn () => app(ContractPublisher::class)->rollBack($stale, now('Australia/Sydney')->toDateString(), $by)))
-            ->toThrow(ContractRulesRefused::class, '“Works at” in “Person”');
+            ->toThrow(ContractRulesRefused::class, '“Person › Works at”');
     });
 });

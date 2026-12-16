@@ -33,6 +33,7 @@ const NOT_IN_RECYCLE_BIN = [
     'App\Lunar\Models\CustomerGroup' => 'Contract plumbing created with the contract: never deleted on its own.',
     'App\Models\ContractVersion' => 'Published versions are frozen and never deleted (model and database refuse it).',
     'App\Models\ContractPart' => 'Builder blocks: versioned by contract versions; no delete path. The builder task decides on restore.',
+    'App\Models\ContractCanvasLayout' => 'BP2a: card positions on the Blueprint canvas: one row per contract, edited, never deleted; not part of a contract version.',
     'App\Models\ContractEmailSetting' => 'Contract email switches: one row per contract, edited, never deleted.',
     'App\Models\OrderDetail' => 'Order record: never deleted (model and database refuse it).',
     'App\Models\OrderApproval' => 'Order approval history: no delete path; part of the order record.',

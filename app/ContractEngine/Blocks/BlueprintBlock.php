@@ -2,6 +2,7 @@
 
 namespace App\ContractEngine\Blocks;
 
+use App\ContractEngine\Components\ComponentCatalogue;
 use App\ContractEngine\ContractRulesRefused;
 use App\Enums\CheckoutFieldType;
 use App\Enums\ContractPartName;
@@ -14,20 +15,19 @@ use Illuminate\Validation\Rule;
  * registry always holds it, so save, publish and rollback can read it, but the old builder's
  * picker does not offer it (BlockRegistry::pickerFor).
  *
- * A field is text, a pick list, a number (with `unit: cents` for money), a date, a yes or no, or a
- * relation to another blueprint block's field. A relation is only stored and checked in BP1:
- * App\ContractEngine\BlueprintRelations checks it across the whole contract. Labels and choices
- * are plain text, always shown escaped.
+ * A field is text, a pick list, a number (with `unit: cents` for money), a date or a yes or no. Its
+ * answers to the plain questions are `from` (a pick list takes its choices from another field) and
+ * `vary_by` (a number, money or yes or no differs for each choice of a pick list). Both are stored
+ * as `{block, field}` keys; App\ContractEngine\BlueprintConnections checks them across the whole
+ * contract. A card may bind to an engine block through `component` and its built-in fields through
+ * `engine` (App\ContractEngine\Components\ComponentCatalogue sets both, never the browser). Labels and
+ * choices are plain text, always shown escaped.
  */
 final class BlueprintBlock extends Block
 {
     public const TYPE = 'blueprint_block';
 
-    public const RELATION = 'relation';
-
     public const MONEY_UNIT = 'cents';
-
-    public const KINDS = ['one', 'many', 'many_to_many'];
 
     public const ICONS = ['tag', 'cube', 'user', 'users', 'building', 'truck', 'receipt', 'shield', 'star', 'document'];
 
@@ -63,7 +63,7 @@ final class BlueprintBlock extends Block
         return ['fields'];
     }
 
-    /** A block is complete when it has a field, and every pick list has a choice. */
+    /** A card is complete when it has a field, and every pick list has a choice, takes them from another field, or is built in (the engine block holds the choices). */
     public function isComplete(array $data): bool
     {
         if (($data['fields'] ?? []) === []) {
@@ -71,7 +71,7 @@ final class BlueprintBlock extends Block
         }
 
         foreach ($data['fields'] as $field) {
-            if ($field['type'] === CheckoutFieldType::Choice->value && $field['choices'] === []) {
+            if ($field['type'] === CheckoutFieldType::Choice->value && $field['choices'] === [] && ($field['from'] ?? null) === null && ($field['engine'] ?? null) === null) {
                 return false;
             }
         }
@@ -84,24 +84,30 @@ final class BlueprintBlock extends Block
         return [
             'name' => self::text(),
             'icon' => ['required', Rule::in(self::ICONS)],
+            'component' => ['nullable', 'string', Rule::in(ComponentCatalogue::placeableKeys())],
             'source' => ['nullable', 'array:library_block_id,version', 'filled'],
             'source.library_block_id' => ['required_with:source', 'integer', 'min:1'],
             'source.version' => ['required_with:source', 'integer', 'min:1'],
             'fields' => ['present', 'array', 'max:'.BlockRegistry::MAX_FIELDS_PER_PART],
             'fields.*.key' => ['nullable', 'string'],
             'fields.*.label' => self::text(),
-            'fields.*.type' => ['required', Rule::in([...array_keys(CheckoutFieldType::options()), self::RELATION])],
+            'fields.*.type' => ['required', Rule::in(array_keys(CheckoutFieldType::options()))],
             'fields.*.required' => ['nullable', 'boolean'],
-            'fields.*.filled_by' => ['nullable', Rule::in(array_keys(FieldFilledBy::options()))],
+            'fields.*.filled_by' => ['required', Rule::in(array_keys(FieldFilledBy::options()))],
             'fields.*.shows_on' => ['nullable', 'array', 'max:'.count(FieldShowsOn::cases())],
             'fields.*.shows_on.*' => ['string', Rule::in(array_keys(FieldShowsOn::options()))],
             'fields.*.choices' => ['nullable', 'array', 'max:'.self::MAX_CHOICES],
             'fields.*.choices.*' => ['required', 'string', 'max:'.self::MAX_TEXT, 'distinct:ignore_case'],
             'fields.*.unit' => ['nullable', Rule::in([self::MONEY_UNIT])],
-            'fields.*.relation' => ['nullable', 'array:block,field,kind', 'filled'],
-            'fields.*.relation.block' => ['required_with:fields.*.relation', 'string', 'regex:'.self::KEY_PATTERN],
-            'fields.*.relation.field' => ['required_with:fields.*.relation', 'string', 'regex:'.self::KEY_PATTERN],
-            'fields.*.relation.kind' => ['required_with:fields.*.relation', Rule::in(self::KINDS)],
+            'fields.*.engine' => ['nullable', 'string', 'regex:/^[a-z_]{1,40}$/'],
+            'fields.*.own' => ['nullable', 'boolean'],
+            'fields.*.from' => ['nullable', 'array:block,field', 'filled'],
+            'fields.*.from.block' => ['required_with:fields.*.from', 'string', 'regex:'.self::KEY_PATTERN],
+            'fields.*.from.field' => ['required_with:fields.*.from', 'string', 'regex:'.self::KEY_PATTERN],
+            'fields.*.vary_by' => ['nullable', 'array:block,field,set_in', 'filled'],
+            'fields.*.vary_by.block' => ['nullable', 'required_with:fields.*.vary_by.field', 'string', 'regex:'.self::KEY_PATTERN],
+            'fields.*.vary_by.field' => ['nullable', 'required_with:fields.*.vary_by.block', 'string', 'regex:'.self::KEY_PATTERN],
+            'fields.*.vary_by.set_in' => ['nullable', 'prohibits:fields.*.vary_by.block,fields.*.vary_by.field', Rule::in([ComponentCatalogue::SET_IN])],
         ];
     }
 
@@ -121,27 +127,44 @@ final class BlueprintBlock extends Block
         $fields = [];
 
         foreach ($data['fields'] as $field) {
-            $tidy = ['key' => $field['key'] ?? null, 'label' => $field['label'], 'type' => $field['type'], 'required' => (bool) ($field['required'] ?? false)];
+            $type = $field['type'];
+            $tidy = [
+                'key' => $field['key'] ?? null, 'label' => $field['label'], 'type' => $type, 'required' => (bool) ($field['required'] ?? false),
+                'filled_by' => $field['filled_by'],
+                'shows_on' => array_values(array_unique($field['shows_on'] ?? [])),
+                'choices' => $type === CheckoutFieldType::Choice->value ? array_values($field['choices'] ?? []) : [],
+            ];
 
-            if ($field['type'] === self::RELATION) {
-                $relation = is_array($field['relation'] ?? null) ? $field['relation'] : [];
-                $tidy['relation'] = isset($relation['block'], $relation['field'], $relation['kind']) ? ['block' => $relation['block'], 'field' => $relation['field'], 'kind' => $relation['kind']] : null;
-            } else {
-                $tidy += [
-                    'filled_by' => $field['filled_by'] ?? null,
-                    'shows_on' => array_values(array_unique($field['shows_on'] ?? [])),
-                    'choices' => $field['type'] === CheckoutFieldType::Choice->value ? array_values($field['choices'] ?? []) : [],
-                ];
+            if ($type === CheckoutFieldType::Number->value && ($field['unit'] ?? null) === self::MONEY_UNIT) {
+                $tidy['unit'] = self::MONEY_UNIT;
+            }
 
-                if ($field['type'] === CheckoutFieldType::Number->value && ($field['unit'] ?? null) === self::MONEY_UNIT) {
-                    $tidy['unit'] = self::MONEY_UNIT;
-                }
+            if (($field['engine'] ?? null) !== null) {
+                $tidy['engine'] = $field['engine'];
+            }
+
+            if (($field['own'] ?? false) === true) {
+                $tidy['own'] = true;
+            }
+
+            if (is_array($field['from'] ?? null)) {
+                $tidy['from'] = ['block' => $field['from']['block'], 'field' => $field['from']['field']];
+            }
+
+            if (is_array($field['vary_by'] ?? null)) {
+                $tidy['vary_by'] = isset($field['vary_by']['set_in'])
+                    ? ['set_in' => $field['vary_by']['set_in']]
+                    : ['block' => $field['vary_by']['block'] ?? null, 'field' => $field['vary_by']['field'] ?? null];
             }
 
             $fields[] = $tidy;
         }
 
         $tidy = ['name' => $data['name'], 'icon' => $data['icon'], 'fields' => $fields];
+
+        if (($data['component'] ?? null) !== null) {
+            $tidy['component'] = $data['component'];
+        }
 
         $source = is_array($data['source'] ?? null) ? $data['source'] : [];
 
@@ -152,14 +175,32 @@ final class BlueprintBlock extends Block
         return $tidy;
     }
 
-    /** @param  array<string, mixed>  $data */
+    /**
+     * The answers a field may carry. Their targets are checked across the whole contract by BlueprintConnections.
+     *
+     * @param  array<string, mixed>  $data
+     */
     public function check(array $data): void
     {
         foreach ($data['fields'] as $field) {
-            $needs = $field['type'] === self::RELATION ? ($field['relation'] ?? null) !== null : ($field['filled_by'] ?? null) !== null;
+            $type = $field['type'];
+            $from = $field['from'] ?? null;
+            $vary = $field['vary_by'] ?? null;
 
-            if (! $needs) {
-                throw new ContractRulesRefused("The field “{$field['label']}” needs ".($field['type'] === self::RELATION ? 'a block and field to link to.' : 'who fills it in.'));
+            if ($from !== null && $type !== CheckoutFieldType::Choice->value) {
+                throw new ContractRulesRefused("“{$field['label']}” can take its choices from another field only when it is a pick list.");
+            }
+
+            if ($vary !== null && ! in_array($type, [CheckoutFieldType::Number->value, CheckoutFieldType::YesNo->value], true)) {
+                throw new ContractRulesRefused("“{$field['label']}” can be different for each… only when it is a number, money or yes or no.");
+            }
+
+            if ($from !== null && ($field['choices'] ?? []) !== []) {
+                throw new ContractRulesRefused("“{$field['label']}” takes its choices from another field, so it keeps none of its own.");
+            }
+
+            if (($field['engine'] ?? null) !== null && ($data['component'] ?? null) === null) {
+                throw new ContractRulesRefused("“{$field['label']}” is built in, so it belongs only to a ready-made card.");
             }
         }
     }

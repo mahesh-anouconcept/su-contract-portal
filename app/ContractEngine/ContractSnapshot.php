@@ -3,6 +3,7 @@
 namespace App\ContractEngine;
 
 use App\ContractEngine\Blocks\BlueprintBlock;
+use App\ContractEngine\Components\ComponentCatalogue;
 use App\Enums\CheckoutFieldType;
 use App\Enums\DeliveryDestination;
 use App\Enums\FieldFilledBy;
@@ -111,8 +112,10 @@ final class ContractSnapshot
     }
 
     /**
-     * Every custom field in the contract, in part and block order. A blueprint block's fields come
-     * out in the same shape (no `unit`, no relation fields), which is how they reach checkout.
+     * Every custom field in the contract, in part and block order. A blueprint card's fields come out in the same shape
+     * (no `unit`, no answers), which is how they reach checkout. Built-in fields (`engine`) never do: the engine reads
+     * them from its own block. A pick list that takes its choices from another field gets them from that field when they
+     * are typed or held by an engine block, and is left out while it has none (it cannot be answered before Fill, BP3).
      *
      * @param  array<string, mixed>  $snapshot
      * @return list<Field>
@@ -120,6 +123,7 @@ final class ContractSnapshot
     public static function customFields(array $snapshot): array
     {
         $fields = [];
+        $sources = null;
 
         foreach ($snapshot['parts'] ?? [] as $blocks) {
             foreach ($blocks as $block) {
@@ -127,18 +131,70 @@ final class ContractSnapshot
                     array_push($fields, ...$block['data']['fields']);
                 } elseif ($block['type'] === BlueprintBlock::TYPE) {
                     foreach ($block['data']['fields'] as $field) {
-                        if ($field['type'] !== BlueprintBlock::RELATION) {
-                            $fields[] = [
-                                'key' => $field['key'], 'label' => $field['label'], 'type' => $field['type'], 'filled_by' => $field['filled_by'],
-                                'shows_on' => $field['shows_on'], 'required' => $field['required'], 'choices' => $field['choices'],
-                            ];
+                        if (($field['engine'] ?? null) !== null) {
+                            continue;
                         }
+
+                        $choices = $field['choices'];
+
+                        if (($field['from'] ?? null) !== null) {
+                            $sources ??= self::choiceSources($snapshot);
+                            $choices = $sources[$field['from']['block'].'|'.$field['from']['field']] ?? [];
+
+                            if ($choices === []) {
+                                continue;
+                            }
+                        }
+
+                        $fields[] = [
+                            'key' => $field['key'], 'label' => $field['label'], 'type' => $field['type'], 'filled_by' => $field['filled_by'],
+                            'shows_on' => $field['shows_on'], 'required' => $field['required'], 'choices' => $choices,
+                        ];
                     }
                 }
             }
         }
 
         return $fields;
+    }
+
+    /**
+     * The choices a pick list can take from another field: typed choices, or the list an engine block holds.
+     *
+     * @param  array<string, mixed>  $snapshot
+     * @return array<string, list<string>> `card key|field key` => choices
+     */
+    private static function choiceSources(array $snapshot): array
+    {
+        $engineData = [];
+
+        foreach ($snapshot['parts'] ?? [] as $blocks) {
+            foreach ($blocks as $block) {
+                $engineData[$block['type']] ??= $block['data'];
+            }
+        }
+
+        $sources = [];
+
+        foreach ($snapshot['parts'] ?? [] as $blocks) {
+            foreach ($blocks as $block) {
+                if ($block['type'] !== BlueprintBlock::TYPE) {
+                    continue;
+                }
+
+                $component = $block['data']['component'] ?? null;
+                $built = ComponentCatalogue::engineFields($component);
+                $engineBlock = ComponentCatalogue::find($component)['block'] ?? '';
+
+                foreach ($block['data']['fields'] as $field) {
+                    $sync = $built[$field['engine'] ?? '']['sync'] ?? null;
+                    $held = $sync === null ? null : ($engineData[$engineBlock][$sync] ?? null);
+                    $sources[$block['key'].'|'.$field['key']] = $field['type'] === CheckoutFieldType::Choice->value ? array_values(is_array($held) ? $held : $field['choices']) : [];
+                }
+            }
+        }
+
+        return $sources;
     }
 
     /**
@@ -223,7 +279,7 @@ final class ContractSnapshot
         $refusal = 'A blueprint block in this contract is not set up correctly.';
         $icon = $data['icon'] ?? null;
 
-        if (array_diff(array_keys($data), ['name', 'icon', 'source', 'fields']) !== [] || ! in_array($icon, BlueprintBlock::ICONS, true)) {
+        if (array_diff(array_keys($data), ['name', 'icon', 'source', 'component', 'fields']) !== [] || ! in_array($icon, BlueprintBlock::ICONS, true)) {
             throw new ContractRulesRefused($refusal);
         }
 
@@ -241,16 +297,26 @@ final class ContractSnapshot
             $tidy['source'] = ['library_block_id' => (int) $source['library_block_id'], 'version' => (int) $source['version']];
         }
 
-        $tidy['fields'] = array_map(fn (mixed $field): array => self::blueprintField($field, $keys), self::list($data['fields'] ?? null));
+        if (($data['component'] ?? null) !== null) {
+            if (! is_string($data['component']) || ! in_array($data['component'], ComponentCatalogue::placeableKeys(), true)) {
+                throw new ContractRulesRefused($refusal);
+            }
+
+            $tidy['component'] = $data['component'];
+        }
+
+        $tidy['fields'] = array_map(fn (mixed $field): array => self::blueprintField($field, $keys, isset($tidy['component'])), self::list($data['fields'] ?? null));
 
         return $tidy;
     }
 
     /**
+     * One field, strictly: its type's own settings only, and its answers (`from`, `vary_by`) in their one shape.
+     *
      * @param  array<string, true>  $keys
      * @return array<string, mixed>
      */
-    private static function blueprintField(mixed $field, array &$keys): array
+    private static function blueprintField(mixed $field, array &$keys, bool $onComponent): array
     {
         if (! is_array($field)) {
             throw new ContractRulesRefused('A field in this contract is not set up correctly.');
@@ -259,26 +325,26 @@ final class ContractSnapshot
         $label = self::label($field['label'] ?? null, 'Give every field a label of up to '.self::MAX_LABEL_LENGTH.' characters.');
         $type = (string) ($field['type'] ?? '');
 
-        if ($type === BlueprintBlock::RELATION) {
-            $relation = $field['relation'] ?? null;
-            $kind = is_array($relation) ? ($relation['kind'] ?? null) : null;
-
-            if (array_diff(array_keys($field), ['key', 'label', 'type', 'required', 'relation']) !== []
-                || ! is_array($relation) || array_diff(array_keys($relation), ['block', 'field', 'kind']) !== [] || count($relation) !== 3
-                || ! in_array($kind, BlueprintBlock::KINDS, true)
-                || ! is_string($relation['block']) || preg_match(BlueprintBlock::KEY_PATTERN, $relation['block']) !== 1
-                || ! is_string($relation['field']) || preg_match(BlueprintBlock::KEY_PATTERN, $relation['field']) !== 1) {
-                throw new ContractRulesRefused("The link “{$label}” needs a block and field to link to, and one, many or many to many.");
-            }
-
-            return ['key' => self::key($field['key'] ?? null, $keys), 'label' => $label, 'type' => $type, 'required' => filter_var($field['required'] ?? false, FILTER_VALIDATE_BOOLEAN), 'relation' => ['block' => $relation['block'], 'field' => $relation['field'], 'kind' => $kind]];
-        }
-
-        if (array_diff(array_keys($field), ['key', 'label', 'type', 'required', 'filled_by', 'shows_on', 'choices', 'unit']) !== []) {
+        if (array_diff(array_keys($field), ['key', 'label', 'type', 'required', 'filled_by', 'shows_on', 'choices', 'unit', 'engine', 'own', 'from', 'vary_by']) !== []) {
             throw new ContractRulesRefused("The field “{$label}” has a setting the portal doesn’t know.");
         }
 
-        $tidy = self::field($field, $keys);
+        $engine = $field['engine'] ?? null;
+
+        if ($engine !== null && (! $onComponent || ! is_string($engine) || preg_match('/^[a-z_]{1,40}$/', $engine) !== 1)) {
+            throw new ContractRulesRefused("The field “{$label}” has a setting the portal doesn’t know.");
+        }
+
+        $from = $field['from'] ?? null;
+        $vary = $field['vary_by'] ?? null;
+
+        if (($from !== null && $type !== CheckoutFieldType::Choice->value)
+            || ($vary !== null && ! in_array($type, [CheckoutFieldType::Number->value, CheckoutFieldType::YesNo->value], true))) {
+            throw new ContractRulesRefused("The field “{$label}” has an answer its type can’t have.");
+        }
+
+        // A built-in pick list, or one that takes its choices from another field, holds none of its own.
+        $tidy = self::field($field, $keys, $engine !== null || $from !== null);
 
         if (($field['unit'] ?? null) !== null) {
             if ($field['unit'] !== BlueprintBlock::MONEY_UNIT || $type !== CheckoutFieldType::Number->value) {
@@ -288,7 +354,46 @@ final class ContractSnapshot
             $tidy['unit'] = BlueprintBlock::MONEY_UNIT;
         }
 
+        if ($engine !== null) {
+            $tidy['engine'] = $engine;
+        }
+
+        if (($field['own'] ?? false) === true) {
+            $tidy['own'] = true;
+        }
+
+        if ($from !== null) {
+            $tidy['from'] = self::target($from, ['block', 'field'], $label);
+        }
+
+        if ($vary !== null) {
+            $tidy['vary_by'] = is_array($vary) && array_keys($vary) === ['set_in'] && $vary['set_in'] === ComponentCatalogue::SET_IN
+                ? ['set_in' => ComponentCatalogue::SET_IN]
+                : self::target($vary, ['block', 'field'], $label);
+        }
+
         return $tidy;
+    }
+
+    /**
+     * An answer's target: exactly these keys, each a key the server issued.
+     *
+     * @param  list<string>  $names
+     * @return array<string, string>
+     */
+    private static function target(mixed $target, array $names, string $label): array
+    {
+        if (! is_array($target) || array_keys($target) !== $names) {
+            throw new ContractRulesRefused("The answer for “{$label}” needs a component and a field.");
+        }
+
+        foreach ($target as $value) {
+            if (! is_string($value) || preg_match(BlueprintBlock::KEY_PATTERN, $value) !== 1) {
+                throw new ContractRulesRefused("The answer for “{$label}” needs a component and a field.");
+            }
+        }
+
+        return $target;
     }
 
     /**
@@ -344,9 +449,10 @@ final class ContractSnapshot
 
     /**
      * @param  array<string, true>  $keys
+     * @param  bool  $choicesElsewhere  a pick list whose choices an engine block or another field holds
      * @return Field
      */
-    private static function field(mixed $field, array &$keys): array
+    private static function field(mixed $field, array &$keys, bool $choicesElsewhere = false): array
     {
         if (! is_array($field)) {
             throw new ContractRulesRefused('A field in this contract is not set up correctly.');
@@ -366,7 +472,7 @@ final class ContractSnapshot
         if ($type === CheckoutFieldType::Choice) {
             $choices = array_map(fn (mixed $choice): string => self::label($choice, "Each choice in “{$label}” needs a label of up to ".self::MAX_LABEL_LENGTH.' characters.'), self::list($field['choices'] ?? []));
 
-            if ($choices === [] || count($choices) > self::MAX_CHOICES || count(array_unique($choices)) !== count($choices)) {
+            if (($choices === [] && ! $choicesElsewhere) || count($choices) > self::MAX_CHOICES || count(array_unique($choices)) !== count($choices)) {
                 throw new ContractRulesRefused("The field “{$label}” needs between 1 and ".self::MAX_CHOICES.' different choices.');
             }
         }

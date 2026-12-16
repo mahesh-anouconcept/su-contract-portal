@@ -1,0 +1,369 @@
+<?php
+
+namespace App\ContractEngine\Components;
+
+use App\ContractEngine\Blocks\ApprovalBlock;
+use App\ContractEngine\Blocks\BlueprintBlock;
+use App\ContractEngine\Blocks\InvoiceScheduleBlock;
+use App\ContractEngine\Blocks\WhoCanOrderBlock;
+use App\ContractEngine\Blocks\WhoPaysBlock;
+use App\Enums\ContractPartName;
+use App\Enums\DeliveryDestination;
+
+/**
+ * The mapping between a ready-made component on the Blueprint canvas and the engine block that
+ * gives it its behaviour. The engine keeps its own rules (the Block classes and services); the
+ * catalogue only says which block a card binds to, which of its fields are locked (built in), the
+ * defaults, and which lists the card offers as a source for a pick list.
+ *
+ * It also holds the one guard that decides what the browser may set: a card's `component` and a
+ * field's `engine` are set here and never taken from the browser (seal()).
+ *
+ * @phpstan-type EngineField array{key: string, label: string, type: string, unit?: string, choices?: list<string>, sync?: string, list?: bool, reserved?: bool, varies_by?: list<string>}
+ * @phpstan-type Component array{label: string, icon: string, part: ContractPartName, block: string|null, required: bool, placeable: bool, filled_by: string, shows_on: list<string>, fields: list<EngineField>, starter?: list<array{label: string, type: string}>, defaults: array<string, mixed>|null}
+ * @phpstan-type Blocks list<array{type: string, key: string|null, data: array<string, mixed>}>
+ */
+final class ComponentCatalogue
+{
+    /** The only `vary_by` that is stored without a target: a stored Allowance card whose rules use two dimensions or more. */
+    public const SET_IN = 'allowance_setup';
+
+    /** The Allowance rule dimension each pick list can stand for: `component.engine_field` => dimension. */
+    public const ALLOWANCE_DIMENSIONS = [
+        'staff_details.department' => 'department',
+        'staff_details.job_title' => 'job_role',
+        'staff_details.employment_type' => 'employment_type',
+        'sites.site_name' => 'account_id',
+    ];
+
+    /** @var array<string, Component>|null */
+    private static ?array $all = null;
+
+    /**
+     * @return array<string, Component>
+     */
+    public static function all(): array
+    {
+        return self::$all ??= self::build();
+    }
+
+    /**
+     * @return Component|null
+     */
+    public static function find(?string $component): ?array
+    {
+        return $component === null ? null : (self::all()[$component] ?? null);
+    }
+
+    /** @return list<string> components a card may be (Embroidery is a disabled placeholder in BP2) */
+    public static function placeableKeys(): array
+    {
+        return array_keys(array_filter(self::all(), fn (array $component): bool => $component['placeable']));
+    }
+
+    /** The component an engine block type belongs to, or null (the block has no card). */
+    public static function forBlockType(string $type): ?string
+    {
+        foreach (self::all() as $key => $component) {
+            if ($component['block'] === $type && $component['placeable']) {
+                return $key;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array<string, EngineField> the component's built-in fields, by key (the reserved ones too)
+     */
+    public static function engineFields(?string $component): array
+    {
+        return array_column(self::find($component)['fields'] ?? [], null, 'key');
+    }
+
+    /** Is this built-in field a list the card offers as a source for a pick list, and for "different for each"? */
+    public static function isList(?string $component, ?string $engine): bool
+    {
+        return $component !== null && $engine !== null && (self::engineFields($component)[$engine]['list'] ?? false) === true;
+    }
+
+    /** The rule dimension a pick list stands for in Allowance rules, or null. */
+    public static function dimensionOf(?string $component, ?string $engine): ?string
+    {
+        return self::ALLOWANCE_DIMENSIONS[$component.'.'.$engine] ?? null;
+    }
+
+    /**
+     * A ready-made card, as the canvas adds it: no keys yet (the save issues them), the built-in fields
+     * locked, their choices held by the engine block. The reserved Money field is not stored.
+     *
+     * @return array{type: string, key: null, data: array<string, mixed>}
+     */
+    public static function card(string $component): array
+    {
+        $definition = self::find($component);
+
+        if ($definition === null || ! $definition['placeable']) {
+            throw new \InvalidArgumentException("The component {$component} can’t be placed.");
+        }
+
+        $fields = [];
+
+        foreach ($definition['fields'] as $field) {
+            if (($field['reserved'] ?? false) === true) {
+                continue;
+            }
+
+            $fields[] = [
+                'key' => null, 'label' => $field['label'], 'type' => $field['type'], 'required' => false,
+                'filled_by' => $definition['filled_by'], 'shows_on' => $definition['shows_on'], 'choices' => [],
+                'engine' => $field['key'],
+                ...(isset($field['unit']) ? ['unit' => $field['unit']] : []),
+            ];
+        }
+
+        // A component with no engine block starts with ordinary fields, which checkout reads like any other.
+        foreach ($definition['starter'] ?? [] as $starter) {
+            $fields[] = ['key' => null, 'label' => $starter['label'], 'type' => $starter['type'], 'required' => false, 'filled_by' => $definition['filled_by'], 'shows_on' => $definition['shows_on'], 'choices' => []];
+        }
+
+        return ['type' => BlueprintBlock::TYPE, 'key' => null, 'data' => ['name' => $definition['label'], 'icon' => $definition['icon'], 'component' => $component, 'fields' => $fields]];
+    }
+
+    /**
+     * The engine block a new card needs, with data that passes the block's own rules. Null where no valid
+     * default exists (Invoices needs a real recipient, so the starter must ask for one).
+     *
+     * @return array{type: string, key: null, data: array<string, mixed>}|null
+     */
+    public static function engineBlock(string $component): ?array
+    {
+        $definition = self::find($component);
+
+        return $definition === null || $definition['block'] === null || $definition['defaults'] === null
+            ? null
+            : ['type' => $definition['block'], 'key' => null, 'data' => $definition['defaults']];
+    }
+
+    /**
+     * Sets what the browser may not set. A card's `component` and a field's `engine` come only from what is already
+     * stored for that key; a new card may name a placeable component, and then only that component's built-in fields
+     * may carry `engine`. Anything else is dropped. `own` is set here too: true for a field added to a ready-made or
+     * library card after it was placed, never taken from the browser.
+     *
+     * @param  mixed  $blocks  the blocks the browser sent for one part
+     * @param  Blocks  $stored  the part as stored now
+     * @return mixed the same blocks, sealed (anything that is not a list of blueprint blocks is left for the registry to refuse)
+     */
+    public static function seal(mixed $blocks, array $stored): mixed
+    {
+        if (! is_array($blocks) || ! array_is_list($blocks)) {
+            return $blocks;
+        }
+
+        $storedBlocks = [];
+
+        foreach ($stored as $block) {
+            $storedBlocks[$block['key']] = $block;
+        }
+
+        foreach ($blocks as $index => $block) {
+            if (! is_array($block) || ($block['type'] ?? null) !== BlueprintBlock::TYPE || ! is_array($block['data'] ?? null)) {
+                continue;
+            }
+
+            $key = is_string($block['key'] ?? null) ? $block['key'] : null;
+            $before = $key !== null ? ($storedBlocks[$key] ?? null) : null;
+            $component = $before !== null ? ($before['data']['component'] ?? null) : self::placeableOrNull($block['data']['component'] ?? null);
+            $storedFields = $before === null ? [] : array_column($before['data']['fields'] ?? [], null, 'key');
+            $builtIn = $before === null ? self::engineFields($component) : [];
+            $taken = [];
+            $fields = is_array($block['data']['fields'] ?? null) ? $block['data']['fields'] : [];
+
+            foreach ($fields as $row => $field) {
+                if (! is_array($field)) {
+                    continue;
+                }
+
+                $was = is_string($field['key'] ?? null) ? ($storedFields[$field['key']] ?? null) : null;
+                $engine = $was !== null ? ($was['engine'] ?? null) : (is_string($field['engine'] ?? null) && isset($builtIn[$field['engine']]) && ! isset($taken[$field['engine']]) ? $field['engine'] : null);
+
+                if ($engine !== null) {
+                    $taken[$engine] = true;
+                }
+
+                unset($field['engine'], $field['own']);
+
+                if ($engine !== null) {
+                    $field['engine'] = $engine;
+                }
+
+                if ($was !== null ? ($was['own'] ?? false) === true : ($before !== null && $engine === null && ($component !== null || isset($before['data']['source'])))) {
+                    $field['own'] = true;
+                }
+
+                $fields[$row] = $field;
+            }
+
+            $block['data']['fields'] = $fields;
+            unset($block['data']['component']);
+
+            if ($component !== null) {
+                $block['data']['component'] = $component;
+            }
+
+            $blocks[$index] = $block;
+        }
+
+        return $blocks;
+    }
+
+    /**
+     * Moves the choices of a built-in list into the engine block that holds them, in the same part: a card's Staff
+     * details choices are written to the Staff details block, through that block's own rules (the registry checks them).
+     * A non-empty `choices` sets the list, an explicit null clears it, and an empty list or none leaves it alone. Either way the
+     * card keeps no choices of its own for a built-in field.
+     *
+     * @param  mixed  $blocks  one part's blocks, already sealed
+     */
+    public static function sync(mixed $blocks): mixed
+    {
+        if (! is_array($blocks) || ! array_is_list($blocks)) {
+            return $blocks;
+        }
+
+        foreach ($blocks as $index => $block) {
+            $component = is_array($block) && ($block['type'] ?? null) === BlueprintBlock::TYPE ? ($block['data']['component'] ?? null) : null;
+            $definition = is_string($component) ? self::find($component) : null;
+
+            if ($definition === null || ! is_array($block['data']['fields'] ?? null)) {
+                continue;
+            }
+
+            $built = array_column($definition['fields'], null, 'key');
+
+            foreach ($block['data']['fields'] as $row => $field) {
+                $engine = is_array($field) ? ($field['engine'] ?? null) : null;
+
+                if (! is_string($engine) || ! isset($built[$engine])) {
+                    continue;
+                }
+
+                $given = array_key_exists('choices', $field) ? $field['choices'] : [];
+
+                if (isset($built[$engine]['sync']) && ($given === null || (is_array($given) && $given !== []))) {
+                    foreach ($blocks as $at => $other) {
+                        if (is_array($other) && ($other['type'] ?? null) === $definition['block'] && is_array($other['data'] ?? null)) {
+                            $blocks[$at]['data'][$built[$engine]['sync']] = $given ?? [];
+                        }
+                    }
+                }
+
+                $blocks[$index]['data']['fields'][$row]['choices'] = [];
+            }
+        }
+
+        return $blocks;
+    }
+
+    private static function placeableOrNull(mixed $component): ?string
+    {
+        return is_string($component) && in_array($component, self::placeableKeys(), true) ? $component : null;
+    }
+
+    /**
+     * @return array<string, Component>
+     */
+    private static function build(): array
+    {
+        $su = 'southern_uniforms';
+        $orderForm = ['order_form'];
+        $fixed = fn (array $choices): array => array_values($choices);
+
+        return [
+            'staff_details' => [
+                'label' => 'Staff details', 'icon' => 'users', 'part' => ContractPartName::PeopleAccounts, 'block' => 'staff_details', 'required' => false, 'placeable' => true,
+                'filled_by' => $su, 'shows_on' => $orderForm,
+                'fields' => [
+                    ['key' => 'department', 'label' => 'Department', 'type' => 'choice', 'sync' => 'departments', 'list' => true],
+                    ['key' => 'job_title', 'label' => 'Job title', 'type' => 'choice', 'sync' => 'job_titles', 'list' => true],
+                    ['key' => 'employment_type', 'label' => 'Employment type', 'type' => 'choice', 'sync' => 'employment_types', 'list' => true],
+                ],
+                'defaults' => ['departments' => [], 'job_titles' => [], 'employment_types' => []],
+            ],
+            'sites' => [
+                'label' => 'Sites', 'icon' => 'building', 'part' => ContractPartName::PeopleAccounts, 'block' => 'branches', 'required' => false, 'placeable' => true,
+                'filled_by' => $su, 'shows_on' => $orderForm,
+                'fields' => [
+                    ['key' => 'site_name', 'label' => 'Site name', 'type' => 'text', 'list' => true],
+                    ['key' => 'address', 'label' => 'Address', 'type' => 'text'],
+                ],
+                'defaults' => ['label' => 'Branch'],
+            ],
+            'allowance' => [
+                'label' => 'Allowance', 'icon' => 'star', 'part' => ContractPartName::Ordering, 'block' => 'allowance', 'required' => false, 'placeable' => true,
+                'filled_by' => $su, 'shows_on' => $orderForm,
+                'fields' => [
+                    ['key' => 'items_per_year', 'label' => 'Items per year', 'type' => 'number', 'varies_by' => array_keys(self::ALLOWANCE_DIMENSIONS)],
+                    ['key' => 'money_per_year', 'label' => 'Money per year', 'type' => 'number', 'unit' => BlueprintBlock::MONEY_UNIT, 'reserved' => true],
+                ],
+                'defaults' => ['period_months' => 12, 'reset_basis' => 'anniversary', 'fixed_reset_date' => null, 'cover_days' => 60],
+            ],
+            'who_pays' => [
+                'label' => 'Who pays', 'icon' => 'receipt', 'part' => ContractPartName::Payments, 'block' => 'who_pays', 'required' => true, 'placeable' => true,
+                'filled_by' => $su, 'shows_on' => $orderForm,
+                'fields' => [['key' => 'payer', 'label' => 'Who pays', 'type' => 'choice', 'choices' => $fixed(WhoPaysBlock::MODELS)]],
+                'defaults' => ['payer_model' => 'allowance', 'card_extras_allowed' => true],
+            ],
+            'approval' => [
+                'label' => 'Approval', 'icon' => 'shield', 'part' => ContractPartName::Ordering, 'block' => 'approval', 'required' => true, 'placeable' => true,
+                'filled_by' => $su, 'shows_on' => $orderForm,
+                'fields' => [['key' => 'approver', 'label' => 'Who approves', 'type' => 'choice', 'choices' => $fixed(ApprovalBlock::MODES)]],
+                'defaults' => ['mode' => 'su', 'over_allocation_approver' => null, 'expiry_days' => 14],
+            ],
+            'who_can_order' => [
+                'label' => 'Who can order', 'icon' => 'user', 'part' => ContractPartName::Ordering, 'block' => 'who_can_order', 'required' => true, 'placeable' => true,
+                'filled_by' => $su, 'shows_on' => $orderForm,
+                'fields' => [['key' => 'who_orders', 'label' => 'Who places orders', 'type' => 'choice', 'choices' => $fixed(WhoCanOrderBlock::OPTIONS)]],
+                'defaults' => ['who_orders' => 'both', 'order_edit_hours' => 24],
+            ],
+            'delivery' => [
+                'label' => 'Delivery', 'icon' => 'truck', 'part' => ContractPartName::Delivery, 'block' => 'delivery', 'required' => true, 'placeable' => true,
+                'filled_by' => $su, 'shows_on' => $orderForm,
+                'fields' => [
+                    ['key' => 'deliver_to', 'label' => 'Deliver to', 'type' => 'choice', 'choices' => $fixed(DeliveryDestination::options())],
+                    // The charged choices are not offered: the publisher refuses them until checkout can charge freight.
+                    ['key' => 'freight', 'label' => 'Freight', 'type' => 'choice', 'choices' => ['Free freight', 'Included in the item price']],
+                ],
+                'defaults' => ['destinations' => ['branch'], 'default_destination' => 'branch'],
+            ],
+            'returns' => [
+                'label' => 'Returns', 'icon' => 'cube', 'part' => ContractPartName::Returns, 'block' => 'returns', 'required' => true, 'placeable' => true,
+                'filled_by' => $su, 'shows_on' => $orderForm,
+                'fields' => [
+                    ['key' => 'return_days', 'label' => 'Days to return', 'type' => 'number'],
+                    ['key' => 'reasons', 'label' => 'Reasons', 'type' => 'choice', 'sync' => 'reasons', 'list' => true],
+                ],
+                'defaults' => ['return_days' => 30, 'reasons' => ['Wrong size', 'Faulty item']],
+            ],
+            'invoices' => [
+                'label' => 'Invoices', 'icon' => 'document', 'part' => ContractPartName::Invoices, 'block' => 'invoice_schedule', 'required' => true, 'placeable' => true,
+                'filled_by' => $su, 'shows_on' => $orderForm,
+                'fields' => [
+                    ['key' => 'how_often', 'label' => 'How often', 'type' => 'choice', 'choices' => $fixed(InvoiceScheduleBlock::CYCLES)],
+                    ['key' => 'send_to', 'label' => 'Send to', 'type' => 'text'],
+                ],
+                // No safe default: the block needs a real recipient, so the starter has to ask for one.
+                'defaults' => null,
+            ],
+            'embroidery' => [
+                'label' => 'Embroidery', 'icon' => 'tag', 'part' => ContractPartName::ProductsPrices, 'block' => 'decoration', 'required' => false, 'placeable' => false,
+                'filled_by' => $su, 'shows_on' => $orderForm, 'fields' => [], 'defaults' => null,
+            ],
+            'cost_centre' => [
+                'label' => 'Cost centre', 'icon' => 'tag', 'part' => ContractPartName::Ordering, 'block' => null, 'required' => false, 'placeable' => true,
+                'filled_by' => 'orderer', 'shows_on' => $orderForm, 'fields' => [], 'starter' => [['label' => 'Code', 'type' => 'choice']], 'defaults' => null,
+            ],
+        ];
+    }
+}

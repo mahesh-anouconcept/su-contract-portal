@@ -166,24 +166,25 @@ describe('copy on add', function () {
 });
 
 describe('save back', function () {
-    it('keeps names, types and Required, and strips pick-list choices and relations', function () {
-        $site = addBlueprintBlock('delivery', 'Site', [bpField('Name')], $this->librarian);
+    it('keeps names, types and Required, and strips pick-list choices and contract keys, and keeps answers by name', function () {
+        $site = addBlueprintBlock('delivery', 'Site', [bpList('Name', ['Melbourne North'])], $this->librarian);
         $block = addBlueprintBlock('invoices', 'Cost centre', [
             bpField('Code', 'text', ['required' => true]),
             bpField('Centre', 'choice', ['choices' => ['Melbourne North', 'Acme Pty Ltd site']]),
             bpField('Budget', 'number', ['unit' => 'cents']),
-            bpRelation('Works at', $site['key'], $site['data']['fields'][0]['key']),
+            bpFrom('Works at', $site['key'], $site['data']['fields'][0]['key']),
         ], $this->librarian);
 
         $version = asStaff($this->librarian, fn () => $this->library->saveBack(ContractPartName::Invoices, $block['key'], $this->librarian));
         $fields = collect($version->fresh()->fields)->keyBy('label');
 
-        expect($fields->keys()->all())->toBe(['Code', 'Centre', 'Budget'])
+        expect($fields->keys()->all())->toBe(['Code', 'Centre', 'Budget', 'Works at'])
+            ->and($fields['Works at']['from'])->toEqual(['component' => 'Site', 'field' => 'Name'])
             ->and($fields['Code']['required'])->toBeTrue()
             ->and($fields['Centre']['type'])->toBe('choice')
             ->and($fields['Centre']['choices'])->toBe([])
             ->and($fields['Budget']['unit'])->toBe('cents')
-            ->and(json_encode($version->fresh()->fields))->not->toContain('Melbourne')->not->toContain('Acme')->not->toContain($site['key'])->not->toContain('relation')
+            ->and(json_encode($version->fresh()->fields))->not->toContain('Melbourne')->not->toContain('Acme')->not->toContain($site['key'])->not->toContain($site['data']['fields'][0]['key'])->not->toContain('relation')
             ->and($version->block->name)->toBe('Cost centre');
     });
 
@@ -275,7 +276,7 @@ describe('library tables', function () {
     });
 
     it('uses explicit fillable lists', function () {
-        expect((new LibraryBlock)->getFillable())->toBe(['name', 'icon', 'retired_at'])
+        expect((new LibraryBlock)->getFillable())->toBe(['name', 'icon', 'component', 'retired_at'])
             ->and((new LibraryBlockVersion)->getFillable())->toBe(['library_block_id', 'number', 'fields', 'created_by']);
     });
 });

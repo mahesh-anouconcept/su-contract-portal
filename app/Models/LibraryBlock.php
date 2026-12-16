@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\AuditedWrites;
+use Database\Factories\LibraryBlockFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -19,18 +20,19 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property int $id
  * @property string $name
  * @property string $icon
+ * @property string|null $component
  * @property Carbon|null $retired_at
  */
 class LibraryBlock extends Model implements AuditableContract
 {
-    /** @use HasFactory<\Database\Factories\LibraryBlockFactory> */
+    use Auditable;
+
+    use AuditedWrites;
+    /** @use HasFactory<LibraryBlockFactory> */
     use HasFactory;
 
-    use Auditable;
-    use AuditedWrites;
-
     /** @var list<string> */
-    protected $fillable = ['name', 'icon', 'retired_at'];
+    protected $fillable = ['name', 'icon', 'component', 'retired_at'];
 
     /** @return array<string, string> */
     protected function casts(): array

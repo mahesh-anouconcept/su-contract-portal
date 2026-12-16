@@ -74,12 +74,13 @@ final class BlockRegistry
      *
      * @param  mixed  $given  list of `{type, key?, data}`
      * @param  list<array{type: string, key: string, data: array<string, mixed>}>  $existing  the part's blocks as stored now
+     * @param  list<string>  $issued  keys the server minted a moment ago for new blocks and fields in this save (never a key the browser named)
      * @return list<array{type: string, key: string, data: array<string, mixed>}>
      *
      * @throws ContractRulesRefused
      * @throws ValidationException
      */
-    public function normalise(ContractPartName $part, mixed $given, array $existing = []): array
+    public function normalise(ContractPartName $part, mixed $given, array $existing = [], array $issued = []): array
     {
         if (! is_array($given) || ! array_is_list($given)) {
             throw new ContractRulesRefused('The blocks in this part aren’t set up correctly.');
@@ -91,6 +92,7 @@ final class BlockRegistry
 
         $this->refuseRemovedRequired($part, $given, $existing);
         [$blockKeys, $rowKeys] = $this->knownKeys($existing);
+        $minted = array_fill_keys($issued, true);
         $used = [];
         $types = [];
         $fieldCount = 0;
@@ -113,7 +115,7 @@ final class BlockRegistry
 
             foreach ($definition->keyedLists() as $list) {
                 foreach ($data[$list] as $row => $item) {
-                    $data[$list][$row]['key'] = $this->claim($item['key'] ?? null, $rowKeys[$definition->type()] ?? [], $used);
+                    $data[$list][$row]['key'] = $this->claim($item['key'] ?? null, ($rowKeys[$definition->type()] ?? []) + $minted, $used);
                 }
             }
 
@@ -121,7 +123,7 @@ final class BlockRegistry
                 $fieldCount += count($data['fields']);
             }
 
-            $tidy[] = ['type' => $definition->type(), 'key' => $this->claim($block['key'] ?? null, $blockKeys[$definition->type()] ?? [], $used), 'data' => $data];
+            $tidy[] = ['type' => $definition->type(), 'key' => $this->claim($block['key'] ?? null, ($blockKeys[$definition->type()] ?? []) + $minted, $used), 'data' => $data];
         }
 
         if ($fieldCount > self::MAX_FIELDS_PER_PART) {

@@ -31,7 +31,6 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
-use Filament\Forms\Components\ToggleButtons;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Panel;
@@ -39,7 +38,6 @@ use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\Flex;
 use Filament\Schemas\Components\Group;
-use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -387,7 +385,7 @@ class ContractBlueprint extends Page
                 ->partiallyRenderAfterActionsCalled(false)
                 ->addActionLabel('+ Add another field')
                 ->extraAttributes(['class' => '[&_.fi-fo-builder-item-content]:hidden'])
-                ->addAction(fn (Action $action): Action => $action->modalHeading(fn (array $arguments): string => 'Add '.(['text' => 'a text', 'choice' => 'a pick list', 'number' => 'a number', 'money' => 'a money', 'date' => 'a date', 'yes_no' => 'a yes or no', 'relation' => 'a relation'][$arguments['block'] ?? ''] ?? 'a').' field'))
+                ->addAction(fn (Action $action): Action => $action->modalHeading(fn (array $arguments): string => 'Add '.(['text' => 'a text', 'choice' => 'a pick list', 'number' => 'a number', 'money' => 'a money', 'date' => 'a date', 'yes_no' => 'a yes or no'][$arguments['block'] ?? ''] ?? 'a').' field'))
                 ->editAction(fn (Action $action): Action => $action->modalHeading(fn (array $arguments, Builder $component): string => 'Edit '.(string) (($component->getRawState()[$arguments['item'] ?? '']['data']['label'] ?? null) ?: 'field')))
                 ->afterStateUpdated(fn () => $this->saveEditor())
                 ->deleteAction(fn (Action $action): Action => $action->requiresConfirmation()->modalHeading('Remove this field?')->modalDescription('Anything that links to it must be changed first.')),
@@ -423,25 +421,7 @@ class ContractBlueprint extends Page
             $field('yes_no', 'Yes or no', 'heroicon-m-check-circle', [...$common(), ...$fill()]),
         ];
 
-        // A relation needs another block with a field to link to. Never offered with nothing to pick (a field already linked keeps its type).
-        if ($this->relationTargets() !== [] || $this->hasRelationField()) {
-            $blocks[] = $field('relation', 'Relation', 'heroicon-m-link', [
-                Hidden::make('key'),
-                TextInput::make('label')->label('Name')->required()->maxLength(Block::MAX_TEXT),
-                ToggleButtons::make('kind')->label('How many')->options(['one' => '1 → 1', 'many' => '1 → ∞', 'many_to_many' => '∞ ↔ ∞'])->default('one')->inline()->required()
-                    ->hintIcon('heroicon-m-information-circle', tooltip: 'One to one: a value picks one value from the other block. One to many: it picks several. Many to many: the same in this version.'),
-                Select::make('block')->label('Links to block')->options(fn (): array => $this->relationTargets())->required()->live(),
-                Select::make('field')->label('Field')->options(fn (Get $get): array => $this->relationFields((string) $get('block')))->required(),
-                Toggle::make('required')->label('Required'),
-            ]);
-        }
-
         return $blocks;
-    }
-
-    private function hasRelationField(): bool
-    {
-        return collect((array) ($this->data['fields'] ?? []))->contains(fn (mixed $item): bool => ($item['type'] ?? null) === 'relation');
     }
 
     /**
@@ -454,46 +434,11 @@ class ContractBlueprint extends Page
         $detail = array_filter([
             ! empty($state['required']) ? 'Required' : null,
             ! empty($state['choices']) ? count((array) $state['choices']).' '.(count((array) $state['choices']) === 1 ? 'option' : 'options') : null,
-            ['one' => '1 → 1', 'many' => '1 → ∞', 'many_to_many' => '∞ ↔ ∞'][$state['kind'] ?? ''] ?? null,
         ]);
         $name = filled($state['label'] ?? null) ? (string) $state['label'] : 'Unnamed field';
 
         return new HtmlString('<span class="flex min-w-0 flex-wrap items-center gap-x-1.5 whitespace-normal text-[13px]"><span class="font-semibold">'.e($name).'</span><span class="text-[#6b6b80]">· '.e($type).'</span>'
             .($detail === [] ? '' : '<span class="text-[#6b6b80]">· '.e(implode(' · ', $detail)).'</span>').'</span>');
-    }
-
-    /**
-     * The other blueprint blocks of this contract a relation may link to.
-     *
-     * @return array<string, string>
-     */
-    private function relationTargets(): array
-    {
-        $targets = [];
-
-        foreach ($this->blocks() as $blocks) {
-            foreach ($blocks as $block) {
-                if ($block['type'] === BlueprintBlock::TYPE && $block['key'] !== $this->selKey && array_filter($block['data']['fields'], fn (array $field): bool => $field['type'] !== BlueprintBlock::RELATION) !== []) {
-                    $targets[$block['key']] = (string) $block['data']['name'];
-                }
-            }
-        }
-
-        return $targets;
-    }
-
-    /** @return array<string, string> */
-    private function relationFields(string $block): array
-    {
-        foreach ($this->blocks() as $blocks) {
-            foreach ($blocks as $found) {
-                if ($found['type'] === BlueprintBlock::TYPE && $found['key'] === $block && $found['key'] !== $this->selKey) {
-                    return array_column(array_filter($found['data']['fields'], fn (array $field): bool => $field['type'] !== BlueprintBlock::RELATION), 'label', 'key');
-                }
-            }
-        }
-
-        return [];
     }
 
     /**
@@ -509,9 +454,7 @@ class ContractBlueprint extends Page
         foreach ($data['fields'] as $field) {
             $type = $field['type'] === 'number' && ($field['unit'] ?? null) === BlueprintBlock::MONEY_UNIT ? 'money' : $field['type'];
             $values = ['key' => $field['key'], 'label' => $field['label'], 'required' => (bool) $field['required']];
-            $values += $type === 'relation'
-                ? ['kind' => $field['relation']['kind'], 'block' => $field['relation']['block'], 'field' => $field['relation']['field']]
-                : ['filled_by' => $field['filled_by'], 'shows_on' => $field['shows_on'], 'choices' => $field['choices']];
+            $values += ['filled_by' => $field['filled_by'], 'shows_on' => $field['shows_on'], 'choices' => $field['choices']];
             $items[(string) Str::uuid()] = ['type' => $type, 'data' => $values];
         }
 
@@ -528,6 +471,7 @@ class ContractBlueprint extends Page
     private static function dataOf(array $state, array $previous): array
     {
         $fields = [];
+        $stored = array_column((array) ($previous['fields'] ?? []), null, 'key');
 
         foreach ((array) ($state['fields'] ?? []) as $item) {
             $item = (array) $item;
@@ -535,20 +479,20 @@ class ContractBlueprint extends Page
             $type = (string) ($item['type'] ?? '');
             $field = ['key' => $values['key'] ?? null, 'label' => $values['label'] ?? '', 'required' => (bool) ($values['required'] ?? false)];
 
-            if ($type === 'relation') {
-                $field += ['type' => 'relation', 'relation' => ['block' => $values['block'] ?? '', 'field' => $values['field'] ?? '', 'kind' => $values['kind'] ?? '']];
-            } else {
-                $field += ['type' => $type === 'money' ? 'number' : $type, 'filled_by' => $values['filled_by'] ?? null, 'shows_on' => array_values((array) ($values['shows_on'] ?? [])), 'choices' => array_values((array) ($values['choices'] ?? []))];
+            $field += ['type' => $type === 'money' ? 'number' : $type, 'filled_by' => $values['filled_by'] ?? null, 'shows_on' => array_values((array) ($values['shows_on'] ?? [])), 'choices' => array_values((array) ($values['choices'] ?? []))];
 
-                if ($type === 'money') {
-                    $field['unit'] = BlueprintBlock::MONEY_UNIT;
-                }
+            if ($type === 'money') {
+                $field['unit'] = BlueprintBlock::MONEY_UNIT;
             }
+
+            // The old editor has no controls for a field's answers or built-in settings: a saved field keeps them.
+            $before = $stored[$field['key'] ?? ''] ?? [];
+            $field += array_intersect_key($before, ['from' => true, 'vary_by' => true, 'engine' => true, 'own' => true]);
 
             $fields[] = $field;
         }
 
-        return [...array_intersect_key($previous, ['source' => true]), 'name' => (string) ($state['name'] ?? ''), 'icon' => (string) ($state['icon'] ?? ''), 'fields' => $fields];
+        return [...array_intersect_key($previous, ['source' => true, 'component' => true]), 'name' => (string) ($state['name'] ?? ''), 'icon' => (string) ($state['icon'] ?? ''), 'fields' => $fields];
     }
 
     private const READY_ICONS = [
@@ -916,7 +860,17 @@ class ContractBlueprint extends Page
      */
     private function relationsOf(array $block): array
     {
-        return $block['type'] === BlueprintBlock::TYPE ? array_values(array_filter($block['data']['fields'], fn (array $field): bool => ($field['relation'] ?? null) !== null)) : [];
+        $answers = [];
+
+        foreach ($block['type'] === BlueprintBlock::TYPE ? $block['data']['fields'] : [] as $field) {
+            foreach (['from', 'vary_by'] as $answer) {
+                if (isset($field[$answer]['block'])) {
+                    $answers[] = ['relation' => $field[$answer]];
+                }
+            }
+        }
+
+        return $answers;
     }
 
     /** @return array<string, string> */

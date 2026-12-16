@@ -5,6 +5,7 @@ namespace App\ContractEngine;
 use App\Auth\ClientInvitations;
 use App\ContractEngine\Blocks\ApprovalBlock;
 use App\ContractEngine\Blocks\BlockRegistry;
+use App\ContractEngine\Components\AllowanceDrift;
 use App\Enums\AllowanceMode;
 use App\Enums\ContractPartName;
 use App\Enums\ContractStatus;
@@ -221,6 +222,7 @@ final class ContractPublisher
         }
 
         $this->recheckAcrossBlocks($parts);
+        $this->refuseDrift($parts);
 
         return $parts;
     }
@@ -252,13 +254,40 @@ final class ContractPublisher
      */
     private function recheckAcrossBlocks(array $parts): void
     {
-        BlueprintRelations::check($parts);
+        BlueprintConnections::check($parts);
         $data = $this->dataByType($parts);
         $this->refuseChargesTheShopCannotMakeYet($data);
 
         if (($data['who_pays']['payer_model'] ?? null) === 'person' && ($data['approval']['mode'] ?? null) === 'over_allocation_only') {
             throw new ContractRulesRefused('When the person pays for everything, “only orders past the allowance” has no meaning. In Approval, choose one of: '.collect(ApprovalBlock::MODES)->except('over_allocation_only')->implode('; ').'.');
         }
+    }
+
+    /**
+     * The Allowance card and the real allowance rules must agree (AllowanceDrift). Runs at publish, not on rollback: the rules are live data,
+     * not part of a snapshot.
+     *
+     * @param  array<string, Blocks>  $parts
+     *
+     * @throws ContractRulesRefused
+     */
+    private function refuseDrift(array $parts): void
+    {
+        $problems = AllowanceDrift::problems($parts);
+
+        if ($problems !== []) {
+            throw new ContractRulesRefused($problems[0]);
+        }
+    }
+
+    /**
+     * What the Allowance card says that the real allowance rules do not match, in plain words. The "Before it can go live" panel shows it.
+     *
+     * @return list<string>
+     */
+    public function drift(): array
+    {
+        return AllowanceDrift::problems(ContractPart::query()->get()->mapWithKeys(fn (ContractPart $part): array => [$part->part->value => $part->blocks])->all());
     }
 
     /**

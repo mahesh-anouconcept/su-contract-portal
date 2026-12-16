@@ -4,6 +4,7 @@ namespace App\ContractEngine;
 
 use App\ContractEngine\Blocks\BlockRegistry;
 use App\ContractEngine\Blocks\BlueprintBlock;
+use App\ContractEngine\Components\ComponentCatalogue;
 use App\Enums\ContractPartName;
 use App\Enums\ContractStatus;
 use App\Models\Contract;
@@ -22,14 +23,16 @@ use Lunar\Admin\Models\Staff;
  * - refused when the part changed since the screen loaded it (a stale token), so two people
  *   editing one tab never overwrite each other silently.
  * - leaves blueprint blocks alone unless the caller passes `blueprint: true` (only the Blueprint screen does), and checks
- *   the relations between blueprint blocks across the whole contract, under the same lock.
+ *   the answers between blueprint cards (BlueprintConnections) across the whole contract, under the same lock;
+ * - never takes a card's `component` or a field's `engine` from the caller (ComponentCatalogue::seal).
+ * saveMany() is the one save for several parts at once (all or nothing).
  * The cached settings are cleared by ContractPart's own saved hook, after commit.
  */
 final class ContractParts
 {
     public const UPDATE_PERMISSION = 'Update:Contract';
 
-    public function __construct(private readonly ContractContext $context) {}
+    public function __construct(private readonly ContractContext $context, private readonly CanvasLayout $layout) {}
 
     /**
      * Every saved part of the current contract, keyed by part name.
@@ -71,32 +74,27 @@ final class ContractParts
      */
     public function save(ContractPartName $name, mixed $blocks, Staff $by, string $loaded, bool $blueprint = false): ContractPart
     {
+        CanvasRefs::refuse($blocks);
+
         return DB::transaction(function () use ($name, $blocks, $by, $loaded, $blueprint): ContractPart {
-            StaffActor::require($by, self::UPDATE_PERMISSION);
-            $contract = Contract::query()->whereKey($this->context->id())->lockForWrite()->firstOrFail();
-
-            // An ended contract's draft can still be edited: staff extend it by publishing a version with a later end date (G2).
-            if ($contract->status === ContractStatus::Archived) {
-                throw new ContractRulesRefused('This contract is archived, so it can’t be changed.');
-            }
-
+            $contract = $this->lockContract($by);
             $part = ContractPart::query()->where('part', $name->value)->lockForWrite()->first();
 
             if (! hash_equals(self::tokenOf($part), $loaded)) {
                 throw new ContractRulesRefused('Someone else changed this tab. Reload to see their changes.');
             }
 
-            if (! $blueprint) {
-                $blocks = $this->keepStoredBlueprint($blocks, $part->blocks ?? []);
-            }
+            $blocks = $blueprint
+                ? ComponentCatalogue::sync(ComponentCatalogue::seal($blocks, $part->blocks ?? []))
+                : $this->keepStoredBlueprint($blocks, $part->blocks ?? []);
 
-            // Relations first: removing a linked field is reported as that, not as an incomplete part. The tidy copy is only for the check.
+            // Answers first: removing a field that another uses is reported as that, not as an incomplete part. The tidy copy is only for the check.
             $stored = array_map(fn (ContractPart $saved): array => $saved->blocks, $this->all());
-            BlueprintRelations::check([...$stored, $name->value => app(BlockRegistry::class)->normalise($name, $blocks, $part->blocks ?? [])], $stored);
+            BlueprintConnections::check([...$stored, $name->value => app(BlockRegistry::class)->normalise($name, $blocks, $part->blocks ?? [])], $stored);
 
             $part ??= new ContractPart;
             $part->forceFill(['part' => $name, 'blocks' => $blocks])->save();
-            BlueprintRelations::check(array_map(fn (ContractPart $saved): array => $saved->blocks, $this->all()));
+            BlueprintConnections::check(array_map(fn (ContractPart $saved): array => $saved->blocks, $this->all()));
 
             if ($name === ContractPartName::BasicInfo) {
                 $this->syncContract($contract, $part->blocks);
@@ -104,6 +102,118 @@ final class ContractParts
 
             return $part;
         });
+    }
+
+    /**
+     * Saves several parts and the card positions together, all or nothing. A change to one part still goes through save().
+     * Guided, storing derived cards, Like another contract and an Undo that spans parts use this:
+     * - one transaction: the permission is re-read, the contract row is locked once, and each changed part is locked in reading order;
+     * - every token is checked first, and one stale token refuses the whole save;
+     * - new cards and fields carry `ref: "tmp:<n>"` and no key (CanvasRefs); under the lock they get their keys, and `from`, `vary_by`
+     *   and the layout are rewritten to match, before anything is written;
+     * - each part goes through the same seal, sync and registry checks as save(), the answers between cards are checked once on the final
+     *   state of every part, and the layout entries are written last.
+     * Audit rows are written inside the same transaction, so a refusal leaves none.
+     *
+     * @param  array<string, array{0: mixed, 1: string}>  $changes  part name => [blocks, token() the screen loaded for that part]
+     * @param  array<mixed>  $layout  card key (or tmp ref) => {x, y}: the cards that moved or are new
+     * @return array<string, ContractPart> the parts as saved
+     *
+     * @throws ContractRulesRefused
+     * @throws ValidationException
+     */
+    public function saveMany(array $changes, array $layout, Staff $by): array
+    {
+        return DB::transaction(function () use ($changes, $layout, $by): array {
+            $contract = $this->lockContract($by);
+            $names = [];
+
+            foreach (ContractPartName::cases() as $name) {
+                if (array_key_exists($name->value, $changes)) {
+                    $names[] = $name;
+                }
+            }
+
+            if (count($names) !== count($changes)) {
+                throw new ContractRulesRefused('This contract has a part the portal doesn’t know.');
+            }
+
+            $stored = [];
+
+            foreach ($names as $name) {
+                $stored[$name->value] = ContractPart::query()->where('part', $name->value)->lockForWrite()->first();
+                $given = $changes[$name->value];
+
+                if (! is_array($given) || ! isset($given[1]) || ! is_string($given[1])) {
+                    throw new ContractRulesRefused('A change to a part needs its blocks and the token the screen loaded.');
+                }
+
+                if (! hash_equals(self::tokenOf($stored[$name->value]), $given[1])) {
+                    throw new ContractRulesRefused('Someone else changed this. Reload to see their change.');
+                }
+            }
+
+            $before = array_map(fn (ContractPart $saved): array => $saved->blocks, $this->all());
+            $map = [];
+            $issued = [];
+            $blocks = [];
+
+            foreach ($names as $name) {
+                $issued[$name->value] = [];
+                $blocks[$name->value] = CanvasRefs::mint($changes[$name->value][0], $map, $issued[$name->value]);
+            }
+
+            $tidy = $before;
+
+            foreach ($names as $name) {
+                $blocks[$name->value] = ComponentCatalogue::sync(ComponentCatalogue::seal(CanvasRefs::rewrite($blocks[$name->value], $map), $stored[$name->value]->blocks ?? []));
+                $tidy[$name->value] = app(BlockRegistry::class)->normalise($name, $blocks[$name->value], $stored[$name->value]->blocks ?? [], $issued[$name->value]);
+            }
+
+            BlueprintConnections::check($tidy, $before);
+            $saved = [];
+
+            foreach ($names as $name) {
+                $part = $stored[$name->value] ?? new ContractPart;
+                $part->issuedKeys = $issued[$name->value];
+                $part->forceFill(['part' => $name, 'blocks' => $blocks[$name->value]])->save();
+                $saved[$name->value] = $part;
+
+                if ($name === ContractPartName::BasicInfo) {
+                    $this->syncContract($contract, $part->blocks);
+                }
+            }
+
+            BlueprintConnections::check(array_map(fn (ContractPart $part): array => $part->blocks, $this->all()));
+
+            $entries = [];
+
+            foreach ($layout as $key => $position) {
+                $entries[(string) CanvasRefs::resolve((string) $key, $map)] = $position;
+            }
+
+            $this->layout->merge($entries, CanvasLayout::cardKeys());
+
+            return $saved;
+        });
+    }
+
+    /**
+     * The permission re-read, then the contract row locked. Every write of a part starts here.
+     *
+     * @throws ContractRulesRefused
+     */
+    private function lockContract(Staff $by): Contract
+    {
+        StaffActor::require($by, self::UPDATE_PERMISSION);
+        $contract = Contract::query()->whereKey($this->context->id())->lockForWrite()->firstOrFail();
+
+        // An ended contract's draft can still be edited: staff extend it by publishing a version with a later end date (G2).
+        if ($contract->status === ContractStatus::Archived) {
+            throw new ContractRulesRefused('This contract is archived, so it can’t be changed.');
+        }
+
+        return $contract;
     }
 
     /**

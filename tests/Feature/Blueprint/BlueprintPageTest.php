@@ -140,17 +140,16 @@ describe('changing the blueprint', function () {
             ->and($fields['PO number']['key'])->not->toBeNull();
     });
 
-    it('links one block to another block’s field, and refuses to remove a target that is linked', function () {
+    it('keeps a field’s answer when the old editor saves the card again, and refuses to remove a target that is used', function () {
         signedIn($this->editor);
-        $page = newBlock(blueprintPage($this->a), 'payments');
-        $target = addBlueprintBlock('delivery', 'Site', [bpField('Site code')], $this->editor);
-        $page->call('reload');
-        $from = storedBlocks('payments')[0]['key'];
-        $page->call('select', 'payments', $from)
-            ->set('data.fields', [(string) Str::uuid() => ['type' => 'relation', 'data' => ['key' => null, 'label' => 'Site', 'required' => false, 'kind' => 'many', 'block' => $target['key'], 'field' => $target['data']['fields'][0]['key']]]])
+        $target = addBlueprintBlock('delivery', 'Site', [bpList('Site code')], $this->editor);
+        $from = addBlueprintBlock('payments', 'Billing', [bpVary('Budget', $target['key'], $target['data']['fields'][0]['key'])], $this->editor);
+        $page = blueprintPage($this->a)->call('select', 'payments', $from['key'])
+            ->set('data.name', 'Billing details')
             ->call('saveEditor')->assertSet('notice', '');
 
-        expect(storedBlocks('payments')[0]['data']['fields'][0]['relation'])->toEqual(['block' => $target['key'], 'field' => $target['data']['fields'][0]['key'], 'kind' => 'many']);
+        expect(storedBlocks('payments')[0]['data']['name'])->toBe('Billing details')
+            ->and(storedBlocks('payments')[0]['data']['fields'][0]['vary_by'])->toEqual(['block' => $target['key'], 'field' => $target['data']['fields'][0]['key']]);
 
         $page->call('select', 'delivery', $target['key'])->call('removeBlock');
         expect($page->get('notice'))->toContain('Not saved')->and(storedBlocks('delivery'))->toHaveCount(1);
@@ -288,9 +287,9 @@ describe('what the page shows', function () {
         expect($open)->not->toContain('<img src=x onerror=alert(2)>')->and($open)->not->toContain('<script>alert(1)</script>');
     });
 
-    it('shows each block’s links as chips, and what the contract still needs', function () {
-        $target = addBlueprintBlock('delivery', 'Site', [bpField('Site code')], $this->editor);
-        saveBlueprintPart('payments', [bpBlock('Billing', [bpRelation('Site', $target['key'], $target['data']['fields'][0]['key'])])], $this->editor);
+    it('shows each block’s answers as chips, and what the contract still needs', function () {
+        $target = addBlueprintBlock('delivery', 'Site', [bpList('Site code')], $this->editor);
+        saveBlueprintPart('payments', [bpBlock('Billing', [bpFrom('Site', $target['key'], $target['data']['fields'][0]['key'])])], $this->editor);
         signedIn($this->editor);
 
         blueprintPage($this->a)->assertSee('uses Site › Site code')->assertSee('Add the “Who pays” block.');
@@ -307,16 +306,14 @@ describe('what the page shows', function () {
         $page->assertSeeHtml('aria-label="Open the Who pays block in Payments"');
     });
 
-    it('offers the Relation type only when another block has a field to link to', function () {
+    it('does not offer the old Relation type any more', function () {
         signedIn($this->editor);
         $types = fn (Testable $page): array => array_map(fn ($block) => $block->getName(), collect($page->instance()->getSchema('form')->getComponents())->first(fn ($component) => $component instanceof Builder)->getBlocks());
 
+        addBlueprintBlock('delivery', 'Site', [bpList('Site code')], $this->editor);
         $page = newBlock(blueprintPage($this->a), 'payments');
-        expect($types($page))->not->toContain('relation')->and($types($page))->toContain('text');
 
-        addBlueprintBlock('delivery', 'Site', [bpField('Site code')], $this->editor);
-        $page = blueprintPage($this->a)->call('select', 'payments', storedBlocks('payments')[0]['key']);
-        expect($types($page))->toContain('relation');
+        expect($types($page))->not->toContain('relation')->and($types($page))->toContain('text');
     });
 
     it('shows each field as one row: name, type and detail', function () {
@@ -327,23 +324,23 @@ describe('what the page shows', function () {
     });
 
     it('says why a field that another block links to cannot be removed, and keeps the field', function () {
-        $target = addBlueprintBlock('delivery', 'Site', [bpField('Site code')], $this->editor);
-        saveBlueprintPart('payments', [bpBlock('Billing', [bpRelation('Site', $target['key'], $target['data']['fields'][0]['key'])])], $this->editor);
+        $target = addBlueprintBlock('delivery', 'Site', [bpList('Site code')], $this->editor);
+        saveBlueprintPart('payments', [bpBlock('Billing', [bpFrom('Site', $target['key'], $target['data']['fields'][0]['key'])])], $this->editor);
         signedIn($this->editor);
 
         $page = blueprintPage($this->a)->call('select', 'delivery', $target['key'])
             ->set('data.fields', [(string) Str::uuid() => ['type' => 'text', 'data' => ['key' => null, 'label' => 'Other', 'required' => false, 'filled_by' => 'orderer', 'shows_on' => ['order_form']]]]);
 
         // Changing the field list saves it (the Builder's own update), and the refusal says why.
-        expect($page->get('notice'))->toContain('“Site code” is used by “Billing”')
+        expect($page->get('notice'))->toContain('“Site code” is used by “Billing › Site”')
             ->and(storedBlocks('delivery')[0]['data']['fields'])->toHaveCount(1)
             ->and(collect((array) $page->get('data.fields'))->pluck('data.label')->values()->all())->toBe(['Site code']);
         $page->assertSee('Billing');
     });
 
     it('shows the refusal when a linked field is deleted with the field row’s Delete action', function () {
-        $target = addBlueprintBlock('delivery', 'Site', [bpField('Site code')], $this->editor);
-        saveBlueprintPart('payments', [bpBlock('Billing', [bpRelation('Site', $target['key'], $target['data']['fields'][0]['key'])])], $this->editor);
+        $target = addBlueprintBlock('delivery', 'Site', [bpList('Site code')], $this->editor);
+        saveBlueprintPart('payments', [bpBlock('Billing', [bpFrom('Site', $target['key'], $target['data']['fields'][0]['key'])])], $this->editor);
         signedIn($this->editor);
         $page = blueprintPage($this->a)->call('select', 'delivery', $target['key']);
         $item = array_key_first((array) $page->get('data.fields'));
@@ -352,27 +349,27 @@ describe('what the page shows', function () {
             ->assertNotified('Not saved')
             ->assertSee('Billing');
 
-        expect($page->get('notice'))->toContain('“Site code” is used by “Billing”')->and(storedBlocks('delivery')[0]['data']['fields'])->toHaveCount(1);
+        expect($page->get('notice'))->toContain('“Site code” is used by “Billing › Site”')->and(storedBlocks('delivery')[0]['data']['fields'])->toHaveCount(1);
 
         // The blur that follows the dialog saves nothing and does not wipe the message; the editor shows it too.
         $page->call('saveEditor');
-        expect($page->get('notice'))->toContain('“Site code” is used by “Billing”');
+        expect($page->get('notice'))->toContain('“Site code” is used by “Billing › Site”');
         $page->assertSeeHtml('data-test="editor-notice"');
     });
 
     it('on a live contract, says which block uses a deleted linked field, with the block’s own names', function (bool $twoFields) {
         publishContractVersion();
         expect($this->a->fresh()->status)->toBe(ContractStatus::Live);
-        $target = addBlueprintBlock('invoices', 'Cost centres', [bpField('Cost centre'), ...($twoFields ? [bpField('Region')] : [])], $this->editor);
+        $target = addBlueprintBlock('invoices', 'Cost centres', [bpList('Cost centre'), ...($twoFields ? [bpField('Region')] : [])], $this->editor);
         $before = storedBlocks('payments');
-        saveBlueprintPart('payments', [...$before, bpBlock('New block', [bpRelation('Centre', $target['key'], $target['data']['fields'][0]['key'])])], $this->editor);
+        saveBlueprintPart('payments', [...$before, bpBlock('New block', [bpFrom('Centre', $target['key'], $target['data']['fields'][0]['key'])])], $this->editor);
         signedIn($this->editor);
         $page = blueprintPage($this->a)->call('select', 'invoices', $target['key']);
         $item = array_key_first((array) $page->get('data.fields'));
 
         $page->callAction(TestAction::make('delete')->schemaComponent('fields')->arguments(['item' => $item]))->assertNotified('Not saved');
 
-        expect($page->get('notice'))->toBe('Not saved: “Cost centre” is used by “New block”. Remove that link first.')
+        expect($page->get('notice'))->toBe('Not saved: “Cost centre” is used by “New block › Centre”. Change that answer first.')
             ->and($page->get('notice'))->not->toContain('Blueprint block')
             ->and(storedBlocks('invoices'))->toHaveCount(count(storedBlocks('invoices')))
             ->and(collect(storedBlocks('invoices'))->firstWhere('key', $target['key'])['data']['fields'])->toHaveCount($twoFields ? 2 : 1);
