@@ -458,3 +458,11 @@ Guided, storing derived cards, Like another contract, and an Undo that spans par
      - There is no drift check while no card is stored.
      - An empty Staff details list does not refuse existing rule values (3.2a, 3.3, 4.1).
   3. **Every use of the old builder is listed with its replacement,** after a full grep. This adds ContractSetup, ContractVersionHistory, PublishesContract (now guarded), ManagesContractAccounts and ContractHub's old-address redirect. The End action's `authorize` moves unchanged to `ContractBlueprint::canEditBasics()`, with a test in both directions (section 9).
+
+### 14.x Owner decision 16/12/2026: blueprint edits need a permission and MFA
+
+- **Permission:** every write that touches a contract's blueprint needs a new permission, `Edit:ContractBlueprint`, which only a super admin grants. It covers card, field, connection and layout saves, `save()` and `saveMany()` with blueprint entries, Guided and Custom start, "+ New component", and remove. It comes in addition to `Update:Contract`. "Save to components" and Components-tab edits also need `Manage:BlockLibrary`. Reading the canvas needs only `View:Contract`.
+- **MFA:** once per editing session. "Edit blueprint" asks for a fresh code through the existing `StepUp`, under a new action `blueprint.edit` bound to the contract. That grant is reusable for 15 minutes for that contract only, unlike the single-use grants. It is bound to the session, guard, principal and contract. It is never extended silently: when it expires, the canvas locks and asks again. The server checks the grant on every write, so an expired or missing grant is refused with a plain message. Grant and refusal are audited, as today.
+- **Tests:** both directions for the permission. A write without a grant is refused. A grant for contract A refuses on contract B. An expired grant is refused. Another session's grant is refused.
+- **Slice:** the backend check lands as a BP2a follow-up, before BP2b. The unlock button and the lock state land in BP2b.
+- **Also recorded:** commit 181732c ("TASKS: LR…") also holds the BP2a review fixes. My `git commit -a` swept them in by mistake.
