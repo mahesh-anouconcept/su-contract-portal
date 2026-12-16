@@ -95,45 +95,45 @@ describe('who can open the page', function () {
     it('opens for staff who can see contracts, and shows the canvas', function () {
         signedIn($this->viewer);
 
-        $this->get("/admin/contracts/{$this->a->slug}/blueprint")->assertOk()
+        $this->get("/admin/contract-builder/{$this->a->slug}")->assertOk()
             ->assertSee('Blueprint')->assertSee('This contract')->assertSee('+ New component')->assertSee('Drop a field here')->assertSee('Undo');
     });
 
     it('refuses staff without "See contracts", with 403', function () {
         signedIn(staffWith(['ViewAny:Staff', 'Update:Contract', 'Manage:BlockLibrary']));
-        $this->get("/admin/contracts/{$this->a->slug}/blueprint")->assertForbidden();
+        $this->get("/admin/contract-builder/{$this->a->slug}")->assertForbidden();
 
         $this->flushSession();
         signedIn(staffMember());
-        $this->get("/admin/contracts/{$this->a->slug}/blueprint")->assertForbidden();
+        $this->get("/admin/contract-builder/{$this->a->slug}")->assertForbidden();
     });
 
     it('answers 404 for a contract the staff member cannot see, and for one that does not exist', function () {
         signedIn(limitedStaff(['ViewAny:Contract', 'Update:Contract'], [$this->a]));
 
-        $this->get("/admin/contracts/{$this->a->slug}/blueprint")->assertOk();
-        $this->get("/admin/contracts/{$this->b->slug}/blueprint")->assertNotFound();
-        $this->get('/admin/contracts/no-such-contract/blueprint')->assertNotFound();
+        $this->get("/admin/contract-builder/{$this->a->slug}")->assertOk();
+        $this->get("/admin/contract-builder/{$this->b->slug}")->assertNotFound();
+        $this->get('/admin/contract-builder/no-such-contract')->assertNotFound();
     });
 
     it('sends guests to sign in and staff without MFA to set it up', function () {
-        $this->get("/admin/contracts/{$this->a->slug}/blueprint")->assertRedirect('/admin');
+        $this->get("/admin/contract-builder/{$this->a->slug}")->assertRedirect('/admin');
 
         signedIn(staffMember(mfa: false, roles: ['super_admin']));
-        $this->get("/admin/contracts/{$this->a->slug}/blueprint")->assertRedirect('/admin/multi-factor-authentication/set-up');
+        $this->get("/admin/contract-builder/{$this->a->slug}")->assertRedirect('/admin/multi-factor-authentication/set-up');
     });
 
     it('keeps client people out: the page is on the staff panel only', function () {
         $world = clientWorld();
         actAs($world['owner']);
 
-        $this->get("/admin/contracts/{$world['contract']->slug}/blueprint")->assertRedirect('/admin');
+        $this->get("/admin/contract-builder/{$world['contract']->slug}")->assertRedirect('/admin');
     });
 
-    it('is a tab of the contract hub, for the same people', function () {
+    it('is not a tab of the contract hub: it lives in the Contract builder area', function () {
         signedIn($this->viewer);
 
-        expect(Livewire::test(ContractHub::class, ['contract' => $this->a->slug])->instance()->tabs())->toHaveKey('blueprint');
+        expect(Livewire::test(ContractHub::class, ['contract' => $this->a->slug])->instance()->tabs())->not->toHaveKey('blueprint');
     });
 });
 
@@ -625,7 +625,7 @@ describe('two clients', function () {
     it('answers 404 for another contract’s slug when the staff member may only see one', function () {
         signedIn(limitedStaff(['ViewAny:Contract', 'Update:Contract'], [$this->a]));
 
-        $this->get("/admin/contracts/{$this->b->slug}/blueprint")->assertNotFound();
+        $this->get("/admin/contract-builder/{$this->b->slug}")->assertNotFound();
     });
 });
 
@@ -637,13 +637,13 @@ describe('what the page shows', function () {
         $card = boardCard(canvasCall($page, 'addCard', $payload)['board'], $payload);
         canvasCall($page, 'saveField', $card['id'], null, ['type' => 'text', 'label' => '<img src=x onerror=alert(2)>']);
 
-        $this->get("/admin/contracts/{$this->a->slug}/blueprint")->assertOk()
+        $this->get("/admin/contract-builder/{$this->a->slug}")->assertOk()
             ->assertDontSee($payload, false)->assertDontSee('<img src=x onerror=alert(2)>', false);
     });
 
     it('shows help only behind information icons, and none of the old developer words', function () {
         signedIn($this->viewer);
-        $html = $this->get("/admin/contracts/{$this->a->slug}/blueprint")->assertOk()->getContent();
+        $html = $this->get("/admin/contract-builder/{$this->a->slug}")->assertOk()->getContent();
         $visible = strip_tags(preg_replace('/<script.*?<\/script>|<style.*?<\/style>/s', '', $html));
 
         expect($html)->toContain('class="tip"')->and($visible)->not->toContain('relation')->not->toContain('1→∞')->not->toContain('Block library')->not->toContain('engine');
@@ -652,12 +652,12 @@ describe('what the page shows', function () {
     it('keeps the Components tab as a disabled place holder until it is built', function () {
         signedIn($this->viewer);
 
-        $this->get("/admin/contracts/{$this->a->slug}/blueprint")->assertSee('aria-disabled="true"', false)->assertSee('Coming later');
+        $this->get("/admin/contract-builder/{$this->a->slug}")->assertSee('aria-disabled="true"', false)->assertSee('Coming later');
     });
 
     it('lets the keyboard add, move and open: every card, field and palette item is a button that takes a key', function () {
         signedIn($this->editor);
-        $html = $this->get("/admin/contracts/{$this->a->slug}/blueprint")->getContent();
+        $html = $this->get("/admin/contract-builder/{$this->a->slug}")->getContent();
 
         expect($html)->toContain('@keydown.enter.prevent="addComponent(p.key)"')->toContain('@keydown="cardKey($event, c)"')
             ->toContain('@keydown.enter.prevent="openField(c, f)"')->toContain('@click="addFieldTo(c, null)"')->toContain('prefers-reduced-motion');

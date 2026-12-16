@@ -1,6 +1,6 @@
 # BP2b: The Blueprint canvas ("This contract")
 
-The page is at `/admin/contracts/{slug}/blueprint`. It replaces the BP1b page, which had nine fixed parts. It follows the owner-approved mock (`blueprint-mock/contract-canvas.html`). The plan is `docs/plans/task-bp2-contract-canvas.md`. The backend it calls is in `task-bp2a-canvas-backend.md`.
+The canvas is at `/admin/contract-builder/{slug}`, in its own menu item, "Contract builder" (owner decision 16/12/2026). The list of contracts to build is at `/admin/contract-builder`, with a "Build" link on each row and a disabled "+ New contract" (Coming later, BP2d). The back arrow returns to that list. It needs "See contracts" and access to the contract; it is not a tab of the contract hub. It replaces the BP1b page, which had nine fixed parts. It follows the owner-approved mock (`blueprint-mock/contract-canvas.html`). The plan is `docs/plans/task-bp2-contract-canvas.md`. The backend it calls is in `task-bp2a-canvas-backend.md`.
 
 The browser sends ids and plain answers only. Each change is worked out on the server (`CanvasEdits`) and saved through `ContractParts::saveMany()`, which re-reads the permission, checks the stale tokens and the rules, and saves all or nothing. Everything on screen is set as text, never as HTML. Help sits behind ⓘ icons.
 
@@ -27,14 +27,14 @@ The browser sends ids and plain answers only. Each change is worked out on the s
 
 ## The old contract builder
 
-Every link now goes to the Blueprint. The old builder page itself is still open at `/admin/contracts/{slug}/rules`, and is deleted in BP3 with its own tests.
+Every link now goes to the Blueprint. The old builder address `/admin/contracts/{slug}/rules` answers 404 from BP2b. The page class stays only for its Livewire tests, and BP3 deletes it.
 
 | Where | Now |
 | --- | --- |
 | Old numeric contract address | Redirects (301) to the Blueprint |
-| Hub: Edit rules, and the overview's rules link | The Blueprint |
+| Hub: Blueprint tab, Edit rules and the overview's rules link | Removed (running a contract and building it are separate) |
 | Hub: End on a later date | Needs End and `ContractBlueprint::canEditBasics()` (the check the builder made). It opens the Blueprint with `?basics=dates`. |
 | Guided set-up: Open the blueprint | The Blueprint, or no link without access |
 | Fix links in set-up and publish | The Blueprint at `?focus=<part>`. Without access there is only the reason, with no link. |
-| Version history: header action | The Blueprint |
+| Version history: header action | Removed |
 | People: Change limits | The Blueprint at `?focus=people_accounts` |

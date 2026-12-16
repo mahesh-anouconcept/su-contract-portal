@@ -151,9 +151,6 @@
                 <div class="flex items-center gap-2">
                     <x-filament::icon icon="heroicon-m-bolt" class="size-4 text-[#475467]" />
                     <h2 class="flex-1 text-[15px] font-semibold leading-[22px] tracking-[-0.1px] text-[#0e1726] dark:text-white">How this contract works</h2>
-                    @if ($rulesUrl)
-                        <a href="{{ $rulesUrl }}" class="text-[13px] font-medium leading-[18px] text-[#2451c2] hover:underline">Edit</a>
-                    @endif
                 </div>
                 <ul class="flex flex-col gap-2 pl-1">
                     @foreach ($rules as $rule)

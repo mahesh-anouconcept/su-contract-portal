@@ -126,6 +126,7 @@ class ContractBuilder extends Page
     public function mount(string $contract): void
     {
         // The contract area has one editor, the Blueprint. This address answers 404 (BP2b); BP3 deletes the page.
+        abort_unless(static::canAccess(), 403);
         abort_if(request()->routeIs('*contract-builder'), 404);
 
         $found = StaffContracts::findBySlug($contract);

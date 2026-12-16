@@ -546,10 +546,10 @@ describe('every block', function () {
     });
 });
 
-it('links the contract versions page to the builder, which no longer has its own publish form', function () {
+it('keeps the contract versions page free of builder links, and of a publish form', function () {
     signedIn(builderStaff());
 
     Livewire::withQueryParams(['contract' => $this->a->slug])->test(ContractVersionHistory::class)
-        ->assertActionVisible('openBuilder')
+        ->assertActionDoesNotExist('openBuilder')
         ->assertActionDoesNotExist('publish');
 });

@@ -84,7 +84,7 @@ class ContractBlueprint extends Page
 
     public static function getRoutePath(Panel $panel): string
     {
-        return '/contracts/{contract}/blueprint';
+        return '/contract-builder/{contract}';
     }
 
     public static function getRelativeRouteName(Panel $panel): string
@@ -155,7 +155,7 @@ class ContractBlueprint extends Page
             View::make('filament.staff.blueprint.canvas')->viewData(fn (): array => [
                 'board' => $this->board(),
                 'contractName' => $this->contract()->name,
-                'exitUrl' => ContractHub::canAccess() ? ContractHub::getUrl(['contract' => $this->contract()->slug, 'tab' => 'blueprint']) : ContractList::getUrl(),
+                'exitUrl' => ContractBuilderList::getUrl(),
                 'focus' => ContractPartName::tryFrom((string) request()->query('focus'))?->value,
                 'canBasics' => self::canEditBasics() && self::permits(ContractParts::UPDATE_PERMISSION),
                 'basics' => self::permits(ContractParts::UPDATE_PERMISSION) && request()->query('basics') !== null,

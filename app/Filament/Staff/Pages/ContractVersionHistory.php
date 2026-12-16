@@ -63,12 +63,6 @@ class ContractVersionHistory extends Page implements HasTable
     {
         return [
             $this->chooseContractAction(),
-            Action::make('openBuilder')
-                ->label('Open the blueprint')
-                ->icon('heroicon-m-wrench-screwdriver')
-                ->color('gray')
-                ->visible(fn (): bool => $this->contractId !== null && ContractBlueprint::canAccess())
-                ->url(fn (): string => ContractBlueprint::urlFor($this->contractSlug())),
         ];
     }
 

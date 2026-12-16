@@ -19,7 +19,7 @@ beforeEach(function () {
     Filament::setCurrentPanel(Filament::getPanel('lunar'));
     $this->a = Contract::factory()->create(['name' => 'Alpha', 'status' => ContractStatus::Live]);
     $this->b = Contract::factory()->create(['name' => 'Bravo', 'status' => ContractStatus::Draft]);
-    $this->url = "/admin/contracts/{$this->a->slug}/blueprint";
+    $this->url = "/admin/contract-builder/{$this->a->slug}";
     app(ContractContext::class)->set($this->a);
 });
 
@@ -31,29 +31,25 @@ describe('the contract area has one editor: every link goes to the Blueprint', f
         $this->get("/admin/contracts/{$this->a->id}?x=1")->assertStatus(301)->assertRedirect($this->url.'?x=1');
     });
 
-    it('points the hub’s Edit rules action at the Blueprint, for the people who can open it only', function () {
+    it('keeps the Blueprint out of the running-contract area: no hub tab, no Edit rules action, no rules link on the overview', function () {
         signedIn(staffWith(['ViewAny:Contract']));
 
-        Livewire::test(ContractHub::class, ['contract' => $this->a->slug])->assertActionVisible('editRules')->assertActionHasUrl('editRules', url($this->url));
+        expect(array_keys(Livewire::test(ContractHub::class, ['contract' => $this->a->slug])->instance()->tabs()))->not->toContain('blueprint');
+        Livewire::test(ContractHub::class, ['contract' => $this->a->slug])->assertActionDoesNotExist('editRules');
+        $this->get("/admin/contracts/{$this->a->slug}")->assertOk()->assertDontSee($this->url, false);
     });
 
-    it('points the hub overview’s rules link at the Blueprint', function () {
-        signedIn(staffWith(['ViewAny:Contract']));
-
-        $this->get("/admin/contracts/{$this->a->slug}")->assertOk()->assertSee($this->url, false)->assertDontSee("/{$this->a->slug}/rules", false);
-    });
-
-    it('points the version history’s header action at the Blueprint', function () {
+    it('has no Blueprint action on the version history', function () {
         signedIn(staffWith(['ViewAny:Contract', 'ViewAny:ContractVersion']));
 
-        Livewire::test(ContractVersionHistory::class, ['contract' => $this->a->slug])->assertActionVisible('openBuilder')->assertActionHasUrl('openBuilder', url($this->url));
+        Livewire::test(ContractVersionHistory::class, ['contract' => $this->a->slug])->assertActionDoesNotExist('openBuilder');
     });
 
     it('points the guided set-up’s rules step at the Blueprint', function () {
         signedIn(staffWith(['ViewAny:Contract']));
         $this->b->forceFill(['status' => ContractStatus::Draft])->save();
 
-        $this->get("/admin/contracts/{$this->b->slug}/setup?step=rules")->assertOk()->assertSee("/admin/contracts/{$this->b->slug}/blueprint", false)->assertSee('Open the blueprint');
+        $this->get("/admin/contracts/{$this->b->slug}/setup?step=rules")->assertOk()->assertSee("/admin/contract-builder/{$this->b->slug}", false)->assertSee('Open the blueprint');
     });
 
     it('points a part’s fix link at the Blueprint with that part in focus, and gives no link to someone who cannot open it', function () {
@@ -64,7 +60,7 @@ describe('the contract area has one editor: every link goes to the Blueprint', f
         })('delivery');
 
         signedIn(staffWith(['ViewAny:Contract']));
-        expect($fix())->toBe(url("/admin/contracts/{$this->a->slug}/blueprint?focus=delivery"));
+        expect($fix())->toBe(url("/admin/contract-builder/{$this->a->slug}?focus=delivery"));
 
         $this->flushSession();
         signedIn(staffWith(['Update:Contract']));

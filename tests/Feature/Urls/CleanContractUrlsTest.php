@@ -13,7 +13,7 @@ describe('contract pages by slug', function () {
         signedIn(staffWith(['ViewAny:Contract']));
 
         $this->get('/admin/contracts/alpha')->assertOk()->assertSee('Alpha');
-        $this->get('/admin/contracts/alpha/blueprint')->assertOk();
+        $this->get('/admin/contract-builder/alpha')->assertOk();
         $this->get('/admin/contracts/alpha/rules')->assertNotFound();
     });
 
@@ -33,7 +33,7 @@ describe('old numeric addresses', function () {
         signedIn(staffWith(['ViewAny:Contract', 'ViewAny:Account']));
 
         $this->get("/admin/contracts/{$this->a->id}/hub?tab=people")->assertStatus(301)->assertRedirect('/admin/contracts/alpha?tab=people');
-        $this->get("/admin/contracts/{$this->a->id}")->assertStatus(301)->assertRedirect('/admin/contracts/alpha/blueprint');
+        $this->get("/admin/contracts/{$this->a->id}")->assertStatus(301)->assertRedirect('/admin/contract-builder/alpha');
         $this->get("/admin/delivery-addresses?contract={$this->b->id}")->assertStatus(301)->assertRedirect('/admin/delivery-addresses?contract=bravo');
         $this->get("/admin/contract-catalogue?contractId={$this->b->id}")->assertStatus(301)->assertRedirect('/admin/contract-catalogue?contract=bravo');
     });
