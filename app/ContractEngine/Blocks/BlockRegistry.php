@@ -10,7 +10,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Every premade block, and the one place a part's list of blocks is checked and tidied:
- * - a part holds at most 20 blocks, and at most 30 custom fields in all;
+ * - a part holds at most 20 blocks, and at most 30 own fields in all (custom fields and blueprint blocks together);
  * - only blocks that belong to the part are accepted, and a one-only block appears once;
  * - each block's own rules decide its data, and only the keys they name are kept;
  * - every block and custom field keeps a stable key (a ULID the server gives it, kept across
@@ -42,7 +42,7 @@ final class BlockRegistry
     private ?array $byPart = null;
 
     /**
-     * The blocks a part offers, keyed by type, in picker order. The custom fields block is last.
+     * The blocks a part offers, keyed by type, in picker order. The custom fields block and the blueprint block are last.
      *
      * @return array<string, Block>
      */
@@ -51,6 +51,17 @@ final class BlockRegistry
         $this->byPart ??= $this->build();
 
         return $this->byPart[$part->value];
+    }
+
+    /**
+     * What the old builder's picker offers: forPart() without the blueprint block, which only the
+     * Blueprint screen adds.
+     *
+     * @return array<string, Block>
+     */
+    public function pickerFor(ContractPartName $part): array
+    {
+        return array_filter($this->forPart($part), fn (Block $block): bool => ! $block instanceof BlueprintBlock);
     }
 
     public function find(ContractPartName $part, string $type): Block
@@ -106,7 +117,7 @@ final class BlockRegistry
                 }
             }
 
-            if ($definition instanceof CustomFieldsBlock) {
+            if ($definition instanceof CustomFieldsBlock || $definition instanceof BlueprintBlock) {
                 $fieldCount += count($data['fields']);
             }
 
@@ -250,6 +261,8 @@ final class BlockRegistry
         foreach (ContractPartName::cases() as $part) {
             $custom = new CustomFieldsBlock($part);
             $byPart[$part->value][$custom->type()] = $custom;
+            $blueprint = new BlueprintBlock($part);
+            $byPart[$part->value][$blueprint->type()] = $blueprint;
         }
 
         return $byPart;

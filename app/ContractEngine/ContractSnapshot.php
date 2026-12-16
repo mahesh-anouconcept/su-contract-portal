@@ -2,6 +2,7 @@
 
 namespace App\ContractEngine;
 
+use App\ContractEngine\Blocks\BlueprintBlock;
 use App\Enums\CheckoutFieldType;
 use App\Enums\DeliveryDestination;
 use App\Enums\FieldFilledBy;
@@ -32,6 +33,8 @@ final class ContractSnapshot
     public const DELIVERY_BLOCK = 'delivery';
 
     public const CUSTOM_FIELDS_BLOCK = 'custom_fields';
+
+    public const BLUEPRINT_BLOCK = BlueprintBlock::TYPE;
 
     public const HELP_BLOCK = 'help_contact';
 
@@ -110,7 +113,8 @@ final class ContractSnapshot
     }
 
     /**
-     * Every custom field in the contract, in part and block order.
+     * Every custom field in the contract, in part and block order. A blueprint block's fields come
+     * out in the same shape (no `unit`, no relation fields), which is how they reach checkout.
      *
      * @param  array<string, mixed>  $snapshot
      * @return list<Field>
@@ -123,6 +127,15 @@ final class ContractSnapshot
             foreach ($blocks as $block) {
                 if ($block['type'] === self::CUSTOM_FIELDS_BLOCK) {
                     array_push($fields, ...$block['data']['fields']);
+                } elseif ($block['type'] === self::BLUEPRINT_BLOCK) {
+                    foreach ($block['data']['fields'] as $field) {
+                        if ($field['type'] !== BlueprintBlock::RELATION) {
+                            $fields[] = [
+                                'key' => $field['key'], 'label' => $field['label'], 'type' => $field['type'], 'filled_by' => $field['filled_by'],
+                                'shows_on' => $field['shows_on'], 'required' => $field['required'], 'choices' => $field['choices'],
+                            ];
+                        }
+                    }
                 }
             }
         }
@@ -192,11 +205,92 @@ final class ContractSnapshot
         $data = match ($type) {
             self::DELIVERY_BLOCK => $part === 'delivery' ? self::delivery($data) : throw new ContractRulesRefused('The delivery rule belongs in the Delivery part.'),
             self::CUSTOM_FIELDS_BLOCK => ['fields' => self::fields($data['fields'] ?? [], $keys)],
+            self::BLUEPRINT_BLOCK => self::blueprintBlock($data, $keys),
             self::HELP_BLOCK => self::help($data),
             default => $data,
         };
 
         return ['type' => $type, 'key' => self::key($block['key'] ?? null, $keys), 'data' => $data];
+    }
+
+    /**
+     * Strict: the block's own keys only, each field in its type's shape.
+     *
+     * @param  array<mixed>  $data
+     * @param  array<string, true>  $keys
+     * @return array<string, mixed>
+     */
+    private static function blueprintBlock(array $data, array &$keys): array
+    {
+        $refusal = 'A blueprint block in this contract is not set up correctly.';
+        $icon = $data['icon'] ?? null;
+
+        if (array_diff(array_keys($data), ['name', 'icon', 'source', 'fields']) !== [] || ! in_array($icon, BlueprintBlock::ICONS, true)) {
+            throw new ContractRulesRefused($refusal);
+        }
+
+        $tidy = ['name' => self::label($data['name'] ?? null, 'Give every blueprint block a name of up to '.self::MAX_LABEL_LENGTH.' characters.'), 'icon' => $icon];
+
+        if (($data['source'] ?? null) !== null) {
+            $source = $data['source'];
+
+            if (! is_array($source) || array_diff(array_keys($source), ['library_block_id', 'version']) !== [] || count($source) !== 2
+                || filter_var($source['library_block_id'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false
+                || filter_var($source['version'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false) {
+                throw new ContractRulesRefused($refusal);
+            }
+
+            $tidy['source'] = ['library_block_id' => (int) $source['library_block_id'], 'version' => (int) $source['version']];
+        }
+
+        $tidy['fields'] = array_map(fn (mixed $field): array => self::blueprintField($field, $keys), self::list($data['fields'] ?? null));
+
+        return $tidy;
+    }
+
+    /**
+     * @param  array<string, true>  $keys
+     * @return array<string, mixed>
+     */
+    private static function blueprintField(mixed $field, array &$keys): array
+    {
+        if (! is_array($field)) {
+            throw new ContractRulesRefused('A field in this contract is not set up correctly.');
+        }
+
+        $label = self::label($field['label'] ?? null, 'Give every field a label of up to '.self::MAX_LABEL_LENGTH.' characters.');
+        $type = (string) ($field['type'] ?? '');
+
+        if ($type === BlueprintBlock::RELATION) {
+            $relation = $field['relation'] ?? null;
+            $kind = is_array($relation) ? ($relation['kind'] ?? null) : null;
+
+            if (array_diff(array_keys($field), ['key', 'label', 'type', 'required', 'relation']) !== []
+                || ! is_array($relation) || array_diff(array_keys($relation), ['block', 'field', 'kind']) !== [] || count($relation) !== 3
+                || ! in_array($kind, BlueprintBlock::KINDS, true)
+                || ! is_string($relation['block']) || preg_match('/^[A-Za-z0-9_-]{1,40}$/', $relation['block']) !== 1
+                || ! is_string($relation['field']) || preg_match('/^[A-Za-z0-9_-]{1,40}$/', $relation['field']) !== 1) {
+                throw new ContractRulesRefused("The link “{$label}” needs a block and field to link to, and one, many or many to many.");
+            }
+
+            return ['key' => self::key($field['key'] ?? null, $keys), 'label' => $label, 'type' => $type, 'required' => filter_var($field['required'] ?? false, FILTER_VALIDATE_BOOLEAN), 'relation' => ['block' => $relation['block'], 'field' => $relation['field'], 'kind' => $kind]];
+        }
+
+        if (array_diff(array_keys($field), ['key', 'label', 'type', 'required', 'filled_by', 'shows_on', 'choices', 'unit']) !== []) {
+            throw new ContractRulesRefused("The field “{$label}” has a setting the portal doesn’t know.");
+        }
+
+        $tidy = self::field($field, $keys);
+
+        if (($field['unit'] ?? null) !== null) {
+            if ($field['unit'] !== BlueprintBlock::MONEY_UNIT || $type !== CheckoutFieldType::Number->value) {
+                throw new ContractRulesRefused("The field “{$label}” can only use cents as a unit, and only as a number.");
+            }
+
+            $tidy['unit'] = BlueprintBlock::MONEY_UNIT;
+        }
+
+        return $tidy;
     }
 
     /**
@@ -296,7 +390,7 @@ final class ContractSnapshot
         $count = 0;
 
         foreach ($blocks as $block) {
-            $count += $block['type'] === self::CUSTOM_FIELDS_BLOCK ? count($block['data']['fields']) : 0;
+            $count += in_array($block['type'], [self::CUSTOM_FIELDS_BLOCK, self::BLUEPRINT_BLOCK], true) ? count($block['data']['fields']) : 0;
         }
 
         if ($count > self::MAX_FIELDS_PER_PART) {

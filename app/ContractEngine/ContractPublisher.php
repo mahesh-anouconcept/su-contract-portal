@@ -252,6 +252,7 @@ final class ContractPublisher
      */
     private function recheckAcrossBlocks(array $parts): void
     {
+        BlueprintRelations::check($parts);
         $data = $this->dataByType($parts);
         $this->refuseChargesTheShopCannotMakeYet($data);
 

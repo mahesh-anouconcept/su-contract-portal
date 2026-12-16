@@ -8,6 +8,7 @@ use App\Branding\SignInBrand;
 use App\ContractEngine\Blocks\ApprovalBlock;
 use App\ContractEngine\Blocks\Block;
 use App\ContractEngine\Blocks\BlockRegistry;
+use App\ContractEngine\Blocks\BlueprintBlock;
 use App\ContractEngine\Blocks\CustomFieldsBlock;
 use App\ContractEngine\ContractDates;
 use App\ContractEngine\ContractFlowSummary;
@@ -206,7 +207,7 @@ class ContractBuilder extends Page
         $name = ContractPartName::tryFrom($part) ?? abort(404);
         abort_unless(self::permits(ContractParts::UPDATE_PERMISSION), 403);
         $this->enterContract();
-        $block = app(BlockRegistry::class)->forPart($name)[$type] ?? abort(404);
+        $block = app(BlockRegistry::class)->pickerFor($name)[$type] ?? abort(404);
         $items = (array) ($this->data[$part] ?? []);
 
         if (count($items) >= BlockRegistry::MAX_BLOCKS_PER_PART || ($block->singleton() && collect($items)->contains(fn (mixed $item): bool => ($item['type'] ?? null) === $type))) {
@@ -283,7 +284,7 @@ class ContractBuilder extends Page
         $ready = [];
 
         foreach (ContractPartName::cases() as $part) {
-            foreach ($registry->forPart($part) as $block) {
+            foreach ($registry->pickerFor($part) as $block) {
                 if (! $block instanceof CustomFieldsBlock) {
                     $ready[] = ['part' => $part->value, 'type' => $block->type(), 'label' => $block->label(), 'description' => $block->description()];
                 }
@@ -543,7 +544,7 @@ class ContractBuilder extends Page
 
         return Builder::make($part->value)
             ->hiddenLabel()
-            ->blocks(array_values(array_map(fn (Block $block): BuilderBlock => $this->builderBlock($block), $registry->forPart($part))))
+            ->blocks(array_values(array_map(fn (Block $block): BuilderBlock => $this->builderBlock($block), $registry->pickerFor($part))))
             ->maxItems(BlockRegistry::MAX_BLOCKS_PER_PART)
             ->collapsible()
             ->collapsed()
@@ -602,7 +603,7 @@ class ContractBuilder extends Page
 
             $state[$name->value] = array_map(
                 fn (array $block): array => ['type' => $block['type'], 'data' => [...$block['data'], self::KEY_FIELD => $block['key']]],
-                $parts[$name->value]->blocks ?? [],
+                array_values(array_filter($parts[$name->value]->blocks ?? [], fn (array $block): bool => $block['type'] !== BlueprintBlock::TYPE)),
             );
         }
 
