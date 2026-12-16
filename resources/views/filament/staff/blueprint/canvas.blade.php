@@ -37,7 +37,8 @@
     .bp .card:focus-visible{outline:0;border-color:var(--navy);box-shadow:0 0 0 3px rgba(36,34,86,.25)}
     .bp .card.hot{border-color:var(--navy);box-shadow:0 0 0 3px rgba(36,34,86,.15)}
     .bp .ch{display:flex;align-items:center;gap:8px;padding:9px 11px;border-bottom:1px solid var(--line);cursor:move;font-weight:700;background:#fafafd;border-radius:12px 12px 0 0;touch-action:none}
-    .bp .ch button.share{border:1px solid var(--line);background:#fff;border-radius:6px;padding:2px 6px;color:var(--navy);font-weight:600;font-size:11px}
+        .bp .foot{padding:6px 11px;text-align:right;border-top:1px dashed var(--line)}
+    .bp .drop + .foot{border-top:0;padding-top:0}
     .bp .share{font-size:11px;border:1px solid var(--line);background:#fff;border-radius:6px;padding:2px 6px;cursor:pointer;color:var(--navy);font-weight:600}
     .bp .ch .acts{margin-left:auto;display:flex;align-items:center;gap:6px}
     .bp .ch button{border:0;background:none;color:var(--mute);cursor:pointer;padding:2px 4px}
@@ -135,7 +136,6 @@
                         <span class="sw" style="background:var(--navy)">▣</span><span x-text="c.name"></span>
                         <span class="changed" x-show="c.changed" title="Changed for this contract only">Changed</span>
                         <span class="acts">
-                        <button type="button" class="share" x-show="c.settings && board.canEdit" @click="$wire.mountAction('cardSettings', {component: c.component})" :aria-label="c.name + ' settings'">Settings</button>
                         <button type="button" x-show="!c.locked" :disabled="!board.canEdit" title="Remove from this contract" :aria-label="'Remove ' + c.name + ' from this contract'" @click="removeCard(c)">✕</button>
                         <button type="button" x-show="c.locked" disabled title="Every contract needs this." :aria-label="c.name + ' is needed by every contract'">🔒</button>
                         </span>
@@ -150,6 +150,7 @@
                         </div>
                     </template>
                     <button type="button" class="drop" :disabled="!board.canEdit" @click="addFieldTo(c, null)" :aria-label="'Add a field to ' + c.name">Drop a field here</button>
+                    <div class="foot" x-show="c.settings && board.canEdit"><button type="button" class="share" @click="$wire.mountAction('cardSettings', {component: c.component})" :aria-label="c.name + ' settings'">Settings</button></div>
                 </div>
             </template>
         </div>
