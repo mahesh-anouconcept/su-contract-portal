@@ -7,15 +7,18 @@ use App\Auth\ActingOnBehalf;
 use App\Auth\ActingSessions;
 use App\Auth\PanelAccess;
 use App\Auth\StaffContracts;
+use App\ContractEngine\ContractParts;
 use App\Enums\OrderState;
 use App\Filament\Client\Pages\Shop;
 use App\Filament\Outcome;
+use App\Filament\Staff\FieldValueInputs;
 use App\Models\Membership;
 use App\Models\OrderDetail;
 use App\Orders\OrderSummary;
 use App\Orders\StaffOrderReader;
 use App\People\Leavers;
 use App\People\PersonalData;
+use App\People\PersonFieldValues;
 use App\Support\ContractContext;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
@@ -84,6 +87,7 @@ class PersonRecord extends Page
             'addressesUrl' => PeopleAddresses::canAccess() ? PeopleAddresses::getUrl(['contract' => StaffContracts::slugs()[$person->contract_id] ?? abort(404)]) : null,
             'allowancesUrl' => PeopleAllowances::canAccess() ? PeopleAllowances::getUrl(['contract' => StaffContracts::slugs()[$person->contract_id] ?? abort(404)]) : null,
             'status' => $this->status($person),
+            'detailLines' => $this->detailLines($person),
             'actingSessions' => app(ActingSessions::class)->recentFor($person),
             'sessionUrl' => fn (int $id): string => ActingSessionRecord::getUrl(['session' => $id]),
             'warehouseOrders' => $person->left_on === null ? collect() : OrderDetail::query()->where('wearer_membership_id', $person->id)
@@ -95,7 +99,63 @@ class PersonRecord extends Page
     /** @return list<Action> */
     protected function getHeaderActions(): array
     {
-        return [$this->actOnBehalfAction(), $this->markLeaverAction(), $this->undoLeavingAction(), $this->removeDataAction()];
+        return [$this->editDetailsAction(), $this->actOnBehalfAction(), $this->markLeaverAction(), $this->undoLeavingAction(), $this->removeDataAction()];
+    }
+
+    /**
+     * The values of the fields people added to Staff details, for this person (Task CF). Needs the permission to update contracts; the
+     * save checks it again, and the person is found again through the staff reader.
+     */
+    private function editDetailsAction(): Action
+    {
+        return Action::make('editDetails')
+            ->label('Edit details')
+            ->icon('heroicon-m-pencil-square')
+            ->color('gray')
+            ->visible(fn (): bool => $this->mayEditDetails() && ($person = $this->person()) !== null && $person->personal_data_removed_at === null && app(PersonFieldValues::class)->fields() !== [])
+            ->modalHeading(fn (): string => 'Details for '.($this->person()?->user->name ?? 'this person'))
+            ->modalSubmitActionLabel('Save')
+            ->fillForm(function (): array {
+                $stored = (array) $this->person()?->field_values;
+
+                return collect(app(PersonFieldValues::class)->fields())->mapWithKeys(fn (array $field): array => [$field['key'] => FieldValueInputs::state($field, $stored[$field['key']] ?? null)])->all();
+            })
+            ->schema(fn (): array => array_map(fn (array $field) => FieldValueInputs::make($field), app(PersonFieldValues::class)->fields()))
+            ->action(function (array $data): void {
+                abort_unless($this->mayEditDetails(), 403);
+                $person = $this->person() ?? abort(404);
+                $values = collect(app(PersonFieldValues::class)->fields())->mapWithKeys(fn (array $field): array => [$field['key'] => FieldValueInputs::value($field, $data[$field['key']] ?? null)])->all();
+
+                Outcome::run(fn () => app(PersonFieldValues::class)->save($person, $values, $this->staff()), 'Details saved');
+            });
+    }
+
+    private function mayEditDetails(): bool
+    {
+        return StaffActor::allows(Filament::auth()->user(), ContractParts::UPDATE_PERMISSION);
+    }
+
+    /**
+     * The person's values, one plain line each: the label and what was entered.
+     *
+     * @return list<array{label: string, value: string}>
+     */
+    private function detailLines(Membership $person): array
+    {
+        $stored = (array) $person->field_values;
+
+        return array_map(function (array $field) use ($stored): array {
+            $value = $stored[$field['key']] ?? null;
+            $money = $field['type'] === 'number' && ($field['unit'] ?? null) === 'cents';
+
+            return ['label' => (string) $field['label'], 'value' => match (true) {
+                $value === null => 'Not set',
+                is_bool($value) => $value ? 'Yes' : 'No',
+                is_array($value) => implode(', ', $value),
+                $money => OrderSummary::dollars((int) $value),
+                default => (string) $value,
+            }];
+        }, app(PersonFieldValues::class)->fields());
     }
 
     /** "Sign in as this person" (R7): a reason and a fresh code, then the client portal with the banner. */

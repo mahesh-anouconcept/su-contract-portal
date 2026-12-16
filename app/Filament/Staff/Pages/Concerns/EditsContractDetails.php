@@ -9,17 +9,22 @@ use App\ContractEngine\Blocks\ContractDatesBlock;
 use App\ContractEngine\Blocks\CustomFieldsBlock;
 use App\ContractEngine\Blocks\ProductsBlock;
 use App\ContractEngine\Components\ComponentCatalogue;
+use App\ContractEngine\Components\FieldSettings;
+use App\ContractEngine\Components\FieldValues;
 use App\ContractEngine\Components\GoLiveChecklist;
 use App\ContractEngine\ContractParts;
 use App\Enums\ContractPartName;
 use App\Filament\Outcome;
+use App\Filament\Staff\FieldValueInputs;
 use App\Filament\Staff\Pages\ContractBlueprint;
 use App\Filament\Staff\Pages\ContractCatalogue;
+use App\Filament\Staff\Pages\PeopleDirectory;
 use App\Models\ContractPart;
 use App\Models\ContractVersion;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Schemas\Components\Actions;
+use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Text;
 use Filament\Schemas\Schema;
@@ -62,6 +67,10 @@ trait EditsContractDetails
                 ->disabled(! $canEdit);
         }
 
+        foreach ($step === null ? [] : $step['added'] as $group) {
+            $sections[] = $this->addedFieldsSection($group, $canEdit);
+        }
+
         return $schema->statePath('data')->components($sections);
     }
 
@@ -73,6 +82,12 @@ trait EditsContractDetails
 
         foreach ($this->detailEntries() as $entry) {
             $state[$entry['type']] = $stored[$entry['type']]['data'] ?? [];
+        }
+
+        foreach ($this->detailSteps() as $step) {
+            foreach ($step['added'] as $group) {
+                $state['values'][$group['card']] = $this->valueState($group);
+            }
         }
 
         $this->getSchema('form')?->fill($state);
@@ -95,7 +110,8 @@ trait EditsContractDetails
 
     /**
      * "Save and continue": stores every card of the open step, in order, and opens the next step. The first refusal stops it, shows
-     * its reason and keeps the step open; the cards saved before it stay saved.
+     * its reason and keeps the step open; the cards saved before it stay saved. The values of the fields people added come last, after
+     * the engine card.
      */
     public function saveStep(): void
     {
@@ -106,9 +122,13 @@ trait EditsContractDetails
 
         $this->resetErrorBag();
         $editable = array_filter($step['entries'], fn (array $entry): bool => $entry['block']->rules() !== []);
-        $saved = Outcome::run(function () use ($editable): void {
+        $saved = Outcome::run(function () use ($editable, $step): void {
             foreach ($editable as $entry) {
                 $this->storeCard($entry);
+            }
+
+            foreach ($step['added'] as $group) {
+                $group['editable'] === [] || $this->storeValues($group);
             }
         }, "{$step['label']} saved");
 
@@ -204,24 +224,174 @@ trait EditsContractDetails
 
     /**
      * The Details steps: one per field group, with the same name and in the same order as the Structure tab, so a field group in
-     * Structure is the step of the same name here. A step is done when the
-     * Go live check finds nothing missing in any of its field groups
-     * and each of its cards has been saved at least once.
+     * Structure is the step of the same name here. A step holds the field group's engine card (`entries`) and the fields people added
+     * to it (`added`); a field group with only added fields is a step too. A step is done when the Go live check finds nothing missing
+     * in any of its field groups, each of its cards has been saved at least once, and no required added field is empty.
      *
-     * @return list<array{key: string, label: string, entries: list<array{type: string, part: ContractPartName, title: string, block: Block, stage: string}>, done: bool}>
+     * @return list<array{key: string, label: string, entries: list<array{type: string, part: ContractPartName, title: string, block: Block, stage: string}>, added: list<array<string, mixed>>, done: bool}>
      */
     protected function detailSteps(): array
     {
         $missing = collect(app(GoLiveChecklist::class)->items())->pluck('group')->all();
         $stored = $this->storedBlocks();
+        $entries = array_column($this->detailEntries(), null, 'type');
         $steps = [];
 
-        foreach ($this->detailEntries() as $entry) {
-            $unsaved = $entry['block']->rules() !== [] && ! isset($stored[$entry['type']]);
-            $steps[] = ['key' => $entry['type'], 'label' => $entry['title'], 'entries' => [$entry], 'done' => ! in_array($entry['title'], $missing, true) && ! $unsaved];
+        foreach ($this->board()['cards'] as $card) {
+            $type = ComponentCatalogue::find($card['component'])['block'] ?? null;
+            $entry = $type !== null ? ($entries[$type] ?? null) : null;
+            $group = $this->addedFields($card);
+
+            if ($entry === null && $group === null) {
+                continue;
+            }
+
+            $type !== null && $entry !== null && $entries[$type] = null;
+            $steps[] = $this->stepOf($entry === null ? (string) $card['id'] : $entry['type'], (string) $card['name'], $entry === null ? [] : [$entry], $group === null ? [] : [$group], $missing, $stored);
+        }
+
+        foreach ($entries as $entry) {
+            $entry === null || $steps[] = $this->stepOf($entry['type'], $entry['title'], [$entry], [], $missing, $stored);
         }
 
         return $steps;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $entries
+     * @param  list<array<string, mixed>>  $added
+     * @param  list<string>  $missing
+     * @param  array<string, array<string, mixed>>  $stored
+     * @return array{key: string, label: string, entries: list<array<string, mixed>>, added: list<array<string, mixed>>, done: bool}
+     */
+    private function stepOf(string $key, string $label, array $entries, array $added, array $missing, array $stored): array
+    {
+        $unsaved = array_filter($entries, fn (array $entry): bool => $entry['block']->rules() !== [] && ! isset($stored[$entry['type']]));
+        $empty = array_filter($added, fn (array $group): bool => array_filter($group['editable'], fn (array $field): bool => ($field['required'] ?? false) === true && $field['type'] !== 'yes_no' && ! isset($group['values'][$field['key']])) !== []);
+
+        return ['key' => $key, 'label' => $label, 'entries' => $entries, 'added' => $added, 'done' => ! in_array($label, $missing, true) && $unsaved === [] && $empty === []];
+    }
+
+    /**
+     * The fields people added to a field group (not the built-in ones), sorted by where each value is entered. Null when it has none.
+     *
+     * @param  array<string, mixed>  $card  a card of the board
+     * @return array{card: string, part: ContractPartName, blockKey: string, title: string, hasEngine: bool, editable: list<array<string, mixed>>, lines: list<string>, link: bool, values: array<string, mixed>}|null
+     */
+    private function addedFields(array $card): ?array
+    {
+        $block = null;
+
+        foreach ($this->storedParts()[$card['part']] ?? [] as $stored) {
+            if ($stored['type'] === BlueprintBlock::TYPE && ($stored['key'] ?? null) === $card['id']) {
+                $block = $stored;
+            }
+        }
+
+        $fields = array_values(array_filter($block['data']['fields'] ?? [], fn (array $field): bool => ($field['engine'] ?? null) === null));
+
+        if ($block === null || $fields === []) {
+            return null;
+        }
+
+        $perPerson = ($block['data']['component'] ?? null) === FieldValues::PEOPLE_COMPONENT;
+        $editable = [];
+        $lines = [];
+        $link = false;
+
+        foreach ($fields as $field) {
+            $label = (string) $field['label'];
+            $home = FieldValues::home($field, $perPerson);
+
+            if (isset(FieldValues::LATER[$field['type']])) {
+                $lines[] = $label.': '.FieldValues::LATER[$field['type']];
+            } elseif (($field['from'] ?? null) !== null) {
+                $lines[] = $label.': Takes its choices from another field, so it is filled in a later step.';
+            } elseif ($home === FieldValues::ORDER_FORM) {
+                $lines[] = $label.': '.(FieldSettings::askedAtCheckout($field) ? 'Asked on the order form' : 'Asked on the order form in a later step');
+            } elseif ($home === FieldValues::PERSON) {
+                $lines[] = $label.': Filled in for each person on People';
+                $link = true;
+            } else {
+                $editable[] = $field;
+            }
+        }
+
+        return [
+            'card' => (string) $card['id'], 'part' => ContractPartName::from((string) $card['part']), 'blockKey' => (string) $block['key'], 'title' => (string) $card['name'],
+            'hasEngine' => (ComponentCatalogue::find($card['component'])['block'] ?? null) !== null, 'editable' => $editable, 'lines' => $lines, 'link' => $link,
+            'values' => (array) ($block['data']['values'] ?? []),
+        ];
+    }
+
+    /**
+     * The card of added fields on a step: its own inputs, then a plain line for each field whose value is entered elsewhere.
+     *
+     * @param  array<string, mixed>  $group
+     */
+    private function addedFieldsSection(array $group, bool $canEdit): Section
+    {
+        $people = $group['link'] && PeopleDirectory::canAccess() ? PeopleDirectory::getUrl(['contract' => $this->contract()->slug]) : null;
+
+        return Section::make($group['hasEngine'] ? 'Fields you added' : $group['title'])
+            ->id('details-fields-'.$group['card'])
+            ->statePath('values.'.$group['card'])
+            ->schema([
+                ...array_map(fn (array $field): Component => FieldValueInputs::make($field, $canEdit), $group['editable']),
+                ...array_map(fn (string $line): Text => Text::make($line)->color('gray'), $group['lines']),
+                ...($people === null ? [] : [Actions::make([Action::make('openPeople'.$group['card'])->label('Open People')->icon('heroicon-m-arrow-top-right-on-square')->color('gray')->url($people)])]),
+            ]);
+    }
+
+    /**
+     * What the added fields' inputs hold: the stored values, money in dollars.
+     *
+     * @param  array<string, mixed>  $group
+     * @return array<string, mixed>
+     */
+    private function valueState(array $group): array
+    {
+        $state = [];
+
+        foreach ($group['editable'] as $field) {
+            $state[$field['key']] = FieldValueInputs::state($field, $group['values'][$field['key']] ?? null);
+        }
+
+        return $state;
+    }
+
+    /**
+     * Stores the values typed into one field group's added fields, through ContractParts::saveValues(), which checks each against its type.
+     * A refusal lands on the field's own input.
+     *
+     * @param  array<string, mixed>  $group
+     */
+    private function storeValues(array $group): void
+    {
+        $raw = (array) ($this->getSchema('form')?->getRawState()['values'][$group['card']] ?? []);
+        $values = [];
+
+        foreach ($group['editable'] as $field) {
+            $values[$field['key']] = FieldValueInputs::value($field, $raw[$field['key']] ?? null);
+        }
+
+        $parts = app(ContractParts::class);
+        $part = $group['part'];
+
+        try {
+            $parts->saveValues($part, $group['blockKey'], $values, $this->staff(), $this->loaded[$part->value] ?? '');
+        } catch (ValidationException $invalid) {
+            foreach ($invalid->errors() as $key => $messages) {
+                $this->addError("data.values.{$group['card']}.{$key}", (string) $messages[0]);
+            }
+
+            throw $invalid;
+        }
+
+        $this->loaded[$part->value] = $parts->token($part);
+        $state = (array) $this->getSchema('form')?->getRawState();
+        $state['values'][$group['card']] = $this->valueState([...$group, 'values' => $values]);
+        $this->getSchema('form')?->fill($state);
     }
 
     /**
@@ -261,10 +431,12 @@ trait EditsContractDetails
         return ComponentCatalogue::SHARED;
     }
 
-    /** How many field groups of this contract have no values to fill in here (the ones people made themselves). */
+    /** How many field groups of this contract have no step here: the ones people made themselves that have no field yet. */
     protected function ownGroups(): int
     {
-        return count(array_filter($this->board()['cards'], fn (array $card): bool => (ComponentCatalogue::find($card['component'])['block'] ?? null) === null));
+        $keys = array_column($this->detailSteps(), 'key');
+
+        return count(array_filter($this->board()['cards'], fn (array $card): bool => (ComponentCatalogue::find($card['component'])['block'] ?? null) === null && ! in_array((string) $card['id'], $keys, true)));
     }
 
     /** @return array<string, array{type: string, key: string|null, data: array<string, mixed>}> stored engine blocks by type */

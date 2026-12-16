@@ -5,6 +5,7 @@ namespace App\ContractEngine;
 use App\ContractEngine\Blocks\BlockRegistry;
 use App\ContractEngine\Blocks\BlueprintBlock;
 use App\ContractEngine\Components\ComponentCatalogue;
+use App\ContractEngine\Components\FieldValues;
 use App\Enums\ContractPartName;
 use App\Enums\ContractStatus;
 use App\Models\Contract;
@@ -112,6 +113,53 @@ final class ContractParts
             if ($name === ContractPartName::BasicInfo) {
                 $this->syncContract($contract, $part->blocks);
             }
+
+            return $part;
+        });
+    }
+
+    /**
+     * Saves the values of the fields people added to one field group (a blueprint block), and nothing else: the block's fields and every
+     * other block stay exactly as stored. Locks and checks like save(): permission, archived contract, stale token. The values are
+     * checked per field type (FieldValues, strict, so a refusal names the field) and only fields whose value belongs on the contract are
+     * kept: not built-in fields, not Staff details fields (those are filled in for each person), not fields the person ordering fills in.
+     *
+     * @param  array<string, mixed>  $values  field key => value, as the screen sent it
+     * @param  string  $loaded  token() of the part when the person's screen loaded it
+     *
+     * @throws ContractRulesRefused
+     * @throws ValidationException
+     */
+    public function saveValues(ContractPartName $name, string $blockKey, array $values, Staff $by, string $loaded): ContractPart
+    {
+        return DB::transaction(function () use ($name, $blockKey, $values, $by, $loaded): ContractPart {
+            $this->lockContract($by);
+            $part = ContractPart::query()->where('part', $name->value)->lockForWrite()->first();
+
+            if (! hash_equals(self::tokenOf($part), $loaded)) {
+                throw new ContractRulesRefused('Someone else changed this tab. Reload to see their changes.');
+            }
+
+            $blocks = $part?->blocks ?? [];
+            $at = null;
+
+            foreach ($blocks as $index => $block) {
+                if ($block['type'] === BlueprintBlock::TYPE && ($block['key'] ?? null) === $blockKey) {
+                    $at = $index;
+                }
+            }
+
+            if ($at === null) {
+                throw new ContractRulesRefused('This field group is not on the contract any more. Reload to see it.');
+            }
+
+            $data = $blocks[$at]['data'];
+            $perPerson = ($data['component'] ?? null) === FieldValues::PEOPLE_COMPONENT;
+            $own = array_values(array_filter($data['fields'], fn (array $field): bool => FieldValues::home($field, $perPerson) === FieldValues::CONTRACT));
+            $clean = FieldValues::clean($own, $values);
+
+            $clean === [] ? ($blocks[$at]['data'] = array_diff_key($data, ['values' => 0])) : ($blocks[$at]['data']['values'] = $clean);
+            $part->forceFill(['blocks' => $blocks])->save();
 
             return $part;
         });

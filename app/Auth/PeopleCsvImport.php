@@ -5,15 +5,17 @@ namespace App\Auth;
 use App\ContractEngine\AccountTree;
 use App\Models\ClientRole;
 use App\Models\Contract;
+use App\People\PersonFieldValues;
 use App\Support\ContractContext;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 use Lunar\Admin\Models\Staff;
 use Throwable;
 
 /**
- * Bulk import of a contract's people from a CSV (columns: name, email, account, role). Southern
+ * Bulk import of a contract's people from a CSV (columns: name, email, account, role, and one for each field added to Staff details, named by its label). Southern
  * Uniforms staff only, and only into a contract they may see. Every row is checked on its own and
  * shows its own error; a good row adds one person through ClientInvitations (the same rules and the
  * same audited models as adding one person; while the contract has no published version the invitation is held and no email goes out), a bad row adds nobody. Limits: 256 KB and 200 rows. An
@@ -28,7 +30,7 @@ final class PeopleCsvImport
 
     private const REQUIRED = ['name', 'email', 'account'];
 
-    public function __construct(private readonly ClientInvitations $invitations, private readonly ContractContext $context) {}
+    public function __construct(private readonly ClientInvitations $invitations, private readonly ContractContext $context, private readonly PersonFieldValues $values) {}
 
     /**
      * @return array{created: int, invited: int, held: int, errors: list<array{row: int, message: string}>}
@@ -66,11 +68,20 @@ final class PeopleCsvImport
                     continue;
                 }
 
+                $values = $this->extraValues($row);
+
+                if (is_string($values)) {
+                    $result['errors'][] = ['row' => $number, 'message' => $values];
+
+                    continue;
+                }
+
                 [$name, $email, $accountId, $roleId] = $checked;
                 $seen[$email] = true;
 
                 try {
-                    $this->invitations->inviteNewByStaff($contract, $name, $email, $accountId, $roleId, $by, $sendInvitations);
+                    $person = $this->invitations->inviteNewByStaff($contract, $name, $email, $accountId, $roleId, $by, $sendInvitations);
+                    $values === [] || $this->values->set($person, $values);
                     $result['created']++;
                     $held = $sendInvitations && $this->invitations->holdsInvitations();
                     $result['invited'] += $sendInvitations && ! $held ? 1 : 0;
@@ -186,6 +197,32 @@ final class PeopleCsvImport
         }
 
         return [$row['name'], $email, $accounts[$key], (int) $role->getKey()];
+    }
+
+    /**
+     * The values of the fields people added to Staff details: one extra column for each, named by the field's label. The file may leave
+     * a column out, and a cell may be blank. A value that fails its field's type refuses the row, naming the field.
+     *
+     * @param  array<string, string>  $row
+     * @return string|array<string, mixed> the error, or the clean values by field key
+     */
+    private function extraValues(array $row): string|array
+    {
+        $given = [];
+
+        foreach ($this->values->fields() as $field) {
+            $column = mb_strtolower(trim((string) $field['label']));
+
+            if (! in_array($column, [...self::REQUIRED, 'role'], true) && array_key_exists($column, $row)) {
+                $given[$field['key']] = $row[$column];
+            }
+        }
+
+        try {
+            return $this->values->clean($given);
+        } catch (ValidationException $invalid) {
+            return (string) collect($invalid->errors())->flatten()->first();
+        }
     }
 
     /**

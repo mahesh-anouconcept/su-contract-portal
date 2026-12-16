@@ -301,7 +301,7 @@ class ContractBlueprint extends Page
                     'stillNeeded' => $this->stillNeeded(),
                     'readOnly' => ! self::permits(ContractParts::UPDATE_PERMISSION),
                     'structureUrl' => self::tabUrl($this->contract()->slug, self::STRUCTURE),
-                    'empty' => $this->detailEntries() === [],
+                    'empty' => $this->detailSteps() === [],
                 ]),
                 Grid::make(['default' => 1, 'lg' => 4])->schema([
                     View::make('filament.staff.contract-builder.details-steps')->viewData(fn (): array => $this->stepsView())->columnSpan(['default' => 1, 'lg' => 1]),
@@ -351,7 +351,8 @@ class ContractBlueprint extends Page
      */
     private function stillNeeded(): array
     {
-        $titles = array_column($this->currentDetailStep()['entries'] ?? [], 'title');
+        $step = $this->currentDetailStep();
+        $titles = $step === null ? [] : [$step['label'], ...array_column($step['entries'], 'title')];
 
         return collect(app(GoLiveChecklist::class)->items())->filter(fn (array $item): bool => in_array($item['group'], $titles, true))
             ->map(fn (array $item): string => $item['group'].': '.$item['text'])->values()->all();

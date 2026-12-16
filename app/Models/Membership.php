@@ -40,6 +40,7 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property string|null $department
  * @property string|null $employment_type
  * @property string|null $job_role
+ * @property array<string, mixed>|null $field_values the values of the Staff details fields people added: field key => value (App\People\PersonFieldValues)
  * @property Carbon|null $address_reminder_sent_at
  * @property bool|null $addresses_exists only when loaded with withExists('addresses')
  */
@@ -67,7 +68,7 @@ class Membership extends Model implements AuditableContract, ContractOwned, Reco
     }
 
     /** @var list<string> */
-    protected $fillable = [];
+    protected $fillable = ['field_values'];
 
     /** @return array<string, string> */
     protected function casts(): array
@@ -80,6 +81,7 @@ class Membership extends Model implements AuditableContract, ContractOwned, Reco
             'left_on' => 'date',
             'personal_data_removed_at' => 'datetime',
             'started_on' => 'date',
+            'field_values' => 'array',
             'address_reminder_sent_at' => 'datetime',
         ];
     }

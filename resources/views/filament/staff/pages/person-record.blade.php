@@ -10,6 +10,14 @@
             <div><dt class="text-gray-500 dark:text-gray-400">Status</dt><dd class="font-medium">{{ $status }}</dd></div>
         </dl>
 
+        @if ($detailLines !== [])
+            <dl class="grid grid-cols-2 gap-2 md:grid-cols-4" data-test="person-details">
+                @foreach ($detailLines as $line)
+                    <div><dt class="text-gray-500 dark:text-gray-400">{{ $line['label'] }}</dt><dd class="font-medium">{{ $line['value'] }}</dd></div>
+                @endforeach
+            </dl>
+        @endif
+
         @if ($warehouseOrders->isNotEmpty())
             <div class="rounded-lg border border-warning-300 p-3">
                 <p class="font-semibold">Orders already with the warehouse</p>

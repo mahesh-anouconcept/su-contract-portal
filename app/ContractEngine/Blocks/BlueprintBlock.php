@@ -4,6 +4,7 @@ namespace App\ContractEngine\Blocks;
 
 use App\ContractEngine\Components\ComponentCatalogue;
 use App\ContractEngine\Components\FieldSettings;
+use App\ContractEngine\Components\FieldValues;
 use App\ContractEngine\ContractRulesRefused;
 use App\Enums\CheckoutFieldType;
 use App\Enums\ContractPartName;
@@ -24,7 +25,8 @@ use Illuminate\Validation\Rule;
  * as `{block, field}` keys; App\ContractEngine\BlueprintConnections checks them across the whole
  * contract. A card may bind to an engine block through `component` and its built-in fields through
  * `engine` (App\ContractEngine\Components\ComponentCatalogue sets both, never the browser). Labels and
- * choices are plain text, always shown escaped.
+ * choices are plain text, always shown escaped. `values` (field key => value) holds what Details holds for the fields people added to a
+ * field group on the contract (Task CF); only ContractParts::saveValues() writes it, and a normal save keeps whatever is stored.
  */
 final class BlueprintBlock extends Block
 {
@@ -91,6 +93,7 @@ final class BlueprintBlock extends Block
             'source' => ['nullable', 'array:library_block_id,version', 'filled'],
             'source.library_block_id' => ['required_with:source', 'integer', 'min:1'],
             'source.version' => ['required_with:source', 'integer', 'min:1'],
+            'values' => ['nullable', 'array', 'max:'.BlockRegistry::MAX_FIELDS_PER_PART],
             'fields' => ['present', 'array', 'max:'.BlockRegistry::MAX_FIELDS_PER_PART],
             'fields.*.key' => ['nullable', 'string'],
             'fields.*.label' => self::text(),
@@ -168,6 +171,12 @@ final class BlueprintBlock extends Block
 
         if (($data['component'] ?? null) !== null) {
             $tidy['component'] = $data['component'];
+        }
+
+        $values = FieldValues::clean($fields, (array) ($data['values'] ?? []), strict: false);
+
+        if ($values !== []) {
+            $tidy['values'] = $values;
         }
 
         $source = is_array($data['source'] ?? null) ? $data['source'] : [];

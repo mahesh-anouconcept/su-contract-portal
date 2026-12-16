@@ -5,6 +5,7 @@ namespace App\ContractEngine;
 use App\ContractEngine\Blocks\BlueprintBlock;
 use App\ContractEngine\Components\ComponentCatalogue;
 use App\ContractEngine\Components\FieldSettings;
+use App\ContractEngine\Components\FieldValues;
 use App\Enums\CheckoutFieldType;
 use App\Enums\DeliveryDestination;
 use App\Enums\FieldFilledBy;
@@ -281,7 +282,7 @@ final class ContractSnapshot
         $refusal = 'A blueprint block in this contract is not set up correctly.';
         $icon = $data['icon'] ?? null;
 
-        if (array_diff(array_keys($data), ['name', 'icon', 'source', 'component', 'fields']) !== [] || ! in_array($icon, BlueprintBlock::ICONS, true)) {
+        if (array_diff(array_keys($data), ['name', 'icon', 'source', 'component', 'fields', 'values']) !== [] || ! in_array($icon, BlueprintBlock::ICONS, true)) {
             throw new ContractRulesRefused($refusal);
         }
 
@@ -308,6 +309,14 @@ final class ContractSnapshot
         }
 
         $tidy['fields'] = array_map(fn (mixed $field): array => self::blueprintField($field, $keys, isset($tidy['component'])), self::list($data['fields'] ?? null));
+
+        if (isset($data['values'])) {
+            $values = is_array($data['values']) ? FieldValues::clean($tidy['fields'], $data['values'], strict: false) : throw new ContractRulesRefused($refusal);
+
+            if ($values !== []) {
+                $tidy['values'] = $values;
+            }
+        }
 
         return $tidy;
     }
