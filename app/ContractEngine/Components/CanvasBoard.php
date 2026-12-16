@@ -59,13 +59,21 @@ final class CanvasBoard
         ];
     }
 
-    /** The id of a card or field: its key, or its reference while it is only derived. */
+    /**
+     * The id of a card or field: its key, or its reference while it is only derived.
+     *
+     * @param  array<string, mixed>  $item
+     */
     public static function idOf(array $item): string
     {
         return (string) (($item['key'] ?? null) ?: ($item['ref'] ?? ''));
     }
 
-    /** The type a person sees for a stored field. */
+    /**
+     * The type a person sees for a stored field.
+     *
+     * @param  array<string, mixed>  $field
+     */
     public static function typeOf(array $field): string
     {
         return $field['type'] === 'number' && ($field['unit'] ?? null) === BlueprintBlock::MONEY_UNIT ? 'money' : (string) $field['type'];

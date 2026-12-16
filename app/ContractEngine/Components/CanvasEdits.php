@@ -312,7 +312,11 @@ final class CanvasEdits
         }
     }
 
-    /** The next free place for a card the person added without a position (a keyboard add). */
+    /**
+     * The next free place for a card the person added without a position (a keyboard add).
+     *
+     * @return array{x: int, y: int}
+     */
     public function freeSlot(): array
     {
         return CanvasLayout::freeSlots([...$this->positions, ...$this->layout], 1)[0];
@@ -503,7 +507,10 @@ final class CanvasEdits
         return array_values(array_filter(array_map('trim', $lines ?: []), fn (string $line): bool => $line !== ''));
     }
 
-    /** @return int the highest `tmp:<n>` number a set of parts already uses */
+    /**
+     * @param  array<string, Blocks>  $parts
+     * @return int the highest `tmp:<n>` number a set of parts already uses
+     */
     public static function highestRef(array $parts): int
     {
         $highest = 0;
