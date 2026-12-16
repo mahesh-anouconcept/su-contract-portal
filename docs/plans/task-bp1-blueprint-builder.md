@@ -314,3 +314,11 @@ The old builder tabs (PR #84, CB1) are not linked from or to this screen. They a
   - limit refusals name the blueprint blocks.
 
   No design changed. Plan closed; the code review covers the rest.
+- **16/12/2026, BP1a code review (Opus):** CHANGES NEEDED, now being fixed:
+  1. The cycle check could take exponential time on a contract lock. It moves to a single visited set.
+  2. `addToPart` now takes the screen's stale token.
+  3. An empty `relation` or `source` gave a 500 error; it is now refused.
+  4. **Decision:** the save path keeps the engine's existing rule and silently drops unknown keys. `Block::validate()` is final, and no data is stored from them. The snapshot arm still refuses them, so publish is strict.
+  5. Save back also needs `ViewAny:Contract`.
+
+  Page-level tests (slug refusal, `canAccess()` both ways, client users refused, escaped labels in the rendered page) move to the BP1b and BP1c checklists.
