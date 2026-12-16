@@ -1,9 +1,13 @@
 <?php
 
+use App\Auth\StepUp;
+use App\ContractEngine\BlueprintEditing;
 use App\ContractEngine\Components\ComponentCatalogue;
 use App\ContractEngine\ContractParts;
 use App\Enums\ContractPartName;
 use App\Models\ContractPart;
+use App\Support\ContractContext;
+use Illuminate\Support\Facades\Cache;
 use Lunar\Admin\Models\Staff;
 
 /**
@@ -141,4 +145,38 @@ function saveManyParts(array $blocksByPart, array $layout, Staff $by, array $tok
     }
 
     return asStaff($by, fn () => app(ContractParts::class)->saveMany($changes, $layout, $by));
+}
+
+/**
+ * Opens a blueprint editing session for the staff member on a contract (the current one unless given), without a code: it stores the same
+ * grant StepUp::confirm() stores, for this session. The real code path is tested in BlueprintEditingTest.
+ */
+function unlockBlueprint(Staff $by, ?int $contractId = null, int $seconds = 900): void
+{
+    $key = (new ReflectionMethod(StepUp::class, 'grantKey'))->invoke(app(StepUp::class), 'staff', $by, BlueprintEditing::ACTION, (string) ($contractId ?? app(ContractContext::class)->id()));
+    Cache::put($key, true, $seconds);
+}
+
+/**
+ * Runs the callback with the test helpers' automatic editing grant switched off, so a write must be refused for want of a grant.
+ */
+function withoutBlueprintGrant(Closure $callback): mixed
+{
+    $GLOBALS['blueprint_no_auto_grant'] = true;
+
+    try {
+        return $callback();
+    } finally {
+        unset($GLOBALS['blueprint_no_auto_grant']);
+    }
+}
+
+/** The helpers that sign staff in grant an editing session to staff who hold the permission, as the person would after entering a code. */
+function autoUnlockBlueprint(Staff $by): void
+{
+    if (isset($GLOBALS['blueprint_no_auto_grant']) || ! app(ContractContext::class)->has() || ! $by->can(BlueprintEditing::PERMISSION)) {
+        return;
+    }
+
+    unlockBlueprint($by);
 }

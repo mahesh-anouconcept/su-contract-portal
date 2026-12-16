@@ -3,6 +3,7 @@
 namespace App\Auth;
 
 use App\Audit\StaffAudit;
+use App\ContractEngine\BlueprintEditing;
 use App\Lunar\LunarPanelServiceProvider;
 use App\Models\Permission;
 use App\Models\Role;
@@ -131,6 +132,10 @@ final class StaffRoles
 
         $added = $requested->diff($before)->reject(fn (Role $role): bool => $role->isSuperAdmin());
 
+        if ($added->contains(fn (Role $role): bool => $role->permissions->contains('name', BlueprintEditing::PERMISSION)) && ! PanelAccess::isActiveSuperAdmin($by)) {
+            throw new StaffRoleRefused('Only a super admin can give the permission to edit a contract’s blueprint.');
+        }
+
         if ($added->contains(fn (Role $role): bool => $role->permissions->contains('name', ActingOnBehalf::PERMISSION))) {
             if ($isNewPerson) {
                 throw new StaffRoleRefused('A role that lets someone act on behalf of a client person can’t be given while inviting. Invite them first, then use “Change roles”.');
@@ -188,6 +193,10 @@ final class StaffRoles
             }
 
             $before = $role?->permissions->pluck('name')->sort()->values()->all() ?? [];
+
+            if (in_array(BlueprintEditing::PERMISSION, $permissions, true) && ! in_array(BlueprintEditing::PERMISSION, $before, true) && ! PanelAccess::isActiveSuperAdmin($by)) {
+                throw new StaffRoleRefused('Only a super admin can give the permission to edit a contract’s blueprint.');
+            }
 
             if (in_array(ActingOnBehalf::PERMISSION, $permissions, true) && ! in_array(ActingOnBehalf::PERMISSION, $before, true)) {
                 $this->assertActOnBehalfStepUp($role?->getKey() ?? self::NEW_ROLE);

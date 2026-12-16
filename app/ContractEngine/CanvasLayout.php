@@ -48,6 +48,8 @@ final class CanvasLayout
      */
     public function move(array $entries, Staff $by): void
     {
+        app(BlueprintEditing::class)->require($by);
+
         DB::transaction(function () use ($entries, $by): void {
             StaffActor::require($by, ContractParts::UPDATE_PERMISSION);
             Contract::query()->whereKey($this->context->id())->lockForWrite()->firstOrFail();

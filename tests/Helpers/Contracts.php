@@ -234,7 +234,7 @@ function builderBlocks(array $overrides = []): array
 /** Staff who may see, change and publish contracts. */
 function builderStaff(array $extra = []): Staff
 {
-    return staffWith(['ViewAny:Contract', 'Update:Contract', 'Publish:Contract', 'ViewAny:ContractVersion', ...$extra]);
+    return staffWith(['ViewAny:Contract', 'Update:Contract', 'Publish:Contract', 'ViewAny:ContractVersion', 'Edit:ContractBlueprint', ...$extra]);
 }
 
 /**

@@ -44,8 +44,9 @@ return [
                 'ViewAny:ContractBranding' => 'See each contract’s brand',
                 'Update:ContractBranding' => 'Change a contract’s logo, colours, name and help contact',
                 'Manage:BlockLibrary' => 'Keep blocks in the block library, and edit them there (blocks are shared by every contract)',
+                'Edit:ContractBlueprint' => 'Change a contract’s blueprint: cards, fields, answers and layout (only a super admin can give this; each editing session also needs a one-time code)',
             ],
         ],
     ],
-    'action_only' => ['ViewAny:Contract', 'Create:Contract', 'Update:Contract', 'ViewAny:ContractVersion', 'Publish:Contract', 'RollBack:Contract', 'Suspend:Contract', 'End:Contract', 'ViewAny:Account', 'Create:Account', 'Update:Account', 'ViewAny:ContractBranding', 'Update:ContractBranding', 'Manage:BlockLibrary'],
+    'action_only' => ['ViewAny:Contract', 'Create:Contract', 'Update:Contract', 'ViewAny:ContractVersion', 'Publish:Contract', 'RollBack:Contract', 'Suspend:Contract', 'End:Contract', 'ViewAny:Account', 'Create:Account', 'Update:Account', 'ViewAny:ContractBranding', 'Update:ContractBranding', 'Manage:BlockLibrary', 'Edit:ContractBlueprint'],
 ];

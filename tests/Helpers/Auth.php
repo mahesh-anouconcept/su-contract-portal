@@ -98,6 +98,7 @@ function asStaff(Staff $by, Closure $callback): mixed
     $guard = Auth::guard('staff');
     $previous = $guard->user();
     $guard->setUser($by);
+    autoUnlockBlueprint($by);
 
     try {
         return $callback();
@@ -110,6 +111,7 @@ function asStaff(Staff $by, Closure $callback): mixed
 function signedIn(Staff $staff): Staff
 {
     test()->actingAs($staff, 'staff');
+    autoUnlockBlueprint($staff);
 
     return $staff;
 }

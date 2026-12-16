@@ -137,6 +137,7 @@ final class BlockLibrary
     {
         StaffActor::require($by, self::PERMISSION);
         StaffActor::require($by, 'ViewAny:Contract');
+        app(BlueprintEditing::class)->require($by);
 
         if (! $this->context->has()) {
             throw new AuthorizationException('You don’t have permission to do that.');

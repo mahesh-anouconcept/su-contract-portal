@@ -35,10 +35,17 @@ use SensitiveParameter;
  *   even for a valid code; 10 failures in an hour also end every session of the person (session
  *   version advanced) and raise a critical log entry for the super admin (no alert mail exists yet).
  * - Every grant and refusal writes an audit row (actor, action, target; never the code).
+ *
+ * A reusable grant is the one exception to "single use": confirm() with `$grantSeconds` of REUSABLE_SECONDS stores a grant that
+ * holds() reads without spending, for 15 minutes, bound to the same session, guard, principal, action and target. It is never
+ * extended: after it expires the person gives a new code. requireHeld() refuses (and audits the refusal) when it is gone.
  */
 final class StepUp
 {
     public const GRANT_SECONDS = 300;
+
+    /** A reusable editing grant (holds() reads it; consume() is not used for it): 15 minutes, never extended. */
+    public const REUSABLE_SECONDS = 900;
 
     public const MAX_ATTEMPTS_PER_MINUTE = 5;
 
@@ -50,7 +57,7 @@ final class StepUp
 
     public const END_SESSIONS_WINDOW_SECONDS = 3600;
 
-    public function confirm(string $guard, string $action, string|int|null $target, #[SensitiveParameter] string $code): bool
+    public function confirm(string $guard, string $action, string|int|null $target, #[SensitiveParameter] string $code, int $grantSeconds = self::GRANT_SECONDS): bool
     {
         $principal = Auth::guard($guard)->user();
 
@@ -85,7 +92,7 @@ final class StepUp
             return false;
         }
 
-        Cache::put($this->grantKey($guard, $principal, $action, $target), true, self::GRANT_SECONDS);
+        Cache::put($this->grantKey($guard, $principal, $action, $target), true, $grantSeconds);
         $this->audit($principal, 'step_up_granted', $action, $target);
 
         return true;
@@ -108,6 +115,24 @@ final class StepUp
         // Non-blocking: if another request holds the lock, it is consuming this grant; refuse.
         return (bool) Cache::lock($this->lockName($guard, $action, $target), 10)
             ->get(fn (): bool => Cache::pull($key) === true);
+    }
+
+    /** Is there a live grant for this session, principal, action and target? Reads it without spending it. */
+    public function holds(string $guard, string $action, string|int|null $target): bool
+    {
+        $principal = Auth::guard($guard)->user();
+
+        if ($principal === null || ($guard === 'web' && ActingOnBehalf::active())) {
+            return false;
+        }
+
+        return Cache::get($this->grantKey($guard, $principal, $action, $target)) === true;
+    }
+
+    /** Writes the audit row for a refused use of a grant (nothing held, expired, or another session's). */
+    public function recordRefusal(string $guard, string $action, string|int|null $target): void
+    {
+        $this->audit(Auth::guard($guard)->user() ?? throw new LogicException('No signed-in person.'), 'step_up_required', $action, $target);
     }
 
     /** The lock guarding one principal's grant for an action and target. */

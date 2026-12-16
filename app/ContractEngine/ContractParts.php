@@ -24,6 +24,7 @@ use Lunar\Admin\Models\Staff;
  *   editing one tab never overwrite each other silently.
  * - leaves blueprint blocks alone unless the caller passes `blueprint: true` (only the Blueprint screen does), and checks
  *   the answers between blueprint cards (BlueprintConnections) across the whole contract, under the same lock;
+ * - needs the blueprint editing permission and a live grant (BlueprintEditing) for every blueprint write;
  * - never takes a card's `component` or a field's `engine` from the caller (ComponentCatalogue::seal).
  * saveMany() is the one save for several parts at once (all or nothing).
  * The cached settings are cleared by ContractPart's own saved hook, after commit.
@@ -76,6 +77,11 @@ final class ContractParts
     {
         CanvasRefs::refuse($blocks);
 
+        // Before the transaction, so the audit row of a refusal is kept (a rollback would take it away).
+        if ($blueprint) {
+            app(BlueprintEditing::class)->require($by);
+        }
+
         return DB::transaction(function () use ($name, $blocks, $by, $loaded, $blueprint): ContractPart {
             $contract = $this->lockContract($by);
             $part = ContractPart::query()->where('part', $name->value)->lockForWrite()->first();
@@ -124,6 +130,8 @@ final class ContractParts
      */
     public function saveMany(array $changes, array $layout, Staff $by): array
     {
+        app(BlueprintEditing::class)->require($by);
+
         return DB::transaction(function () use ($changes, $layout, $by): array {
             $contract = $this->lockContract($by);
             $names = [];
