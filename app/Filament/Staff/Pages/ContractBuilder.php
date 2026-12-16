@@ -609,4 +609,10 @@ class ContractBuilder extends Page
 
         return $state;
     }
+
+    /** The old builder keeps linking to its own tabs until BP3 removes it. */
+    protected function partFixUrl(string $part): ?string
+    {
+        return static::getUrl(['contract' => $this->contract()->slug, 'tab' => $part]);
+    }
 }

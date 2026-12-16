@@ -13,7 +13,7 @@ use App\Enums\ContractPartName;
  * - A new card or field carries a `tmp:<n>` reference and no key (CanvasRefs). Derived cards (DerivedCards) already carry one.
  * - The browser names cards and fields by id only (a key, or a reference). An id the contract does not hold is refused.
  * - The browser never sets `component`, `engine` or `own`: ComponentCatalogue::seal does, from what is stored.
- * - Undo is a restore of the parts as they were (restore()): what has gone from the contract comes back under a new reference.
+ * - Undo is a restore of the parts as they were (putBack()): what has gone from the contract comes back under a new reference.
  *
  * @phpstan-import-type Blocks from ComponentCatalogue
  */
@@ -247,7 +247,7 @@ final class CanvasEdits
      * @param  array<string, Blocks>  $snapshot  the parts as they were before the change being undone
      * @param  array<string, array{x: int, y: int}>  $positions  card key => where it sat before the change
      */
-    public function restore(array $snapshot, array $positions): void
+    public function putBack(array $snapshot, array $positions): void
     {
         $held = [];
 

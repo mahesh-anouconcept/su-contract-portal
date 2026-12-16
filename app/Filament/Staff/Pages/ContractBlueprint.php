@@ -494,7 +494,7 @@ class ContractBlueprint extends Page
         $stored = $this->storedParts();
         $positions = app(CanvasLayout::class)->read();
         $edits = new CanvasEdits($stored, $positions, CanvasEdits::highestRef($stored) + 1);
-        $edits->restore($step['parts'], $step['positions']);
+        $edits->putBack($step['parts'], $step['positions']);
 
         return $this->commit($edits, $stored, [], $positions, 'Undone', $stack);
     }
