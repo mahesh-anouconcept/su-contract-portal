@@ -15,6 +15,33 @@
         .cb-grp{font-size:13px;font-weight:600;color:var(--mute);margin:0 0 8px}
         .cb-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}
     </style>
+    <script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">
+        window.cbRelationships = function (cfg) {
+            return {
+                contracts: cfg.contracts, hw: {...cfg.hows, set_in: 'is set in Allowance set-up'}, canEdit: cfg.canEdit, filter: '',
+                dlg: {open: false, edit: false, contract: '', card: '', how: '', that: '', error: '', busy: false},
+                groups() { return this.contracts.filter(c => (!this.filter || c.slug === this.filter) && c.relationships.length); },
+                cur() { return this.contracts.find(c => c.slug === this.dlg.contract); },
+                sources() { return this.cur() ? this.cur().sources : []; },
+                hows() { const s = this.sources().find(x => x.card + '|' + x.field === this.dlg.card); return s ? s.hows : []; },
+                targets() { const own = (this.dlg.card || '').split('|')[0]; return this.cur() ? this.cur().targets.filter(t => t.card !== own) : []; },
+                label(key) { const all = this.cur() ? [...this.cur().sources, ...this.cur().targets] : []; const f = all.find(x => x.card + '|' + x.field === key); return f ? f.label : ''; },
+                open(r) {
+                    this.dlg = r
+                        ? {open: true, edit: true, contract: r.slug, card: r.card + '|' + r.field, how: r.how, that: r.targetCard + '|' + r.targetField, error: '', busy: false}
+                        : {open: true, edit: false, contract: this.filter || (this.contracts[0] ? this.contracts[0].slug : ''), card: '', how: '', that: '', error: '', busy: false};
+                },
+                async save() {
+                    this.dlg.busy = true; this.dlg.error = '';
+                    const [card, field] = this.dlg.card.split('|'); const [tc, tf] = this.dlg.that.split('|');
+                    const res = await this.$wire.saveRelationship(this.dlg.contract, card, field, this.dlg.how, tc, tf);
+                    this.dlg.busy = false;
+                    if (res.ok) { window.location.reload(); } else { this.dlg.error = res.message; }
+                },
+            };
+        };
+    </script>
+
     <div x-data="cbRelationships(@js(['contracts' => $contracts, 'hows' => $hows, 'canEdit' => $canEdit]))" @keydown.escape.window="dlg.open = false">
         <div class="cb-top" style="margin-bottom:10px">
             <h1>Relationships</h1>
@@ -108,30 +135,4 @@
         </div>
     </div>
 
-    <script>
-        document.addEventListener('alpine:init', () => {
-            Alpine.data('cbRelationships', (cfg) => ({
-                contracts: cfg.contracts, hw: {...cfg.hows, set_in: 'is set in Allowance set-up'}, canEdit: cfg.canEdit, filter: '',
-                dlg: {open: false, edit: false, contract: '', card: '', how: '', that: '', error: '', busy: false},
-                groups() { return this.contracts.filter(c => (!this.filter || c.slug === this.filter) && c.relationships.length); },
-                cur() { return this.contracts.find(c => c.slug === this.dlg.contract); },
-                sources() { return this.cur() ? this.cur().sources : []; },
-                hows() { const s = this.sources().find(x => x.card + '|' + x.field === this.dlg.card); return s ? s.hows : []; },
-                targets() { const own = (this.dlg.card || '').split('|')[0]; return this.cur() ? this.cur().targets.filter(t => t.card !== own) : []; },
-                label(key) { const all = this.cur() ? [...this.cur().sources, ...this.cur().targets] : []; const f = all.find(x => x.card + '|' + x.field === key); return f ? f.label : ''; },
-                open(r) {
-                    this.dlg = r
-                        ? {open: true, edit: true, contract: r.slug, card: r.card + '|' + r.field, how: r.how, that: r.targetCard + '|' + r.targetField, error: '', busy: false}
-                        : {open: true, edit: false, contract: this.filter || (this.contracts[0] ? this.contracts[0].slug : ''), card: '', how: '', that: '', error: '', busy: false};
-                },
-                async save() {
-                    this.dlg.busy = true; this.dlg.error = '';
-                    const [card, field] = this.dlg.card.split('|'); const [tc, tf] = this.dlg.that.split('|');
-                    const res = await this.$wire.saveRelationship(this.dlg.contract, card, field, this.dlg.how, tc, tf);
-                    this.dlg.busy = false;
-                    if (res.ok) { window.location.reload(); } else { this.dlg.error = res.message; }
-                },
-            }));
-        });
-    </script>
 </x-contract-builder.shell>
