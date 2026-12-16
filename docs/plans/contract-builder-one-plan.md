@@ -1,6 +1,6 @@
 # Contract builder: the one plan
 
-Status: **draft for the owner's yes** (17/12/2026). Once approved, this is the only plan for the contract builder. Work outside it is not started. A change to it is written here first and approved before any build.
+Status: **approved by the owner** (17/12/2026), with the balance decisions in section 1a. Once approved, this is the only plan for the contract builder. Work outside it is not started. A change to it is written here first and approved before any build.
 
 ## 1. The idea in one paragraph
 
@@ -13,6 +13,17 @@ A contract is built like a Strapi content type.
 - What the client's people see (portal, order form) is made from both.
 
 Nothing about a contract lives anywhere else.
+
+## 1a. Freedom with guidance (owner decisions, 17/12/2026)
+
+Strapi is fully liberal. Our users need to be guided, so the package is: **guided by default, free at the edges.**
+
+| Decision | What it means |
+|---|---|
+| **A new contract starts with guided questions** | Five plain questions: who pays, allowance, sites or branches, approval, and which staff details are used. The system builds Structure from the answers: the right field groups, unused built-in fields hidden, and defaults filled in. You can then change anything. "Copy another contract" and "Blank" stay as other choices. |
+| **Fields can be added in two places** | On the Structure tab, Strapi style, and with "+ Add a field" at the bottom of each Details step. A field added in a step goes into that field group in Structure. |
+| **Every field shows where it is used** | One plain line per field, for example "Asked on the order form", "Filled in for each person" or "Stored only: nothing uses it yet". Saving is allowed. Nothing is hidden or silently ignored. |
+| **Two levels** | Everyone who may edit a contract fills in Details. Only staff with the contract-structure permission, plus a fresh one-time code (decided 16/12), see the Structure tab and can add field groups and connections or unlock fields. |
 
 ## 2. Structure (the shape)
 
@@ -58,10 +69,11 @@ Nothing about a contract lives anywhere else.
 | 2 | **One place for who orders.** Main admin follows Who can order. | Duplicate question |
 | 3 | **Hide built-in fields per contract.** | Grace Care has no employment type |
 | 4 | **Main admin, Sites, Products inside their steps.** | Steps sending you to other tabs |
-| 5 | **Connections that work.** The Strapi relation dialog (icons in a row, name inside the box) becomes pick lists on Details, People and the import; "Different for each…" offers only real lists. | "Linking suggests weird things" |
-| 6 | **Drag field types into a field group.** | Strapi-style building |
-| 7 | **LK:** unlock locked fields with a one-time code; delete a field group with restore; "created by" on everything. | Control and history |
-| 8 | **Your own lists in rules:** allowance or approval different for each of your own pick lists. | Fully dynamic contracts |
+| 5 | **Guided new contract.** Five questions build Structure; Copy and Blank stay. | People not knowing what to do |
+| 6 | **Connections that work.** The Strapi relation dialog (icons in a row, name inside the box) becomes pick lists on Details, People and the import; "Different for each…" offers only real lists; every field shows where it is used. | "Linking suggests weird things" |
+| 7 | **Building made easy.** Drag field types into a field group; "+ Add a field" inside each Details step. | Strapi-style building |
+| 8 | **Two levels and LK.** Structure tab only with the contract-structure permission and a one-time code; unlock locked fields; delete a field group with restore; "created by" on everything. | Control and history |
+| 9 | **Your own lists in rules:** allowance or approval different for each of your own pick lists. | Fully dynamic contracts |
 
 ## 6. How each piece is accepted
 
