@@ -3,6 +3,7 @@
 use App\Auth\StaffRoles;
 use App\Enums\ContractStatus;
 use App\Filament\Staff\Pages\ContractEditor;
+use App\Models\Account;
 use App\Models\Contract;
 use Filament\Facades\Filament;
 use Livewire\Livewire;
@@ -57,4 +58,19 @@ it('renders the review page of a finished contract with the plain lines and coun
     $this->get("/admin/contracts/{$this->a->slug}/edit?group=review")->assertOk()->assertSee('1 product')->assertDontSee('3 products')->assertDontSee('2 products');
     $page = Livewire::test(ContractEditor::class, ['contract' => $this->a->slug])->call('goTo', 'review');
     $page->assertSee('days')->assertSee('Every ')->assertSee('1 product');
+});
+
+it('says each finished group in plain words: accounts, people, delivery, the allowance and the returns', function () {
+    $by = signedIn(builderStaff());
+    inContract($this->a, function () use ($by) {
+        completeContract($by);
+        builderProduct('Our jacket');
+        allowanceGroup('Teachers', [], [['kind' => 'starter', 'quantity' => 4], ['kind' => 'replacement', 'quantity' => 3]]);
+        clientMember(Account::factory()->create(['name' => 'Head office']), null, mainAdmin: true);
+    });
+
+    $html = Livewire::test(ContractEditor::class, ['contract' => $this->a->slug])->call('goTo', 'review')->html();
+
+    expect($html)->toContain('1 head office')->toContain('within limits')->toContain('1 person · 0 invites held')->toContain('To each person’s branch')
+        ->toContain('Teachers get 4 starter items, then 3 a year from their start anniversary.')->toContain('Items can be returned within ')->toContain(' days for ');
 });

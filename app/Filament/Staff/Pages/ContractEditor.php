@@ -1535,7 +1535,7 @@ class ContractEditor extends Page
             Group::make([
                 View::make('filament.staff.editor.review')->viewData(fn (): array => ['checklist' => $review->checklist(), 'toFix' => $this->toFix()]),
                 View::make('filament.staff.editor.review-words')->viewData(fn (): array => ['lines' => $review->words($name)]),
-            ])->columnSpan(['xl' => 2]),
+            ])->gap(false)->columnSpan(['xl' => 2]),
             Group::make([
                 View::make('filament.staff.editor.review-warnings')->viewData(fn (): array => [
                     'spend' => $review->spendUnlimited(),
@@ -1552,7 +1552,7 @@ class ContractEditor extends Page
                     View::make('filament.staff.editor.plain-note')->viewData(fn (): array => ['text' => 'Fix '.$this->toFix().' '.($this->toFix() === 1 ? 'item' : 'items').' to publish.', 'tone' => 'danger'])->visible(fn (): bool => $this->toFix() > 0),
                     View::make('filament.staff.editor.review-stale'),
                 ]),
-            ])->columnSpan(['xl' => 1]),
+            ])->gap(false)->columnSpan(['xl' => 1]),
         ])];
     }
 

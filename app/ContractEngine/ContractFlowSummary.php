@@ -44,6 +44,12 @@ final class ContractFlowSummary
             $lines[] = 'Approved orders are delivered to '.implode(', ', $labels).'.';
         }
 
+        if (isset($data['returns']['return_days'])) {
+            $reasons = array_map(fn (mixed $reason): string => mb_strtolower((string) $reason), array_values((array) ($data['returns']['reasons'] ?? [])));
+            $last = array_pop($reasons);
+            $lines[] = 'Items can be returned within '.(int) $data['returns']['return_days'].' days'.($last === null ? '' : ' for '.($reasons === [] ? $last : implode(', ', $reasons).' or '.$last)).'.';
+        }
+
         if (isset($data['invoice_schedule']['billing_cycle_days'])) {
             $lines[] = ($clientName ?: 'The client').' is invoiced every '.(int) $data['invoice_schedule']['billing_cycle_days'].' days for dispatched orders.';
         }

@@ -2,14 +2,17 @@
 
 namespace App\ContractEngine;
 
+use App\ContractEngine\Blocks\StructureLimitsBlock;
 use App\ContractEngine\Blocks\WhoCanOrderBlock;
 use App\ContractEngine\Blocks\WhoPaysBlock;
 use App\Enums\ContractGroup;
-use App\Enums\DeliveryDestination;
 use App\Lunar\Models\ContractProduct;
+use App\Models\Account;
+use App\Models\AllowanceGroup;
 use App\Models\AllowanceRule;
 use App\Models\ContractPart;
 use App\Models\ContractVersion;
+use App\Models\Membership;
 use App\Models\UserInvitation;
 use App\Support\ContractContext;
 
@@ -54,10 +57,12 @@ final class ContractReview
 
         $line = match ($group) {
             'client' => implode(' · ', array_filter([$data['client_details']['client_name'] ?? null, isset($data['client_details']['abn']) ? 'ABN set' : null, isset($data['client_details']['contact_name']) ? 'contact '.$data['client_details']['contact_name'] : null])),
+            'accounts' => $this->accountsLine($data),
+            'people' => $this->peopleLine(),
             'catalogue' => ($products = ContractProduct::query()->where('contract_id', $this->context->id())->count()).' '.($products === 1 ? 'product' : 'products'),
             'ordering' => implode(' · ', array_filter([isset($data['who_can_order']['who_orders']) ? (WhoCanOrderBlock::OPTIONS[$data['who_can_order']['who_orders']] ?? null) : null, isset($data['approval']['mode']) ? ($data['approval']['mode'] === 'none' ? 'no approvals' : 'approvals on') : null])),
             'payment' => isset($data['who_pays']['payer_model']) ? (WhoPaysBlock::MODELS[$data['who_pays']['payer_model']] ?? '') : '',
-            'delivery' => $count('delivery', 'destinations') === 0 ? '' : implode(', ', array_map(fn (string $d): string => DeliveryDestination::options()[$d] ?? $d, (array) $data['delivery']['destinations'])),
+            'delivery' => $this->deliveryLine((array) ($data['delivery']['destinations'] ?? [])),
             'returns' => isset($data['returns']['return_days']) ? (int) $data['returns']['return_days'].' days · '.$count('returns', 'reasons').' reasons' : '',
             'invoicing' => isset($data['invoice_schedule']['billing_cycle_days']) ? 'Every '.(int) $data['invoice_schedule']['billing_cycle_days'].' days' : '',
             default => '',
@@ -66,10 +71,73 @@ final class ContractReview
         return $line === '' ? $fallback : $line;
     }
 
+    /** "1 head office · 2 branches · within limits", with the contract's own level names. */
+    private function accountsLine(array $data): string
+    {
+        $names = StructureLimits::from($data['structure_limits'] ?? null)['level_names'] ?: StructureLimitsBlock::DEFAULT_NAMES;
+        $accounts = Account::query()->get(['id', 'parent_id']);
+        $depth = [];
+        $level = function (Account $account) use (&$level, $accounts): int {
+            return $account->parent_id === null ? 0 : 1 + $level($accounts->firstWhere('id', $account->parent_id) ?? $account);
+        };
+
+        foreach ($accounts as $account) {
+            $depth[$level($account)] = ($depth[$level($account)] ?? 0) + 1;
+        }
+
+        ksort($depth);
+        $parts = [];
+
+        foreach ($depth as $i => $n) {
+            $name = mb_strtolower($names[$i] ?? 'level '.($i + 1));
+            $parts[] = $n.' '.($n === 1 ? $name : $name.'s');
+        }
+
+        $usage = app(StructureLimits::class)->usage();
+        $over = ($usage['max_branches'] !== null && $usage['branches'] > $usage['max_branches']) || ($usage['max_users'] !== null && $usage['users'] > $usage['max_users']);
+        $parts[] = $over ? 'over the limit' : 'within limits';
+
+        return implode(' · ', $parts);
+    }
+
+    private function peopleLine(): string
+    {
+        $people = Membership::query()->where('is_recipient', false)->whereNull('left_on')->whereNull('deactivated_at')->count();
+        $held = $this->invitesToSend();
+
+        return $people.' '.($people === 1 ? 'person' : 'people').' · '.$held.' '.($held === 1 ? 'invite' : 'invites').' held';
+    }
+
+    /** @param array<mixed> $destinations */
+    private function deliveryLine(array $destinations): string
+    {
+        $to = array_filter([in_array('branch', $destinations, true) ? 'each person’s branch' : null, in_array('sub_agent', $destinations, true) ? 'the sub-agent’s address' : null]);
+        $line = $to === [] ? '' : 'To '.implode(' or ', $to);
+
+        return implode(' · ', array_filter([$line, in_array('person', $destinations, true) ? 'home delivery allowed' : null]));
+    }
+
     /** @return list<string> */
     public function words(?string $clientName): array
     {
-        return ContractFlowSummary::lines($this->parts(), $clientName);
+        $lines = ContractFlowSummary::lines($this->parts(), $clientName);
+        $allowance = [];
+
+        foreach (AllowanceGroup::query()->with('rules')->orderBy('name')->get() as $group) {
+            $starter = (int) $group->rules->where('kind', 'starter')->sum('quantity');
+            $replacement = (int) $group->rules->where('kind', 'replacement')->sum('quantity');
+            $months = (int) ($this->blockData()['allowance']['period_months'] ?? 12);
+            $period = $months === 12 ? 'a year' : 'every '.$months.' months';
+            $text = array_filter([$starter > 0 ? $starter.' starter '.($starter === 1 ? 'item' : 'items') : null, $replacement > 0 ? ($starter > 0 ? 'then ' : '').$replacement.' '.$period.' from their start anniversary' : null]);
+
+            if ($text !== []) {
+                $allowance[] = $group->name.' get '.implode(', ', $text).'.';
+            }
+        }
+
+        array_splice($lines, 1, 0, $allowance);
+
+        return $lines;
     }
 
     /**
