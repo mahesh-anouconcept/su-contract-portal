@@ -79,12 +79,17 @@ No package fits our stack: Filament 4, PHP 8.3 (cPanel), a free licence, well kn
 - **`ContractParts::save()`:**
   - After saving a part, it checks relations across the whole contract under the same contract lock. This is the only save path, so the old builder cannot break a relation either.
   - A new argument, `blueprint: bool = false`, controls who may change `blueprint_block` entries:
-    - **`false` (the old page's existing call, unchanged):** the stored `blueprint_block` entries are kept exactly as they are, in their places. Any `blueprint_block` in the payload is refused.
+    - **`false` (the default, used by the old page, `ContractSetup::saveClient()` and `DemoSeeder`):**
+      - Any `blueprint_block` in the payload is ignored.
+      - After the stale-token check, the stored `blueprint_block` entries of the locked part are put back unchanged.
+      - Each goes to its stored index, capped at the end of the list.
+      - The block limit (20) and field limit (30) count them. When a limit refuses the save, the message names the blueprint blocks the old page cannot see.
     - **`true`:** only the new page passes it.
 
     So the old page can neither change nor delete blueprint blocks.
 - **The old `ContractBuilder` page gets one small, unavoidable edit:**
   - its three picker lists (lines 209, 286 and 546) call `pickerFor()`;
+  - lines 510 (the "Required" badge) and 569 (`isLocked`) stay on `forPart()`;
   - `stateFrom()` leaves out `blueprint_block`, so the old form never loads one.
 
   Nothing links the two pages. This is the only change to old screens.
@@ -254,7 +259,10 @@ The old builder tabs (PR #84, CB1) are not linked from or to this screen. They a
 - **Checkout:** non-relation blueprint fields appear through `customFields()`; relation fields never reach `CheckoutFieldType::from()`.
 - **Old save path:** a save through the old builder that removes a relation target is refused.
 - **The old picker:** does not list `blueprint_block`.
-- **Old page save:** a save from the old page keeps the stored blueprint blocks, and a payload that includes one is refused.
+- **Old page save:**
+  - a save from the old page, and from `saveClient()`, keeps the stored blueprint blocks at their indexes, even when the old page reorders or deletes blocks around them;
+  - payload copies are ignored;
+  - a limit refusal names the blueprint blocks.
 - **Round trip:** a part holding a `blueprint_block` saves, publishes and rolls back.
 - **Publish and rollback:** both re-check relations.
 - **Relations:** valid, self, cycle, missing target, cross-contract, and removing a target.
@@ -299,3 +307,10 @@ The old builder tabs (PR #84, CB1) are not linked from or to this screen. They a
   - `stateFrom()` filters them out.
 
   Its minor wording fixes are applied too.
+- **16/12/2026, Opus final check:** (a) and (c) are sound. Its (b) fixes are applied as stated:
+  - payload blueprint entries are ignored, not refused, because `saveClient()` and `DemoSeeder` send stored blocks back;
+  - the merge runs after the token check, from the locked part;
+  - the index rule, with a test;
+  - limit refusals name the blueprint blocks.
+
+  No design changed. Plan closed; the code review covers the rest.
