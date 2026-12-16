@@ -115,7 +115,7 @@ final class ContractParts
      *   state of every part, and the layout entries are written last.
      * Audit rows are written inside the same transaction, so a refusal leaves none.
      *
-     * @param  array<string, array{0: mixed, 1: string}>  $changes  part name => [blocks, token() the screen loaded for that part]
+     * @param  array<string, mixed>  $changes  part name => [blocks, token() the screen loaded for that part]; the shape is checked, as it comes from the screen
      * @param  array<mixed>  $layout  card key (or tmp ref) => {x, y}: the cards that moved or are new
      * @return array<string, ContractPart> the parts as saved
      *

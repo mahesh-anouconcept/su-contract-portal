@@ -43,7 +43,7 @@ final class AllowanceDrift
 
         foreach ($cards as $card) {
             if (($card['data']['component'] ?? null) === 'allowance') {
-                $field = collect($card['data']['fields'])->first(fn (array $candidate): bool => ($candidate['engine'] ?? null) === 'items_per_year');
+                $field = self::fieldWhere($card['data']['fields'], fn (array $candidate): bool => ($candidate['engine'] ?? null) === 'items_per_year');
 
                 break;
             }
@@ -71,7 +71,7 @@ final class AllowanceDrift
 
         if (! isset($vary['set_in'])) {
             $target = $cards[$vary['block']] ?? null;
-            $targetField = collect($target['data']['fields'] ?? [])->first(fn (array $candidate): bool => $candidate['key'] === $vary['field']);
+            $targetField = self::fieldWhere($target['data']['fields'] ?? [], fn (array $candidate): bool => $candidate['key'] === $vary['field']);
             $only = $target === null || $targetField === null ? null : ComponentCatalogue::dimensionOf($target['data']['component'] ?? null, $targetField['engine'] ?? null);
 
             if ($only === null) {
@@ -100,6 +100,22 @@ final class AllowanceDrift
         }
 
         return $problems;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $fields
+     * @param  callable(array<string, mixed>): bool  $match
+     * @return array<string, mixed>|null
+     */
+    private static function fieldWhere(array $fields, callable $match): ?array
+    {
+        foreach ($fields as $field) {
+            if ($match($field)) {
+                return $field;
+            }
+        }
+
+        return null;
     }
 
     /**
