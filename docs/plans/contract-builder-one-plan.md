@@ -25,6 +25,32 @@ Strapi is fully liberal. Our users need to be guided, so the package is: **guide
 | **Every field shows where it is used** | One plain line per field, for example "Asked on the order form", "Filled in for each person" or "Stored only: nothing uses it yet". Saving is allowed. Nothing is hidden or silently ignored. |
 | **Two levels** | Everyone who may edit a contract fills in Details. Only staff with the contract-structure permission, plus a fresh one-time code (decided 16/12), see the Structure tab and can add field groups and connections or unlock fields. |
 
+## 1b. The foundation (owner OK 17/12/2026, after a second opinion)
+
+Real contracts share one skeleton and differ in a few switches and in values. So the foundation is **a fixed set of built-in sections, shown and handled as Strapi components**, never as "fixed parts":
+- one builder list, with "Create field group" always visible
+- built-in sections marked only by a lock icon and a tooltip
+- every section can be renamed, reordered and extended with your own fields
+
+| # | Built-in section | Can be "same for all / different per branch or site" |
+|---|---|---|
+| 1 | Client and term (dates, extension option, price review date) | — |
+| 2 | **People and places**: organisation shape (one organisation or head office + branches), branches and sites, who logs in (everyone, or managers only with staff ordered for) | — |
+| 3 | What they can buy (catalogue; product-only rules such as a name on name tags, price in parts and non-returnable items live under Products) | yes |
+| 4 | Who pays | yes |
+| 5 | Ordering rules (who orders for whom, asked only here; approval) | yes |
+| 6 | Delivery and freight | yes |
+| 7 | Invoicing | yes |
+| 8 | **Late payment** (automatic) | yes |
+| 9 | Returns | yes |
+| — | Notes (one-off fees and the like, for now) | — |
+
+**Flexibility without risk:**
+- **Built-in fields work like Strapi's built-in User fields.** You can rename, hide, require and add a help tip. You can't delete them or change their type.
+- **Behaviours come from a menu.** Each field has "What does this field do?", with tested choices: asked on the order form, only for certain products, adds to the price, printed on the invoice, needs approval above a value. A developer builds a new behaviour once; after that anyone can use it. There is **no free-form rule engine**.
+- **Connections keep the Strapi dialog look,** but the choices are plain results: "Pick one from Sites", "Pick several from Sites". A connection is saved only when it does something visible: a pick list, a filter or an invoice split.
+- **Guidance:** a guided start or template, or copy a contract; then **preview as a staff member or branch manager**; then Go live, with a checklist you can trust.
+
 ## 2. Structure (the shape)
 
 | Rule | What it means |
@@ -65,15 +91,23 @@ Strapi is fully liberal. Our users need to be guided, so the package is: **guide
 
 | # | Piece | Fixes |
 |---|---|---|
-| 1 | **Honest status.** Reasons under To do; drop wrong rules; add missing required field groups to older contracts. | "Still To do after I filled it" |
-| 2 | **One place for who orders.** Main admin follows Who can order. | Duplicate question |
-| 3 | **Hide built-in fields per contract.** | Grace Care has no employment type |
-| 4 | **Main admin, Sites, Products inside their steps.** | Steps sending you to other tabs |
-| 5 | **Guided new contract.** Five questions build Structure; Copy and Blank stay. | People not knowing what to do |
-| 6 | **Connections that work.** The Strapi relation dialog (icons in a row, name inside the box) becomes pick lists on Details, People and the import; "Different for each…" offers only real lists; every field shows where it is used. | "Linking suggests weird things" |
-| 7 | **Building made easy.** Drag field types into a field group; "+ Add a field" inside each Details step. | Strapi-style building |
-| 8 | **Two levels and LK.** Structure tab only with the contract-structure permission and a one-time code; unlock locked fields; delete a field group with restore; "created by" on everything. | Control and history |
-| 9 | **Your own lists in rules:** allowance or approval different for each of your own pick lists. | Fully dynamic contracts |
+| **Before launch** | | |
+| 1 | **Honest status:** reasons under To do; wrong rules dropped; missing built-in sections added to older contracts | "Still To do after I filled it" |
+| 2 | **People and places:** organisation shape, sites and who logs in in one section; "who orders" asked once | Duplicate questions; managers-only contracts |
+| 3 | **Built-in fields like Strapi's User fields:** rename, hide, require, help tip | Contracts without e.g. employment type |
+| 4 | **Every step finished inside the step:** main admin, sites, products | Steps sending you to other tabs |
+| 5 | **Guided start:** guided questions, templates, copy a contract | People not knowing what to do |
+| 6 | **"Same for all / per branch or site"** on sections | Invoice per branch, delivery per site |
+| 7 | **Connections that always do something:** pick one or several from a list; "where used" line on every field | Weird link suggestions |
+| 8 | **Preview as a staff member or branch manager** | Checking before Go live |
+| 9 | **Building made easy:** drag field types in; "+ Add a field" in each Details step | Strapi-style building |
+| 10 | **Two levels and LK:** Structure only with the permission and a one-time code; unlock; delete with restore; "created by" on everything | Control and history |
+| **Next, order to agree** | | |
+| 11 | Returns that fit real contracts | See 5a |
+| 12 | Late payment, automatic | See 5a |
+| 13 | Freight handling %; product-only fields; price in parts | See 5a |
+| 14 | Per-contract emails: who gets which message, per branch | Gap found by the second opinion |
+| 15 | Behaviour menu grows, one tested behaviour at a time; your own lists in rules | Fully dynamic, safely |
 
 ## 5a. What real contracts need (owner decisions, 17/12/2026)
 
@@ -89,7 +123,7 @@ The two real test contracts are kept on the owner's Mac only and are never commi
 | **Fields for chosen products** | A field asked on the order form only for certain products, for example a name for name-tag products. |
 | **Franchise-style contracts** | Head office plus branches. <br>• Only managers log in; staff have no login and are ordered for. <br>• **Each branch is invoiced separately, itemised per site.** <br>• Deliveries go to each site on set dates. <br>To check against what exists before building. |
 
-These are added to the build order as pieces 10–13, after piece 9:
+They are pieces 11–13 in the build order (section 5). Original mapping:
 
 | # | Piece |
 |---|---|
