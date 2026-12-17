@@ -142,9 +142,7 @@ final class GuidedContract
      */
     private function readyToGoLive(Contract $contract, array $a, Staff $by): void
     {
-        $contact = (array) $a['contact'];
-
-        $this->setBlocks(ContractPartName::BasicInfo, ['contract_dates' => ['ends_on' => null], 'help_contact' => ['email' => $contact['email']]], $by);
+        $this->setBlocks(ContractPartName::BasicInfo, ['contract_dates' => ['ends_on' => null]], $by);
         $this->setBlocks(ContractPartName::ClientAccess, ['access_ceiling' => ['permissions' => AccessCeilingBlock::withOrderingFrom(array_keys(AccessCeilingBlock::tickable()), (string) $a['who'])]], $by);
         $this->setBlocks(ContractPartName::Returns, ['returns' => ['return_days' => self::RETURN_DAYS, 'reasons' => self::RETURN_REASONS]], $by);
         $this->setBlocks(ContractPartName::Invoices, ['invoice_schedule' => ['billing_cycle_days' => self::BILLING_CYCLE_DAYS, 'recipient_mode' => InvoiceScheduleBlock::MAIN_CONTACT, 'payment_terms_days' => self::PAYMENT_TERMS_DAYS]], $by);
@@ -153,7 +151,25 @@ final class GuidedContract
         $this->setBlocks(ContractPartName::ProductsPrices, ['products' => []], $by);
         $this->catalogue->startProducts($contract, (array) $a['products'], self::PRICE_REASON);
         isset($a['limit']) && $this->setLimit((array) $a['limit'], (array) $a['products'], $by);
-        $this->invitations->inviteMainAdmin($contract, (string) $contact['name'], (string) $contact['email'], (int) Account::query()->whereNull('parent_id')->value('id'), $by);
+        $this->setMainContact($contract, (array) $a['contact'], $by);
+    }
+
+    /**
+     * The main contact (question 13) becomes the client contact, the help contact's email and the main admin, who is invited the normal way
+     * (held until the contract goes live). Call it inside the contract's context. Guided contracts and copied contracts both use it, so the
+     * contact means the same wherever it is asked.
+     *
+     * @param  array{name: string, email: string}  $contact  as GuidedTree::contact() returns it
+     */
+    public function setMainContact(Contract $contract, array $contact, Staff $by): void
+    {
+        $details = collect($this->parts->all()[ContractPartName::BasicInfo->value]->blocks ?? [])->firstWhere('type', 'client_details')['data'] ?? [];
+
+        $this->setBlocks(ContractPartName::BasicInfo, [
+            'client_details' => [...$details, 'contact_name' => $contact['name'], 'contact_email' => $contact['email']],
+            'help_contact' => ['email' => $contact['email']],
+        ], $by);
+        $this->invitations->inviteMainAdmin($contract, $contact['name'], $contact['email'], (int) Account::query()->whereNull('parent_id')->value('id'), $by);
     }
 
     /**

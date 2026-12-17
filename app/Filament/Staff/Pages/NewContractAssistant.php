@@ -12,11 +12,14 @@ use App\ContractEngine\ContractVersions;
 use App\ContractEngine\Guided\GuidedContract;
 use App\ContractEngine\Guided\GuidedTree;
 use App\ContractEngine\NewContract;
+use App\ContractEngine\Starts\ContractTemplates;
+use App\ContractEngine\Starts\StartingPoints;
 use App\ContractEngine\TimeWindows;
 use App\Enums\AllowanceMode;
 use App\Enums\ContractStatus;
 use App\Filament\Outcome;
 use App\Lunar\Staff\ContractCatalogueWrites;
+use App\Models\ContractTemplate;
 use App\Support\ContractContext;
 use Carbon\CarbonImmutable;
 use Filament\Pages\Page;
@@ -42,6 +45,8 @@ class NewContractAssistant extends Page
     public const START_COPY = 'copy';
 
     public const START_BLANK = 'blank';
+
+    public const START_TEMPLATE = 'template';
 
     protected static ?string $slug = 'contracts/new';
 
@@ -72,6 +77,20 @@ class NewContractAssistant extends Page
     public string $contactEmail = '';
 
     public string $search = '';
+
+    /** Copy another contract and Start from a template: the contract or template picked (checked on the server when picked and again when made). */
+    #[Locked]
+    public int $sourceId = 0;
+
+    /** The new client's name, for a copy or a template. */
+    public string $copyName = '';
+
+    /** Searches the contracts or templates a copy or template start offers. */
+    public string $find = '';
+
+    /** True once the pick and the name are in: the next question is the main contact. */
+    #[Locked]
+    public bool $contactStep = false;
 
     /** The readable key of the contract Create made. Set once; after it the answers can't change and the end screen offers Go live. */
     #[Locked]
@@ -153,6 +172,12 @@ class NewContractAssistant extends Page
             'results' => $products ? app(ContractCatalogueWrites::class)->productChoices(trim($this->search), [], true) : [],
             'picked' => $products && $this->ticks !== [] ? app(ContractCatalogueWrites::class)->productChoices('', array_map('intval', $this->ticks), true) : [],
             'created' => $this->createdSlug === null ? null : $this->goLiveView($this->createdSlug),
+            'sources' => $this->sources(),
+            'sourceId' => $this->sourceId,
+            'copyName' => NewContract::cleanName($this->copyName),
+            'sourceName' => $this->sourceName(),
+            'contactStep' => $this->contactStep,
+            'contactQuestion' => GuidedTree::question('contact', []),
         ];
     }
 
@@ -180,6 +205,33 @@ class NewContractAssistant extends Page
         ];
     }
 
+    /**
+     * What Copy another contract or Start from a template offers: the contracts the person may see, or the saved templates, matching the
+     * search (at most 20). Id => name.
+     *
+     * @return array<int, string>
+     */
+    private function sources(): array
+    {
+        if (! in_array($this->start, [self::START_COPY, self::START_TEMPLATE], true) || $this->contactStep) {
+            return [];
+        }
+
+        $pattern = '%'.addcslashes(trim($this->find), '%_\\').'%';
+        $query = $this->start === self::START_COPY ? StaffContracts::query() : ContractTemplate::query();
+
+        return $query->whereLike('name', $pattern)->orderBy('name')->limit(20)->pluck('name', 'id')->map(fn (mixed $name): string => (string) $name)->all();
+    }
+
+    private function sourceName(): string
+    {
+        if ($this->sourceId === 0 || ! in_array($this->start, [self::START_COPY, self::START_TEMPLATE], true)) {
+            return '';
+        }
+
+        return (string) ($this->start === self::START_COPY ? StaffContracts::query()->whereKey($this->sourceId)->value('name') : ContractTemplate::query()->whereKey($this->sourceId)->value('name'));
+    }
+
     private static function permits(string $permission): bool
     {
         return PanelAccess::staffCan($permission);
@@ -193,10 +245,80 @@ class NewContractAssistant extends Page
     public function chooseStart(string $start): void
     {
         $this->guard();
-        // Copy another contract has no service yet: it is shown disabled, and refused here.
-        abort_unless(in_array($start, [self::START_GUIDED, self::START_BLANK], true), 422);
+        abort_if($this->createdSlug !== null, 422);
+        abort_unless(in_array($start, [self::START_GUIDED, self::START_COPY, self::START_TEMPLATE, self::START_BLANK], true), 422);
         $this->start = $start;
+        $this->sourceId = 0;
+        $this->contactStep = false;
+        $this->find = '';
         $this->resetErrorBag();
+    }
+
+    /** Copy another contract and Start from a template: picks the contract or template from the list. An id the person may not see is refused. */
+    public function pickSource(int $id): void
+    {
+        $this->guard();
+        abort_if($this->createdSlug !== null || $this->contactStep, 422);
+        abort_unless(in_array($this->start, [self::START_COPY, self::START_TEMPLATE], true), 422);
+        $found = $this->start === self::START_COPY ? StaffContracts::query()->whereKey($id)->exists() : ContractTemplate::query()->whereKey($id)->exists();
+        abort_unless($found, 404);
+        $this->sourceId = $id;
+        $this->resetErrorBag();
+    }
+
+    /** The pick and the new client's name are in: the next question is the main contact (the same one the questions end with). */
+    public function continueToContact(): void
+    {
+        $this->guard();
+        abort_if($this->createdSlug !== null, 422);
+        $this->resetErrorBag();
+        $name = NewContract::cleanName($this->copyName);
+
+        if ($this->sourceId === 0) {
+            $this->addError('sourceId', $this->start === self::START_COPY ? 'Choose a contract to copy.' : 'Choose a template.');
+        }
+
+        if ($name === '' || mb_strlen($name) > GuidedTree::MAX_NAME) {
+            $this->addError('copyName', 'Enter the client’s name, up to '.GuidedTree::MAX_NAME.' characters.');
+        }
+
+        $this->getErrorBag()->isEmpty() && $this->contactStep = true;
+    }
+
+    /** Back from the main contact question to the pick. */
+    public function backToPick(): void
+    {
+        $this->guard();
+        abort_if($this->createdSlug !== null, 422);
+        $this->contactStep = false;
+        $this->resetErrorBag();
+    }
+
+    /** Makes the draft from the copy or the template, with the main contact, in one transaction. The server checks the pick again. */
+    public function createFromStart(): void
+    {
+        $this->guard();
+        abort_if($this->createdSlug !== null || ! $this->contactStep || ! in_array($this->start, [self::START_COPY, self::START_TEMPLATE], true), 422);
+        $this->resetErrorBag();
+        $by = Auth::guard(StaffRoles::GUARD)->user();
+        abort_unless($by instanceof Staff, 403);
+
+        try {
+            $contact = GuidedTree::contact(['name' => $this->contactName, 'email' => $this->contactEmail]);
+        } catch (ValidationException $invalid) {
+            $this->setErrorBag($invalid->validator->errors());
+
+            return;
+        }
+
+        $contract = null;
+        $made = Outcome::run(function () use (&$contract, $by, $contact): void {
+            $contract = $this->start === self::START_COPY
+                ? app(StartingPoints::class)->copy($this->sourceId, $this->copyName, $by, $contact)
+                : app(ContractTemplates::class)->start($this->sourceId, $this->copyName, $by, $contact);
+        }, 'Contract created');
+
+        $made && $contract !== null && $this->createdSlug = (string) $contract->slug;
     }
 
     /** Question 1 (the client's name) and every one-choice question. */

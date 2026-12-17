@@ -24,7 +24,7 @@ beforeEach(function () {
     $this->b = Contract::factory()->create(['name' => 'Bravo Hospital', 'status' => ContractStatus::Draft]);
     $this->c = Contract::factory()->create(['name' => 'Charlie Foods', 'status' => ContractStatus::Draft]);
     $this->viewer = staffWith(['ViewAny:Contract']);
-    $this->admin = staffWith(['ViewAny:Contract', 'Update:Contract', 'Create:Contract', 'Publish:Contract', 'Manage:BlockLibrary', 'ViewAny:Audit']);
+    $this->admin = staffWith(['ViewAny:Contract', 'Update:Contract', 'Create:Contract', 'Publish:Contract', 'Manage:BlockLibrary', 'Manage:ContractTemplate', 'ViewAny:Audit']);
 });
 
 describe('the Contracts list', function () {
@@ -99,10 +99,10 @@ describe('the contract settings pages', function () {
         $this->get($path)->assertOk();
     })->with(['/admin/contracts/templates', '/admin/contracts/field-groups', '/admin/contracts/relationships']);
 
-    it('shows Templates as a placeholder', function () {
+    it('shows Templates as a real list (piece 5), empty until a contract is saved as a template', function () {
         signedIn($this->admin);
 
-        $this->get('/admin/contracts/templates')->assertOk()->assertSee('Coming later');
+        $this->get('/admin/contracts/templates')->assertOk()->assertDontSee('Coming later')->assertSee('No templates yet');
     });
 
     it('counts the contracts that use a field group, only among the contracts the person may see', function () {
@@ -124,13 +124,13 @@ describe('the contract settings pages', function () {
 });
 
 describe('the contract page', function () {
-    it('shows the four tabs in order and opens on Details, with Structure one tab away', function () {
+    it('shows the five tabs in order and opens on Details, with Structure one tab away', function () {
         signedIn($this->admin);
 
-        $this->get(ContractBlueprint::urlFor($this->b->slug))->assertOk()->assertSeeInOrder(['Details', 'People and sites', 'Structure', 'History'])
-            ->assertDontSee('Add a field group');
-        $this->get(ContractBlueprint::tabUrl($this->b->slug, 'structure'))->assertOk()->assertSee('Add a field group');
-        $this->get(ContractBlueprint::tabUrl($this->b->slug, 'details'))->assertOk()->assertDontSee('Add a field group');
+        $this->get(ContractBlueprint::urlFor($this->b->slug))->assertOk()->assertSeeInOrder(['Details', 'People and sites', 'Structure', 'Preview', 'History'])
+            ->assertDontSee('Create field group');
+        $this->get(ContractBlueprint::tabUrl($this->b->slug, 'structure'))->assertOk()->assertSee('Create field group');
+        $this->get(ContractBlueprint::tabUrl($this->b->slug, 'details'))->assertOk()->assertDontSee('Create field group');
         $this->get(ContractBlueprint::tabUrl($this->b->slug, 'people'))->assertOk()->assertDontSee('Coming later')->assertSee('Accounts');
         expect(Livewire::test(ContractBlueprint::class, ['contract' => $this->b->slug])->get('tab'))->toBe('details');
     });
@@ -153,11 +153,11 @@ describe('the contract page', function () {
         $this->get(ContractBlueprint::tabUrl($this->a->slug, 'history'))->assertOk()->assertSee('Contract #'.$this->a->id);
     });
 
-    it('shows the Setup guide on a draft only, never ticks Details, and lists the real reasons when Go live is blocked', function () {
+    it('shows Go live in the header on a draft only, never ticks Details, and lists the real reasons when Go live is blocked', function () {
         signedIn($this->admin);
 
-        $this->get(ContractBlueprint::urlFor($this->a->slug))->assertDontSee('Setup guide');
-        $this->get(ContractBlueprint::urlFor($this->b->slug))->assertSee('Setup guide')->assertDontSee('Actions required');
+        $this->get(ContractBlueprint::urlFor($this->a->slug))->assertDontSee('wire:click="goLive"', false);
+        $this->get(ContractBlueprint::urlFor($this->b->slug))->assertSee('wire:click="goLive"', false)->assertDontSee('Actions required');
 
         $page = Livewire::test(ContractBlueprint::class, ['contract' => $this->b->slug])->call('goLive');
         $page->assertSee('Actions required before Go live')->assertSee('Client details')->assertSee('Main admin');

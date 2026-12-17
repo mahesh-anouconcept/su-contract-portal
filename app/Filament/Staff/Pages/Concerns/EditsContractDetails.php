@@ -398,7 +398,7 @@ trait EditsContractDetails
      * to it (`added`); a field group with only added fields is a step too. A step is done when the Go live check finds nothing missing
      * in any of its field groups, each of its cards has been saved at least once, and no required added field is empty.
      *
-     * @return list<array{key: string, label: string, entries: list<array{type: string, part: ContractPartName, title: string, block: Block, stage: string}>, added: list<array<string, mixed>>, done: bool, reasons: list<array{group: string|null, text: string}>}>
+     * @return list<array{key: string, label: string, card: string|null, entries: list<array{type: string, part: ContractPartName, title: string, block: Block, stage: string}>, added: list<array<string, mixed>>, done: bool, reasons: list<array{group: string|null, text: string}>}>
      */
     protected function detailSteps(): array
     {
@@ -725,7 +725,7 @@ trait EditsContractDetails
      * The open step: the one in the address (`?step=`), or the first. Filament builds the form before mount, so the address is read
      * here too.
      *
-     * @return array{key: string, label: string, entries: list<array{type: string, part: ContractPartName, title: string, block: Block, stage: string}>, added: list<array<string, mixed>>, done: bool, reasons: list<array{group: string|null, text: string}>}|null
+     * @return array{key: string, label: string, card: string|null, entries: list<array{type: string, part: ContractPartName, title: string, block: Block, stage: string}>, added: list<array<string, mixed>>, done: bool, reasons: list<array{group: string|null, text: string}>}|null
      */
     protected function currentDetailStep(): ?array
     {
@@ -766,12 +766,14 @@ trait EditsContractDetails
     // ---- Same for all / Per branch or site ----
 
     /** Can this step hold a value for each branch or site? Only the steps of plan piece 6, and only for the fields people added to them. */
+    /** @param array<string, mixed> $step */
     private function stepHoldsBranchValues(array $step): bool
     {
         return in_array($step['key'], self::PER_BRANCH_STEPS, true) && collect($step['added'])->contains(fn (array $group): bool => $group['editable'] !== []);
     }
 
     /** Is the step showing the "Per branch or site" view? Never trusted from the address: a step that cannot hold per-branch values ignores it. */
+    /** @param array<string, mixed> $step */
     private function scopeIsBranch(array $step): bool
     {
         return $this->scope === 'branch' && $this->stepHoldsBranchValues($step);

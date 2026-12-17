@@ -55,9 +55,11 @@ return [
                 'Update:Account' => 'Rename, move and deactivate branches, change delivery addresses and mark sub-agents',
                 'ViewAny:ContractBranding' => 'See each contract’s brand',
                 'Update:ContractBranding' => 'Change a contract’s logo, colours, name and help contact',
+                'Control:FieldGroup' => 'Lock, disable and make optional a contract’s field groups (each change needs a fresh one-time code)',
                 'Manage:BlockLibrary' => 'Keep blocks in the block library, and edit them there (blocks are shared by every contract)',
+                'Manage:ContractTemplate' => 'Save a contract as a template, and rename, delete and restore templates',
             ],
         ],
     ],
-    'action_only' => ['ViewAny:Contract', 'Create:Contract', 'Update:Contract', 'ViewAny:ContractVersion', 'Publish:Contract', 'RollBack:Contract', 'Suspend:Contract', 'End:Contract', 'ViewAny:Account', 'Create:Account', 'Update:Account', 'ViewAny:ContractBranding', 'Update:ContractBranding', 'Manage:BlockLibrary'],
+    'action_only' => ['ViewAny:Contract', 'Create:Contract', 'Update:Contract', 'ViewAny:ContractVersion', 'Publish:Contract', 'RollBack:Contract', 'Suspend:Contract', 'End:Contract', 'ViewAny:Account', 'Create:Account', 'Update:Account', 'ViewAny:ContractBranding', 'Update:ContractBranding', 'Manage:BlockLibrary', 'Manage:ContractTemplate', 'Control:FieldGroup'],
 ];

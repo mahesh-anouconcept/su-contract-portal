@@ -206,10 +206,10 @@ describe('the screen', function () {
             ->assertSee('Who signs in and orders?')->assertDontSee('Who is the main contact?');
     });
 
-    it('shows Copy another contract disabled, and refuses it on the server', function () {
+    it('offers Copy another contract with a real tooltip, and refuses a start it does not have', function () {
         signedIn(staffWith(['ViewAny:Contract', 'Create:Contract']));
 
-        Livewire::test(NewContractAssistant::class)->assertSeeHtml('Coming later. It will copy')->call('chooseStart', 'copy')->assertStatus(422);
+        Livewire::test(NewContractAssistant::class)->assertDontSee('Coming later')->assertSeeHtml('It never copies people, orders, invoices or addresses')->call('chooseStart', 'copy')->assertOk()->call('chooseStart', 'nonsense')->assertStatus(422);
     });
 
     it('is reached from New contract and refused to staff who may not create', function () {

@@ -33,7 +33,7 @@ final class BranchFieldValues
 
         foreach (ContractPart::query()->get() as $part) {
             foreach ($part->blocks as $block) {
-                if ($block['type'] !== BlueprintBlock::TYPE || ($block['key'] ?? null) !== $cardId) {
+                if ($block['type'] !== BlueprintBlock::TYPE || $block['key'] !== $cardId) {
                     continue;
                 }
 

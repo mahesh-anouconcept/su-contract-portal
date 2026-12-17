@@ -128,6 +128,6 @@ final class RequiredFieldGroups
             }
         }
 
-        return array_values(array_diff(self::keys(), $present));
+        return array_values(array_diff(self::keys(), $present, app(FieldGroupControls::class)->optionalComponents()));
     }
 }

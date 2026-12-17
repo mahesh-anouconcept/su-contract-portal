@@ -29,12 +29,55 @@
     <div class="na">
         <h1>New contract</h1>
         <div class="na-starts" role="group" aria-label="How to start">
-            <button type="button" class="na-pill {{ $start === 'guided' ? 'on' : '' }}" wire:click="chooseStart('guided')">Answer a few questions <span class="tip" title="I ask a few questions, one at a time, and build the draft from your answers. You can change anything afterwards.">{!! $tipIcon !!}</span></button>
-            <button type="button" class="na-pill" disabled>Copy another contract <span class="tip" title="Coming later. It will copy another contract’s Structure and settings, but not its people, orders or invoices.">{!! $tipIcon !!}</span></button>
-            <button type="button" class="na-pill {{ $start === 'blank' ? 'on' : '' }}" wire:click="chooseStart('blank')">Start blank (full control) <span class="tip" title="Starts with the built-in sections and their usual values. You set up everything yourself in Structure.">{!! $tipIcon !!}</span></button>
+            <button type="button" class="na-pill {{ $start === 'guided' ? 'on' : '' }}" wire:click="chooseStart('guided')" @disabled($created)>Answer a few questions <span class="tip" title="I ask a few questions, one at a time, and build the draft from your answers. You can change anything afterwards.">{!! $tipIcon !!}</span></button>
+            <button type="button" class="na-pill {{ $start === 'copy' ? 'on' : '' }}" wire:click="chooseStart('copy')" @disabled($created)>Copy another contract <span class="tip" title="Copies another contract’s Structure and settings, its products with their prices and its allowance rules into a new draft. It never copies people, orders, invoices or addresses, or the client contact.">{!! $tipIcon !!}</span></button>
+            <button type="button" class="na-pill {{ $start === 'template' ? 'on' : '' }}" wire:click="chooseStart('template')" @disabled($created)>Start from a template <span class="tip" title="Starts a new draft from a saved template: the setup of a contract, with none of its client’s people, orders or contact. Templates are saved from a contract’s page with Save as template.">{!! $tipIcon !!}</span></button>
+            <button type="button" class="na-pill {{ $start === 'blank' ? 'on' : '' }}" wire:click="chooseStart('blank')" @disabled($created)>Start blank (full control) <span class="tip" title="Starts with the built-in sections and their usual values. You set up everything yourself in Structure.">{!! $tipIcon !!}</span></button>
         </div>
 
-        @if ($start === 'blank')
+        @if (in_array($start, ['copy', 'template'], true))
+            <div class="na-cols">
+                <div class="na-main">
+                    @if ($created === null && ! $contactStep)
+                        <form class="na-ask" wire:submit="continueToContact">
+                            <div class="q">{{ $start === 'copy' ? 'Which contract do you want to copy?' : 'Which template do you want to start from?' }} <span class="tip" title="{{ $start === 'copy' ? 'Only contracts you may see are listed. Its people, orders, invoices and addresses are not copied.' : 'A template holds a contract’s setup and nothing of its client.' }}">{!! $tipIcon !!}</span></div>
+                            <input type="search" class="na-in" wire:model.live.debounce.300ms="find" aria-label="{{ $start === 'copy' ? 'Search contracts' : 'Search templates' }}" placeholder="{{ $start === 'copy' ? 'Search contracts' : 'Search templates' }}" autocomplete="off">
+                            <div class="na-opts" role="radiogroup" aria-label="{{ $start === 'copy' ? 'Contracts' : 'Templates' }}">
+                                @forelse ($sources as $id => $label)
+                                    <button type="button" class="na-pill {{ $sourceId === $id ? 'on' : '' }}" role="radio" aria-checked="{{ $sourceId === $id ? 'true' : 'false' }}" wire:click="pickSource({{ $id }})">{{ $sourceId === $id ? '✓ ' : '' }}{{ $label }}</button>
+                                @empty
+                                    <span style="font-size:13px;color:#6b7280">{{ $start === 'copy' ? 'No contracts match.' : 'No templates yet.' }}</span>
+                                @endforelse
+                            </div>
+                            @error('sourceId')<p class="err" role="alert">{{ $message }}</p>@enderror
+                            <label class="q" for="na-copy-name">New client’s name <span class="tip" title="Names the new contract and the client. It starts as a draft: nobody can order until it is live.">{!! $tipIcon !!}</span></label>
+                            <input type="text" id="na-copy-name" class="na-in" wire:model="copyName" maxlength="120" placeholder="Client name" autocomplete="off">
+                            @error('copyName')<p class="err" role="alert">{{ $message }}</p>@enderror
+                            <button type="submit" class="na-go" style="align-self:flex-end">Continue</button>
+                        </form>
+                    @elseif ($created === null)
+                        <div class="na-done">
+                            <div class="na-doneq"><span>{{ $start === 'copy' ? 'Copying' : 'Template' }}: {{ $sourceName }}. New client: {{ $copyName }}</span><button type="button" class="na-change" wire:click="backToPick">Change</button></div>
+                        </div>
+                        <form class="na-ask" wire:submit="createFromStart">
+                            <div class="q">{{ $contactQuestion['text'] }} <span class="tip" title="{{ $contactQuestion['tip'] }}">{!! $tipIcon !!}</span></div>
+                            <input type="text" class="na-in" wire:model="contactName" aria-label="Main contact name" placeholder="Name" maxlength="100" autocomplete="off">
+                            <input type="email" class="na-in" wire:model="contactEmail" aria-label="Main contact email" placeholder="Email" maxlength="150" autocomplete="off">
+                            @error('answers.contact')<p class="err" role="alert">{{ $message }}</p>@enderror
+                            @if ($canBuild)
+                                <button type="submit" class="na-go" style="align-self:flex-end" wire:loading.attr="disabled" wire:target="createFromStart">Create contract</button>
+                            @else
+                                <button type="button" class="na-go" style="align-self:flex-end" disabled title="Changing how a contract is set up needs the permission to change contract set-up.">Create contract</button>
+                            @endif
+                        </form>
+                    @else
+                        <div class="na-ask">
+                            @include('filament.staff.contract-builder.new-contract-end')
+                        </div>
+                    @endif
+                </div>
+            </div>
+        @elseif ($start === 'blank')
             <form class="na-ask" style="gap:14px" wire:submit="createBlank">
                 <label class="q" for="na-blank">Contract name <span class="tip" title="How your team refers to it, for example Harbour Hotels 2027. It starts as a draft: nobody can order until it is set up and live.">{!! $tipIcon !!}</span></label>
                 <input type="text" id="na-blank" class="na-in" wire:model="blankName" maxlength="120" placeholder="Contract name" autocomplete="off">
@@ -134,23 +177,8 @@
                                 @else
                                     <button type="button" class="na-go" style="align-self:flex-start" disabled title="Changing how a contract is set up needs the permission to change contract set-up.">Create contract</button>
                                 @endif
-                            @elseif ($created['items'] === [])
-                                <div class="q">Ready to go live <span class="tip" title="Every answer is in and everything else has its usual value. The contract starts today. Nobody can sign in or order until it is live, and the main admin’s invitation is sent when it goes live.">{!! $tipIcon !!}</span></div>
-                                <div style="font-size:14px;color:#374151">Starts {{ $created['starts'] }}</div>
-                                <div class="na-opts">
-                                    @if ($created['canGoLive'])
-                                        <button type="button" class="na-go" wire:click="goLive" wire:loading.attr="disabled" wire:target="goLive">Go live</button>
-                                    @else
-                                        <button type="button" class="na-go" disabled title="Going live needs the permission to publish contracts.">Go live</button>
-                                    @endif
-                                    <a class="na-pill" href="{{ $created['url'] }}">Review details first</a>
-                                </div>
                             @else
-                                <div class="q">Not ready to go live yet</div>
-                                @foreach ($created['items'] as $item)
-                                    <div style="font-size:14px;color:#374151">{{ $item['group'] }}: {{ $item['text'] }}</div>
-                                @endforeach
-                                <a class="na-pill" style="align-self:flex-start" href="{{ $created['url'] }}">Review details first</a>
+                                @include('filament.staff.contract-builder.new-contract-end')
                             @endif
                         </div>
                     @endif

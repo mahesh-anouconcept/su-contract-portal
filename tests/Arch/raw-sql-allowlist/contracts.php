@@ -8,6 +8,9 @@
  * A line that appears twice needs two entries. A path belongs in one file only.
  */
 return [
+    'database/migrations/2026_12_29_090000_create_contract_templates_table.php' => [
+        ['DB::statement(\'create unique index contract_templates_name_unique on contract_templates (lower(name)) where deleted_at is null\');', 'Static PostgreSQL partial unique index: a template name is unique among kept templates, whatever the capitals (a deleted one frees its name).'],
+    ],
     'database/migrations/2026_12_17_090000_add_slug_to_contracts.php' => [
         ['DB::statement("alter table contracts add constraint contracts_slug_format check (slug ~ \'^[a-z0-9]+(-[a-z0-9]+)*$\' and slug ~ \'[a-z]\')");', 'Static PostgreSQL CHECK: a contract slug is lower-case words joined by single hyphens and holds a letter (never an old numeric id).'],
         ['DB::statement(\'alter table contracts drop constraint contracts_slug_format\');', 'Drops the slug CHECK on rollback.'],
