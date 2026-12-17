@@ -8,8 +8,11 @@ use Illuminate\Validation\ValidationException;
  * The guided new-contract assistant's question tree (plan 1c). One place holds the questions, their choices, the skip rules, the
  * replies and the "Set up so far" lines, so the screen and the server read the same tree. Nothing here writes.
  *
- * Answers are keyed by question: name (text), org, who, pays, unit (list of items/money), above, diff (+ diff_name for "something else"),
- * inv, goes. The server accepts an answer only for the question being asked next, with one of that question's choices.
+ * The choices and their words come from SetupChoices, the one source the Details cards and the client screens read too.
+ *
+ * Answers are keyed by question: name (text), org, who, pays (employer, allowance or person), unit (list of items/money), above (card,
+ * client_admin, su or refuse), diff (+ diff_name for "something else"), appr (only when the company pays for everything), inv, goes (a
+ * list of places) and first (which is offered first, when two or more are ticked). The server accepts an answer only for the question being asked next, with one of that question's choices.
  */
 final class GuidedTree
 {
@@ -19,43 +22,6 @@ final class GuidedTree
 
     /** The built-in Staff details names a "something else" field may not repeat. */
     public const TAKEN_NAMES = ['department', 'job title', 'employment type'];
-
-    private const ORG = ['one' => 'One place', 'sites' => 'Several sites', 'branches' => 'A head office with branches'];
-
-    private const ORG_TIPS = [
-        'one' => 'One account for the whole client, with no branches. Every order goes to that one place, so delivery is not asked.',
-        'sites' => 'The client has several sites under one head office. You are asked where orders go.',
-        'branches' => 'A head office with branches under it. You are asked who gets the invoice and where orders go.',
-    ];
-
-    private const WHO = ['people' => 'Everyone orders for themselves', 'others' => 'Only managers, for their staff', 'both' => 'Both'];
-
-    private const WHO_TIPS = [
-        'people' => 'Every person has their own sign-in and orders for themselves.',
-        'others' => 'Staff get no sign-in and managers order for them. Staff then can’t pay by card, so those choices are taken out.',
-        'both' => 'People can order for themselves, and managers can also order for their staff.',
-    ];
-
-    private const PAYS = ['employer' => 'The company, for everything', 'limit' => 'The company, up to a limit', 'person' => 'Each person'];
-
-    private const PAYS_TIPS = [
-        'employer' => 'The company pays every order. There is no limit, so nothing needs approving.',
-        'limit' => 'The company pays up to a limit for each person. You are asked what the limit is counted in and what happens past it.',
-        'person' => 'Each person pays by card at checkout. There is no limit and no company invoice.',
-    ];
-
-    private const UNIT = ['items' => 'Items', 'money' => 'Money'];
-
-    private const UNIT_TIPS = [
-        'items' => 'The limit is a number of items for each person. You enter the number in Details.',
-        'money' => 'The limit is a dollar amount for each person. Dollar limits are not available yet, so this is recorded in Notes.',
-    ];
-
-    private const ABOVE_TIPS = [
-        'card' => 'The company is invoiced up to the limit. The person pays the rest by card.',
-        'approve' => 'An order past the limit waits until it is approved.',
-        'refuse' => 'An order past the limit is stopped. The person can’t pay the extra.',
-    ];
 
     private const DIFF = ['same' => 'Same for everyone', 'job_title' => 'Differs by job title', 'department' => 'Differs by department', 'employment_type' => 'Differs by employment type', 'other' => 'Differs by something else'];
 
@@ -67,22 +33,6 @@ final class GuidedTree
         'other' => 'Adds a detail you name to each person. The limit can’t yet be set by it, so this is recorded in Notes.',
     ];
 
-    private const INV = ['head' => 'Head office, one invoice', 'branch' => 'Each branch, itemised by site'];
-
-    private const INV_TIPS = [
-        'head' => 'One invoice goes to head office for everything.',
-        'branch' => 'Each branch gets its own invoice, itemised by site. Separate branch invoices are not available yet, so this is recorded in Notes.',
-    ];
-
-    private const GOES = ['site' => 'Each person’s site', 'dates' => 'Each site on set dates', 'head' => 'Head office', 'home' => 'Each person’s home'];
-
-    private const GOES_TIPS = [
-        'site' => 'Orders go to the address of the person’s site.',
-        'dates' => 'Orders are grouped and sent to each site on set dates. Set dates are not available yet, so they are recorded in Notes.',
-        'head' => 'Every order goes to head office. A separate head office delivery is not available yet, so it is recorded in Notes.',
-        'home' => 'Orders go to the person’s own address. It is offered because you chose it.',
-    ];
-
     /**
      * The questions to ask, in order, for these answers. Every skip rule lives here.
      *
@@ -92,10 +42,14 @@ final class GuidedTree
     public static function order(array $answers): array
     {
         $order = ['name', 'org', 'who', 'pays'];
-        $limit = ($answers['pays'] ?? null) === 'limit';
+        $pays = $answers['pays'] ?? null;
 
-        if ($limit) {
+        if ($pays === 'allowance') {
             array_push($order, 'unit', 'above', 'diff');
+        }
+
+        if ($pays === 'employer') {
+            $order[] = 'appr';
         }
 
         if (($answers['org'] ?? null) === 'branches' && ($answers['pays'] ?? null) !== 'person') {
@@ -104,6 +58,10 @@ final class GuidedTree
 
         if (($answers['org'] ?? 'one') !== 'one') {
             $order[] = 'goes';
+
+            if (count((array) ($answers['goes'] ?? [])) >= 2) {
+                $order[] = 'first';
+            }
         }
 
         return $order;
@@ -137,14 +95,16 @@ final class GuidedTree
 
         return match ($key) {
             'name' => ['key' => $key, 'text' => 'Who is the contract for?', 'kind' => 'name', 'choices' => []],
-            'org' => ['key' => $key, 'text' => "How is {$client} organised?", 'kind' => 'one', 'choices' => self::lines(self::ORG, self::ORG_TIPS)],
-            'who' => ['key' => $key, 'text' => 'Who signs in and orders?', 'kind' => 'one', 'choices' => self::lines(self::WHO, self::WHO_TIPS)],
+            'org' => ['key' => $key, 'text' => "How is {$client} organised?", 'kind' => 'one', 'choices' => self::lines(SetupChoices::ORG, SetupChoices::ORG_TIPS)],
+            'who' => ['key' => $key, 'text' => 'Who signs in and orders?', 'kind' => 'one', 'choices' => self::lines(SetupChoices::WHO, SetupChoices::WHO_TIPS)],
             'pays' => ['key' => $key, 'text' => 'Who pays for orders?', 'kind' => 'one', 'choices' => self::choicesOf('pays', $answers)],
-            'unit' => ['key' => $key, 'text' => 'What is the limit counted in?', 'kind' => 'many', 'choices' => self::lines(self::UNIT, self::UNIT_TIPS)],
+            'unit' => ['key' => $key, 'text' => 'What is the limit counted in?', 'kind' => 'many', 'choices' => self::lines(SetupChoices::UNIT, SetupChoices::UNIT_TIPS)],
             'above' => ['key' => $key, 'text' => 'What happens when someone goes over the limit?', 'kind' => 'one', 'choices' => self::choicesOf('above', $answers)],
             'diff' => ['key' => $key, 'text' => 'Is the limit the same for everyone?', 'kind' => 'one', 'choices' => self::lines(self::DIFF, self::DIFF_TIPS)],
-            'inv' => ['key' => $key, 'text' => 'Who gets the invoice?', 'kind' => 'one', 'choices' => self::lines(self::INV, self::INV_TIPS)],
-            default => ['key' => $key, 'text' => 'Where do orders go?', 'kind' => 'one', 'choices' => self::choicesOf('goes', $answers)],
+            'appr' => ['key' => $key, 'text' => 'Do orders need approval?', 'kind' => 'one', 'choices' => self::lines(SetupChoices::APPROVAL, SetupChoices::APPROVAL_TIPS)],
+            'inv' => ['key' => $key, 'text' => 'Who gets the invoice?', 'kind' => 'one', 'choices' => self::lines(SetupChoices::INV, SetupChoices::INV_TIPS)],
+            'first' => ['key' => $key, 'text' => 'Which is offered first at checkout?', 'kind' => 'one', 'choices' => array_intersect_key(self::choicesOf('goes', $answers), array_flip((array) ($answers['goes'] ?? [])))],
+            default => ['key' => $key, 'text' => 'Where do orders go?', 'kind' => 'many', 'choices' => self::choicesOf('goes', $answers)],
         };
     }
 
@@ -155,15 +115,15 @@ final class GuidedTree
     private static function choicesOf(string $key, array $answers): array
     {
         $only = ($answers['who'] ?? null) === 'others';
-        $head = ($answers['org'] ?? null) === 'branches' ? 'Head office' : 'The main admin';
 
         return match ($key) {
-            'pays' => self::lines(self::PAYS, self::PAYS_TIPS, $only ? ['person'] : []),
-            'above' => self::lines(
-                [...($only ? [] : ['card' => 'They pay the extra by card']), 'approve' => "{$head} approves it", 'refuse' => 'It isn’t allowed'],
-                self::ABOVE_TIPS,
-            ),
-            default => self::lines(self::GOES, self::GOES_TIPS, $only ? ['home'] : []),
+            'pays' => self::lines(SetupChoices::PAYS, SetupChoices::PAYS_TIPS, $only ? ['person'] : []),
+            'above' => [
+                ...($only ? [] : ['card' => ['label' => SetupChoices::CARD, 'tip' => SetupChoices::CARD_TIP]]),
+                ...self::lines(SetupChoices::OVER_APPROVER, SetupChoices::OVER_APPROVER_TIPS),
+                'refuse' => ['label' => SetupChoices::REFUSE, 'tip' => SetupChoices::REFUSE_TIP],
+            ],
+            default => self::lines([...SetupChoices::DELIVERY, ...SetupChoices::DELIVERY_NOTES], [...SetupChoices::DELIVERY_TIPS, ...SetupChoices::DELIVERY_NOTES_TIPS], $only ? ['person'] : []),
         };
     }
 
@@ -325,7 +285,7 @@ final class GuidedTree
 
         $question = self::question($key, $answers);
 
-        return implode(' and ', array_map(fn (string $choice): string => $question['choices'][$choice]['label'] ?? $choice, (array) $value));
+        return implode(', ', array_map(fn (string $choice): string => $question['choices'][$choice]['label'] ?? $choice, (array) $value));
     }
 
     /**
@@ -352,14 +312,20 @@ final class GuidedTree
             },
             'pays' => match ($v) {
                 'person' => 'Each person pays at checkout, so there’s no limit and no company invoice.',
-                'employer' => 'No limit, so nothing needs approving.',
+                'employer' => 'No limit. I’ll ask whether orders need approval.',
                 default => 'A limit. Three quick follow-ups about it.',
+            },
+            'appr' => match ($v) {
+                'client_admin' => 'Every order waits for the main admin to approve it.',
+                'su' => 'Every order waits for Southern Uniforms to approve it.',
+                default => 'No approval, so orders go straight through.',
             },
             'unit' => 'Counted in '.mb_strtolower(self::label('unit', $answers)).'. The amounts go in Details.',
             'above' => match ($v) {
                 'card' => 'The company is invoiced up to the limit; the person pays the rest.',
                 'refuse' => 'Orders over the limit will be stopped.',
-                default => 'Orders over the limit wait for approval.',
+                'su' => 'Orders over the limit wait for Southern Uniforms to approve them.',
+                default => 'Orders over the limit wait for the main admin to approve them.',
             },
             'diff' => match ($v) {
                 'same' => 'One limit for everyone.',
@@ -367,7 +333,8 @@ final class GuidedTree
                 default => 'I’ve added '.str_replace('_', ' ', (string) $v).' to each person, and the limit can be set for each.',
             },
             'inv' => $v === 'head' ? 'One invoice to head office.' : 'Each branch gets its own invoice, itemised by site.',
-            default => $v === 'dates' ? 'Orders are grouped and sent to each site on set dates.' : 'Orders go to '.mb_strtolower(self::label('goes', $answers)).'.',
+            'first' => self::label('first', $answers).' is offered first; people can still choose another.',
+            default => count((array) $v) >= 2 ? 'Orders can go to '.mb_strtolower(self::label('goes', $answers)).'. I’ll ask which is offered first.' : 'Orders go to '.mb_strtolower(self::label('goes', $answers)).'.',
         };
     }
 
@@ -379,7 +346,7 @@ final class GuidedTree
      */
     public static function summary(array $answers): array
     {
-        $titles = ['name' => 'Client', 'org' => 'People and places', 'who' => 'Sign-in', 'pays' => 'Who pays', 'unit' => 'Limit in', 'above' => 'Over the limit', 'diff' => 'Limit', 'inv' => 'Invoice', 'goes' => 'Delivery'];
+        $titles = ['name' => 'Client', 'org' => 'People and places', 'who' => 'Sign-in', 'pays' => 'Who pays', 'unit' => 'Limit in', 'above' => 'Over the limit', 'diff' => 'Limit', 'appr' => 'Approval', 'inv' => 'Invoice', 'goes' => 'Delivery', 'first' => 'Offered first'];
         $lines = [];
 
         foreach (self::order($answers) as $key) {

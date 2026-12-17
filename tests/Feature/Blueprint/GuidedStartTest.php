@@ -29,13 +29,13 @@ beforeEach(function () {
 /** Profile A (real contract): one place, everyone orders, company pays up to a money limit, card past it, differs by job title. */
 function profileA(): array
 {
-    return ['name' => 'Alpha Care', 'org' => 'one', 'who' => 'people', 'pays' => 'limit', 'unit' => ['money'], 'above' => 'card', 'diff' => 'job_title'];
+    return ['name' => 'Alpha Care', 'org' => 'one', 'who' => 'people', 'pays' => 'allowance', 'unit' => ['money'], 'above' => 'card', 'diff' => 'job_title'];
 }
 
 /** Profile B (real contract): head office with branches, only managers sign in, company pays everything, each branch itemised, each site on set dates. */
 function profileB(): array
 {
-    return ['name' => 'Bravo Group', 'org' => 'branches', 'who' => 'others', 'pays' => 'employer', 'inv' => 'branch', 'goes' => 'dates'];
+    return ['name' => 'Bravo Group', 'org' => 'branches', 'who' => 'others', 'pays' => 'employer', 'appr' => 'none', 'inv' => 'branch', 'goes' => ['dates']];
 }
 
 /** The stored blocks of every part of a contract, keyed by part. */
@@ -76,29 +76,31 @@ describe('the question tree', function () {
     it('removes the card choices when only managers sign in', function () {
         $answers = ['name' => 'X', 'org' => 'sites', 'who' => 'others'];
 
-        expect(array_keys(GuidedTree::question('pays', $answers)['choices']))->toBe(['employer', 'limit'])
-            ->and(array_keys(GuidedTree::question('above', [...$answers, 'pays' => 'limit', 'unit' => ['items']])['choices']))->toBe(['approve', 'refuse'])
-            ->and(array_keys(GuidedTree::question('goes', $answers)['choices']))->toBe(['site', 'dates', 'head']);
+        expect(array_keys(GuidedTree::question('pays', $answers)['choices']))->toBe(['employer', 'allowance'])
+            ->and(array_keys(GuidedTree::question('above', [...$answers, 'pays' => 'allowance', 'unit' => ['items']])['choices']))->toBe(['client_admin', 'su', 'refuse'])
+            ->and(array_keys(GuidedTree::question('goes', $answers)['choices']))->toBe(['branch', 'sub_agent', 'dates', 'head']);
 
         $everyone = [...$answers, 'who' => 'both'];
-        expect(array_keys(GuidedTree::question('pays', $everyone)['choices']))->toBe(['employer', 'limit', 'person'])
-            ->and(array_keys(GuidedTree::question('goes', $everyone)['choices']))->toBe(['site', 'dates', 'head', 'home']);
+        expect(array_keys(GuidedTree::question('pays', $everyone)['choices']))->toBe(['employer', 'allowance', 'person'])
+            ->and(array_keys(GuidedTree::question('goes', $everyone)['choices']))->toBe(['branch', 'sub_agent', 'person', 'dates', 'head']);
     });
 
     it('skips delivery for one place, and the limit questions when there is no limit', function () {
-        expect(GuidedTree::order(['pays' => 'employer', 'org' => 'one']))->toBe(['name', 'org', 'who', 'pays'])
-            ->and(GuidedTree::order(['pays' => 'limit', 'org' => 'sites']))->toBe(['name', 'org', 'who', 'pays', 'unit', 'above', 'diff', 'goes'])
-            ->and(GuidedTree::order(['pays' => 'employer', 'org' => 'branches']))->toBe(['name', 'org', 'who', 'pays', 'inv', 'goes'])
+        expect(GuidedTree::order(['pays' => 'employer', 'org' => 'one']))->toBe(['name', 'org', 'who', 'pays', 'appr'])
+            ->and(GuidedTree::order(['pays' => 'allowance', 'org' => 'sites']))->toBe(['name', 'org', 'who', 'pays', 'unit', 'above', 'diff', 'goes'])
+            ->and(GuidedTree::order(['pays' => 'employer', 'org' => 'branches']))->toBe(['name', 'org', 'who', 'pays', 'appr', 'inv', 'goes'])
             ->and(GuidedTree::order(['pays' => 'person', 'org' => 'branches']))->toBe(['name', 'org', 'who', 'pays', 'goes']);
     });
 
-    it('names the approver by who is there to approve', function () {
-        expect(GuidedTree::question('above', ['org' => 'branches', 'who' => 'both'])['choices']['approve']['label'])->toBe('Head office approves it')
-            ->and(GuidedTree::question('above', ['org' => 'one', 'who' => 'both'])['choices']['approve']['label'])->toBe('The main admin approves it');
+    it('names the approvers the same way as Details, from the one source', function () {
+        $choices = GuidedTree::question('above', ['org' => 'branches', 'who' => 'both'])['choices'];
+
+        expect($choices['client_admin']['label'])->toBe('The main admin approves it')
+            ->and($choices['su']['label'])->toBe('Southern Uniforms approves it');
     });
 
     it('gives every choice an explanation for its (i)', function () {
-        foreach (['org', 'who', 'pays', 'unit', 'above', 'diff', 'inv', 'goes'] as $key) {
+        foreach (['org', 'who', 'pays', 'unit', 'above', 'diff', 'appr', 'inv', 'goes'] as $key) {
             foreach (GuidedTree::question($key, ['org' => 'branches', 'who' => 'both'])['choices'] as $choice) {
                 expect($choice['tip'])->not->toBe('');
             }
@@ -109,7 +111,7 @@ describe('the question tree', function () {
         $answers = [...profileB(), 'name' => 'Bravo Group'];
 
         expect(array_keys(GuidedTree::clearFrom($answers, 'pays')))->toBe(['name', 'org', 'who'])
-            ->and(array_keys(GuidedTree::clearFrom($answers, 'goes')))->toBe(['name', 'org', 'who', 'pays', 'inv']);
+            ->and(array_keys(GuidedTree::clearFrom($answers, 'goes')))->toBe(['name', 'org', 'who', 'pays', 'appr', 'inv']);
     });
 });
 
@@ -117,15 +119,15 @@ describe('the server refuses what was not asked', function () {
     it('refuses an answer for a question that is not next, an unasked one, or a value that is not a choice', function () {
         $answers = ['name' => 'X', 'org' => 'one', 'who' => 'people'];
 
-        expect(fn () => GuidedTree::accept($answers, 'goes', 'site'))->toThrow(ValidationException::class)
+        expect(fn () => GuidedTree::accept($answers, 'goes', ['branch']))->toThrow(ValidationException::class)
             ->and(fn () => GuidedTree::accept($answers, 'unit', ['items']))->toThrow(ValidationException::class)
             ->and(fn () => GuidedTree::accept($answers, 'pays', 'free'))->toThrow(ValidationException::class)
             ->and(fn () => GuidedTree::accept([...$answers, 'who' => 'others'], 'pays', 'person'))->toThrow(ValidationException::class)
-            ->and(fn () => GuidedTree::accept([...$answers, 'pays' => 'limit', 'unit' => ['items']], 'above', 'card'))->not->toThrow(ValidationException::class);
+            ->and(fn () => GuidedTree::accept([...$answers, 'pays' => 'allowance', 'unit' => ['items']], 'above', 'card'))->not->toThrow(ValidationException::class);
     });
 
     it('refuses a whole set with a forged or missing answer', function () {
-        $forged = [...profileA(), 'goes' => 'site'];
+        $forged = [...profileA(), 'goes' => ['branch']];
         $missing = array_diff_key(profileA(), ['diff' => 0]);
         $managersCard = [...profileB(), 'pays' => 'person'];
         $otherWithoutName = [...profileA(), 'diff' => 'other'];
@@ -146,7 +148,7 @@ describe('the server refuses what was not asked', function () {
         $by = signedIn(staffWith(['ViewAny:Contract', 'Create:Contract', 'Update:Contract']));
         $before = Contract::query()->count();
 
-        expect(fn () => app(GuidedContract::class)->build([...profileA(), 'goes' => 'site'], $by))->toThrow(ValidationException::class)
+        expect(fn () => app(GuidedContract::class)->build([...profileA(), 'goes' => ['branch']], $by))->toThrow(ValidationException::class)
             ->and(Contract::query()->count())->toBe($before);
     });
 
@@ -161,7 +163,7 @@ describe('the server refuses what was not asked', function () {
 
         Livewire::test(NewContractAssistant::class)
             ->set('client', 'Harbour')->call('answer', 'name')
-            ->call('answer', 'goes', 'site')
+            ->call('answer', 'goes', ['branch'])
             ->assertHasErrors(['answer'])
             ->assertSet('answers', ['name' => 'Harbour']);
     });
@@ -181,7 +183,8 @@ describe('the screen', function () {
             ->assertSee('Staff won’t sign in, so they can’t pay by card.')
             ->assertDontSee('Each person')
             ->call('answer', 'pays', 'employer')
-            ->assertSee('That’s all I need. You answered 4 questions.')->assertSee('Set up so far')->assertSee('Who pays: the company, for everything');
+            ->assertSee('Do orders need approval?')->call('answer', 'appr', 'none')
+            ->assertSee('That’s all I need. You answered 5 questions.')->assertSee('Set up so far')->assertSee('Who pays: the company, for everything');
 
         $page->call('change', 'who')
             ->assertSet('answers', ['name' => 'Harbour Health', 'org' => 'one'])
@@ -207,7 +210,7 @@ describe('the screen', function () {
         signedIn(staffWith(['ViewAny:Contract', 'Create:Contract', 'Update:Contract']));
         $page = Livewire::test(NewContractAssistant::class)->set('client', 'Alpha Care')->call('answer', 'name');
 
-        foreach (['org' => 'one', 'who' => 'people', 'pays' => 'limit'] as $key => $value) {
+        foreach (['org' => 'one', 'who' => 'people', 'pays' => 'allowance'] as $key => $value) {
             $page->call('answer', $key, $value);
         }
 
@@ -222,7 +225,7 @@ describe('the screen', function () {
         signedIn(staffWith(['ViewAny:Contract', 'Create:Contract']));
         $page = Livewire::test(NewContractAssistant::class)->set('client', 'Gamma')->call('answer', 'name');
 
-        foreach (['org' => 'one', 'who' => 'people', 'pays' => 'employer'] as $key => $value) {
+        foreach (['org' => 'one', 'who' => 'people', 'pays' => 'employer', 'appr' => 'none'] as $key => $value) {
             $page->call('answer', $key, $value);
         }
 

@@ -184,7 +184,7 @@ class NewContractAssistant extends Page
 
     public function confirmTicks(): void
     {
-        $this->answer('unit', $this->ticks);
+        $this->answer((string) GuidedTree::next($this->answers), $this->ticks);
     }
 
     /** Change: takes this answer and every later one away, and asks it again. */

@@ -7,6 +7,7 @@ use App\Branding\ContractBrand;
 use App\ContractEngine\ContractRulesRefused;
 use App\ContractEngine\ContractVersions;
 use App\ContractEngine\DeliveryRules;
+use App\ContractEngine\Guided\SetupChoices;
 use App\Enums\CheckoutFieldType;
 use App\Enums\DeliveryDestination;
 use App\Enums\Payer;
@@ -229,7 +230,7 @@ class CheckoutPage extends Page
                 'company' => $cents(fn ($line): bool => $line->payer === Payer::Employer && $line->allowanceGroupId === null),
                 'card' => $cents(fn ($line): bool => $line->payer !== Payer::Employer),
             ],
-            'deliversTo' => $destinations !== [] && collect($destinations)->every(fn ($destination): bool => $destination === DeliveryDestination::Branch) ? 'Your contract delivers to your branch.' : 'Your contract sets where this order is delivered.',
+            'deliversTo' => $destinations !== [] && collect($destinations)->every(fn ($destination): bool => $destination === DeliveryDestination::Branch) ? 'Orders go to '.mb_strtolower(SetupChoices::DELIVERY['branch']).'.' : 'Your contract sets where this order is delivered.',
             'homeOffered' => in_array(DeliveryDestination::Person, $destinations, true),
             'people' => $people,
             'preview' => $preview,

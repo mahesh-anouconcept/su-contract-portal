@@ -48,7 +48,7 @@ describe('the client inbox', function () {
 
         $html = view('filament.orders.summary', ['summary' => app(OrderSummary::class)->for($this->east)])->render();
         expect($html)->toContain('Paid by card')->toContain('Uses 2 from the Tops allowance')->toContain('$22.00')->toContain('$11.00')
-            ->toContain(e($this->w['eastUser']->user->name))->toContain('waiting for Client admin')
+            ->toContain(e($this->w['eastUser']->user->name))->toContain('waiting for the main admin')
             ->and(app(OrderSummary::class)->for($this->east)['trail'][0]['text'])->toContain('Draft to Waiting for payment');
     });
 

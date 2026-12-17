@@ -3,6 +3,7 @@
 namespace App\ContractEngine\Blocks;
 
 use App\ContractEngine\ContractRulesRefused;
+use App\ContractEngine\Guided\SetupChoices;
 use App\Enums\ContractPartName;
 use App\Enums\DeliveryDestination;
 use Filament\Forms\Components\CheckboxList;
@@ -16,11 +17,7 @@ use Illuminate\Validation\Rule;
  */
 final class DeliveryBlock extends Block
 {
-    public const TIPS = [
-        'branch' => 'Orders can be sent to the address of the person’s branch or site.',
-        'sub_agent' => 'Orders can be sent to the address of the sub-agent the person sits under.',
-        'person' => 'Orders can be sent to the person’s own address (home delivery). It is offered only when you tick it.',
-    ];
+    public const TIPS = SetupChoices::DELIVERY_TIPS;
 
     public function type(): string
     {
@@ -104,7 +101,7 @@ final class DeliveryBlock extends Block
     {
         return [
             CheckboxList::make('destinations')->label('Orders can go to')->options(OptionHints::options(DeliveryDestination::options(), self::TIPS))->allowHtml()->required()->live(),
-            Select::make('default_destination')->label('Offered first at checkout')->options(DeliveryDestination::options())
+            Select::make('default_destination')->label('Which is offered first at checkout?')->options(DeliveryDestination::options())
                 ->visible(fn ($get): bool => count((array) $get('destinations')) >= 2)->required(fn ($get): bool => count((array) $get('destinations')) >= 2)
                 ->hintIcon('heroicon-o-information-circle', tooltip: 'Must be one of the places ticked above. People can still choose another.'),
         ];

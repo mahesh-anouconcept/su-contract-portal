@@ -67,7 +67,7 @@ final class GuidedContract
         $one = ($a['org'] ?? null) === 'one';
         $pays = (string) $a['pays'];
         $above = $a['above'] ?? null;
-        $goes = $a['goes'] ?? 'site';
+        [$places, $first] = self::places($a);
 
         $this->setBlocks(ContractPartName::BasicInfo, ['client_details' => ['client_name' => $a['name']]], $by);
 
@@ -77,18 +77,36 @@ final class GuidedContract
         ], $by);
 
         $this->setBlocks(ContractPartName::Payments, [
-            'who_pays' => ['payer_model' => ['employer' => 'employer', 'limit' => 'allowance', 'person' => 'person'][$pays], 'card_extras_allowed' => $above === 'card'],
+            'who_pays' => ['payer_model' => $pays, 'card_extras_allowed' => $above === 'card'],
         ], $by);
 
         $this->setBlocks(ContractPartName::Ordering, [
-            'approval' => $pays === 'limit' && $above === 'approve'
-                ? ['mode' => 'over_allocation_only', 'over_allocation_approver' => 'client_admin', 'expiry_days' => 14]
-                : ['mode' => 'none', 'over_allocation_approver' => null, 'expiry_days' => 14],
+            'approval' => match (true) {
+                $pays === 'allowance' && in_array($above, array_keys(SetupChoices::OVER_APPROVER), true) => ['mode' => 'over_allocation_only', 'over_allocation_approver' => $above, 'expiry_days' => 14],
+                $pays === 'employer' => ['mode' => (string) $a['appr'], 'over_allocation_approver' => null, 'expiry_days' => 14],
+                default => ['mode' => 'none', 'over_allocation_approver' => null, 'expiry_days' => 14],
+            },
         ], $by);
 
         $this->setBlocks(ContractPartName::Delivery, [
-            'delivery' => ['destinations' => [$goes === 'home' ? 'person' : 'branch'], 'default_destination' => $goes === 'home' ? 'person' : 'branch'],
+            'delivery' => ['destinations' => $places, 'default_destination' => $first],
         ], $by);
+    }
+
+    /**
+     * The delivery places the engine has among those ticked, with the one offered first at checkout first. A choice the engine can't do yet
+     * (set dates, head office) is not a place: it goes to Notes (gaps()), and the first engine place stands in.
+     *
+     * @param  array<string, mixed>  $a
+     * @return array{list<string>, string}
+     */
+    private static function places(array $a): array
+    {
+        $ticked = array_values(array_intersect(array_keys(SetupChoices::DELIVERY), (array) ($a['goes'] ?? [])));
+        $ticked === [] && $ticked = ['branch'];
+        $first = isset($a['first']) && in_array($a['first'], $ticked, true) ? (string) $a['first'] : $ticked[0];
+
+        return [[$first, ...array_values(array_diff($ticked, [$first]))], $first];
     }
 
     /**
@@ -108,7 +126,7 @@ final class GuidedContract
         $derived = $this->boards->derived($stored);
         $work = ContractBoards::merge($stored, $derived['blocks']);
         $edits = new CanvasEdits($work, [...$this->layout->read(), ...$derived['layout']], CanvasEdits::highestRef($work) + 1, [], $this->library->names());
-        $limit = $a['pays'] === 'limit';
+        $limit = $a['pays'] === 'allowance';
         $diff = (string) ($a['diff'] ?? 'same');
         $units = (array) ($a['unit'] ?? []);
 
@@ -134,7 +152,7 @@ final class GuidedContract
 
         $notes = self::gaps($a);
         $notes === [] || $edits->addEntry(['type' => BlueprintBlock::TYPE, 'key' => null, 'data' => ['name' => self::NOTES, 'icon' => 'tag', 'fields' => [
-            ['key' => null, 'label' => self::NOTES, 'type' => 'long_text', 'required' => false, 'filled_by' => 'southern_uniforms', 'shows_on' => ['order_form'], 'choices' => []],
+            ['key' => null, 'label' => self::NOTES, 'type' => 'long_text', 'required' => false, 'filled_by' => 'southern_uniforms', 'shows_on' => [], 'choices' => []],
         ]]]);
 
         $changes = [];
@@ -172,12 +190,16 @@ final class GuidedContract
             $lines[] = 'Each branch is invoiced on its own, itemised by site. Separate branch invoices are not set up in the portal yet.';
         }
 
-        if (($a['goes'] ?? null) === 'dates') {
+        if (in_array('dates', (array) ($a['goes'] ?? []), true)) {
             $lines[] = 'Orders go to each site on set dates. Set delivery dates are not set up in the portal yet.';
         }
 
-        if (($a['goes'] ?? null) === 'head') {
+        if (in_array('head', (array) ($a['goes'] ?? []), true)) {
             $lines[] = 'Every order goes to head office. A separate head office delivery is not set up in the portal yet.';
+        }
+
+        if (isset($a['first']) && isset(SetupChoices::DELIVERY_NOTES[$a['first']])) {
+            $lines[] = SetupChoices::DELIVERY_NOTES[$a['first']].' is offered first at checkout. That is not set up in the portal yet.';
         }
 
         return $lines;

@@ -9,6 +9,7 @@ use App\ContractEngine\Blocks\BlockRegistry;
 use App\ContractEngine\Blocks\InvoiceScheduleBlock;
 use App\ContractEngine\Blocks\StructureLimitsBlock;
 use App\ContractEngine\Components\AllowanceDrift;
+use App\ContractEngine\Guided\SetupChoices;
 use App\Enums\AllowanceMode;
 use App\Enums\ContractPartName;
 use App\Enums\ContractStatus;
@@ -326,7 +327,7 @@ final class ContractPublisher
         $this->refuseChargesTheShopCannotMakeYet($data);
 
         if (($data['who_pays']['payer_model'] ?? null) === 'person' && ($data['approval']['mode'] ?? null) === 'over_allocation_only') {
-            throw new ContractRulesRefused('When the person pays for everything, “only orders past the allowance” has no meaning. In Approval, choose one of: '.collect(ApprovalBlock::MODES)->except('over_allocation_only')->implode('; ').'.');
+            throw new ContractRulesRefused('When each person pays for everything, “'.SetupChoices::APPROVAL_OVER.'” has no meaning. In Approval, '.SetupChoices::chooseOne(collect(ApprovalBlock::MODES)->except('over_allocation_only')->all()).'.');
         }
     }
 

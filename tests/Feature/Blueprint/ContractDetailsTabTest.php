@@ -178,7 +178,7 @@ describe('Details steps', function () {
         $first->assertSee('Client details');
 
         $this->get(ContractBlueprint::urlFor($contract->slug).'?tab=details&step=approval')->assertOk()
-            ->assertSee('Which orders need approval?')->assertDontSee('Client name')->assertSee('Back');
+            ->assertSee('Do orders need approval?')->assertDontSee('Client name')->assertSee('Back');
     });
 });
 

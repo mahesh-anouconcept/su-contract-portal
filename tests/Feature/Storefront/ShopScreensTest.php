@@ -277,7 +277,7 @@ describe('checkout and confirmation', function () {
         $page = Livewire::test(CheckoutPage::class);
 
         $needsNote
-            ? $page->assertSee('This order goes beyond the allowance, so it needs approval before it is sent.')
+            ? $page->assertSee('This order goes over the limit, so it needs approval before it is sent.')
             : $page->assertDontSee('needs approval');
     })->with([
         'employer, within the allowance' => [['payer_model' => 'employer', 'card_extras_allowed' => false], 'tops', 1, false],

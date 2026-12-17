@@ -3,11 +3,11 @@
 namespace App\ContractEngine\Components;
 
 use App\ContractEngine\Blocks\AccessCeilingBlock;
-use App\ContractEngine\Blocks\ApprovalBlock;
 use App\ContractEngine\Blocks\BlueprintBlock;
 use App\ContractEngine\Blocks\InvoiceScheduleBlock;
 use App\ContractEngine\Blocks\StructureLimitsBlock;
 use App\ContractEngine\Blocks\WhoPaysBlock;
+use App\ContractEngine\Guided\SetupChoices;
 use App\Enums\ContractPartName;
 use App\Enums\DeliveryDestination;
 
@@ -441,7 +441,7 @@ final class ComponentCatalogue
             'approval' => [
                 'stage' => 'ordering', 'label' => 'Approval', 'icon' => 'shield', 'part' => ContractPartName::Ordering, 'block' => 'approval', 'required' => true, 'placeable' => true,
                 'filled_by' => $su, 'shows_on' => $orderForm,
-                'fields' => [['key' => 'approver', 'label' => 'Who approves', 'type' => 'choice', 'form' => 'mode', 'choices' => $fixed(ApprovalBlock::MODES), 'links' => [['how' => 'needs a client admin who may approve orders, as set in', 'to' => ['component' => 'main_admin', 'field' => 'permissions']]]]],
+                'fields' => [['key' => 'approver', 'label' => 'Who approves', 'type' => 'choice', 'form' => 'mode', 'choices' => $fixed(SetupChoices::approvalLabels()), 'links' => [['how' => 'needs a client admin who may approve orders, as set in', 'to' => ['component' => 'main_admin', 'field' => 'permissions']]]]],
                 'defaults' => ['mode' => 'su', 'over_allocation_approver' => null, 'expiry_days' => 14],
             ],
             'who_can_order' => [

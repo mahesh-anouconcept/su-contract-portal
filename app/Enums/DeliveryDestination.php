@@ -2,6 +2,8 @@
 
 namespace App\Enums;
 
+use App\ContractEngine\Guided\SetupChoices;
+
 /** Where a contract lets an order go (the Delivery block). */
 enum DeliveryDestination: string
 {
@@ -16,11 +18,7 @@ enum DeliveryDestination: string
 
     public function label(): string
     {
-        return match ($this) {
-            self::Branch => 'The person’s branch or site',
-            self::SubAgent => 'The sub-agent’s own address',
-            self::Person => 'The person’s own address (home delivery)',
-        };
+        return SetupChoices::DELIVERY[$this->value];
     }
 
     /** @return array<string, string> */

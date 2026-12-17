@@ -3,9 +3,12 @@
 namespace App\ContractEngine\Components;
 
 use App\ContractEngine\Blocks\BlockRegistry;
+use App\ContractEngine\Blocks\BlueprintBlock;
 use App\ContractEngine\Blocks\InvoiceScheduleBlock;
 use App\ContractEngine\ContractPublisher;
+use App\ContractEngine\Guided\SetupChoices;
 use App\Enums\ContractPartName;
+use App\Models\AllowanceRule;
 
 /**
  * What stops the contract in context going live, in the words of the screen: the field group, and what is missing in it. It reads the same
@@ -89,6 +92,19 @@ final class GoLiveChecklist
             if (! $handled && $blocks === []) {
                 $items[] = $this->forEmptyPart($part, $present, $cards);
             }
+        }
+
+        // Settings kept from before that are not one of the current choices are never changed for the person: they must choose.
+        $data = [];
+
+        foreach ($stored as $blocks) {
+            foreach ($blocks as $block) {
+                $block['type'] !== BlueprintBlock::TYPE && $data[$block['type']] = $block['data'];
+            }
+        }
+
+        foreach (SetupChoices::problems($data, isset($data['allowance']['period_months']) && AllowanceRule::query()->where('quantity', '>', 0)->exists()) as $problem) {
+            $items[] = ['group' => $cards[$problem['component']]['label'], 'text' => $problem['text'], 'where' => 'details'];
         }
 
         foreach ($this->publisher->missing()[ContractPartName::Invoices->value] ?? [] as $reason) {

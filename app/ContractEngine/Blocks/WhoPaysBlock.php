@@ -3,6 +3,7 @@
 namespace App\ContractEngine\Blocks;
 
 use App\ContractEngine\Components\DecorationPayerMove;
+use App\ContractEngine\Guided\SetupChoices;
 use App\Enums\ContractPartName;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Toggle;
@@ -14,18 +15,10 @@ use Illuminate\Validation\Rule;
  */
 final class WhoPaysBlock extends Block
 {
-    public const MODELS = [
-        'allowance' => 'The company pays the allowance; the person pays the rest',
-        'employer' => 'The company pays for everything',
-        'person' => 'The person pays for everything',
-    ];
+    public const MODELS = SetupChoices::PAYS;
 
     /** What each answer means and does, shown in its (i) tooltip. */
-    public const TIPS = [
-        'allowance' => 'Each person has an allowance. Items it covers are paid by the company, and the person pays the rest by card.',
-        'employer' => 'An order goes through the person’s allowance first for the products it covers (entitlement, then approval). The company pays the rest, and nobody pays by card.',
-        'person' => 'The person pays for everything by card. Allowances are not used.',
-    ];
+    public const TIPS = SetupChoices::PAYS_TIPS;
 
     public function type(): string
     {
@@ -83,9 +76,9 @@ final class WhoPaysBlock extends Block
     {
         return [
             Radio::make('payer_model')->label('Who pays?')->options(OptionHints::options(self::MODELS, self::TIPS))->default('allowance')->required()->live(),
-            Toggle::make('card_extras_allowed')->label('People may pay by card for what the company doesn’t cover')->default(true)
+            Toggle::make('card_extras_allowed')->label(SetupChoices::CARD)->default(true)
                 ->visible(fn ($get): bool => $get('payer_model') !== 'person')
-                ->hintIcon('heroicon-o-information-circle', tooltip: 'Used only when the company pays an allowance. Off means an order past the allowance is refused.'),
+                ->hintIcon('heroicon-o-information-circle', tooltip: 'Used only when the company pays up to a limit. Off means an order past the limit is refused.'),
             Toggle::make('employer_pays_decoration')->label('The employer always pays for decoration')->default(false)
                 ->visible(fn (): bool => DecorationPayerMove::contractHasDecoration())
                 ->hintIcon('heroicon-o-information-circle', tooltip: 'Off means decoration follows the choice above. Decoration is not charged at checkout yet, so this is recorded for when it is.'),

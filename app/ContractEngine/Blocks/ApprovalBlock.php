@@ -2,9 +2,11 @@
 
 namespace App\ContractEngine\Blocks;
 
+use App\ContractEngine\Guided\SetupChoices;
 use App\Enums\ContractPartName;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\TextInput;
+use Illuminate\Support\HtmlString;
 use Illuminate\Validation\Rule;
 
 /**
@@ -13,28 +15,14 @@ use Illuminate\Validation\Rule;
  */
 final class ApprovalBlock extends Block
 {
-    public const MODES = [
-        'none' => 'No approval: every order goes straight through',
-        'su' => 'Southern Uniforms approves every order',
-        'client_admin' => 'A client admin approves every order',
-        'both' => 'A client admin approves first, then Southern Uniforms',
-        'over_allocation_only' => 'Only orders that go past the allowance need approval',
-    ];
+    /** Every mode the engine runs. Only SetupChoices::approvalFor() are offered; the others (an older mode) keep working but are not a choice. */
+    public const MODES = [...SetupChoices::APPROVAL, 'over_allocation_only' => SetupChoices::APPROVAL_OVER, ...SetupChoices::APPROVAL_RETIRED];
 
-    public const APPROVERS = ['su' => 'Southern Uniforms', 'client_admin' => 'A client admin'];
+    public const APPROVERS = SetupChoices::APPROVER_NAMES;
 
-    public const MODE_TIPS = [
-        'none' => 'Orders are sent as soon as they are placed. Nobody is asked to approve.',
-        'su' => 'Every order waits until Southern Uniforms approves it.',
-        'client_admin' => 'Every order waits until a client admin approves it.',
-        'both' => 'A client admin approves first, then Southern Uniforms. The order waits for both.',
-        'over_allocation_only' => 'Orders inside the allowance go straight through. An order that goes past it waits for approval.',
-    ];
+    public const MODE_TIPS = [...SetupChoices::APPROVAL_TIPS, 'both' => 'A client admin approves first, then Southern Uniforms. The order waits for both.'];
 
-    public const APPROVER_TIPS = [
-        'su' => 'Southern Uniforms decides on orders that go past the allowance.',
-        'client_admin' => 'A client admin decides on orders that go past the allowance.',
-    ];
+    public const APPROVER_TIPS = SetupChoices::OVER_APPROVER_TIPS;
 
     public function type(): string
     {
@@ -111,11 +99,31 @@ final class ApprovalBlock extends Block
         return $values;
     }
 
+    /**
+     * The choices of "Do orders need approval?" for this contract's payer model. A stored mode that is not one of them is listed, greyed and
+     * marked, so it is seen and never silently changed; nobody can pick it again.
+     *
+     * @return array<string, HtmlString|string>
+     */
+    private static function offered(?string $stored): array
+    {
+        $allowed = SetupChoices::approvalFor(SetupChoices::storedPayer());
+        $options = OptionHints::options(array_intersect_key(SetupChoices::approvalLabels(), array_flip($allowed)), self::MODE_TIPS);
+
+        if ($stored !== null && ! in_array($stored, $allowed, true) && isset(self::MODES[$stored])) {
+            $options[$stored] = self::MODES[$stored].' (not a current choice)';
+        }
+
+        return $options;
+    }
+
     public function fields(): array
     {
         return [
-            Radio::make('mode')->label('Which orders need approval?')->options(OptionHints::options(self::MODES, self::MODE_TIPS))->default('over_allocation_only')->required()->live(),
-            Radio::make('over_allocation_approver')->label('Who approves an order past the allowance?')->options(OptionHints::options(self::APPROVERS, self::APPROVER_TIPS))->default('su')
+            Radio::make('mode')->label('Do orders need approval?')->options(fn ($state): array => self::offered(is_string($state) ? $state : null))
+                ->disableOptionWhen(fn (string $value): bool => ! in_array($value, SetupChoices::approvalFor(SetupChoices::storedPayer()), true))
+                ->default(fn (): ?string => SetupChoices::storedPayer() === 'person' ? 'none' : null)->required()->live(),
+            Radio::make('over_allocation_approver')->label('Who approves an order over the limit?')->options(OptionHints::options(SetupChoices::OVER_APPROVER, self::APPROVER_TIPS))->default('su')
                 ->visible(fn ($get): bool => $get('mode') === 'over_allocation_only' && AllowanceBlock::contractHasAllowance())
                 ->required(fn ($get): bool => $get('mode') === 'over_allocation_only' && AllowanceBlock::contractHasAllowance()),
             TextInput::make('expiry_days')->label('Request expires after (days)')->integer()->minValue(1)->maxValue(90)->default(14)->required()->hintIcon('heroicon-o-information-circle', tooltip: 'An approval request nobody answers lapses after this long.'),

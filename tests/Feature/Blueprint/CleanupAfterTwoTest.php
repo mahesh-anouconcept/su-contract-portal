@@ -134,7 +134,7 @@ describe('questions asked only when they mean something', function () {
         signedIn($this->admin);
 
         expect(($this->in)(fn () => AllowanceBlock::contractHasAllowance()))->toBeFalse();
-        details($this->contract, 'approval')->set('data.approval.mode', 'over_allocation_only')->assertDontSee('Who approves an order past the allowance?')
+        details($this->contract, 'approval')->set('data.approval.mode', 'over_allocation_only')->assertDontSee('Who approves an order over the limit?')
             ->call('saveDetails', 'approval')->assertNotified('Approval saved');
         expect(collect(partBlocks($this->contract, 'ordering'))->firstWhere('type', 'approval')['data'])->toMatchArray(['mode' => 'over_allocation_only', 'over_allocation_approver' => 'su']);
 
@@ -153,7 +153,7 @@ describe('questions asked only when they mean something', function () {
         ]));
 
         expect(($this->in)(fn () => AllowanceBlock::contractHasAllowance()))->toBeTrue();
-        details($this->contract, 'approval')->assertSee('Who approves an order past the allowance?');
+        details($this->contract, 'approval')->assertSee('Who approves an order over the limit?');
     });
 
     it('keeps the server rule: a block saved with no approver for over-allowance orders is still refused', function () {
@@ -166,11 +166,11 @@ describe('questions asked only when they mean something', function () {
         ($this->in)(fn () => completeContract($this->admin));
         signedIn($this->admin);
 
-        details($this->contract, 'delivery')->set('data.delivery.destinations', ['branch'])->assertDontSee('Offered first at checkout')
+        details($this->contract, 'delivery')->set('data.delivery.destinations', ['branch'])->assertDontSee('Which is offered first at checkout?')
             ->set('data.delivery.default_destination', null)->call('saveDetails', 'delivery')->assertNotified('Delivery saved');
         expect(partBlocks($this->contract, 'delivery')[0]['data'])->toMatchArray(['destinations' => ['branch'], 'default_destination' => 'branch']);
 
-        details($this->contract, 'delivery')->set('data.delivery.destinations', ['branch', 'person'])->assertSee('Offered first at checkout');
+        details($this->contract, 'delivery')->set('data.delivery.destinations', ['branch', 'person'])->assertSee('Which is offered first at checkout?');
     });
 });
 

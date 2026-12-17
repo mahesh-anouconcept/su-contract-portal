@@ -2,6 +2,7 @@
 
 namespace App\ContractEngine\Blocks;
 
+use App\ContractEngine\Guided\SetupChoices;
 use App\Enums\ContractPartName;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Select;
@@ -32,18 +33,10 @@ final class StructureLimitsBlock extends Block
     public const WHO_ORDERS = 'who_orders';
 
     /** The one "who signs in and orders" question, keyed by the who_orders answer (WhoOrders). */
-    public const WHO_SIGNS_IN = [
-        'people' => 'Everyone orders for themselves',
-        'others' => 'Only managers, for their staff',
-        'both' => 'Both',
-    ];
+    public const WHO_SIGNS_IN = SetupChoices::WHO;
 
     /** What each answer means and does, shown in its (i) tooltip. */
-    public const WHO_SIGNS_IN_TIPS = [
-        'people' => 'Every person has their own sign-in and orders for themselves. Managers do not order for others.',
-        'others' => 'Staff get no sign-in. Managers order for them, and staff can’t pay by card.',
-        'both' => 'People can order for themselves, and managers can also order for their staff.',
-    ];
+    public const WHO_SIGNS_IN_TIPS = SetupChoices::WHO_TIPS;
 
     public function type(): string
     {

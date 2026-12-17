@@ -6,6 +6,7 @@ use App\Allowances\StaffActor;
 use App\Auth\ClientAccess;
 use App\Auth\ClientPermissions;
 use App\Auth\StaffContracts;
+use App\ContractEngine\Guided\SetupChoices;
 use App\ContractEngine\TimeWindows;
 use App\Emails\EmailLink;
 use App\Emails\OrderEmails;
@@ -82,7 +83,7 @@ final class OrderApprovals
 
         $round = (int) OrderApproval::query()->where('order_id', $locked->order_id)->max('round') + 1;
         $this->openStep($locked, $round, 1, $kind);
-        $this->states->apply($locked, OrderState::AwaitingApproval, $actor, $reason ?? 'Waiting for '.($kind === OrderApproval::SU ? 'Southern Uniforms' : 'the client admin'));
+        $this->states->apply($locked, OrderState::AwaitingApproval, $actor, $reason ?? 'Waiting for '.SetupChoices::approverIn($kind === OrderApproval::SU ? 'su' : 'client_admin'));
     }
 
     /**

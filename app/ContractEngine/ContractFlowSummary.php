@@ -2,9 +2,9 @@
 
 namespace App\ContractEngine;
 
-use App\ContractEngine\Blocks\ApprovalBlock;
 use App\ContractEngine\Blocks\InvoiceScheduleBlock;
 use App\ContractEngine\Blocks\WhoPaysBlock;
+use App\ContractEngine\Guided\SetupChoices;
 use App\Enums\DeliveryDestination;
 
 /**
@@ -57,23 +57,13 @@ final class ContractFlowSummary
         $model = (string) $data['who_pays']['payer_model'];
         $card = (bool) ($data['who_pays']['card_extras_allowed'] ?? false);
 
-        return match ($model) {
-            'allowance' => 'Their allowance pays first'.(isset($data['allowance']['period_months']) ? ' ('.(int) $data['allowance']['period_months'].'-month allowance)' : '').'. '.($card ? 'Anything over is paid by card.' : 'Anything over needs an approval.'),
-            'employer' => 'The company pays for every order.',
-            default => 'The person pays for every order by card.',
-        };
+        return SetupChoices::payerLine($model, $card) ?? 'Who pays isn’t chosen yet.';
     }
 
     /** @param array<string, mixed> $approval */
     private static function approval(array $approval): string
     {
-        $mode = (string) $approval['mode'];
-
-        return match ($mode) {
-            'none' => 'Orders go straight through with no approval.',
-            'over_allocation_only' => 'Orders that go past the allowance wait for '.mb_strtolower(ApprovalBlock::APPROVERS[$approval['over_allocation_approver'] ?? 'su'] ?? 'an approver').'.',
-            default => ApprovalBlock::MODES[$mode] ?? 'Orders wait for approval.',
-        };
+        return SetupChoices::approvalLine((string) $approval['mode'], is_string($approval['over_allocation_approver'] ?? null) ? $approval['over_allocation_approver'] : null) ?? 'Orders wait for approval.';
     }
 
     /** What the payer line of the live preview says for the sample order. */

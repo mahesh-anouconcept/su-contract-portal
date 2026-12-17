@@ -99,7 +99,7 @@ it('shows a version’s rules with labels escaped', function () {
         ->mountAction(TestAction::make('view')->table($version))
         ->assertMountedActionModalSeeHtml('&lt;script&gt;alert(1)&lt;/script&gt;')
         ->assertMountedActionModalDontSeeHtml('<script>alert(1)</script>')
-        ->assertMountedActionModalSee('The person’s branch or site');
+        ->assertMountedActionModalSee('Each person’s site');
 });
 
 describe('delivery addresses', function () {

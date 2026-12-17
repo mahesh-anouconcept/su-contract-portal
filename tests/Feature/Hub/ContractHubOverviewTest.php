@@ -105,7 +105,7 @@ describe('how this contract works and billing', function () {
             'invoices' => [['type' => 'invoice_schedule', 'data' => ['billing_cycle_days' => 30, 'recipient_name' => 'Accounts', 'recipient_email' => 'ap@client.test', 'payment_terms_days' => 14]]]]));
         signedIn(staffWith(['ViewAny:Contract', 'ViewAny:Invoice', 'Update:Contract']));
 
-        overview($this->a)->assertSee('How this contract works')->assertSee('The company pays for uniforms up to each person’s allowance.')
+        overview($this->a)->assertSee('How this contract works')->assertSee('The company pays up to each person’s limit.')
             ->assertSee('Southern Uniforms approves every order.')->assertSee('invoiced every 30 days after delivery')
             ->assertSee('Billing')->assertSee('ap@client.test')->assertSee('14 days')->assertSee('Every 30 days after delivery');
     });

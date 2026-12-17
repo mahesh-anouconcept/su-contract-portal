@@ -17,6 +17,7 @@ use App\ContractEngine\Components\RetiredCustomFields;
 use App\ContractEngine\ContractParts;
 use App\ContractEngine\ContractRulesRefused;
 use App\ContractEngine\ContractVersions;
+use App\ContractEngine\Guided\NotesStaffOnly;
 use App\ContractEngine\SetupOverview;
 use App\Enums\ContractStatus;
 use App\Exceptions\Refusal;
@@ -161,7 +162,7 @@ class ContractBlueprint extends Page
             return;
         }
 
-        foreach ([RequiredFieldGroups::class => 'ensure', RetiredCustomFields::class => 'move', DecorationPayerMove::class => 'move'] as $class => $method) {
+        foreach ([RequiredFieldGroups::class => 'ensure', RetiredCustomFields::class => 'move', DecorationPayerMove::class => 'move', NotesStaffOnly::class => 'move'] as $class => $method) {
             try {
                 app($class)->{$method}($this->staff());
             } catch (ContractRulesRefused|AuthorizationException|ValidationException $e) {

@@ -47,13 +47,21 @@ Strapi is fully liberal. Our users need to be guided, so the package is: **guide
 | 2 | How is the client organised? | One place · Several sites · A head office with branches | always |
 | 3 | Who signs in and orders? | Everyone orders for themselves · Only managers, for their staff · Both | always (asked only here) |
 | 4 | Who pays for orders? | The company, for everything · The company, up to a limit · Each person (removed when only managers sign in) | always |
-| 5 | What is the limit counted in? | tick: Items, Money | a limit |
-| 6 | What happens when someone goes over the limit? | They pay the extra by card (removed when only managers sign in) · Head office / the main admin approves it · It isn't allowed | a limit |
-| 7 | Is the limit the same for everyone? | Same for everyone · Differs by job title / department / employment type / something else (asks its name) | a limit |
-| 8 | Who gets the invoice? | Head office, one invoice · Each branch, itemised by site | branches, and the company pays |
-| 9 | Where do orders go? | Each person's site · Each site on set dates · Head office · Each person's home (removed when only managers sign in) | more than one address |
+| 5 | What is the limit counted in? | tick: Items, Money | up to a limit |
+| 6 | What happens when someone goes over the limit? | They pay the extra by card (removed when only managers sign in) · The main admin approves it · Southern Uniforms approves it · It isn't allowed | up to a limit |
+| 7 | Is the limit the same for everyone? | Same for everyone · Differs by job title / department / employment type / something else (asks its name) | up to a limit |
+| 8 | Do orders need approval? | No · The main admin approves every order · Southern Uniforms approves every order | the company pays for everything (no limit) |
+| 9 | Who gets the invoice? | Head office, one invoice · Each branch, itemised by site | branches, and the company pays |
+| 10 | Where do orders go? | tick, at least one: Each person's site · The sub-agent's own address · Each person's home (removed when only managers sign in) · Each site on set dates · Head office | more than one address |
+| 11 | Which is offered first at checkout? | the places ticked in 10 | two or more places ticked |
 
-**Checked:** all 544 answer paths were simulated; there are no contradictions and no question with only one possible answer. Each path takes 3 to 7 questions after the client name. Both real contracts take 5. Staff details a contract does not need for its limit are not asked; they can be added later in Structure.
+**One source of choices (owner decision 17/12/2026):** the choices and their words for questions 2 to 11 live in one place (`SetupChoices`). The questionnaire, the Details cards, Structure, the contract summaries and the client screens all read it, so Details offers exactly the questionnaire's choices. Values stay free: numbers, days, names, prices and levels. What the engine cannot do yet (dollar limits, a limit differing by something else, separate branch invoices, set dates, head office delivery) is asked, then recorded in a staff-only Notes field group, never as a setting.
+
+**Settings that are not a choice.** A contract made before this (for example Southern Uniforms approving every order together with a limit, the old "both approve" mode, or a card for extras together with approval past the limit) is never changed silently. Its Details step shows a To do reason "Choose one of: ..." and the field shows the stored value as "(not a current choice)" and not selectable. Go live stays blocked until someone chooses. A "company pays up to a limit" contract with no allowance saved, or no quantity in any allowance rule, shows "Set the limit, or change who pays".
+
+**Checked (re-simulated 17/12/2026 after the new questions):** all 35,344 answer paths (every tick combination counted) were simulated by script. Every path validates, maps to engine settings that are each a current choice, and the over-the-limit answer reads back from the settings unchanged. No question is asked with one possible answer and there are no contradictions. Each path takes 3 to 9 questions after the client name (average 8.5, because most paths tick more than one place). Profile A (one place, everyone, company up to a money limit, card past it, differs by job title) takes 6. Profile B (head office with branches, managers only, company pays everything, no approval, each branch itemised, each site on set dates) takes 6. Staff details a contract does not need for its limit are not asked; they can be added later in Structure.
+
+**Engine finding (not faked):** with "up to a limit", turning the card off makes an order over the limit refuse at checkout (PayerSplit) before approval is reached. So "It isn't allowed" is real. The two approve choices are stored as the engine's "only orders over the limit need approval" with the card off, but the engine never routes such an order to approval, because it refuses it first. They cannot do more until the engine can send an over-limit order for approval.
 
 **Gap seen while checking:** head-office reporting across all branches (orders and spend per branch) is not in this plan yet; to agree.
 

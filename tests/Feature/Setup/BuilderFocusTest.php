@@ -26,7 +26,7 @@ it('shows the palette, the parts and the live preview with the flow summary', fu
     completeContract($this->staff);
 
     focusBuilder($this->a)->assertSee('Add to the contract')->assertSee('Ready-made blocks')->assertSee('Live preview')->assertSee('How this contract works')
-        ->assertSee('Their allowance pays first')->assertSee('Contract rules');
+        ->assertSee('The company pays up to each person’s limit.')->assertSee('Contract rules');
 });
 
 it('adds a block from the palette to its part, refuses a second one-only block, and saves nothing until the part is saved', function () {
