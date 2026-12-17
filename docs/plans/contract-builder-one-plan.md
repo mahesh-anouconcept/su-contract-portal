@@ -132,6 +132,17 @@ They are pieces 11–13 in the build order (section 5). Original mapping:
 | 12 | Freight handling fee (%); fields on the order form for chosen products only |
 | 13 | Franchise needs: people without logins, invoice per branch itemised by site, set delivery dates |
 
+## 5b. "Nothing coming later" list (owner, 17/12/2026: report only when none of these is left)
+
+| Item | Where today | Removed by piece |
+|---|---|---|
+| Templates page says "Coming later" | Sidebar › Templates | 5 |
+| "Guided" start says "Coming later" | New contract | 5 |
+| Embroidery field group can't be added ("Coming later") | Structure › Add a field group | 4 (set up inside its step) |
+| Staff details: "people don't pick from these lists yet" | Details › Staff details | 2 |
+| Added fields "in a later step": file, relation, component, choices from another field | Details steps | 7 (relation, from-choices), 9 (file, component) |
+| Steps that send you to other tabs (Main admin and sites, Products and prices) | Details | 4 |
+
 ## 6. How each piece is accepted
 
 1. It works on **Grace Care** (the owner's own data), not only on the demo.
