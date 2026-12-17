@@ -54,6 +54,19 @@ final class AccessCeilingBlock extends Block
         ];
     }
 
+    /**
+     * Ticks are kept as a plain list, whatever keys the browser's checkboxes sent, and without repeats.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected function normalise(array $data): array
+    {
+        $data['permissions'] = array_values(array_unique((array) ($data['permissions'] ?? [])));
+
+        return $data;
+    }
+
     public function isComplete(array $data): bool
     {
         return ($data['permissions'] ?? []) !== [];

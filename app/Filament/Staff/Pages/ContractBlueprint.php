@@ -6,6 +6,7 @@ use App\Audit\ActivityLog;
 use App\Auth\PanelAccess;
 use App\Auth\StaffContracts;
 use App\ContractEngine\BlockLibrary;
+use App\ContractEngine\Components\ApprovalModeMove;
 use App\ContractEngine\Components\CanvasEdits;
 use App\ContractEngine\Components\ComponentCatalogue;
 use App\ContractEngine\Components\ComponentLibrary;
@@ -25,7 +26,9 @@ use App\Enums\ContractStatus;
 use App\Exceptions\Refusal;
 use App\Filament\Outcome;
 use App\Filament\Staff\Pages\Concerns\EditsContractBoard;
+use App\Filament\Staff\Pages\Concerns\EditsContractAllowance;
 use App\Filament\Staff\Pages\Concerns\EditsContractDetails;
+use App\Filament\Staff\Pages\Concerns\EditsContractProducts;
 use App\Filament\Staff\Pages\Concerns\ManagesContractAccounts;
 use App\Filament\Staff\Pages\Concerns\PublishesContract;
 use App\Filament\Staff\Pages\Concerns\ShowsPreviewAndGoLive;
@@ -68,7 +71,9 @@ class ContractBlueprint extends Page
         EditsContractBoard::enterContract insteadof ManagesContractAccounts;
         EditsContractBoard::staff insteadof ManagesContractAccounts;
     }
+    use EditsContractAllowance;
     use EditsContractDetails;
+    use EditsContractProducts;
     use PublishesContract;
     use ShowsPreviewAndGoLive;
 
@@ -198,7 +203,7 @@ class ContractBlueprint extends Page
             return;
         }
 
-        foreach ([RequiredFieldGroups::class => 'ensure', RetiredCustomFields::class => 'move', DecorationPayerMove::class => 'move', NotesStaffOnly::class => 'move'] as $class => $method) {
+        foreach ([RequiredFieldGroups::class => 'ensure', RetiredCustomFields::class => 'move', DecorationPayerMove::class => 'move', NotesStaffOnly::class => 'move', ApprovalModeMove::class => 'move'] as $class => $method) {
             try {
                 app($class)->{$method}($this->staff());
             } catch (ContractRulesRefused|AuthorizationException|ValidationException $e) {

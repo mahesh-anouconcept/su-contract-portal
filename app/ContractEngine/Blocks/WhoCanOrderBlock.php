@@ -4,7 +4,8 @@ namespace App\ContractEngine\Blocks;
 
 use App\Enums\ContractPartName;
 use App\Enums\WhoOrders;
-use Filament\Forms\Components\TextInput;
+use App\ContractEngine\Components\ContractBoards;
+use Filament\Schemas\Components\Text;
 use Illuminate\Validation\Rule;
 
 /**
@@ -58,11 +59,27 @@ final class WhoCanOrderBlock extends Block
         ];
     }
 
+    /** The default change window (hours). It is not asked in Details: a contract keeps the value it has, or this one. */
+    public const DEFAULT_EDIT_HOURS = 24;
+
+    /**
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     */
+    public function completeHidden(array $values): array
+    {
+        if (! isset($values['order_edit_hours'])) {
+            $stored = collect(app(ContractBoards::class)->stored()[$this->part()->value] ?? [])->firstWhere('type', $this->type());
+            $values['order_edit_hours'] = $stored['data']['order_edit_hours'] ?? self::DEFAULT_EDIT_HOURS;
+        }
+
+        return $values;
+    }
+
     public function fields(): array
     {
         return [
-            TextInput::make('order_edit_hours')->label('Order can be changed for (hours)')->integer()->minValue(0)->maxValue(720)->default(24)->required()
-                ->hintIcon('heroicon-o-information-circle', tooltip: 'After this, or once the order is dispatched, it can no longer be changed. 0 means never.'),
+            Text::make('Who orders follows “Who signs in and orders?” in People and places.')->color('gray'),
         ];
     }
 }

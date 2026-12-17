@@ -100,27 +100,22 @@ final class ApprovalBlock extends Block
     }
 
     /**
-     * The choices of "Do orders need approval?" for this contract's payer model. A stored mode that is not one of them is listed, greyed and
-     * marked, so it is seen and never silently changed; nobody can pick it again.
+     * The choices of "Do orders need approval?" for this contract's payer model: only current choices. A stored mode that is not one is
+     * mapped to the matching current choice when the contract is opened (ApprovalModeMove).
      *
      * @return array<string, HtmlString|string>
      */
-    private static function offered(?string $stored): array
+    private static function offered(): array
     {
         $allowed = SetupChoices::approvalFor(SetupChoices::storedPayer());
-        $options = OptionHints::options(array_intersect_key(SetupChoices::approvalLabels(), array_flip($allowed)), self::MODE_TIPS);
 
-        if ($stored !== null && ! in_array($stored, $allowed, true) && isset(self::MODES[$stored])) {
-            $options[$stored] = self::MODES[$stored].' (not a current choice)';
-        }
-
-        return $options;
+        return OptionHints::options(array_intersect_key(SetupChoices::approvalLabels(), array_flip($allowed)), self::MODE_TIPS);
     }
 
     public function fields(): array
     {
         return [
-            Radio::make('mode')->label('Do orders need approval?')->options(fn ($state): array => self::offered(is_string($state) ? $state : null))
+            Radio::make('mode')->label('Do orders need approval?')->options(fn (): array => self::offered())
                 ->disableOptionWhen(fn (string $value): bool => ! in_array($value, SetupChoices::approvalFor(SetupChoices::storedPayer()), true))
                 ->default(fn (): ?string => SetupChoices::storedPayer() === 'person' ? 'none' : null)->required()->live(),
             Radio::make('over_allocation_approver')->label('Who approves an order over the limit?')->options(OptionHints::options(SetupChoices::OVER_APPROVER, self::APPROVER_TIPS))->default('su')

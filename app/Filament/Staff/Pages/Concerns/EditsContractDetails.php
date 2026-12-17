@@ -200,6 +200,7 @@ trait EditsContractDetails
                 View::make('filament.staff.contract-builder.step-main-admin')->viewData(fn (): array => $this->mainAdminView()),
             ])->id('details-main-admin')],
             'products' => $this->productsSections(),
+            'allowance' => $this->allowanceSections(),
             default => [],
         };
     }
@@ -244,6 +245,7 @@ trait EditsContractDetails
 
         $state['prices'] = $this->priceState();
         $state['branchValues'] = $this->branchState();
+        $state[self::ALLOWANCE_STATE] = $this->allowanceState();
 
         $this->getSchema('form')?->fill($state);
     }
@@ -300,6 +302,8 @@ trait EditsContractDetails
                 $this->ensureProductsBlock();
                 self::permits('Update:ContractPrice') && $this->storePrices();
             }
+
+            $step['key'] === self::ALLOWANCE_STEP && $this->storeAllowance();
         }, "{$step['label']} saved");
 
         $next = $saved ? $this->nextStepUrl() : null;
@@ -449,6 +453,14 @@ trait EditsContractDetails
             array_splice($steps, $before === false ? count($steps) : $before, 0, [$products]);
         }
 
+        // Allowance is always a step: items, money or none are chosen in it, whether or not the contract stores the allowance card.
+        if (! in_array(self::ALLOWANCE_STEP, array_column($steps, 'key'), true)) {
+            $block = app(BlockRegistry::class)->forPart(ContractPartName::Ordering)[self::ALLOWANCE_STEP] ?? null;
+            $entry = $block instanceof Block ? ['type' => self::ALLOWANCE_STEP, 'part' => ContractPartName::Ordering, 'title' => 'Allowance', 'block' => $block, 'stage' => self::stageOfBlock(self::ALLOWANCE_STEP)] : null;
+            $after = array_search('approval', array_column($steps, 'key'), true);
+            array_splice($steps, $after === false ? count($steps) : $after + 1, 0, [$this->stepOf(self::ALLOWANCE_STEP, 'Allowance', $entry === null ? [] : [$entry], [], $missing, $stored)]);
+        }
+
         return $steps;
     }
 
@@ -467,6 +479,8 @@ trait EditsContractDetails
             $label = 'Products and prices';
         }
 
+        $key === self::ALLOWANCE_STEP && $label = 'Allowance';
+
         $names = array_filter([$label, ...array_column($entries, 'title'), ...$names, ...array_map(fn (array $entry): string => (string) $this->catalogueLabelOf($entry['type']), $entries), ...($key === self::PRODUCTS_STEP ? ['Products'] : [])]);
         $reasons = [];
 
@@ -475,7 +489,7 @@ trait EditsContractDetails
         }
 
         foreach ($entries as $entry) {
-            $entry['block']->rules() !== [] && ! isset($stored[$entry['type']]) && $reasons[] = ['group' => null, 'text' => 'Not saved yet'];
+            $entry['block']->rules() !== [] && $key !== self::ALLOWANCE_STEP && ! isset($stored[$entry['type']]) && $reasons[] = ['group' => null, 'text' => 'Not saved yet'];
         }
 
         if ($key === self::PRODUCTS_STEP && ($unpriced = $this->unpricedProducts()) > 0) {
@@ -563,7 +577,6 @@ trait EditsContractDetails
      */
     private function addedFieldsSection(array $group, bool $canEdit, bool $branch = false): Group
     {
-        $people = $group['link'] && PeopleDirectory::canAccess() ? PeopleDirectory::getUrl(['contract' => $this->contract()->slug]) : null;
         $readonly = fn (string $label, string $value, string $tip): Component => View::make('filament.staff.contract-builder.details-readonly')->viewData(['label' => $label, 'value' => $value, 'tip' => $tip]);
 
         return Group::make([
@@ -572,7 +585,6 @@ trait EditsContractDetails
             ...($branch ? [] : $this->peopleRows($group, $canEdit)),
             ...($branch ? [] : array_map(fn (array $shown): Component => $readonly((string) $shown[0]['label'], 'Asked on the order form', $shown[1]), $group['elsewhere'])),
             ...($branch ? [] : array_map(fn (string $line): Component => $readonly(strstr($line, ':', true) ?: $line, 'Coming later', $line), $group['lines'])),
-            ...($people === null || $branch ? [] : [Actions::make([Action::make('openPeople'.$group['card'])->label('Open People')->icon('heroicon-m-arrow-top-right-on-square')->color('gray')->url($people)])]),
         ])->statePath(($branch ? 'branchValues.' : 'values.').$group['card'])->id('details-fields-'.$group['card'].($branch ? '-branch' : ''));
     }
 
@@ -1061,16 +1073,7 @@ trait EditsContractDetails
 
         return [
             Group::make([
-                View::make('filament.staff.contract-builder.step-products')->viewData(function () use ($see, $open): array {
-                    $count = $see ? count($this->soldVariants()) : 0;
-
-                    return [
-                        'see' => $see,
-                        'count' => $count,
-                        'canAdd' => $see && $open && self::permits('Update:ContractProduct'),
-                        'capped' => $count === self::PRICE_ROWS,
-                    ];
-                }),
+                View::make('filament.staff.contract-builder.step-products')->viewData(fn (): array => $this->productsView()),
                 Grid::make(['default' => 1, 'md' => 2])->statePath('prices')->schema($inputs),
             ])->id('details-products'),
         ];
@@ -1145,7 +1148,7 @@ trait EditsContractDetails
             $cents === $before || $rows[$variantId] = ['wasSold' => true, 'before' => $before, 'sell' => true, 'price' => $cents];
         }
 
-        $rows === [] || $writes->saveGrid($contract, $rows, 'Prices set in the contract builder');
+        $rows === [] || $writes->saveGrid($contract, $rows, $this->productChangeReason('Prices set in the contract builder'));
         $state = (array) $this->getSchema('form')?->getRawState();
         $state['prices'] = $this->priceState();
         $this->getSchema('form')?->fill($state);
@@ -1187,7 +1190,7 @@ trait EditsContractDetails
             ->action(function (array $data): void {
                 $this->enterContract();
                 $added = Outcome::run(function () use ($data): void {
-                    app(ContractCatalogueWrites::class)->addProducts($this->openContract(), (array) $data['products'], 'Added in the contract builder');
+                    app(ContractCatalogueWrites::class)->addProducts($this->openContract(), (array) $data['products'], $this->productChangeReason('Added in the contract builder'));
                     $this->ensureProductsBlock();
                 }, 'Products added');
 
@@ -1207,7 +1210,7 @@ trait EditsContractDetails
         $variant = ProductVariant::query()->whereHas('product')->find($variantId) ?? abort(404);
         abort_unless(array_key_exists($variantId, app(ContractCatalogueWrites::class)->overview($this->openContract())['variants']), 404);
 
-        Outcome::run(fn () => app(ContractCatalogueWrites::class)->changeVariant($this->openContract(), $variant, false), 'No longer sold in this contract');
+        Outcome::run(fn () => app(ContractCatalogueWrites::class)->changeVariant($this->openContract(), $variant, false, $this->productChangeReason('Stopped selling in the contract builder')), 'No longer sold in this contract');
         $state = (array) $this->getSchema('form')?->getRawState();
         $state['prices'] = $this->priceState();
         $this->getSchema('form')?->fill($state);

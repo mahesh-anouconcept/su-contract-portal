@@ -109,11 +109,11 @@ final class ContractCatalogueWrites
     }
 
     /** Adds or removes one variant of a product the contract sells, leaving every other variant as it is. */
-    public function changeVariant(Contract $contract, ProductVariant $variant, bool $sell): void
+    public function changeVariant(Contract $contract, ProductVariant $variant, bool $sell, ?string $reason = null): void
     {
         $this->actor('Update:ContractProduct');
 
-        $this->inContract($contract, function () use ($variant, $sell): void {
+        $this->inContract($contract, function () use ($variant, $sell, $reason): void {
             $selection = ContractProductVariant::query()->where('product_variant_id', $variant->getKey())->lockForWrite()->first();
 
             if ($sell && $selection === null) {
@@ -121,9 +121,9 @@ final class ContractCatalogueWrites
                     throw new ContractMismatch('This contract does not sell that product.');
                 }
 
-                $this->sellVariant($variant->product_id, $variant->getKey());
+                $this->sellVariant($variant->product_id, $variant->getKey(), $reason);
             } elseif (! $sell && $selection !== null) {
-                $this->removeVariant($selection);
+                $this->removeVariant($selection, $reason);
             }
         }, lock: true);
     }

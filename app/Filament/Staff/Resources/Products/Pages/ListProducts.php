@@ -2,6 +2,7 @@
 
 namespace App\Filament\Staff\Resources\Products\Pages;
 
+use App\Filament\Staff\QuickAddProduct;
 use App\Filament\Staff\Resources\Products\ProductResource;
 use App\Filament\Staff\Resources\Products\ProductScreen;
 use App\Lunar\Models\Product;
@@ -22,7 +23,7 @@ class ListProducts extends ListRecords
 
     protected function getHeaderActions(): array
     {
-        return [CreateAction::make()->label('New product')];
+        return [QuickAddProduct::make(), CreateAction::make()->label('New product')];
     }
 
     public function getBreadcrumbs(): array

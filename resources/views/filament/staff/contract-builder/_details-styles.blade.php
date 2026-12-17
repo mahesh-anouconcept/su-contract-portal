@@ -25,7 +25,7 @@
     .cbd-label{font-size:14px;font-weight:500;color:#111827}
     .cbd-star{color:#b91c1c}
     .cbd-field{display:flex;flex-direction:column;gap:7px}
-    .cbd-readonly{padding:9px 11px;border:1px dashed #d1d5db;border-radius:8px;color:#4b5563;font-size:13px}
+    .cbd-readonly{padding:2px 0;color:#667085;font-size:13px}
     .cbd-scope{display:flex;gap:4px;margin-inline-start:auto}
     .cbd-pill{background:#fff;color:#111827;border:1px solid #d1d5db;border-radius:8px;padding:7px 12px;font-size:13px;font-weight:400;cursor:pointer}
     .cbd-pill.on{background:#262056;color:#fff;border-color:#262056;font-weight:500}
@@ -58,13 +58,13 @@
     #details-step .fi-fo-field-label-ctn{justify-content:flex-start !important;gap:4px}
     #details-step .fi-fo-field-label-ctn > .fi-sc{flex:0 0 auto !important;margin:0 !important}
     #details-step .fi-fo-field-label-ctn svg{color:#6b7280}
-    /* A list is chips with a dashed "+ Add" chip, edited in place. */
+    /* A list is chips with a "+ Add" chip, edited in place. */
     #details-step .fi-fo-tags-input.fi-input-wrp{border:0;box-shadow:none;background:none;padding:0;--tw-ring-shadow:0 0 #0000}
     #details-step .fi-fo-tags-input .fi-input-wrp-content-ctn,#details-step .fi-fo-tags-input .fi-async-component-content{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:0}
     #details-step .fi-fo-tags-input [wire\:ignore]{display:contents}
     #details-step .fi-fo-tags-input-tags-ctn{display:contents}
     #details-step .fi-fo-tags-input .fi-badge{order:1;border:1px solid #d1d5db;border-radius:999px;padding:5px 11px;font-size:13px;background:#fff;color:#111827;box-shadow:none;--tw-ring-shadow:0 0 #0000}
-    #details-step .fi-fo-tags-input input.fi-input{order:2;width:90px;border:1px dashed #9ca3af;border-radius:999px;padding:5px 11px;font-size:13px;color:#262056;background:#fff}
+    #details-step .fi-fo-tags-input input.fi-input{order:2;width:90px;border:1px solid #d1d5db;border-radius:999px;padding:5px 11px;font-size:13px;color:#262056;background:#fff}
     .cbd-overlay{position:fixed;inset:0;background:rgba(17,24,39,.45);display:flex;align-items:center;justify-content:center;z-index:60;padding:16px}
     /* Preview and Go live */
     .cbd-card{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:22px;display:flex;flex-direction:column;gap:14px;box-sizing:border-box}
