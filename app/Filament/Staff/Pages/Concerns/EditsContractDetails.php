@@ -836,7 +836,7 @@ trait EditsContractDetails
     /**
      * What the price boxes hold: each sold variant's stored price in dollars, or empty.
      *
-     * @return array<string, string>
+     * @return array<int, string>
      */
     private function priceState(): array
     {
