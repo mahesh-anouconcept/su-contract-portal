@@ -1,6 +1,8 @@
 # Contract builder: the one plan
 
-Status: **approved by the owner** (17/12/2026), with the balance decisions in section 1a. Once approved, this is the only plan for the contract builder. Work outside it is not started. A change to it is written here first and approved before any build.
+Status: **LOCKED by the owner (17/12/2026).** No more changes to scope or flow. From here, only UI and UX feedback is taken; any other change request is pushed back with a pointer to this plan.
+
+Approved by the owner (17/12/2026), with the balance decisions in section 1a. Once approved, this is the only plan for the contract builder. Work outside it is not started. A change to it is written here first and approved before any build.
 
 ## 1. The idea in one paragraph
 
@@ -20,10 +22,60 @@ Strapi is fully liberal. Our users need to be guided, so the package is: **guide
 
 | Decision | What it means |
 |---|---|
-| **A new contract starts with guided questions** | Five plain questions: who pays, allowance, sites or branches, approval, and which staff details are used. The system builds Structure from the answers: the right field groups, unused built-in fields hidden, and defaults filled in. You can then change anything. "Copy another contract" and "Blank" stay as other choices. |
+| **A new contract starts with guided questions** | The assistant in section 1c asks 3 to 7 questions. The system builds Structure from the answers: the right field groups, unused built-in fields hidden, and defaults filled in. You can then change anything. "Copy another contract" and "Blank" stay as other choices. |
+| **Three ways to start, one result** (owner, 17/12/2026) | **Answer a few questions** (recommended), **Copy another contract**, or **Start blank (full control)**. All three end in the same Structure and Details, so nothing is lost by choosing one. |
+| **Questions adapt to the answers** (owner, 17/12/2026) | See section 1c. |
 | **Fields can be added in two places** | On the Structure tab, Strapi style, and with "+ Add a field" at the bottom of each Details step. A field added in a step goes into that field group in Structure. |
 | **Every field shows where it is used** | One plain line per field, for example "Asked on the order form", "Filled in for each person" or "Stored only: nothing uses it yet". Saving is allowed. Nothing is hidden or silently ignored. |
 | **Two levels** | Everyone who may edit a contract fills in Details. Only staff with the contract-structure permission, plus a fresh one-time code (decided 16/12), see the Structure tab and can add field groups and connections or unlock fields. |
+
+## 1c. The guided start: a smart assistant (owner OK 17/12/2026, checked against both real contracts)
+
+**How it feels:** one question at a time. After each answer, a short reply says what it understood and which questions that answer makes unnecessary, for example "One place, so every order goes there. I won't ask about delivery." Earlier answers stay visible with "Change": changing one clears only the answers after it. A "Set up so far" panel builds beside it. At the end: "That's all I need. You answered N questions", then Create contract.
+
+**Rules:**
+- Ask only what changes the contract's shape. Every value (dates, prices, freight, invoice days, returns, late payment) starts with the usual default in Details.
+- Ask the deciding questions first; later questions depend on them.
+- Never ask what is already known. A choice an earlier answer rules out is removed; a question left with one choice is not asked.
+- Combinable answers are tick boxes, never "A and B" options.
+
+**The tree:**
+
+| # | Question | Choices | Asked when |
+|---|---|---|---|
+| 1 | Who is the contract for? | client name | always |
+| 2 | How is the client organised? | One place · Several sites · A head office with branches | always |
+| 3 | Who signs in and orders? | Everyone orders for themselves · Only managers, for their staff · Both | always (asked only here) |
+| 4 | Who pays for orders? | The company, for everything · The company, up to a limit · Each person (removed when only managers sign in) | always |
+| 5 | What is the limit counted in? | tick: Items, Money | a limit |
+| 6 | What happens when someone goes over the limit? | They pay the extra by card (removed when only managers sign in) · Head office / the main admin approves it · It isn't allowed | a limit |
+| 7 | Is the limit the same for everyone? | Same for everyone · Differs by job title / department / employment type / something else (asks its name) | a limit |
+| 8 | Who gets the invoice? | Head office, one invoice · Each branch, itemised by site | branches, and the company pays |
+| 9 | Where do orders go? | Each person's site · Each site on set dates · Head office · Each person's home (removed when only managers sign in) | more than one address |
+
+**Checked:** all 544 answer paths were simulated; there are no contradictions and no question with only one possible answer. Each path takes 3 to 7 questions after the client name. Both real contracts take 5. Staff details a contract does not need for its limit are not asked; they can be added later in Structure.
+
+**Gap seen while checking:** head-office reporting across all branches (orders and spend per branch) is not in this plan yet; to agree.
+
+## 1d. Add anything: three questions, one mechanism (owner OK 17/12/2026)
+
+New information can arrive from anywhere at any time (a staff list, a site list, an email), before or after go-live. There is one way to add it, not special cases.
+
+| Ask | Choices now | Sets in Structure |
+|---|---|---|
+| What is it about? | Each person · Each branch or site · Each order · The contract (once). *Each product: "Coming later" (piece 13).* | the field group |
+| Who provides it? | Southern Uniforms · The client admin · The person ordering | who fills it in |
+| What does it do? | Kept on record · Asked on the order form · Printed on the invoice · Printed on the delivery label. *Only for certain products, needs approval above a value: "Coming later".* | the behaviour |
+
+Plus a name and the kind of answer (text, number, date, yes or no, pick from a list). Whatever is already known is pre-filled (for example "about" in a Details step or an import).
+
+**Where it appears:** the assistant's last question "Anything else this contract needs?", "+ Add a field" in each Details step, Structure's "+ Add another field", and any import with an unknown column.
+
+**Imports never drop a column silently:** unknown columns are listed with "Add it" (Structure permission and one-time code) or "Ignore it". Holding values while a field is waited for comes later.
+
+**Live contracts:** "Kept on record" fields apply straight away, recorded in History; fields that change ordering, invoices or labels go through draft and publish.
+
+**Today vs this:** each person, the contract and each order work today; each branch or site, printing on the invoice and on the delivery label are small builds; the import today drops unknown columns.
 
 ## 1b. The foundation (owner OK 17/12/2026, after a second opinion)
 
@@ -35,10 +87,10 @@ Real contracts share one skeleton and differ in a few switches and in values. So
 | # | Built-in section | Can be "same for all / different per branch or site" |
 |---|---|---|
 | 1 | Client and term (dates, extension option, price review date) | — |
-| 2 | **People and places**: organisation shape (one organisation or head office + branches), branches and sites, who logs in (everyone, or managers only with staff ordered for) | — |
+| 2 | **People and places**: organisation shape (one organisation or head office + branches), branches and sites, who signs in and orders (everyone, only managers for their staff, or both; asked only here) | — |
 | 3 | What they can buy (catalogue; product-only rules such as a name on name tags, price in parts and non-returnable items live under Products) | yes |
 | 4 | Who pays | yes |
-| 5 | Ordering rules (who orders for whom, asked only here; approval) | yes |
+| 5 | Ordering rules (approval, changing an order; who orders is asked once, in People and places) | yes |
 | 6 | Delivery and freight | yes |
 | 7 | Invoicing | yes |
 | 8 | **Late payment** (automatic) | yes |
@@ -58,8 +110,8 @@ Real contracts share one skeleton and differ in a few switches and in values. So
 | Field groups | Required (always there), optional (add when needed) and your own. Drag to reorder. |
 | Fields | Drag a field type from a side panel into a field group, or use "+ Add field". Every field has: name, type, who fills it in, required, private. |
 | Built-in fields | Department, Who pays and so on. The type is locked, because the system acts on it. **A contract can hide a built-in field it does not use**, for example Employment type for Grace Care. Hidden means not asked, not checked and not shown. |
-| Connections | **One way to connect, the Strapi relation:** this group › kind › other group, with the sentence under it. The kinds are "belongs to one", "has many" and "many to many". |
-| What a connection does | It always does something visible. "Staff details › Site belongs to one Sites" makes Site a pick list of this contract's sites, on Details, on each person and in the import. |
+| Connections | **One way to connect: the Strapi dialog look, with plain choices** (section 1b). This field › "Pick one" or "Pick several" › from a list (Sites, Departments, Job titles, Products, your own lists), with a plain sentence under it. No "belongs to / has many / many to many" wording. |
+| What a connection does | It always does something visible. "Site: pick one from Sites" in Staff details makes Site a pick list of this contract's sites, on Details, on each person and in the import. |
 | "Different for each…" | For numbers, money and yes/no. It offers only lists people actually belong to: built-in lists that are not hidden, Sites, Levels, and any pick list you added to Staff details. Never "Who pays", "Deliver to" or similar. |
 | Older contracts | A contract missing a required field group gets it added automatically, with its default values, recorded in History. |
 
@@ -76,7 +128,7 @@ Real contracts share one skeleton and differ in a few switches and in values. So
   - **Products and prices:** pick the contract's products and set prices in the step.
 - **The People and sites tab stays** for the full list of people and the import. Details never sends you there to finish a step.
 - **One question, one place:**
-  - Who orders for whom is decided only in **Who can order**.
+  - Who signs in and orders is decided only in **People and places**.
   - Main admin's ticks follow it and do not ask again.
 
 ## 4. Status you can trust
@@ -93,14 +145,14 @@ Real contracts share one skeleton and differ in a few switches and in values. So
 |---|---|---|
 | **Before launch** | | |
 | 1 | **Honest status:** reasons under To do; wrong rules dropped; missing built-in sections added to older contracts | "Still To do after I filled it" |
-| 2 | **People and places:** organisation shape, sites and who logs in in one section; "who orders" asked once | Duplicate questions; managers-only contracts |
+| 2 | **People and places:** organisation shape, sites, and "Who signs in and orders?" asked once; the import lists unknown columns (Add it / Ignore it) instead of dropping them | Duplicate questions; managers-only contracts; lost import data |
 | 3 | **Built-in fields like Strapi's User fields:** rename, hide, require, help tip | Contracts without e.g. employment type |
 | 4 | **Every step finished inside the step:** main admin, sites, products | Steps sending you to other tabs |
 | 5 | **Guided start:** guided questions, templates, copy a contract | People not knowing what to do |
 | 6 | **"Same for all / per branch or site"** on sections | Invoice per branch, delivery per site |
-| 7 | **Connections that always do something:** pick one or several from a list; "where used" line on every field | Weird link suggestions |
+| 7 | **Connections that always do something:** pick one or several from a list; "where used" line on every field; the three "Add anything" questions (section 1d) with "each branch or site" | Weird link suggestions; adding any new information |
 | 8 | **Preview as a staff member or branch manager** | Checking before Go live |
-| 9 | **Building made easy:** drag field types in; "+ Add a field" in each Details step | Strapi-style building |
+| 9 | **Building made easy:** drag field types in; "+ Add a field" in each Details step; "Printed on the invoice" and "Printed on the delivery label" actually print | Strapi-style building; settings that do nothing |
 | 10 | **Two levels and LK:** Structure only with the permission and a one-time code; unlock; delete with restore; "created by" on everything | Control and history |
 | **Next, order to agree** | | |
 | 11 | Returns that fit real contracts | See 5a |
@@ -123,14 +175,7 @@ The two real test contracts are kept on the owner's Mac only and are never commi
 | **Fields for chosen products** | A field asked on the order form only for certain products, for example a name for name-tag products. |
 | **Franchise-style contracts** | Head office plus branches. <br>• Only managers log in; staff have no login and are ordered for. <br>• **Each branch is invoiced separately, itemised per site.** <br>• Deliveries go to each site on set dates. <br>To check against what exists before building. |
 
-They are pieces 11–13 in the build order (section 5). Original mapping:
-
-| # | Piece |
-|---|---|
-| 10 | Returns fit the rules above |
-| 11 | Late payment setting, automated |
-| 12 | Freight handling fee (%); fields on the order form for chosen products only |
-| 13 | Franchise needs: people without logins, invoice per branch itemised by site, set delivery dates |
+They are pieces 11–13 in the build order (section 5).
 
 ## 5b. "Nothing coming later" list (owner, 17/12/2026: report only when none of these is left)
 
@@ -139,9 +184,23 @@ They are pieces 11–13 in the build order (section 5). Original mapping:
 | Templates page says "Coming later" | Sidebar › Templates | 5 |
 | "Guided" start says "Coming later" | New contract | 5 |
 | Embroidery field group can't be added ("Coming later") | Structure › Add a field group | 4 (set up inside its step) |
-| Staff details: "people don't pick from these lists yet" | Details › Staff details | 2 |
 | Added fields "in a later step": file, relation, component, choices from another field | Details steps | 7 (relation, from-choices), 9 (file, component) |
 | Steps that send you to other tabs (Main admin and sites, Products and prices) | Details | 4 |
+
+## 5c. Questions asked twice, in the wrong place, or meaningless (owner, 17/12/2026)
+
+| Problem | Fix | Piece |
+|---|---|---|
+| "Order for other people" in Main admin's ticks repeats Who orders | Asked only in Ordering rules; the ticks follow it | 2 |
+| Invoice "Send to" repeats the client's main contact | "Send to: Main contact / Someone else" | Cleanup after 2 |
+| "Employer always pays for decoration" sits in Embroidery | Moves to Who pays | 4 |
+| "Decorated items can't be returned" sits in Embroidery | Moves to Returns | 11 |
+| Product things outside Products ("price includes shipping", "which products carry which decoration") | Moves to Products, linked to the contract | 13 |
+| "Who approves past the allowance" shown with no allowance | Shown only with an allowance | Cleanup after 2 |
+| "Offered first at checkout" with one place ticked | Shown only with two or more | Cleanup after 2 |
+| Contract start only in the Go live dialog | Shown read-only in Client and term ("Chosen when you press Go live") | Cleanup after 2 |
+| Old "custom fields" block: a second field builder | Removed; its fields move into their field groups | Cleanup after 2 |
+| Explanations as text under titles and fields | Every one moves into an (i) tooltip | Cleanup after 2 |
 
 ## 6. How each piece is accepted
 
