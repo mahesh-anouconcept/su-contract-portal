@@ -161,7 +161,7 @@ Real contracts share one skeleton and differ in a few switches and in values. So
 | 7 | **Connections that always do something:** pick one or several from a list; "where used" line on every field; the three "Add anything" questions (section 1d) with "each branch or site" | Weird link suggestions; adding any new information |
 | 8 | **Preview as a staff member or branch manager** | Checking before Go live |
 | 9 | **Building made easy:** drag field types in; "+ Add a field" in each Details step; "Printed on the invoice" and "Printed on the delivery label" actually print | Strapi-style building; settings that do nothing |
-| 10 | **Two levels and LK:** Structure only with the permission and a one-time code; unlock; delete with restore; "created by" on everything | Control and history |
+| 10 | **Two levels and LK:** Structure only with the permission and a one-time code; delete with restore; on every field group (library and contract): **"Created by" and when**, **Lock / Unlock** (locked: nobody else can change it), **Disable / Enable** (disabled: not offered to new contracts; contracts already using it keep working and show it as disabled), **Required on / off** (owner, 17/12/2026: whoever holds the field-group control permission can make a required group optional). A group the engine cannot run without (for example Who pays) can be made optional or disabled only where the engine has a safe default; otherwise the switch is greyed with an (i) saying why. Every change audited, with one-time code. No role names on screen: the permission hides the controls. | Control and history |
 | **Next, order to agree** | | |
 | 11 | Returns that fit real contracts | See 5a |
 | 12 | Late payment, automatic | See 5a |
