@@ -22,6 +22,7 @@ use App\Models\Contract;
 use App\Models\ContractPart;
 use App\Models\ContractVersion;
 use App\Models\Membership;
+use App\Orders\OrderApprovals;
 use App\Support\ContractContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -140,6 +141,8 @@ final class ContractPublisher
             $version = $this->versions->publish($parts, $this->windows($parts), $effectiveOn, $allowanceMode, $by);
             // Moving between "never resets" and a periodic allowance re-windows the open accounts (a later-dated version does it the day it starts).
             app(Allowances::class)->alignPeriodsToTerms();
+            // The client step is the main admin's alone: a step waiting on anyone else goes to Southern Uniforms now, not at the next hourly run.
+            app(OrderApprovals::class)->rerouteAllWithoutApprover();
 
             if ($contract->status === ContractStatus::Draft) {
                 $contract->forceFill(['status' => ContractStatus::Live]);

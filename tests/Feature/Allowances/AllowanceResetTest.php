@@ -388,3 +388,18 @@ describe('changing between no reset and a periodic allowance after go-live', fun
             ->and($this->allowances->alignPeriodsToTerms())->toBe(0); // nothing left to change
     });
 });
+
+describe('changing to no reset when a period has already ended', function () {
+    it('expires the old balance through the normal reset first, then ends at 9999-12-31', function () {
+        $person = $this->person;
+        $account = allowanceAccount($person, $this->tops);
+        $account->forceFill(['period_start' => '2025-12-09', 'period_end' => '2026-12-09'])->save(); // ended yesterday, not reset yet
+        expect(figures($person, $this->tops))->toBe([3, 0, 0]);
+
+        allowanceSettings(['period_months' => 0]); // publishing re-windows the open accounts
+
+        $expired = AllowanceEntry::query()->where('allowance_account_id', $account->id)->where('type', 'expire')->where('source', 'reset')->get();
+        expect($expired)->toHaveCount(1)->and($expired[0]->quantity)->toBe(-3)
+            ->and(periodOf($person, $this->tops)[1])->toBe('9999-12-31');
+    });
+});

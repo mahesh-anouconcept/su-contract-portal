@@ -6,11 +6,13 @@ use App\Enums\OrderState;
 use App\Jobs\Middleware\WithContractContext;
 use App\Models\OrderApproval;
 use App\Models\OrderDetail;
+use App\Orders\OrderApprovals;
 use App\Orders\OrderExits;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The hourly order expiry for one contract: approval steps past their time move their order to
@@ -42,6 +44,9 @@ class ExpireOrders implements ContractScopedJob, ShouldQueue
 
     public function handle(OrderExits $exits): void
     {
+        // Client steps waiting on someone who may not decide them (only the main admin does) go to Southern Uniforms; audited, each under its order lock.
+        DB::transaction(fn () => app(OrderApprovals::class)->rerouteAllWithoutApprover());
+
         $changed = 0;
 
         $overdue = OrderDetail::query()->where('state', OrderState::AwaitingApproval)

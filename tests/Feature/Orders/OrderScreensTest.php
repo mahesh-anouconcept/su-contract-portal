@@ -56,7 +56,7 @@ describe('the client inbox', function () {
             ->and(app(OrderSummary::class)->for($this->east)['trail'][0]['text'])->toContain('Draft to Waiting for payment');
     });
 
-    it('shows nothing to someone without “Approve their team’s orders”, and refuses the page', function () {
+    it('shows nothing to someone without “See their team’s orders waiting for approval”, and refuses the page', function () {
         foreach (['eastUser'] as $who) {
             browseOrdersAs($this->w[$who]);
             $this->get('/approvals')->assertForbidden();

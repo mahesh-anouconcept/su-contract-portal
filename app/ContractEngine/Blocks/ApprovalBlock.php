@@ -20,7 +20,7 @@ final class ApprovalBlock extends Block
 
     public const APPROVERS = SetupChoices::APPROVER_NAMES;
 
-    public const MODE_TIPS = [...SetupChoices::APPROVAL_TIPS, 'both' => 'A client admin approves first, then Southern Uniforms. The order waits for both.'];
+    public const MODE_TIPS = [...SetupChoices::APPROVAL_TIPS, 'both' => 'The main admin approves first, then Southern Uniforms. The order waits for both.'];
 
     public const APPROVER_TIPS = SetupChoices::OVER_APPROVER_TIPS;
 

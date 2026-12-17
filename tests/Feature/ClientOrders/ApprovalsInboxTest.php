@@ -1,6 +1,8 @@
 <?php
 
 use App\Filament\Client\Pages\OrderApprovalsInbox;
+use App\Jobs\ExpireOrders;
+use App\Models\OrderApproval;
 use App\Orders\OrderApprovals;
 use App\Support\ContractContext;
 use Filament\Actions\Testing\TestAction;
@@ -78,5 +80,32 @@ describe('the approvals inbox, bulk approve and badge', function () {
     it('refuses the bulk action to someone without the permission', function () {
         actAs($this->w['eastUser']);
         Livewire::test(OrderApprovalsInbox::class)->assertForbidden();
+    });
+});
+
+describe('a client step with no main admin to decide it', function () {
+    it('goes to Southern Uniforms at the next hourly run, audited, even though a manager holds the approve permission', function () {
+        $owner = $this->w['owner'];
+        $owner->forceFill(['deactivated_at' => now()])->save(); // quietly, with no re-route, as old data could be
+
+        expect(app(OrderApprovals::class)->holdsApprovalOver($this->w['eastAdmin'], $this->w['eastUser']))->toBeTrue()
+            ->and(app(OrderApprovals::class)->mayApprove($this->w['eastAdmin'], $this->w['eastUser']))->toBeFalse()
+            ->and(OrderApproval::query()->where('kind', OrderApproval::CLIENT_ADMIN)->where('decision', OrderApproval::PENDING)->count())->toBeGreaterThan(0);
+
+        ExpireOrders::dispatch($this->w['contract']->id);
+        app(ContractContext::class)->set($this->w['contract']);
+
+        expect(OrderApproval::query()->where('kind', OrderApproval::CLIENT_ADMIN)->where('decision', OrderApproval::PENDING)->count())->toBe(0)
+            ->and(OrderApproval::query()->where('order_id', orderOf($this->a)->order_id)->where('kind', OrderApproval::SU)->where('decision', OrderApproval::PENDING)->count())->toBe(1)
+            ->and(OrderApproval::query()->where('order_id', orderOf($this->a)->order_id)->firstOrFail()->audits()->where('event', 'updated')->count())->toBeGreaterThan(0);
+    });
+
+    it('is left alone while the main admin is there', function () {
+        $before = OrderApproval::query()->where('kind', OrderApproval::CLIENT_ADMIN)->where('decision', OrderApproval::PENDING)->count();
+
+        ExpireOrders::dispatch($this->w['contract']->id);
+        app(ContractContext::class)->set($this->w['contract']);
+
+        expect(OrderApproval::query()->where('kind', OrderApproval::CLIENT_ADMIN)->where('decision', OrderApproval::PENDING)->count())->toBe($before);
     });
 });

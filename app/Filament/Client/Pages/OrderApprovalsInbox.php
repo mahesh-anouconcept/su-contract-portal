@@ -35,7 +35,7 @@ class OrderApprovalsInbox extends Page implements HasTable
 
     protected static ?int $navigationSort = 12;
 
-    protected ?string $subheading = 'Orders from your team that need your approval.';
+    protected ?string $subheading = 'Orders that need the main admin’s approval.';
 
     public static function canAccess(): bool
     {

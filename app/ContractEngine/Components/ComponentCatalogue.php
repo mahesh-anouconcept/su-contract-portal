@@ -441,7 +441,7 @@ final class ComponentCatalogue
             'approval' => [
                 'stage' => 'ordering', 'label' => 'Approval', 'icon' => 'shield', 'part' => ContractPartName::Ordering, 'block' => 'approval', 'required' => true, 'placeable' => true,
                 'filled_by' => $su, 'shows_on' => $orderForm,
-                'fields' => [['key' => 'approver', 'label' => 'Who approves', 'type' => 'choice', 'form' => 'mode', 'choices' => $fixed(SetupChoices::approvalLabels()), 'links' => [['how' => 'needs a client admin who may approve orders, as set in', 'to' => ['component' => 'main_admin', 'field' => 'permissions']]]]],
+                'fields' => [['key' => 'approver', 'label' => 'Who approves', 'type' => 'choice', 'form' => 'mode', 'choices' => $fixed(SetupChoices::approvalLabels()), 'links' => [['how' => 'needs the main admin, as set in', 'to' => ['component' => 'main_admin', 'field' => 'permissions']]]]],
                 'defaults' => ['mode' => 'su', 'over_allocation_approver' => null, 'expiry_days' => 14],
             ],
             'who_can_order' => [

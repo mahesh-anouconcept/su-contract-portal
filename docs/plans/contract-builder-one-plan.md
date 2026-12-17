@@ -110,6 +110,8 @@ Real contracts share one skeleton and differ in a few switches and in values. So
 | 9 | Returns | yes |
 | — | Notes (one-off fees and the like, for now) | — |
 
+**Known limit:** a very large contract (many people, orders or accounts) can make Go live slow, because publishing re-windows allowance accounts and re-routes approval steps inside one transaction. Accepted for now; watch it.
+
 **Flexibility without risk:**
 - **Built-in fields work like Strapi's built-in User fields.** You can rename, hide, require and add a help tip. You can't delete them or change their type.
 - **Behaviours come from a menu.** Each field has "What does this field do?", with tested choices: asked on the order form, only for certain products, adds to the price, printed on the invoice, needs approval above a value. A developer builds a new behaviour once; after that anyone can use it. There is **no free-form rule engine**.

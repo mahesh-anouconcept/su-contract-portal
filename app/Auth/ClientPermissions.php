@@ -44,7 +44,7 @@ final class ClientPermissions
         self::ORDER_OWN => 'Order uniforms for themselves',
         self::ORDER_FOR_OTHERS => 'Order for other people',
         self::VIEW_ORDERS => 'See their team’s orders',
-        self::APPROVE_ORDERS => 'Approve their team’s orders',
+        self::APPROVE_ORDERS => 'See their team’s orders waiting for approval',
         self::VIEW_PEOPLE => 'See their team',
         self::INVITE_PEOPLE => 'Invite people and resend invitations',
         self::ASSIGN_ROLES => 'Change people’s roles',

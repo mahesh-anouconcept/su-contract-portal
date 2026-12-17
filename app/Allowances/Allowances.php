@@ -85,7 +85,8 @@ final class Allowances
      * dated for later is handled the day it starts. Idempotent, one audited save per account, each under its row lock.
      *   - To "never resets": the end becomes the far-future date, so the old end no longer grants a new period.
      *   - From "never resets": the end is the first future period end counted from the person's anchor date.
-     * The period start and the entries stay as they are: nothing is granted or expired by the change itself.
+     * The period start and the entries stay as they are: nothing is granted or expired by the change itself, except that an account whose period
+     * had already ended is reset (expired) first, through the normal reset path.
      */
     public function alignPeriodsToTerms(): int
     {
@@ -97,6 +98,13 @@ final class Allowances
 
             foreach ($wrong as $id) {
                 $account = $this->lockAccounts([$id])[$id];
+
+                // A period that has already ended is reset first (the old balance expires, the new period is granted) by the normal path,
+                // so changing the terms never skips an expiry. Only then is the end moved.
+                if (! Periods::date($account->period_end)->greaterThan(Periods::today())) {
+                    $this->resetAccount($id, Periods::today());
+                    $account = $this->lockAccounts([$id])[$id];
+                }
 
                 if ($terms->neverResets() ? $account->period_end->toDateString() === $never : $account->period_end->toDateString() !== $never) {
                     continue;
@@ -505,8 +513,9 @@ final class Allowances
             }
 
             $locked = $this->lockCurrent(array_map(fn (array $leg): int => $leg['account']->getKey(), $legs));
-            // Units are counted on the first account (the items group, or the money limit for a money-only product).
-            $covered = AllowanceEntry::query()->where('order_line_id', $line->id)->where('allowance_account_id', $legs[0]['account']->getKey())->where('type', AllowanceEntry::COVER)->count();
+            // Units already covered are counted across every account of the line, as distinct unit numbers: the contract's rules may
+            // have changed between two covers, so the first leg is not always the account the earlier units were taken from.
+            $covered = AllowanceEntry::query()->where('order_line_id', $line->id)->where('type', AllowanceEntry::COVER)->distinct()->count('unit_no');
             $coverable = $line->quantity - $line->returned - $covered;
 
             if ($coverable <= 0) {

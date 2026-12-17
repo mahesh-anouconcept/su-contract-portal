@@ -87,7 +87,7 @@ final class AccessCeilingBlock extends Block
     public const TIPS = [
         ClientPermissions::ORDER_OWN => 'People can place orders for themselves. Without it they can only look.',
         ClientPermissions::VIEW_ORDERS => 'Managers can open the orders of the people in their team.',
-        ClientPermissions::APPROVE_ORDERS => 'Managers can approve or decline their team’s orders that wait for approval.',
+        ClientPermissions::APPROVE_ORDERS => 'Managers can see their team’s orders that wait for approval. Only the main admin decides them.',
         ClientPermissions::VIEW_PEOPLE => 'Managers can see the people in their team and their details.',
         ClientPermissions::INVITE_PEOPLE => 'Managers can invite new people and send an invitation again.',
         ClientPermissions::ASSIGN_ROLES => 'Managers can change what a person in their team is allowed to do.',
