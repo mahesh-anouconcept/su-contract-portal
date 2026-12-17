@@ -112,18 +112,19 @@ final class ComponentLibrary
      *
      * @throws ContractRulesRefused
      */
-    public function create(string $name, Staff $by): LibraryBlock
+    public function create(string $name, Staff $by, ?bool $locked = null): LibraryBlock
     {
         StaffActor::require($by, self::PERMISSION);
         $name = $this->cleanName($name);
 
-        return DB::transaction(function () use ($name, $by): LibraryBlock {
+        return DB::transaction(function () use ($name, $by, $locked): LibraryBlock {
             if (LibraryBlock::query()->count() >= self::MAX_COMPONENTS) {
                 throw new ContractRulesRefused('The library holds at most '.self::MAX_COMPONENTS.' components.');
             }
 
             $this->assertNameFree($name, null);
             $block = new LibraryBlock(['name' => $name, 'icon' => 'tag', 'component' => null]);
+            $block->locked = $locked ?? FieldGroupControls::lockedByDefault();
             $block->save();
             (new LibraryBlockVersion(['library_block_id' => $block->getKey(), 'number' => 1, 'fields' => [], 'created_by' => $by->getKey()]))->save();
 
@@ -241,6 +242,7 @@ final class ComponentLibrary
             if ($block === null) {
                 $definition = ComponentCatalogue::find($key) ?? throw new ContractRulesRefused('That component isn’t in the library.');
                 $block = new LibraryBlock(['name' => $definition['label'], 'icon' => $definition['icon'], 'component' => $key]);
+                $block->locked = FieldGroupControls::lockedByDefault();
                 $block->save();
             }
 
@@ -274,6 +276,7 @@ final class ComponentLibrary
         if ($block === null && $key !== null) {
             $definition = ComponentCatalogue::find($key) ?? throw new ContractRulesRefused('That component isn’t in the library.');
             $block = new LibraryBlock(['name' => $definition['label'], 'icon' => $definition['icon'], 'component' => $key]);
+            $block->locked = FieldGroupControls::lockedByDefault();
             $block->save();
         }
 

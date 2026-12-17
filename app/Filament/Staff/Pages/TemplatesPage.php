@@ -4,6 +4,7 @@ namespace App\Filament\Staff\Pages;
 
 use App\Auth\PanelAccess;
 use App\ContractEngine\Starts\ContractTemplates;
+use App\ContractEngine\Starts\StarterTemplates;
 use App\Exceptions\Refusal;
 use App\Models\ContractTemplate;
 use Filament\Actions\Action;
@@ -76,6 +77,14 @@ class TemplatesPage extends Page implements HasTable
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('addStarters')
+                ->label('Add starter templates')
+                ->icon('heroicon-m-plus')
+                ->visible(fn (): bool => ! $this->deleted)
+                ->requiresConfirmation()
+                ->modalHeading('Add the starter templates?')
+                ->modalDescription('Adds Employer pays, Employee pays by card, Allowance (items) and Allowance (money). Any that already exist are skipped.')
+                ->action(fn () => $this->change(fn (Staff $by) => app(StarterTemplates::class)->seed($by), 'Starter templates added')),
             Action::make('toggleDeleted')
                 ->label(fn (): string => $this->deleted ? 'Show templates' : 'Show deleted')
                 ->icon(fn (): string => $this->deleted ? 'heroicon-m-rectangle-group' : 'heroicon-m-trash')
@@ -131,7 +140,7 @@ class TemplatesPage extends Page implements HasTable
                     ->action(fn (array $record) => $this->change(fn (Staff $by) => app(ContractTemplates::class)->restore((int) $record['id'], $by), 'Template restored')),
             ])
             ->emptyStateHeading($this->deleted ? 'No deleted templates' : 'No templates yet')
-            ->emptyStateDescription($this->deleted ? null : 'Open a contract and choose Save as template.')
+            ->emptyStateDescription($this->deleted ? null : 'Choose Add starter templates, or open a contract and choose Save as template.')
             ->emptyStateIcon('heroicon-o-rectangle-group');
     }
 

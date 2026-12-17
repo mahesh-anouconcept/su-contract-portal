@@ -22,6 +22,9 @@ class ClockedGoogle2FA extends Google2FA
 
 pest()->beforeEach(fn () => app()->bind(Google2FA::class, fn () => new ClockedGoogle2FA))->in('Feature');
 
+/** Field groups are locked by default in the app. Most feature tests edit groups without the unlock step, so they start unlocked; the lock tests turn the default back on. */
+pest()->beforeEach(fn () => config(['ops.field_groups_locked_by_default' => false]))->in('Feature');
+
 /*
  * Test helpers live in tests/Helpers, one file per area. A feature adds its own file there, so two
  * features never edit the same lines of this one.

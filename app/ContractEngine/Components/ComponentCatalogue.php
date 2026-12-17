@@ -187,12 +187,12 @@ final class ComponentCatalogue
     }
 
     /**
-     * May a field take its choices from this field? Only a list of people or places: a field of the contract's own that is a pick list, or a
-     * built-in field that stands for an Allowance dimension (department, job title, employment type, sites). Engine settings are never offered.
+     * May a field take its choices from this field? Any list the contract has: a field of the contract's own that is a pick list, or a
+     * built-in field that is a list (sites, departments, job titles, employment types, reasons, cost centres). Engine settings are never offered.
      */
     public static function isPickSource(?string $component, ?string $engine, string $type): bool
     {
-        return $engine === null ? $type === 'choice' : self::dimensionOf($component, $engine) !== null;
+        return $engine === null ? $type === 'choice' : (self::dimensionOf($component, $engine) !== null || self::isList($component, $engine));
     }
 
     /** The rule dimension a pick list stands for in Allowance rules, or null. */

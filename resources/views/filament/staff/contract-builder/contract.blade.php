@@ -30,6 +30,7 @@
         <div class="cb-top" style="margin-bottom:14px;gap:10px">
             <h1 class="cb-trunc" style="max-width:640px;font-size:26px;font-weight:700" title="{{ $contractName }}">{{ $contractName }}</h1>
             <span class="cb-pill">{{ $status->label() }}</span>
+            <span class="cb-pill" data-made-by>Created {{ $madeBy['by'] ? 'by '.$madeBy['by'] : '' }}{{ $madeBy['on'] ? ' on '.$madeBy['on'] : '' }}</span>
             @if ($canRename)
                 <button type="button" class="cb-ibtn" style="font-size:18px" title="Rename contract" aria-label="Rename contract" @click="open = true"><svg class="cb-i"><use href="#cb-pencil"/></svg></button>
             @endif

@@ -549,7 +549,7 @@ final class CanvasEdits
             $target = $this->parts[$part][$at]['data']['fields'][$row];
 
             if (! $held && ! ComponentCatalogue::isPickSource($this->parts[$part][$at]['data']['component'] ?? null, $target['engine'] ?? null, CanvasBoard::typeOf($target))) {
-                throw new ContractRulesRefused('A field can only take its choices from a list of people or places, or from a pick list of this contract.');
+                throw new ContractRulesRefused('A field can only take its choices from a list of this contract.');
             }
         }
 

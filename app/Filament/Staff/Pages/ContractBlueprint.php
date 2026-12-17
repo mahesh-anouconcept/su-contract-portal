@@ -341,6 +341,7 @@ class ContractBlueprint extends Page
                 'board' => $this->tab === self::STRUCTURE ? $this->board() : null,
                 'fillUrls' => $this->tab === self::STRUCTURE ? $this->fillUrls() : [],
                 'contractName' => $this->contract()->name,
+                'madeBy' => $this->madeBy(),
                 'canRename' => self::permits(ContractParts::UPDATE_PERMISSION),
                 'canSaveTemplate' => self::permits(ContractTemplates::MANAGE),
                 'related' => $this->contract()->status === ContractStatus::Draft ? [] : array_values(array_filter([
@@ -497,7 +498,23 @@ class ContractBlueprint extends Page
     {
         $board = app(ContractBoards::class)->board(self::permits(ContractParts::UPDATE_PERMISSION), app(ComponentLibrary::class)->all());
 
-        return app(FieldGroupControls::class)->decorate($board, self::permits(FieldGroupControls::PERMISSION), $this->staff());
+        $board = app(FieldGroupControls::class)->decorate($board, self::permits(FieldGroupControls::PERMISSION), $this->staff());
+        $board['canLibrary'] = self::permits(ComponentLibrary::PERMISSION);
+
+        return $board;
+    }
+
+    /**
+     * Who made the contract and when, from the audit row written when it was made. A contract made by the system (a seeder) has no person.
+     *
+     * @return array{by: string|null, on: string|null}
+     */
+    private function madeBy(): array
+    {
+        $audit = Audit::query()->where('auditable_type', $this->contract()->getMorphClass())->where('auditable_id', $this->contract()->getKey())->where('event', 'created')->orderBy('id')->first();
+        $staff = $audit?->user_id === null || $audit->user_type !== (new Staff)->getMorphClass() ? null : Staff::query()->find($audit->user_id);
+
+        return ['by' => $staff === null ? null : trim($staff->first_name.' '.$staff->last_name), 'on' => $this->contract()->created_at?->timezone('Australia/Sydney')->format('d/m/Y')];
     }
 
     /**
@@ -541,7 +558,7 @@ class ContractBlueprint extends Page
      *
      * @return array{ok: bool, message: string, board: array<string, mixed>}
      */
-    public function addComponent(string $ref): array
+    public function addComponent(string $ref, bool $unlocked = false): array
     {
         $this->requireUpdate();
         $this->enterContract();
@@ -572,11 +589,53 @@ class ContractBlueprint extends Page
         }, fn (string $name): string => "Added “{$name}” to this contract");
 
         if ($answer['ok']) {
-            $this->recordCreated($before, $answer['board']);
+            $this->recordCreated($before, $answer['board'], $unlocked);
             $answer['board'] = $this->board();
         }
 
         return $answer;
+    }
+
+    /**
+     * Makes a new field group of the person's own, adds it to this contract and opens it for its first field. It is also kept in the library,
+     * so another contract can use it. Needs "Update contracts" and the library permission; both are checked again by the services.
+     *
+     * @return array{ok: bool, message: string, board: array<string, mixed>, added?: string}
+     */
+    public function createGroup(string $name): array
+    {
+        $this->requireUpdate();
+        $this->enterContract();
+
+        try {
+            $block = app(ComponentLibrary::class)->create($name, $this->staff(), false);
+        } catch (Refusal|AuthorizationException $refused) {
+            return $this->answer(false, $refused->getMessage());
+        }
+
+        $before = array_column($this->board()['cards'], 'id');
+        $answer = $this->addComponent('l:'.$block->slug, true);
+        $added = array_values(array_diff(array_column($answer['board']['cards'], 'id'), $before))[0] ?? null;
+
+        return $added === null ? $answer : [...$answer, 'added' => $added];
+    }
+
+    /**
+     * Makes a new field group in the shared library only (not added to this contract). It starts locked, like every library group.
+     *
+     * @return array{ok: bool, message: string, board: array<string, mixed>}
+     */
+    public function createLibraryGroup(string $name): array
+    {
+        $this->enterContract();
+
+        try {
+            app(ComponentLibrary::class)->create($name, $this->staff());
+        } catch (Refusal|AuthorizationException $refused) {
+            return $this->answer(false, $refused->getMessage());
+        }
+
+        return $this->answer(true, 'Added “'.trim($name).'” to the library');
     }
 
     /**
@@ -585,12 +644,12 @@ class ContractBlueprint extends Page
      * @param  list<string>  $before
      * @param  array<string, mixed>  $board
      */
-    private function recordCreated(array $before, array $board): void
+    private function recordCreated(array $before, array $board, bool $unlocked = false): void
     {
         try {
             foreach ($board['cards'] as $card) {
                 if (! in_array($card['id'], $before, true) && $card['derived'] !== true) {
-                    app(FieldGroupControls::class)->recordCreated($card['id'], $card['component'], $this->staff());
+                    app(FieldGroupControls::class)->recordCreated($card['id'], $card['component'], $this->staff(), $unlocked);
                 }
             }
         } catch (Refusal|AuthorizationException $e) {

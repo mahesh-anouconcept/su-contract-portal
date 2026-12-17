@@ -94,19 +94,31 @@ final class FieldSettings
         }
 
         $filledBy = FieldFilledBy::tryFrom((string) ($input['filled_by'] ?? ''));
+        $own = ($field['engine'] ?? null) === null;
 
-        if ($filledBy === FieldFilledBy::Orderer && ($field['engine'] ?? null) === null && is_array($input['shows_on'] ?? null) && ! in_array('order_form', $input['shows_on'], true)) {
-            throw new ContractRulesRefused('A field the person ordering fills in must be asked on the order form.');
-        }
-
-        if ($filledBy !== null && ($field['engine'] ?? null) === null) {
+        if ($filledBy !== null && $own) {
             $field['filled_by'] = $filledBy->value;
-            $field['shows_on'] = $filledBy === FieldFilledBy::Orderer ? array_values(array_unique([...($field['shows_on'] ?? []), 'order_form'])) : ($field['shows_on'] ?? []);
         }
 
-        // "What does this field do?": where the field is used. Only a field people added sets it; the valid places are FieldShowsOn's.
-        if (is_array($input['shows_on'] ?? null) && ($field['engine'] ?? null) === null) {
+        // "Where it is used": only a field people added sets it; the valid places are FieldShowsOn's. It is chosen freely.
+        if (is_array($input['shows_on'] ?? null) && $own) {
             $field['shows_on'] = array_values(array_unique(array_intersect(array_map('strval', $input['shows_on']), array_keys(FieldShowsOn::options()))));
+        }
+
+        // A field the person ordering fills in is asked on the order form: it is added when it is not there yet.
+        if ($filledBy === FieldFilledBy::Orderer && $own) {
+            $field['shows_on'] = array_values(array_unique([...($field['shows_on'] ?? []), FieldShowsOn::OrderForm->value]));
+        }
+
+        // A help tip: plain text, printed escaped. An empty tip takes it away.
+        if (array_key_exists('tip', $input) && $own) {
+            $tip = trim((string) $input['tip']);
+
+            if (mb_strlen($tip) > BuiltInFields::TIP_MAX || preg_match('/\p{Cc}/u', str_replace(["\r", "\n"], ' ', $tip)) === 1) {
+                throw new ContractRulesRefused('A help tip is plain text of up to '.BuiltInFields::TIP_MAX.' characters.');
+            }
+
+            $tip === '' ? ($field = array_diff_key($field, ['tip' => 1])) : ($field['tip'] = $tip);
         }
 
         if (is_array($input['settings'] ?? null)) {

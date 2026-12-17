@@ -19,7 +19,8 @@ use Lunar\Admin\Models\Staff;
  *
  * - Each change needs the field group control permission (re-read here) and a fresh one-time code the screen confirmed for
  *   STEP_UP and this group (target()), which this class consumes once. It runs under the contract lock and is audited (FieldGroupControl).
- * - A locked group is changed only by the person who locked it; anyone else is refused (assertEditable).
+ * - Every field group is locked by default (a group with no control row counts as locked). A locked group refuses every change, from
+ *   anyone, until a person with the control permission unlocks it with a fresh one-time code (assertEditable). Unlocking is audited.
  * - Required off is offered only where the engine has a safe default for the group; a group the engine cannot run without keeps its
  *   switch greyed (optionalWhy).
  * - Controls belong to one contract: every read and write goes through the contract scope, and a group the contract does not hold is refused.
@@ -30,7 +31,15 @@ final class FieldGroupControls
 
     public const STEP_UP = 'control-field-group';
 
+    public const LOCKED = 'This field group is locked. Press Unlock and enter your authenticator code to change it.';
+
     public const CONTROLS = ['lock', 'disable', 'required'];
+
+    /** Is a field group locked when nothing has been set for it? Yes, unless the setting is turned off (tests of other features). */
+    public static function lockedByDefault(): bool
+    {
+        return (bool) config('ops.field_groups_locked_by_default', true);
+    }
 
     public function __construct(private readonly ContractContext $context, private readonly ContractBoards $boards, private readonly StepUp $stepUp) {}
 
@@ -78,10 +87,12 @@ final class FieldGroupControls
     }
 
     /** Records who made a group and when. Called after a group is added, with the person who added it. */
-    public function recordCreated(string $group, ?string $component, Staff $by): void
+    public function recordCreated(string $group, ?string $component, Staff $by, bool $unlocked = false): void
     {
         $row = FieldGroupControl::query()->where('group_key', $group)->first() ?? new FieldGroupControl;
         $row->exists || $this->fresh($row, $group, $component);
+        // A group the person has just made here starts open, so they can add its first field straight away.
+        $unlocked && $row->locked = false;
         $row->created_by ??= $by->getKey();
         $row->save();
     }
@@ -149,8 +160,8 @@ final class FieldGroupControls
      */
     public static function assertLibraryEditable(LibraryBlock $block, Staff $by): void
     {
-        if ($block->locked && $block->locked_by !== (int) $by->getKey()) {
-            throw new ContractRulesRefused('This field group is locked. Only the person who locked it can change it.');
+        if ($block->locked) {
+            throw new ContractRulesRefused(self::LOCKED);
         }
     }
 
@@ -177,7 +188,7 @@ final class FieldGroupControls
             'builtIn' => $entry['kind'] === 'ready',
             'createdBy' => $first?->created_by === null ? null : ($names[$first->created_by] ?? null),
             'createdOn' => $block?->created_at?->timezone('Australia/Sydney')->format('d/m/Y'),
-            'groupLocked' => $block !== null && $block->locked,
+            'groupLocked' => $block === null ? self::lockedByDefault() : $block->locked,
             'lockedByMe' => $block !== null && $block->locked && $block->locked_by === (int) $by->getKey(),
             'lockedBy' => $block?->locked_by === null ? null : ($names[$block->locked_by] ?? null),
             'disabled' => $block !== null && $block->disabled,
@@ -195,6 +206,10 @@ final class FieldGroupControls
     {
         if (! in_array($control, self::CONTROLS, true)) {
             throw new ContractRulesRefused('That control doesn’t exist.');
+        }
+
+        if ($control !== 'lock' && $row->locked) {
+            throw new ContractRulesRefused(self::LOCKED);
         }
 
         if ($control === 'lock') {
@@ -252,7 +267,7 @@ final class FieldGroupControls
             $board['cards'][$at]['locked'] = $card['locked'] && ! $optional;
             $board['cards'][$at]['control'] = [
                 'can' => $canControl && $card['derived'] !== true,
-                'groupLocked' => $row !== null && $row->locked,
+                'groupLocked' => $row === null ? self::lockedByDefault() : $row->locked,
                 'lockedByMe' => $row !== null && $row->locked && $row->locked_by === (int) $by->getKey(),
                 'lockedBy' => $row?->locked_by === null ? null : ($names[$row->locked_by] ?? null),
                 'disabled' => $row !== null && $row->disabled,
@@ -277,8 +292,8 @@ final class FieldGroupControls
     {
         $row = FieldGroupControl::query()->where('group_key', $group)->first();
 
-        if ($row !== null && $row->locked && $row->locked_by !== (int) $by->getKey()) {
-            throw new ContractRulesRefused('This field group is locked. Only the person who locked it can change it.');
+        if ($row === null ? self::lockedByDefault() : $row->locked) {
+            throw new ContractRulesRefused(self::LOCKED);
         }
     }
 
@@ -304,5 +319,6 @@ final class FieldGroupControls
     {
         $row->group_key = $group;
         $row->component = $component;
+        $row->locked = self::lockedByDefault();
     }
 }

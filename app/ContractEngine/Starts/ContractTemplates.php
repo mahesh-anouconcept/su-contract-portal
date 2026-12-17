@@ -40,6 +40,26 @@ final class ContractTemplates
     }
 
     /**
+     * Keeps a setup that was read from a throw-away contract (the starter templates). It belongs to no contract.
+     *
+     * @param  array<string, mixed>  $setup
+     *
+     * @throws ContractRulesRefused
+     */
+    public function saveSetup(string $name, string $sourceName, array $setup, Staff $by): ContractTemplate
+    {
+        $actor = StaffActor::require($by, self::MANAGE);
+        $name = self::cleanName($name);
+
+        return $this->writing(function () use ($name, $sourceName, $setup, $actor): ContractTemplate {
+            $template = new ContractTemplate(['name' => $name]);
+            $template->forceFill(['source_contract_id' => null, 'source_contract_name' => $sourceName, 'created_by' => $actor->getKey(), 'setup' => $setup])->save();
+
+            return $template;
+        });
+    }
+
+    /**
      * @throws ContractRulesRefused
      */
     public function rename(int $id, string $name, Staff $by): ContractTemplate

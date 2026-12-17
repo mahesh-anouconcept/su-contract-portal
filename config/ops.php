@@ -37,4 +37,10 @@ return [
     | (the command contracts:ensure-required-groups does the same for all contracts at once).
     */
     'add_required_groups_on_open' => (bool) env('OPS_ADD_REQUIRED_GROUPS_ON_OPEN', true),
+
+    /*
+    | Every field group (a contract's or the library's) is locked until a person with the control permission unlocks it with a one-time code.
+    | Only tests of other features turn this off.
+    */
+    'field_groups_locked_by_default' => (bool) env('OPS_FIELD_GROUPS_LOCKED_BY_DEFAULT', true),
 ];
