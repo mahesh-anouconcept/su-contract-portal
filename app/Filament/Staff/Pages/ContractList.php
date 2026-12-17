@@ -3,30 +3,19 @@
 namespace App\Filament\Staff\Pages;
 
 use App\Auth\PanelAccess;
-use App\Auth\StaffContractGrants;
 use App\Auth\StaffContracts;
-use App\Auth\StaffRoles;
-use App\ContractEngine\AccountTree;
-use App\ContractEngine\Components\RequiredFieldGroups;
 use App\ContractEngine\ContractDates;
-use App\ContractEngine\ContractParts;
 use App\Enums\ContractStatus;
 use App\Models\Contract;
-use App\Support\ContractContext;
 use Filament\Actions\Action;
-use Filament\Forms\Components\TextInput;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\EmbeddedTable;
-use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
-use Lunar\Admin\Models\Staff;
 
 /**
  * The Contracts area's front page: every contract the person may see (name, template, status and last day of ordering), with search and a
@@ -84,40 +73,7 @@ class ContractList extends Page implements HasTable
                 ->label('New contract')
                 ->icon('heroicon-m-plus')
                 ->visible(fn (): bool => self::permits(self::CREATE_PERMISSION))
-                ->modalHeading('New contract')
-                ->modalDescription('Choose how to start.')
-                ->modalSubmitActionLabel('Create custom contract')
-                ->modalWidth('2xl')
-                ->schema([
-                    View::make('filament.staff.contract-builder.new-contract-choice'),
-                    TextInput::make('name')->label('Contract name')->required()->maxLength(120)->helperText('How your team refers to it, for example “Harbour Hotels 2027”. It starts as a draft: nobody can order until it is set up and live.'),
-                ])
-                ->action(function (array $data) {
-                    abort_unless(self::permits(self::CREATE_PERMISSION), 403);
-
-                    $by = Auth::guard(StaffRoles::GUARD)->user();
-                    // One transaction: a limited staff member must be able to open the contract they just made,
-                    // so the contract never exists without the grant or its head office.
-                    $contract = DB::transaction(function () use ($data, $by): Contract {
-                        $contract = new Contract(['name' => trim(preg_replace('/\p{Cc}/u', '', (string) $data['name']) ?? ''), 'status' => ContractStatus::Draft]);
-                        $contract->save();
-                        // Every contract has a head office from the start: the first person invited belongs to it.
-                        app(AccountTree::class)->createHeadOffice($contract);
-
-                        if ($by instanceof Staff) {
-                            app(StaffContractGrants::class)->grantToCreator($contract, $by);
-                        }
-
-                        return $contract;
-                    });
-
-                    // Every contract starts with the required field groups (Client details, Contract period, Main admin, Who pays and the rest).
-                    if ($by instanceof Staff && $by->can(ContractParts::UPDATE_PERMISSION)) {
-                        app(ContractContext::class)->run($contract, fn () => app(RequiredFieldGroups::class)->ensure($by));
-                    }
-
-                    return $this->redirect(ContractBlueprint::urlFor((string) $contract->slug));
-                }),
+                ->url(fn (): string => NewContractAssistant::getUrl()),
         ];
     }
 

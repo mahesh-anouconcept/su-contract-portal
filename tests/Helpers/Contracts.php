@@ -8,6 +8,7 @@ use App\ContractEngine\ContractSnapshot;
 use App\ContractEngine\ContractVersions;
 use App\Enums\AllowanceMode;
 use App\Enums\ContractPartName;
+use App\Filament\Staff\Pages\NewContractAssistant;
 use App\Lunar\Models\ContractProduct;
 use App\Models\Account;
 use App\Models\Contract;
@@ -15,6 +16,8 @@ use App\Models\ContractPart;
 use App\Models\ContractVersion;
 use App\Models\Membership;
 use App\Support\ContractContext;
+use Livewire\Features\SupportTesting\Testable;
+use Livewire\Livewire;
 use Lunar\Admin\Models\Staff;
 
 /**
@@ -264,4 +267,10 @@ function contractWithVersion(): Contract
     publishContractVersion(orderRuleParts());
 
     return $world['contract'];
+}
+
+/** Starts a contract blank on the New contract screen, the way a person does, and returns the screen. */
+function newBlankContract(string $name): Testable
+{
+    return Livewire::test(NewContractAssistant::class)->call('chooseStart', 'blank')->set('blankName', $name)->call('createBlank');
 }

@@ -6,7 +6,6 @@ use App\ContractEngine\Components\RequiredFieldGroups;
 use App\ContractEngine\ContractPublisher;
 use App\Enums\ContractStatus;
 use App\Filament\Staff\Pages\ContractBlueprint;
-use App\Filament\Staff\Pages\ContractList;
 use App\Models\Contract;
 use App\Support\ContractContext;
 use Livewire\Livewire;
@@ -23,7 +22,7 @@ describe('required field groups', function () {
     it('start every new Custom contract', function () {
         signedIn(staffWith(['ViewAny:Contract', 'Create:Contract', 'Update:Contract']));
 
-        Livewire::test(ContractList::class)->callAction('create', ['name' => 'Starter Co']);
+        newBlankContract('Starter Co');
         $contract = Contract::query()->where('name', 'Starter Co')->firstOrFail();
         $page = Livewire::test(ContractBlueprint::class, ['contract' => $contract->slug]);
         $names = collect($page->instance()->board()['cards'])->pluck('name')->all();
@@ -34,7 +33,7 @@ describe('required field groups', function () {
     it('cannot be removed, in the page or on the server', function () {
         $admin = staffWith(['ViewAny:Contract', 'Create:Contract', 'Update:Contract']);
         signedIn($admin);
-        Livewire::test(ContractList::class)->callAction('create', ['name' => 'Keep Co']);
+        newBlankContract('Keep Co');
         $contract = Contract::query()->where('name', 'Keep Co')->firstOrFail();
         $page = Livewire::test(ContractBlueprint::class, ['contract' => $contract->slug]);
         $card = collect($page->instance()->board()['cards'])->firstWhere('name', 'Delivery');
@@ -47,7 +46,7 @@ describe('required field groups', function () {
 
     it('are never offered by Add a field group', function () {
         signedIn(staffWith(['ViewAny:Contract', 'Create:Contract', 'Update:Contract']));
-        Livewire::test(ContractList::class)->callAction('create', ['name' => 'Offer Co']);
+        newBlankContract('Offer Co');
         $contract = Contract::query()->where('name', 'Offer Co')->firstOrFail();
         $library = Livewire::test(ContractBlueprint::class, ['contract' => $contract->slug])->instance()->board()['library'];
         $offered = collect($library)->where('used', false)->where('required', false)->pluck('name')->all();
@@ -84,7 +83,7 @@ describe('required field groups', function () {
 
     it('show as structure on a new contract, and Go live lists the values they still lack', function () {
         signedIn(staffWith(['ViewAny:Contract', 'Create:Contract', 'Update:Contract', 'Publish:Contract']));
-        Livewire::test(ContractList::class)->callAction('create', ['name' => 'Gap Co']);
+        newBlankContract('Gap Co');
         $contract = Contract::query()->where('name', 'Gap Co')->firstOrFail();
         $page = Livewire::test(ContractBlueprint::class, ['contract' => $contract->slug]);
 
@@ -96,7 +95,7 @@ describe('required field groups', function () {
     it('say what is missing in field group words, with no engine words, for every reason the publisher gives', function () {
         $admin = staffWith(['ViewAny:Contract', 'Create:Contract', 'Update:Contract', 'Publish:Contract']);
         signedIn($admin);
-        Livewire::test(ContractList::class)->callAction('create', ['name' => 'Words Co']);
+        newBlankContract('Words Co');
         $contract = Contract::query()->where('name', 'Words Co')->firstOrFail();
 
         $items = inContract($contract, fn () => app(GoLiveChecklist::class)->items());

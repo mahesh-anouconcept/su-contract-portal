@@ -8,6 +8,7 @@ use App\Enums\ContractStatus;
 use App\Filament\Staff\Pages\ContractBuilder;
 use App\Filament\Staff\Pages\ContractList;
 use App\Filament\Staff\Pages\ContractVersionHistory;
+use App\Filament\Staff\Pages\NewContractAssistant;
 use App\Models\Account;
 use App\Models\Audit;
 use App\Models\ClientRole;
@@ -142,9 +143,8 @@ describe('the contracts list', function () {
     it('creates a draft contract only for staff who may', function () {
         signedIn(staffWith(['ViewAny:Contract', 'Create:Contract']));
 
-        Livewire::test(ContractList::class)
-            ->callAction('create', ['name' => "  Fresh\x00 contract "])
-            ->assertHasNoActionErrors()
+        newBlankContract("  Fresh\x00 contract ")
+            ->assertHasNoErrors()
             ->assertRedirect();
 
         $fresh = Contract::query()->where('name', 'Fresh contract')->sole();
@@ -153,14 +153,14 @@ describe('the contracts list', function () {
 
         $this->flushSession();
         signedIn(staffWith(['ViewAny:Contract']));
-        assertHeaderActionRefused(ContractList::class, 'create', ['name' => 'Sneaky']);
+        Livewire::test(NewContractAssistant::class)->assertForbidden();
         expect(Contract::query()->where('name', 'Sneaky')->exists())->toBeFalse();
     });
 
     it('needs a name', function () {
         signedIn(staffWith(['ViewAny:Contract', 'Create:Contract']));
 
-        Livewire::test(ContractList::class)->callAction('create', ['name' => ''])->assertHasActionErrors(['name' => 'required']);
+        newBlankContract('')->assertHasErrors(['blankName']);
     });
 });
 

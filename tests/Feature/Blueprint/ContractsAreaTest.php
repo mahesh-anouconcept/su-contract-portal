@@ -8,6 +8,7 @@ use App\Enums\ContractPartName;
 use App\Enums\ContractStatus;
 use App\Filament\Staff\Pages\ContractBlueprint;
 use App\Filament\Staff\Pages\ContractList;
+use App\Filament\Staff\Pages\NewContractAssistant;
 use App\Filament\Staff\Pages\RelationshipList;
 use App\Models\Contract;
 use App\Models\ContractPart;
@@ -74,7 +75,8 @@ describe('the Contracts list', function () {
 
         $this->flushSession();
         signedIn($this->admin);
-        Livewire::test(ContractList::class)->assertActionVisible('create')->callAction('create', ['name' => 'Harbour Health'])->assertRedirect(ContractBlueprint::urlFor('harbour-health'));
+        Livewire::test(ContractList::class)->assertActionVisible('create')->assertActionHasUrl('create', NewContractAssistant::getUrl());
+        newBlankContract('Harbour Health')->assertRedirect(ContractBlueprint::urlFor('harbour-health'));
 
         $made = Contract::query()->where('name', 'Harbour Health')->firstOrFail();
         expect($made->status)->toBe(ContractStatus::Draft);

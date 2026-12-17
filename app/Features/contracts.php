@@ -12,6 +12,7 @@ use App\Filament\Staff\Pages\ContractList;
 use App\Filament\Staff\Pages\ContractSetup;
 use App\Filament\Staff\Pages\ContractVersionHistory;
 use App\Filament\Staff\Pages\FieldGroupList;
+use App\Filament\Staff\Pages\NewContractAssistant;
 use App\Filament\Staff\Pages\RelationshipList;
 use App\Filament\Staff\Pages\TemplatesPage;
 
@@ -20,6 +21,7 @@ return [
     'staff' => [
         'pages' => [
             ContractList::class => ['routes' => ['pages.contracts'], 'shield_exclude' => true],
+            NewContractAssistant::class => ['routes' => ['pages.new-contract'], 'shield_exclude' => true],
             ContractBuilder::class => ['routes' => ['pages.contract-builder'], 'shield_exclude' => true],
             ContractBuilderList::class => ['routes' => ['pages.contract-builder-list'], 'shield_exclude' => true],
             ContractBlueprint::class => ['routes' => ['pages.contract-blueprint'], 'shield_exclude' => true],
