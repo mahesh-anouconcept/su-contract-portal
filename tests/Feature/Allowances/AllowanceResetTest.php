@@ -338,3 +338,53 @@ describe('an allowance with no period', function () {
             ->and(AllowanceBlock::PERIODS[0])->toBe('No reset (once, for the whole contract)');
     });
 });
+
+describe('changing between no reset and a periodic allowance after go-live', function () {
+    it('to no reset: the open accounts get no end, and the old end grants nothing again', function () {
+        $this->allowances->alignPeriodsToTerms();
+        $before = periodOf($this->person, $this->tops);
+        expect($before[1])->not->toBe('9999-12-31'); // 12 months from 15/03/2026
+
+        // Published through the real publisher, which re-windows the open accounts in its own transaction.
+        publishContractVersion(['ordering' => [['type' => 'allowance', 'data' => ['period_months' => 0, 'reset_basis' => 'anniversary', 'fixed_reset_date' => null, 'cover_days' => 60]]]], withDefaults: true);
+
+        expect(periodOf($this->person, $this->tops))->toBe([$before[0], '9999-12-31']);
+        sydney('2027-04-01 03:30'); // past the old end
+        $this->allowances->runResets();
+        expect(figures($this->person, $this->tops))->toBe([3, 0, 0])
+            ->and(AllowanceEntry::query()->where('allowance_account_id', allowanceAccount($this->person, $this->tops)->id)->where('source', 'reset')->count())->toBe(0);
+    });
+
+    it('from no reset: the end is the first future end from the start date, and the next reset then grants once', function () {
+        allowanceSettings(['period_months' => 0]);
+        $person = $this->w['westUser'];
+        $person->forceFill(['started_on' => '2026-03-15'])->save();
+        $this->allowances->start($person);
+        expect(periodOf($person, $this->tops)[1])->toBe('9999-12-31');
+
+        publishContractVersion(['ordering' => [['type' => 'allowance', 'data' => ['period_months' => 12, 'reset_basis' => 'anniversary', 'fixed_reset_date' => null, 'cover_days' => 60]]]], withDefaults: true);
+
+        // Today is 10/12/2026, so the period that holds today ends on the next anniversary.
+        expect(periodOf($person, $this->tops)[1])->toBe('2027-03-15');
+        sydney('2027-03-16 03:30');
+        $this->allowances->runResets();
+        $this->allowances->runResets();
+        expect(AllowanceEntry::query()->where('allowance_account_id', allowanceAccount($person, $this->tops)->id)->where('source', 'reset')->where('type', 'grant')->count())->toBe(1)
+            ->and(periodOf($person, $this->tops)[1])->toBe('2028-03-15');
+    });
+
+    it('a version dated for later is handled the day it starts, by the daily reset', function () {
+        allowanceSettings(['period_months' => 0]);
+        $person = $this->w['westUser'];
+        $person->forceFill(['started_on' => '2026-03-15'])->save();
+        $this->allowances->start($person);
+        publishContractVersion(['ordering' => [['type' => 'allowance', 'data' => ['period_months' => 12, 'reset_basis' => 'anniversary', 'fixed_reset_date' => null, 'cover_days' => 60]]]], on: '2026-12-20', withDefaults: true);
+
+        // Not live yet, so the publish left the account alone; the daily reset re-windows it the day the version starts.
+        expect(periodOf($person, $this->tops)[1])->toBe('9999-12-31');
+        sydney('2026-12-21 03:30');
+        $this->allowances->runResets();
+        expect(periodOf($person, $this->tops)[1])->toBe('2027-03-15')
+            ->and($this->allowances->alignPeriodsToTerms())->toBe(0); // nothing left to change
+    });
+});

@@ -17,7 +17,7 @@ use Livewire\Livewire;
 /** One bulk order of two people (the east admin places it for themselves and a colleague) in a fresh world. @return array<string, mixed> */
 function bulkWorld(string $mode = 'su'): array
 {
-    $w = shopWorld(approvals: ['mode' => $mode]);
+    $w = shopWorld(approvals: ['mode' => $mode], legacy: true);
     giveAddress($w['east'], subAgent: true);
     giveAddress($w['west'], subAgent: true);
     grantClientPermissions($w['branchAdminRole'], [P::ORDER_FOR_OTHERS, P::VIEW_ORDERS]);

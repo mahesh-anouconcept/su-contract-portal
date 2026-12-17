@@ -53,7 +53,7 @@ function placeBaysideOrder($buyer, $wearer, $variant, int $quantity = 1): OrderD
 
 function baysideWorld(): array
 {
-    $w = shopWorld(allowance: 5, approvals: ['mode' => 'over_allocation_only']);
+    $w = shopWorld(allowance: 5, approvals: ['mode' => 'over_allocation_only'], legacy: true);
     $w['contract']->forceFill(['brand_name' => 'Bayside Schools', 'brand_primary' => '#5B3CC4'])->save();
     $w['contract']->refresh();
     app(ContractContext::class)->set($w['contract']);
@@ -145,7 +145,7 @@ function baysideWorld(): array
     $parts['products_prices'][] = ['type' => 'decoration', 'data' => ['decorations' => [['name' => 'School crest', 'position' => 'left_chest', 'method' => 'embroidery']], 'applies' => [['product_id' => $w['products']['Softshell jacket · Navy']->id, 'decoration' => 'School crest', 'mandatory' => true, 'price_cents' => 0]], 'lead_time_days' => 3, 'no_change_of_mind_returns' => true, 'employer_always_pays' => false]];
     $parts['ordering'][] = ['type' => 'custom_fields', 'data' => ['fields' => [orderField('cost_centre', required: true), orderField('purchase_order_number'), orderField('note')]]];
     $parts['returns'] = [['type' => 'returns', 'data' => ['return_days' => 30, 'reasons' => ['Wrong size', 'Faulty item']]]];
-    publishContractVersion($parts, withDefaults: true);
+    publishContractVersion($parts, withDefaults: true, legacy: true);
     $w['contract']->refresh();
     app(ContractContext::class)->set($w['contract']);
 

@@ -99,7 +99,7 @@ describe('the contracts list', function () {
 
         $live = Contract::factory()->create(['name' => 'Harbour', 'status' => ContractStatus::Live]);
         DB::table('contracts')->where('id', $live->id)->update(['client_name' => 'Harbour Hotels Pty Ltd']);
-        inContract($live, fn () => publishContractVersion([...orderRuleParts(), 'basic_info' => [['type' => 'client_details', 'data' => ['client_name' => 'Harbour Hotels Pty Ltd']], ['type' => 'contract_dates', 'data' => ['ends_on' => '2028-06-30']]]]));
+        inContract($live, fn () => publishContractVersion([...orderRuleParts(), 'basic_info' => [['type' => 'client_details', 'data' => ['client_name' => 'Harbour Hotels Pty Ltd']], ['type' => 'contract_dates', 'data' => ['ends_on' => '2028-06-30']]]], legacy: true));
 
         Livewire::test(ContractList::class)->assertSee('Harbour')->assertSee('Live')->assertSee('30/06/2028')->assertSee('Custom')->assertCanSeeTableRecords([$live]);
     });

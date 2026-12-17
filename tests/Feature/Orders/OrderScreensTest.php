@@ -8,6 +8,7 @@ use App\Orders\OrderApprovals;
 use App\Orders\OrderPayments;
 use App\Orders\OrderSummary;
 use App\Support\ContractContext;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Notification;
 use Livewire\Livewire;
 
@@ -24,7 +25,7 @@ function browseOrdersAs(Membership $membership): void
 
 beforeEach(function () {
     Notification::fake();
-    $this->w = orderWorld(approvals: ['mode' => 'both']);
+    $this->w = orderWorld(approvals: ['mode' => 'both'], legacy: true);
     $this->east = submitOrder($this->w['eastUser'], $this->w['eastUser'], [
         plannedLine($this->w['product'], 2, group: $this->w['tops']->id),
         plannedLine($this->w['product'], 1, Payer::Employee),
@@ -36,13 +37,16 @@ beforeEach(function () {
 describe('the client inbox', function () {
     beforeEach(fn () => usePanel('portal'));
 
-    it('shows a client admin their own team’s orders only, with the lines, who pays and the allowance effect', function () {
+    it('shows the main admin the contract’s orders, with the lines, who pays and the allowance effect, and a branch admin no inbox', function () {
         browseOrdersAs($this->w['eastAdmin']);
-        $this->get('/approvals')->assertOk()->assertSee($this->w['eastUser']->user->name)->assertDontSee($this->w['westUser']->user->name);
+        $this->get('/approvals')->assertForbidden();
+
+        browseOrdersAs($this->w['owner']);
+        $this->get('/approvals')->assertOk()->assertSee($this->w['eastUser']->user->name)->assertSee($this->w['westUser']->user->name);
         app(ContractContext::class)->set($this->w['contract']);
 
         Livewire::test(OrderApprovalsInbox::class)
-            ->assertCanSeeTableRecords([orderOf($this->east)])->assertCanNotSeeTableRecords([orderOf($this->west)])
+            ->assertCanSeeTableRecords([orderOf($this->east), orderOf($this->west)])
             ->mountTableAction('view', orderOf($this->east))
             ->assertHasNoErrors();
 
@@ -60,7 +64,7 @@ describe('the client inbox', function () {
     });
 
     it('approves, then the order moves to Southern Uniforms (both mode), and the admin can’t act on it again', function () {
-        actAs($this->w['eastAdmin']);
+        actAs($this->w['owner']);
 
         Livewire::test(OrderApprovalsInbox::class)
             ->callTableAction('approve', orderOf($this->east), data: ['note' => 'OK'])
@@ -73,7 +77,7 @@ describe('the client inbox', function () {
     });
 
     it('rejects with a reason, releasing the allowance and refunding the card', function () {
-        actAs($this->w['eastAdmin']);
+        actAs($this->w['owner']);
 
         Livewire::test(OrderApprovalsInbox::class)
             ->callTableAction('reject', orderOf($this->east), data: ['reason' => ''])->assertHasTableActionErrors(['reason' => 'required']);
@@ -84,28 +88,30 @@ describe('the client inbox', function () {
             ->and(DB::table('refund_requests')->where('order_id', $this->east)->value('amount_cents'))->toBe(1100);
     });
 
-    it('refuses a crafted approval of an order outside the admin’s team, or of their own order', function () {
-        actAs($this->w['eastAdmin']);
+    it('refuses a branch admin, and the main admin approving their own order', function () {
+        // A branch admin with the permission has no inbox: the page and a crafted call are both refused.
+        browseOrdersAs($this->w['eastAdmin']);
+        $this->get('/approvals')->assertForbidden();
+        app(ContractContext::class)->set($this->w['contract']);
         $before = orderData();
+        expect(fn () => app(OrderApprovals::class)->approve($this->east, $this->w['eastAdmin']))->toThrow(AuthorizationException::class)
+            ->and(orderData())->toBe($before);
 
-        assertTableActionRefused(OrderApprovalsInbox::class, 'approve', orderOf($this->west));
-        expect(orderData())->toBe($before);
-
-        $own = submitOrder($this->w['eastAdmin'], $this->w['eastAdmin'], [plannedLine($this->w['product'], 1, group: $this->w['tops']->id)]);
-        actAs($this->w['eastAdmin']);
+        $own = submitOrder($this->w['owner'], $this->w['owner'], [plannedLine($this->w['product'], 1, group: $this->w['tops']->id)]);
+        actAs($this->w['owner']);
+        session()->forget('filament.notifications');
         $before = orderData();
         assertTableActionRefused(OrderApprovalsInbox::class, 'approve', orderOf($own));
-        expect(orderData())->toBe($before);
+        expect(orderData())->toBe($before)->and(stateOf($own))->toBe('awaiting_approval');
     });
 });
 
 describe('the staff inbox', function () {
     beforeEach(function () {
         // Move both orders to the Southern Uniforms step.
-        actAs($this->w['eastAdmin']);
-        app(OrderApprovals::class)->approve($this->east, $this->w['eastAdmin']);
-        actAs($this->w['westAdmin']);
-        app(OrderApprovals::class)->approve($this->west, $this->w['westAdmin']);
+        actAs($this->w['owner']);
+        app(OrderApprovals::class)->approve($this->east, $this->w['owner']);
+        app(OrderApprovals::class)->approve($this->west, $this->w['owner']);
         $this->contract = $this->w['contract'];
         usePanel('lunar');
     });

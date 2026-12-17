@@ -237,7 +237,7 @@ final class SetupChoices
     {
         return match ($mode) {
             'none' => 'Orders go straight through, with no approval.',
-            'over_allocation_only' => 'An order over the limit waits until '.mb_strtolower(self::APPROVER_NAMES[$approver ?? 'su'] ?? 'an approver').' approves it.',
+            'over_allocation_only' => 'An order over the limit waits until '.(isset(self::APPROVER_NAMES[$approver ?? 'su']) ? self::approverIn($approver ?? 'su') : 'an approver').' approves it.',
             'su', 'client_admin' => self::APPROVAL[$mode].'.',
             'both' => self::APPROVAL_RETIRED['both'].'.',
             default => null,

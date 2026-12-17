@@ -34,7 +34,7 @@ use Livewire\Livewire;
 
 function whoWorld(string $who): array
 {
-    $w = shopWorld(whoOrders: $who);
+    $w = shopWorld(['payer_model' => 'employer', 'card_extras_allowed' => false], whoOrders: $who); // the company pays everything, so any who-orders answer is a current choice
     grantClientPermissions($w['branchAdminRole'], [P::ORDER_FOR_OTHERS, P::VIEW_ORDERS]);
     giveAddress($w['east'], subAgent: true);
 
@@ -232,7 +232,7 @@ it('never lets one contract’s block decide for another contract', function () 
 /** Publishes a new live version of the contract that only changes who may order. */
 function publishWhoOrders(string $who): void
 {
-    publishContractVersion([...orderRuleParts(whoOrders: $who), 'delivery' => contractParts(['branch'])['delivery']]);
+    publishContractVersion([...orderRuleParts(whoOrders: $who), 'delivery' => contractParts(['branch'])['delivery']], legacy: true);
 }
 
 /**

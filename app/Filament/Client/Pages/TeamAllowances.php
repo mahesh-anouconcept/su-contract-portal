@@ -86,8 +86,8 @@ class TeamAllowances extends Page implements HasTable
             ->modalWidth(Width::Large)
             ->schema([
                 Select::make('group_id')->label('Item')->required()
-                    ->options(fn (): array => AllowanceGroup::query()->orderBy('name')->pluck('name', 'id')->all())
-                    ->in(fn (): array => AllowanceGroup::query()->pluck('id')->all()),
+                    ->options(fn (): array => AllowanceGroup::query()->where('unit', AllowanceGroup::ITEMS)->orderBy('name')->pluck('name', 'id')->all())
+                    ->in(fn (): array => AllowanceGroup::query()->where('unit', AllowanceGroup::ITEMS)->pluck('id')->all()),
                 TextInput::make('quantity')->label('Change by')->helperText('For example 2 for two more, or -1 for one fewer.')
                     ->required()->integer()->minValue(-999)->maxValue(999)->notIn([0]),
                 Textarea::make('reason')->label('Reason')->required()->minLength(3)->maxLength(500),

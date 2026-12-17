@@ -150,7 +150,7 @@ describe('a person who pays by card', function () {
 describe('who approves', function () {
     it('routes an order for each approval mode', function (string $mode, ?string $approver, string $coveredState, array $coveredSteps, string $cardState, array $cardSteps) {
         $approval = ['mode' => $mode, ...($approver === null ? [] : ['over_allocation_approver' => $approver])];
-        $w = shopWorld(approvals: $approval);
+        $w = shopWorld(approvals: $approval, legacy: $mode !== 'none');
 
         expect(OrderRules::approvalMode($w['version'])->value)->toBe($mode);
 
@@ -175,7 +175,7 @@ describe('who approves', function () {
     ]);
 
     it('keeps the approval window the builder set', function () {
-        $w = shopWorld(approvals: ['mode' => 'su', 'expiry_days' => 3]);
+        $w = shopWorld(approvals: ['mode' => 'su', 'expiry_days' => 3], legacy: true);
 
         expect($w['version']->snapshot['windows']['approval_expiry_days'])->toBe(3);
     });
@@ -183,7 +183,7 @@ describe('who approves', function () {
 
 describe('past the allowance', function () {
     it('employer pays: an order inside the allowance needs no approval, one beyond it waits for the configured approver', function (string $approver) {
-        $w = shopWorld(whoPays: ['payer_model' => 'employer', 'card_extras_allowed' => false], approvals: ['mode' => 'over_allocation_only', 'over_allocation_approver' => $approver]);
+        $w = shopWorld(whoPays: ['payer_model' => 'employer', 'card_extras_allowed' => false], approvals: ['mode' => 'over_allocation_only', 'over_allocation_approver' => $approver], legacy: true);
 
         $inside = journeyOrder($w, 2);
         expect($inside->state->value)->toBe('approved')->and(journeySteps($inside->order_id))->toBe([]);
@@ -198,7 +198,7 @@ describe('past the allowance', function () {
     })->with(['su', 'client_admin']);
 
     it('allowance model: unchanged, only a card line needs approval', function () {
-        $w = shopWorld(whoPays: ['payer_model' => 'allowance', 'card_extras_allowed' => true], approvals: ['mode' => 'over_allocation_only', 'over_allocation_approver' => 'client_admin']);
+        $w = shopWorld(whoPays: ['payer_model' => 'allowance', 'card_extras_allowed' => true], approvals: ['mode' => 'over_allocation_only', 'over_allocation_approver' => 'client_admin'], legacy: true);
 
         $inside = journeyOrder($w, 2);
         expect($inside->state->value)->toBe('approved')->and(journeySteps($inside->order_id))->toBe([]);
@@ -209,7 +209,7 @@ describe('past the allowance', function () {
     });
 
     it('person pays: client_admin approval works', function () {
-        $w = shopWorld(whoPays: ['payer_model' => 'person', 'card_extras_allowed' => true], approvals: ['mode' => 'client_admin']);
+        $w = shopWorld(whoPays: ['payer_model' => 'person', 'card_extras_allowed' => true], approvals: ['mode' => 'client_admin'], legacy: true);
         $order = journeyOrder($w, 1);
         journeyCardPaid($order);
 
@@ -239,7 +239,7 @@ describe('past the allowance', function () {
 
 describe('a card-paid order', function () {
     it('opens a payment intent for the card total, becomes paid on the Stripe webhook and goes on as configured', function (string $mode, string $state) {
-        $w = shopWorld(approvals: ['mode' => $mode]);
+        $w = shopWorld(approvals: ['mode' => $mode], legacy: $mode !== 'none');
         $order = journeyOrder($w, 3); // 2 covered, 1 Polo ($11.00) by card
 
         $calls = $this->stripe->callsTo('POST', '/v1/payment_intents');
@@ -274,7 +274,7 @@ describe('a card-paid order', function () {
 
 describe('a client admin approves', function () {
     it('approves from the approvals page, and the order moves on', function () {
-        $w = shopWorld(approvals: ['mode' => 'client_admin']);
+        $w = shopWorld(approvals: ['mode' => 'client_admin'], legacy: true);
         $order = journeyOrder($w, 2);
         $record = orderOf($order->order_id);
 
@@ -287,19 +287,19 @@ describe('a client admin approves', function () {
         expect(fn () => app(OrderApprovals::class)->approve($order->order_id, $staff))->toThrow(AuthorizationException::class)
             ->and(stateOf($order->order_id))->toBe('awaiting_approval');
 
-        actAs($w['eastAdmin']);
+        actAs($w['owner']);
         Livewire::test(OrderApprovalsInbox::class)->callTableAction('approve', $record, data: ['note' => 'Go ahead'])->assertNotified('Order approved');
 
         expect(stateOf($order->order_id))->toBe('approved')
             ->and(journeySteps($order->order_id))->toBe(['1:client_admin:approved'])
-            ->and(OrderApproval::query()->where('order_id', $order->order_id)->sole()->decided_by_membership_id)->toBe($w['eastAdmin']->id);
+            ->and(OrderApproval::query()->where('order_id', $order->order_id)->sole()->decided_by_membership_id)->toBe($w['owner']->id);
     });
 
     it('needs the client admin first and Southern Uniforms second when the mode is both', function () {
-        $w = shopWorld(approvals: ['mode' => 'both']);
+        $w = shopWorld(approvals: ['mode' => 'both'], legacy: true);
         $order = journeyOrder($w, 2);
 
-        actAs($w['eastAdmin']);
+        actAs($w['owner']);
         Livewire::test(OrderApprovalsInbox::class)->callTableAction('approve', orderOf($order->order_id))->assertNotified('Order approved');
 
         expect(stateOf($order->order_id))->toBe('awaiting_approval')->and(journeySteps($order->order_id))->toBe(['1:client_admin:approved', '2:su:pending']);
@@ -311,11 +311,11 @@ describe('a client admin approves', function () {
     });
 
     it('lets a client admin approve an order that went past the allowance in an over-allowance contract', function () {
-        $w = shopWorld(approvals: ['mode' => 'over_allocation_only', 'over_allocation_approver' => 'client_admin']);
+        $w = shopWorld(approvals: ['mode' => 'over_allocation_only', 'over_allocation_approver' => 'client_admin'], legacy: true);
         $order = journeyOrder($w, 3);
         journeyCardPaid($order);
 
-        actAs($w['eastAdmin']);
+        actAs($w['owner']);
         Livewire::test(OrderApprovalsInbox::class)->callTableAction('approve', orderOf($order->order_id))->assertNotified('Order approved');
 
         expect(stateOf($order->order_id))->toBe('approved');

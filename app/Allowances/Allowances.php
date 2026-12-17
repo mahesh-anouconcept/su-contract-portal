@@ -80,6 +80,44 @@ final class Allowances
     }
 
     /**
+     * Re-windows the open accounts when the live terms moved between "never resets" and a periodic allowance, so no account is
+     * left on the wrong kind of end date. Runs when a version is published and at the start of the daily reset, so a version
+     * dated for later is handled the day it starts. Idempotent, one audited save per account, each under its row lock.
+     *   - To "never resets": the end becomes the far-future date, so the old end no longer grants a new period.
+     *   - From "never resets": the end is the first future period end counted from the person's anchor date.
+     * The period start and the entries stay as they are: nothing is granted or expired by the change itself.
+     */
+    public function alignPeriodsToTerms(): int
+    {
+        return DB::transaction(function (): int {
+            $terms = AllowanceTerms::live();
+            $never = Periods::NEVER;
+            $wrong = AllowanceAccount::query()->where('period_end', $terms->neverResets() ? '<>' : '=', $never)->orderBy('id')->pluck('id')->all();
+            $changed = 0;
+
+            foreach ($wrong as $id) {
+                $account = $this->lockAccounts([$id])[$id];
+
+                if ($terms->neverResets() ? $account->period_end->toDateString() === $never : $account->period_end->toDateString() !== $never) {
+                    continue;
+                }
+
+                if ($terms->neverResets()) {
+                    $end = Periods::date($never);
+                } else {
+                    $person = Membership::query()->findOrFail($account->membership_id);
+                    [, $end] = Periods::window($terms, Periods::anchor($terms, $person), Periods::today());
+                }
+
+                $account->forceFill(['period_end' => $end->toDateString()])->save();
+                $changed++;
+            }
+
+            return $changed;
+        });
+    }
+
+    /**
      * Reserves allowance for one order line (checkout, 13A; order edits, 16): one `reserve -1`
      * entry per unit. Refused if the person doesn't have that many available.
      *
@@ -434,7 +472,7 @@ final class Allowances
                     throw new AllowanceRefused('That request isn’t an approved request to cover this item.');
                 }
 
-                $usedUnderRequest = AllowanceEntry::query()->where('type', AllowanceEntry::COVER)->where('adjustment_request_id', $approved->getKey())->count();
+                $usedUnderRequest = AllowanceEntry::query()->where('type', AllowanceEntry::COVER)->where('adjustment_request_id', $approved->getKey())->distinct()->count('unit_no');
 
                 if ($usedUnderRequest + $units > $approved->quantity) {
                     throw new AllowanceRefused("The client approved {$approved->quantity} unit(s) with that request, and {$usedUnderRequest} already covered. Record a new approval to cover more.");
@@ -443,10 +481,32 @@ final class Allowances
                 throw new AllowanceRefused('Record who at the client approved covering this item.');
             }
 
-            $group = $this->rules->groupOfProduct($line->productId) ?? throw new AllowanceRefused('This item doesn’t count against an allowance.');
-            $account = $this->accountFor($line->membershipId, $group);
-            $locked = $this->lockCurrent([$account->getKey()])[$account->getKey()];
-            $covered = AllowanceEntry::query()->where('order_line_id', $line->id)->where('type', AllowanceEntry::COVER)->count();
+            // The items group the product counts against, and the contract's money limit (which covers every product), if any.
+            $itemsGroup = $this->rules->groupOfProduct($line->productId);
+            $moneyGroup = $this->rules->moneyGroup();
+
+            if ($itemsGroup === null && $moneyGroup === null) {
+                throw new AllowanceRefused('This item doesn’t count against an allowance.');
+            }
+
+            $legs = [];
+
+            if ($itemsGroup !== null) {
+                $legs[] = ['account' => $this->accountFor($line->membershipId, $itemsGroup), 'per' => 1, 'money' => false];
+            }
+
+            // A free item takes no money, exactly as when it was reserved.
+            if ($moneyGroup !== null && $line->unitCents > 0) {
+                $legs[] = ['account' => $this->accountFor($line->membershipId, $moneyGroup), 'per' => $line->unitCents, 'money' => true];
+            }
+
+            if ($legs === []) {
+                throw new AllowanceRefused('This item doesn’t count against an allowance.');
+            }
+
+            $locked = $this->lockCurrent(array_map(fn (array $leg): int => $leg['account']->getKey(), $legs));
+            // Units are counted on the first account (the items group, or the money limit for a money-only product).
+            $covered = AllowanceEntry::query()->where('order_line_id', $line->id)->where('allowance_account_id', $legs[0]['account']->getKey())->where('type', AllowanceEntry::COVER)->count();
             $coverable = $line->quantity - $line->returned - $covered;
 
             if ($coverable <= 0) {
@@ -457,24 +517,37 @@ final class Allowances
                 throw new AllowanceRefused("Choose between 1 and {$coverable} units to cover.");
             }
 
-            $available = $this->available($locked->getKey());
+            foreach ($legs as $leg) {
+                $available = $this->available($leg['account']->getKey());
+                $needed = $units * $leg['per'];
 
-            if ($available < $units) {
-                throw new AllowanceRefused("They have {$available} available now, so {$units} can’t be covered. Allowance for a future period can’t be used yet.");
+                if ($available < $needed) {
+                    throw new AllowanceRefused($leg['money']
+                        ? "Not enough of their spending limit left: \${$this->dollars($available)} available now, \${$this->dollars($needed)} needed to cover {$units} unit(s). Nothing was changed."
+                        : "They have {$available} available now, so {$units} can’t be covered. Allowance for a future period can’t be used yet.");
+                }
             }
 
             $posted = new Collection;
+            $coverIds = [];
 
             for ($unit = 1; $unit <= $units; $unit++) {
-                $posted->push($this->post($locked, AllowanceEntry::COVER, -1, [
-                    'order_line_id' => $line->id,
-                    'unit_no' => $covered + $unit,
-                    'reason' => $request === null ? $approval : "Approved request #{$request->getKey()}",
-                    'adjustment_request_id' => $request?->getKey(),
-                ], $actor));
+                foreach ($legs as $index => $leg) {
+                    $entry = $this->post($locked[$leg['account']->getKey()], AllowanceEntry::COVER, -$leg['per'], [
+                        'order_line_id' => $line->id,
+                        'unit_no' => $covered + $unit,
+                        'reason' => $request === null ? $approval : "Approved request #{$request->getKey()}",
+                        'adjustment_request_id' => $request?->getKey(),
+                    ], $actor);
+                    $posted->push($entry);
+
+                    if ($index === 0) {
+                        $coverIds[] = $entry->getKey();
+                    }
+                }
             }
 
-            $this->lines->coverUnits($line, $posted->modelKeys());
+            $this->lines->coverUnits($line, $coverIds);
 
             return $posted;
         });
@@ -578,6 +651,8 @@ final class Allowances
      */
     public function runResets(int $limit = 500): bool
     {
+        $this->alignPeriodsToTerms();
+
         $groups = AllowanceGroup::query()->count();
         $toStart = Membership::query()->whereNull('deactivated_at')->whereHas('user', fn ($user) => $user->whereNotNull('activated_at'))
             ->has('allowanceAccounts', '<', $groups)->orderBy('id')->limit($limit)->get();
@@ -702,6 +777,11 @@ final class Allowances
         $detail = OrderDetail::query()->where('order_id', $orderId)->first();
 
         return $detail !== null ? $detail->version : app(ContractVersions::class)->live();
+    }
+
+    private function dollars(int $cents): string
+    {
+        return number_format($cents / 100, 2);
     }
 
     /** The cover window in days, from that version (the default when there is none). */

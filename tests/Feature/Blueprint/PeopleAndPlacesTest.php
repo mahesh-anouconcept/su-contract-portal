@@ -326,7 +326,7 @@ describe('only managers sign in', function () {
             ['type' => 'branches', 'data' => ['label' => 'Branch']],
             ['type' => 'structure_limits', 'data' => [...ComponentCatalogue::find('account_structure')['defaults'], 'who_orders' => 'others']],
         ];
-        $version = publishContractVersion([...orderRuleParts(whoOrders: 'both'), 'people_accounts' => $people]);
+        $version = publishContractVersion([...orderRuleParts(whoOrders: 'both'), 'people_accounts' => $people], legacy: true);
         grantClientPermissions($w['branchAdminRole'], [P::ORDER_FOR_OTHERS]);
 
         $sam = asStaff($this->admin, fn () => app(Recipients::class)->addByStaff($w['contract'], 'Sam Floor', $w['east']->id, $w['userRole']->id, $this->admin));
@@ -346,7 +346,7 @@ describe('only managers sign in', function () {
     });
 
     it('keeps everyone contracts as they were: a recipient only under a sub-agent account', function () {
-        $w = orderWorld();
+        $w = orderWorld(legacy: true);
         grantClientPermissions($w['branchAdminRole'], [P::ORDER_FOR_OTHERS]);
         actAs($w['eastAdmin']);
 
@@ -367,7 +367,7 @@ describe('only managers sign in', function () {
             'people_accounts' => [...builderBlocks()['people_accounts'], ['type' => 'structure_limits', 'data' => $limits]],
             'ordering' => [['type' => 'who_can_order', 'data' => ['who_orders' => 'people', 'order_edit_hours' => 24]], ['type' => 'approval', 'data' => ['mode' => 'su', 'expiry_days' => 14]]],
         ]);
-        $version = inContract($this->a, fn () => publishContractVersion($parts(limitsBlock(['who_orders' => 'others'])), by: $by));
+        $version = inContract($this->a, fn () => publishContractVersion($parts(limitsBlock(['who_orders' => 'others'])), by: $by, legacy: true));
 
         expect(OrderRules::whoOrders($version))->toBe(WhoOrders::Others)
             ->and(ContractSnapshot::ceiling($version->snapshot))->toContain(P::ORDER_FOR_OTHERS)
@@ -376,7 +376,7 @@ describe('only managers sign in', function () {
         expect(fn () => inContract($this->b, function () use ($parts, $by) {
             completeContract($by);
 
-            return publishContractVersion($parts(array_diff_key(limitsBlock(), ['who_orders' => true])), by: $by);
+            return publishContractVersion($parts(array_diff_key(limitsBlock(), ['who_orders' => true])), by: $by, legacy: true);
         }))->toThrow(ContractRulesRefused::class);
     });
 });
@@ -396,7 +396,7 @@ describe('who orders for whom is asked once', function () {
 
     it('sets ordering for others in the published version from the who orders answer, whatever was ticked', function (string $who, array $ticked, bool $allowed) {
         $w = clientWorld();
-        $version = publishContractVersion([...contractParts(), 'client_access' => [['type' => 'access_ceiling', 'data' => ['permissions' => $ticked]]], 'ordering' => orderRuleParts(whoOrders: $who)['ordering']]);
+        $version = publishContractVersion([...contractParts(), 'client_access' => [['type' => 'access_ceiling', 'data' => ['permissions' => $ticked]]], 'ordering' => orderRuleParts(whoOrders: $who)['ordering']], legacy: true);
 
         expect(in_array(P::ORDER_FOR_OTHERS, ContractSnapshot::ceiling($version->snapshot), true))->toBe($allowed)
             ->and(in_array(P::ORDER_OWN, ContractSnapshot::ceiling($version->snapshot), true))->toBeTrue();
@@ -410,7 +410,7 @@ describe('who orders for whom is asked once', function () {
     ]);
 
     it('changes nothing for clients until the next publish', function () {
-        $w = orderWorld(whoOrders: 'both');
+        $w = orderWorld(whoOrders: 'both', legacy: true);
         $by = builderStaff();
         saveBuilderPart('ordering', orderRuleParts(whoOrders: 'people')['ordering'], $by);
         app(ClientAccess::class)->forgetCeilings();

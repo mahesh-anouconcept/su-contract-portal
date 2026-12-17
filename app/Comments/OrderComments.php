@@ -125,7 +125,7 @@ final class OrderComments
 
         $buyer = $order->buyer_membership_id === null ? null : Membership::query()->find($order->buyer_membership_id);
 
-        return $buyer !== null && $this->approvals->mayApprove($me, $buyer, $order->wearer_membership_id);
+        return $buyer !== null && $this->approvals->holdsApprovalOver($me, $buyer, $order->wearer_membership_id);
     }
 
     /** Posts a comment as staff. Staff may pick any audience they hold the permission for. */

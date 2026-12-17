@@ -318,6 +318,21 @@ describe('database guards', function () {
             ->and($row(['type' => 'grant', 'quantity' => 2, 'source' => 'start', 'period_start' => $this->entry->period_start->toDateString()]))->toContain('allowance_entries_one_per_period');
     });
 
+    it('keeps one unit to one entry: an items account takes exactly 1, a money account exactly the line’s unit price', function () {
+        $insert = fn (int $account, int $line, int $quantity) => ledgerRefusal(fn () => DB::table('allowance_entries')->insert([
+            'contract_id' => $this->w['contract']->id, 'allowance_account_id' => $account, 'type' => 'reserve', 'quantity' => $quantity,
+            'order_line_id' => $line, 'period_start' => '2026-01-01', 'effective_on' => '2026-01-01', 'created_at' => now(),
+        ]));
+        $money = moneyLimit(5000);
+        app(Allowances::class)->start($this->person);
+        $moneyAccount = allowanceAccount($this->person, $money)->id;
+        $priced = StubOrderLines::line($this->w['contract']->id, $this->person->id, $this->product, 2, ['unit_cents' => 1100]);
+
+        expect($insert($this->entry->allowance_account_id, $this->reserved, -5))->toContain('an items allowance entry is exactly one unit')
+            ->and($insert($moneyAccount, $priced, -5))->toContain('exactly the line')
+            ->and($insert($moneyAccount, $priced, -1100))->toBeNull();
+    });
+
     it('lets a release reverse only an unreleased reserve of the same account and line', function () {
         $grant = AllowanceEntry::query()->where('type', 'grant')->sole();
         $release = fn (int $reverses, int $line) => ledgerRefusal(fn () => DB::table('allowance_entries')->insert([

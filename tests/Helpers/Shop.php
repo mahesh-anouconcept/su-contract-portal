@@ -39,7 +39,7 @@ use Lunar\Models\TaxZone;
  * @param  string  $whoOrders  the who_can_order block: people, others or both
  * @return array<string, mixed>
  */
-function shopWorld(array $whoPays = ['payer_model' => 'allowance', 'card_extras_allowed' => true], array $approvals = ['mode' => 'none'], int $allowance = 2, array $destinations = ['branch'], array $fields = [], bool $publish = true, string $whoOrders = 'both'): array
+function shopWorld(array $whoPays = ['payer_model' => 'allowance', 'card_extras_allowed' => true], array $approvals = ['mode' => 'none'], int $allowance = 2, array $destinations = ['branch'], array $fields = [], bool $publish = true, string $whoOrders = 'both', bool $legacy = false): array
 {
     if (! Language::query()->where('default', true)->exists()) {
         Language::factory()->create(['code' => 'en', 'default' => true]);
@@ -65,7 +65,7 @@ function shopWorld(array $whoPays = ['payer_model' => 'allowance', 'card_extras_
         $parts['ordering'][] = ['type' => 'custom_fields', 'data' => ['fields' => $fields]];
     }
 
-    $w['version'] = $publish ? publishContractVersion($parts) : null;
+    $w['version'] = $publish ? publishContractVersion($parts, legacy: $legacy) : null;
     $w['contract']->refresh(); // publishing saved the contract again
     $group = CustomerGroup::query()->sole();
     $product = function (string $name, array $skus) use ($taxClass, $group, $aud): array {

@@ -166,7 +166,7 @@ describe('end contract', function () {
     });
 
     it('cancels the orders waiting for approval when it ends the contract, and keeps the approved ones', function () {
-        $w = orderWorld(approvals: ['mode' => 'su']);
+        $w = orderWorld(approvals: ['mode' => 'su'], legacy: true);
         $waiting = submitOrder($w['eastUser'], $w['eastUser'], [plannedLine($w['product'], 1, group: $w['tops']->id)]);
         $approved = submitOrder($w['eastUser'], $w['eastUser'], [plannedLine($w['product'], 1, group: $w['tops']->id)]);
         forceState($approved, 'approved');

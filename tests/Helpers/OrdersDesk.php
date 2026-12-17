@@ -39,14 +39,14 @@ function limitedStaff(array $permissions, array $contracts = [], array $attribut
  */
 function deskWorlds(): array
 {
-    $b = orderWorld(approvals: ['mode' => 'su']);
+    $b = orderWorld(approvals: ['mode' => 'su'], legacy: true);
     $orderB = submitOrder($b['eastUser'], $b['eastUser'], [
         plannedLine($b['product'], 2, group: $b['tops']->id),
         plannedLine($b['product'], 1, Payer::Employee),
     ]);
     app(OrderPayments::class)->received($orderB);
 
-    $a = orderWorld(approvals: ['mode' => 'su']);
+    $a = orderWorld(approvals: ['mode' => 'su'], legacy: true);
     $orderA = submitOrder($a['eastUser'], $a['eastUser'], [
         plannedLine($a['product'], 2, group: $a['tops']->id),
         plannedLine($a['product'], 1, Payer::Employee),
@@ -62,7 +62,7 @@ function deskWorlds(): array
  * block at all, as in a version published before the cycle existed), then places and submits an
  * order under it for the east user. The order pins that version. Returns the order id.
  *
- * @param  array<string, mixed>  $world  an orderWorld(), in the current contract
+ * @param  array<string, mixed>  $world  an orderWorld(legacy: true), in the current contract
  */
 function orderUnderCycle(array $world, ?int $cycle, bool $paidByCard = true): int
 {
@@ -73,7 +73,7 @@ function orderUnderCycle(array $world, ?int $cycle, bool $paidByCard = true): in
         publishSnapshotDirect($parts);
     } else {
         $parts['invoices'] = [['type' => 'invoice_schedule', 'data' => ['billing_cycle_days' => $cycle, 'recipient_name' => 'Accounts', 'recipient_email' => 'ap@example.com', 'payment_terms_days' => 14]]];
-        publishContractVersion($parts);
+        publishContractVersion($parts, legacy: true); // an older stored version: the company pays up to a limit, and every order needs approval
     }
 
     $plan = [plannedLine($world['product'], 1, group: $world['tops']->id)];

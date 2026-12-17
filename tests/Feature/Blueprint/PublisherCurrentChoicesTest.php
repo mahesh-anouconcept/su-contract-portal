@@ -72,7 +72,7 @@ it('publishes a current combination, and a version frozen before the refusal can
     expect(ContractPublisherVersionCount())->toBe(1);
 
     // A version an earlier build froze with the old combination (the helper freezes only combinations the publisher now refuses).
-    $old = publishContractVersion(orderRuleParts(['payer_model' => 'allowance', 'card_extras_allowed' => true], ['mode' => 'su']), by: $this->by);
+    $old = publishContractVersion(orderRuleParts(['payer_model' => 'allowance', 'card_extras_allowed' => true], ['mode' => 'su']), by: $this->by, legacy: true);
     publishContractVersion(orderRuleParts(['payer_model' => 'employer', 'card_extras_allowed' => false], ['mode' => 'su']), by: $this->by);
 
     $back = asStaff($this->by, fn () => app(ContractPublisher::class)->rollBack($old, now('Australia/Sydney')->toDateString(), $this->by));

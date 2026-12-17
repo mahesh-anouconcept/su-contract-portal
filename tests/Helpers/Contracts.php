@@ -79,10 +79,14 @@ function orderField(string $key, string $type = 'text', bool $required = false, 
  * default_destination gets its first destination. $windows set the time-window fields of the blocks
  * that hold them (`order_edit_hours`, `return_days`, `approval_expiry_days`, `cover_days`).
  *
+ * $legacy is for a test that deliberately checks an older stored version, one the publisher now refuses (for example, the company pays up to a
+ * limit and every order needs approval). Such a version is frozen below the publisher. Without it, a refused combination throws, and with it a
+ * current combination throws too, so every test that can use the real publisher does.
+ *
  * @param  array<string, mixed>|null  $parts
  * @param  array<string, int>  $windows
  */
-function publishContractVersion(?array $parts = null, array $windows = [], ?string $on = null, AllowanceMode $mode = AllowanceMode::NextReset, ?Staff $by = null, bool $withDefaults = false): ContractVersion
+function publishContractVersion(?array $parts = null, array $windows = [], ?string $on = null, AllowanceMode $mode = AllowanceMode::NextReset, ?Staff $by = null, bool $withDefaults = false, bool $legacy = false): ContractVersion
 {
     $by ??= builderStaff();
     ensurePublishable();
@@ -164,6 +168,7 @@ function publishContractVersion(?array $parts = null, array $windows = [], ?stri
     // A combination the publisher now refuses (SetupChoices::problems, the same list it uses) can still be a frozen version: contracts published
     // before the refusal exist, and the engine must run them. Those, and only those, are frozen below the publisher, like setCeiling() does for a
     // ceiling the builder refuses. Every current combination goes through the real publisher.
+    $argLegacy = $legacy;
     $legacy = [];
 
     foreach ($blocksByPart as $blocks) {
@@ -172,7 +177,17 @@ function publishContractVersion(?array $parts = null, array $windows = [], ?stri
         }
     }
 
-    if (SetupChoices::problems($legacy, true) !== []) {
+    $isLegacy = SetupChoices::problems($legacy, true) !== [];
+
+    if ($isLegacy && ! $argLegacy) {
+        throw new InvalidArgumentException('publishContractVersion(): this combination of who pays and approval is one the publisher refuses ('.json_encode(SetupChoices::problems($legacy, true)).'). Use a current combination, or pass legacy: true in a test that deliberately checks an older stored version.');
+    }
+
+    if ($argLegacy && ! $isLegacy) {
+        throw new InvalidArgumentException('publishContractVersion(): legacy: true was passed, but this is a current combination. Drop legacy: true so it goes through the real publisher.');
+    }
+
+    if ($isLegacy) {
         // The publisher's own readiness checks run first, as in a real publish.
         $publisher = app(ContractPublisher::class);
 
@@ -383,7 +398,7 @@ function completeContract(Staff $by, array $overrides = [], bool $withLimit = tr
 function contractWithVersion(): Contract
 {
     $world = clientWorld();
-    publishContractVersion(orderRuleParts());
+    publishContractVersion(orderRuleParts(['payer_model' => 'employer', 'card_extras_allowed' => false])); // the company pays everything, Southern Uniforms approves every order
 
     return $world['contract'];
 }

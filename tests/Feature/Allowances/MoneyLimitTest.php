@@ -1,6 +1,7 @@
 <?php
 
 use App\Allowances\AllowanceRefused;
+use App\Allowances\AllowanceRequests;
 use App\Allowances\AllowanceRules;
 use App\Allowances\Allowances;
 use App\Models\AllowanceAccount;
@@ -88,6 +89,16 @@ describe('set-up', function () {
             ->and(allowanceData())->toBe($before);
     });
 
+    it('refuses a client request for a money limit, which could never be applied', function () {
+        $w = moneyWorld(5000);
+        $admin = allowanceAdmin($w);
+        actAs($admin);
+        $before = allowanceData();
+
+        expect(fn () => app(AllowanceRequests::class)->request($w['eastUser'], $w['money']->id, 5, 'Needs more', null, $admin))->toThrow(AllowanceRefused::class, 'spending limit')
+            ->and(allowanceData())->toBe($before);
+    });
+
     it('refuses to adjust a money limit by hand', function () {
         $w = moneyWorld(5000);
         $staff = signedIn(staffWith(['Adjust:Allowance']));
@@ -155,6 +166,22 @@ describe('an order against a money limit', function () {
         expect(fn () => moneyOrder($w, [[$w['cap'], 2]]))->toThrow(OrderRefused::class, 'over your spending limit')
             ->and(DB::table('lunar_orders')->count())->toBe(0)
             ->and(figures($w['eastUser'], $w['money']))->toBe([600, 0, 0]);
+    });
+
+    it('lets only one of two orders spend the last of the money: the second is refused and nothing is double-spent', function () {
+        $w = moneyWorld(1100, ['payer_model' => 'allowance', 'card_extras_allowed' => false]); // exactly one Polo
+        $first = moneyOrder($w, [[$w['tops'], 1]]);
+
+        // The second order is placed after the first reserved the last $11.00, under the same account lock: it is refused whole.
+        expect($first->employer_total_cents)->toBe(1100)
+            ->and(fn () => moneyOrder($w, [[$w['tops'], 1]]))->toThrow(OrderRefused::class, 'over your spending limit')
+            ->and(figures($w['eastUser'], $w['money']))->toBe([0, 1100, 0])
+            ->and(AllowanceEntry::query()->where('type', AllowanceEntry::RESERVE)->whereHas('account', fn ($account) => $account->where('allowance_group_id', $w['money']->id))->count())->toBe(1)
+            ->and(DB::table('lunar_orders')->count())->toBe(1);
+
+        // And straight at the ledger: a second reservation of the same money for another line is refused by the availability check.
+        $line = DB::table('lunar_order_lines')->orderBy('id')->first();
+        expect(fn () => app(Allowances::class)->reserveLines([['line' => $line->id, 'group' => $w['money']->id, 'quantity' => (int) $line->quantity, 'membership' => $w['eastUser']->id]]))->toThrow(AllowanceRefused::class);
     });
 
     it('gives each person the amount their rule says, the most specific rule first', function () {

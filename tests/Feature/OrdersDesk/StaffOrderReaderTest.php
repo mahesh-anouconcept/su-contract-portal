@@ -79,7 +79,7 @@ describe('which orders the reader returns', function () {
 });
 
 describe('billable from', function () {
-    beforeEach(fn () => $this->c = orderWorld(allowance: 10));
+    beforeEach(fn () => $this->c = orderWorld(allowance: 10, legacy: true));
 
     it('is the delivery date plus 14 days when the order’s version says 14', function () {
         $order = inContract($this->c['contract'], fn () => orderUnderCycle($this->c, 14));

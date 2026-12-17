@@ -23,7 +23,7 @@ use Illuminate\Support\Str;
 use Livewire\Livewire;
 
 beforeEach(function () {
-    $this->w = shopWorld(approvals: ['mode' => 'client_admin']);
+    $this->w = shopWorld(approvals: ['mode' => 'client_admin'], legacy: true);
     giveAddress($this->w['west'], subAgent: true);
     giveAddress($this->w['east'], subAgent: true);
     grantClientPermissions($this->w['branchAdminRole'], [P::ORDER_FOR_OTHERS, P::VIEW_ORDERS]);

@@ -12,7 +12,7 @@ use Tests\Support\StubOrderLines;
  */
 
 beforeEach(function () {
-    $this->w = orderWorld(approvals: ['mode' => 'over_allocation_only'], allowance: 5);
+    $this->w = orderWorld(approvals: ['mode' => 'over_allocation_only'], allowance: 5, legacy: true);
     $this->id = submitOrder($this->w['eastUser'], $this->w['eastUser'], [plannedLine($this->w['product'], 1, Payer::Employer, $this->w['tops']->id)]);
     $this->addCardLine = fn (int $cancelled) => tap(StubOrderLines::line($this->w['contract']->id, $this->w['eastUser']->id, $this->w['product'], 2, ['paid_by_card' => true, 'employer_funded' => false], $this->id),
         fn (int $line) => DB::table('lunar_order_lines')->where('id', $line)->update(['cancelled' => $cancelled]));

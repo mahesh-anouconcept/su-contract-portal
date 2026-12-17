@@ -154,7 +154,7 @@ describe('notifications', function () {
 
 describe('bulk orders', function () {
     it('shows the batch thread on every order of the batch, only to the placer and their admins, and nowhere else', function () {
-        $w = shopWorld(approvals: ['mode' => 'client_admin']);
+        $w = shopWorld(approvals: ['mode' => 'client_admin'], legacy: true);
         giveAddress($w['east'], subAgent: true);
         giveAddress($w['west'], subAgent: true);
         grantClientPermissions($w['branchAdminRole'], [P::ORDER_FOR_OTHERS, P::VIEW_ORDERS]);

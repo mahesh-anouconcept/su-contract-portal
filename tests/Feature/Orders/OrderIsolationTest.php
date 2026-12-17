@@ -29,7 +29,7 @@ use Tests\Support\FakeSessions;
 beforeEach(function () {
     FakeSessions::use();
     // Contract B: a paid order waiting for approval, with a refund and a decision on record.
-    $this->b = orderWorld(approvals: ['mode' => 'su']);
+    $this->b = orderWorld(approvals: ['mode' => 'su'], legacy: true);
     $this->orderB = submitOrder($this->b['eastUser'], $this->b['eastUser'], [
         plannedLine($this->b['product'], 2, group: $this->b['tops']->id),
         plannedLine($this->b['product'], 1, Payer::Employee),
@@ -37,7 +37,7 @@ beforeEach(function () {
     app(OrderPayments::class)->received($this->orderB);
     $this->draftB = placeOrder($this->b['eastUser'], $this->b['eastUser'], [plannedLine($this->b['product'], 1, group: $this->b['tops']->id)]);
     // Contract A.
-    $this->a = orderWorld(approvals: ['mode' => 'client_admin']);
+    $this->a = orderWorld(approvals: ['mode' => 'client_admin'], legacy: true);
     $this->orderA = submitOrder($this->a['eastUser'], $this->a['eastUser'], [plannedLine($this->a['product'], 1, group: $this->a['tops']->id)]);
     $this->lineB = DB::table('lunar_order_lines')->where('order_id', $this->orderB)->where('payer', 'employee')->value('id');
 });

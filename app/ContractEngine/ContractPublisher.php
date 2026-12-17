@@ -3,6 +3,7 @@
 namespace App\ContractEngine;
 
 use App\Allowances\AllowanceLimits;
+use App\Allowances\Allowances;
 use App\Auth\ClientInvitations;
 use App\ContractEngine\Blocks\AccessCeilingBlock;
 use App\ContractEngine\Blocks\ApprovalBlock;
@@ -137,6 +138,8 @@ final class ContractPublisher
             $parts = ContractPart::query()->get()->mapWithKeys(fn (ContractPart $part): array => [$part->part->value => $part->blocks])->all();
             $parts = $this->recheck($parts);
             $version = $this->versions->publish($parts, $this->windows($parts), $effectiveOn, $allowanceMode, $by);
+            // Moving between "never resets" and a periodic allowance re-windows the open accounts (a later-dated version does it the day it starts).
+            app(Allowances::class)->alignPeriodsToTerms();
 
             if ($contract->status === ContractStatus::Draft) {
                 $contract->forceFill(['status' => ContractStatus::Live]);
@@ -183,6 +186,7 @@ final class ContractPublisher
 
             $this->recheckFrozen($source->snapshot['parts'] ?? []);
             $version = $this->versions->rollBackTo($source, $effectiveOn, $by, $reason);
+            app(Allowances::class)->alignPeriodsToTerms();
             $endedNow = $this->settle($contract);
             $contract->save();
             app(ClientInvitations::class)->releaseHeld();

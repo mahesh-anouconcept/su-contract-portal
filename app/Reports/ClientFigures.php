@@ -44,7 +44,8 @@ final class ClientFigures
         $tiles = [];
         $sections = [];
 
-        if ($this->access->can($me, ClientPermissions::APPROVE_ORDERS)) {
+        // Only the main admin decides the client step, so only the main admin has orders waiting for them.
+        if ($me->is_main_admin && $this->access->can($me, ClientPermissions::APPROVE_ORDERS)) {
             $tiles[] = ['Orders waiting for your approval', (string) (int) OrderApprovalsInbox::getNavigationBadge()];
         }
 

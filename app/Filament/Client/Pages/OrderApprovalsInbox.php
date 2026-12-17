@@ -41,7 +41,8 @@ class OrderApprovalsInbox extends Page implements HasTable
     {
         $actor = app(ClientAccess::class)->current();
 
-        return $actor !== null && app(ClientAccess::class)->can($actor, ClientPermissions::APPROVE_ORDERS);
+        // The client step is "the main admin approves": a manager with the permission who is not the main admin has no inbox.
+        return $actor !== null && $actor->is_main_admin && app(ClientAccess::class)->can($actor, ClientPermissions::APPROVE_ORDERS);
     }
 
     #[Override]

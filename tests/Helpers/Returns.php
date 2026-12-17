@@ -22,7 +22,7 @@ use Lunar\Admin\Models\Staff;
  * units (the employer pays, from the allowance) and 3 units the person paid for by card, $11.00 each.
  * The east user is the buyer. Returns the world plus: orderId, funded, card (line ids).
  *
- * @param  array<string, mixed>|null  $world  an orderWorld(), when the test needs its own allowance
+ * @param  array<string, mixed>|null  $world  an orderWorld(legacy: true), when the test needs its own allowance
  * @param  array<string, int>  $windows  contract windows, for example ['return_days' => 3]
  * @param  array<string, mixed>  $extraParts  contract parts added to the version the order is placed under
  * @return array<string, mixed>

@@ -120,6 +120,7 @@ return new class extends Migration
 
     public function down(): void
     {
+        // Rollback is not supported once money rows exist.
         DB::unprepared(<<<'SQL'
             alter table allowance_entries drop constraint allowance_entries_type_sign_check;
             alter table allowance_entries add constraint allowance_entries_type_sign_check check (

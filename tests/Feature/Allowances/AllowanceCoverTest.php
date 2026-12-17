@@ -199,3 +199,24 @@ it('cannot cover another contract’s line', function () {
     inContract($this->w['contract'], fn () => expect(fn () => $this->allowances->cover($theirLine, 1, 'Approved by Jo Bloggs', $this->staff))
         ->toThrow(ModelNotFoundException::class));
 });
+
+it('covers against the money limit too, one entry per unit at the unit price, and refuses when the money is short', function () {
+    $money = moneyLimit(1500);
+    $this->allowances->start($this->person); // opens the money account, which the first start came before
+    ($this->give)(2);
+    $line = ($this->paid)(['unit_cents' => 1100, 'gst_cents' => 100]);
+
+    // $15.00 does not cover two units at $11.00: refused, and nothing changes (the items allowance is not spent either).
+    $before = allowanceData();
+    expect(fn () => $this->allowances->cover($line, 2, 'Approved by Jo Bloggs', $this->staff))->toThrow(AllowanceRefused::class, 'spending limit')
+        ->and(allowanceData())->toBe($before)
+        ->and(StubOrderLines::$covered)->toBe([]);
+
+    $covered = $this->allowances->cover($line, 1, 'Approved by Jo Bloggs', $this->staff);
+
+    expect($covered)->toHaveCount(2)
+        ->and($covered->pluck('quantity')->sort()->values()->all())->toBe([-1100, -1])
+        ->and(figures($this->person, $money)[0])->toBe(400)
+        ->and(StubOrderLines::$covered)->toHaveCount(1)
+        ->and(StubOrderLines::$covered[0]['entries'])->toHaveCount(1);
+});

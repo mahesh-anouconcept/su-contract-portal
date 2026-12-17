@@ -14,7 +14,6 @@ use App\Enums\ApprovalMode;
 use App\Enums\ContractStatus;
 use App\Enums\OrderState;
 use App\Lunar\Models\OrderLine;
-use App\Models\Account;
 use App\Models\Contract;
 use App\Models\Membership;
 use App\Models\OrderApproval;
@@ -33,8 +32,8 @@ use Lunar\Admin\Models\Staff;
  * - The mode comes from the order's own pinned contract version (OrderRules). `both` is two steps
  *   in sequence, client admin first, then Southern Uniforms. Step 2 starts only when step 1 is
  *   approved, so each step's window counts from its own start.
- * - The client step is for a client admin holding `orders.approve` whose account subtree holds the
- *   buyer and whose level is above the buyer's (see down, never sideways: ClientAccess::canSee).
+ * - The client step is for the contract's main admin, holding `orders.approve`, who can see the buyer (down, never
+ *   sideways: ClientAccess::canSee), as the setting's label says ("the main admin approves").
  *   Nobody approves their own order, as buyer or wearer. If no such person exists (the main
  *   admin's own order, or nobody above the buyer) the client step goes to Southern Uniforms.
  * - The Southern Uniforms step needs the staff permission `Approve:Order`, re-read for the person
@@ -125,8 +124,17 @@ final class OrderApprovals
         $this->decide($orderId, $by, false, $reason);
     }
 
-    /** May this client person approve this buyer's order? (No locks: for screens and routing.) */
+    /** May this client person decide this buyer's client approval step? Only the main admin (the step is "the main admin approves"). No locks: for screens and routing. */
     public function mayApprove(Membership $approver, Membership $buyer, ?int $wearerId = null): bool
+    {
+        return $approver->is_main_admin && $this->holdsApprovalOver($approver, $buyer, $wearerId);
+    }
+
+    /**
+     * Does this person hold "approve their team's orders" over this buyer (above the buyer, and not the buyer or wearer)? A manager who does may
+     * read the order and its comments, but only the main admin decides the step (mayApprove).
+     */
+    public function holdsApprovalOver(Membership $approver, Membership $buyer, ?int $wearerId = null): bool
     {
         return $approver->isActive()
             && ! $approver->is($buyer)
@@ -332,6 +340,11 @@ final class OrderApprovals
 
         [$approver] = $this->access->lockActorAndTarget($by, $buyer, ClientPermissions::APPROVE_ORDERS);
 
+        // "The main admin approves": a manager with the permission who is not the main admin can't decide the client step.
+        if (! $approver->is_main_admin) {
+            throw new AuthorizationException('You don’t have permission to do that.');
+        }
+
         return $approver;
     }
 
@@ -378,22 +391,15 @@ final class OrderApprovals
     }
 
     /**
-     * The active people who may decide the client step: above the buyer, activated, with sign-in
+     * The active people who may decide the client step: the contract's main admin (not the buyer or wearer), activated, with sign-in
      * set up. An invited person who has not activated yet is not one of them, so gets no email.
      *
      * @return Collection<int, Membership>
      */
     private function clientApprovers(Membership $buyer, ?int $wearerId): Collection
     {
-        $ancestors = [];
-        $parents = Account::query()->pluck('parent_id', 'id');
-
-        for ($id = $buyer->account_id; $id !== null && ! in_array($id, $ancestors, true); $id = $parents[$id] ?? null) {
-            $ancestors[] = (int) $id;
-        }
-
         return Membership::query()->with(['role', 'user'])->whereNull('deactivated_at')->where('is_recipient', false)
-            ->where(fn ($query) => $query->whereIn('account_id', $ancestors)->orWhere('is_main_admin', true))
+            ->where('is_main_admin', true)
             ->orderBy('id')->get()
             ->filter(fn (Membership $candidate): bool => $candidate->user?->getAttribute('activated_at') !== null
                 && filled($candidate->user->getAppAuthenticationSecret())

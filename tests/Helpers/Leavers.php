@@ -22,7 +22,7 @@ use PHPUnit\Framework\ExpectationFailedException;
 /** An order world where a client admin approves orders (the east admin and the main admin may). */
 function leaverWorld(int $allowance = 6): array
 {
-    return orderWorld(approvals: ['mode' => 'client_admin'], allowance: $allowance);
+    return orderWorld(approvals: ['mode' => 'client_admin'], allowance: $allowance, legacy: true);
 }
 
 /** Two funded tops and one $11.00 top paid by card, bought and worn by $person; paid when $paid (then it waits for approval). */

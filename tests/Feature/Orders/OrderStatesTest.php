@@ -24,7 +24,7 @@ const ALLOWED = [
 ];
 
 beforeEach(function () {
-    $this->w = orderWorld();
+    $this->w = orderWorld(legacy: true);
     $this->person = $this->w['eastUser'];
     $this->order = fn (): int => placeOrder($this->person, $this->person, [plannedLine($this->w['product'])]);
     $this->force = fn (int $id, OrderState $state) => forceState($id, $state->value);
