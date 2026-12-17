@@ -657,6 +657,28 @@ Slide-in notifications are rule UI-21.
 | N-09 | The demo counted allowances in items only. Owner 16/12: items and money. | 16/12 wins (ALW-01). |
 | N-07 | Impersonation cut on 10/12, replaced by Preview. Owner 12/12 and 16/12: staff act on behalf, but not for payments. | Both exist: Preview (PRV-01) and act on behalf (BO-07). |
 
+### 5.1a Owner answers, 18/12/2026 (these override the requirements they touch)
+
+| Q | Owner decision |
+| --- | --- |
+| Q-01 | **Two levels of questions.** The New contract questions are a quick builder. The Details questions are more detailed. The quick questions come from the detailed questions, or are derived from them: the detailed set is the master. |
+| Q-02 | **"+ Add a field" stays in Details.** The problem is the options it offers: they are too restrictive. Offer every option (any field group including Staff details, every list, every provider including the person ordering, free choice of where it is used). |
+| Q-03 | **One-time code per structural action.** A code is asked for each structural change (add, rename or delete a field or group, disable, required on or off), for that action only. It is not a session unlock and not a whole-group unlock. Everything else stays protected. |
+| Q-04 | **Starter templates:** Employer pays; Employee pays by card; Allowance in items; Allowance in money; **Allowance, then the employee pays by card after the limit.** |
+| Q-05 | **"Pick from a list" offers every list.** |
+| Q-06 | **No redundancy:** remove the "Contract settings" hub. Each page lives in one place only. |
+| Q-07 | **Relationships diagram now**, not phase 2. |
+| Q-08 | **Invoices can be grouped by every filter:** per contract, branch or site, cost centre, department, job title, any staff field, or per person per order. |
+| Q-09 | **GST is decided by the super admin.** What exactly they decide is still to be confirmed with the owner. |
+| Q-10 | **Head-office reporting across branches is in scope for launch.** |
+| Q-11 | **Leavers' personal data is removed when the person leaves**, by Southern Uniforms staff or the super admin. It is not a period set at the start. |
+| Q-12 | **Keep data for 7 years for now.** No change to the current behaviour yet. |
+| Q-13 | **Contract expiry alerts at 60, 30 and 7 days.** |
+| Q-14 | Asked what this means. Explained 18/12; awaiting answer. |
+| Q-15 | **Expired invitations can be resent.** Further handling is proposed below, awaiting the owner's OK. |
+| Q-16 | **"Order again" and a size-grid order form are in scope for launch.** |
+| Q-17 | Asked what this means. Explained 18/12; awaiting answer. |
+
 ### 5.2 Open questions (not decided; builders must not decide them)
 
 | ID | Question | Sources |
