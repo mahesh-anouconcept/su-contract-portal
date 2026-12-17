@@ -52,7 +52,7 @@ final class StaffDetailsBlock extends Block
         $help = ['departments' => 'For example Kitchen, Front of house.', 'job_titles' => 'For example Chef, Supervisor.', 'employment_types' => 'For example Full time, Casual.'];
 
         return array_map(
-            fn (string $list): TagsInput => TagsInput::make($list)->label(self::LISTS[$list])->helperText($help[$list].' Type one and press Enter.')->default([]),
+            fn (string $list): TagsInput => TagsInput::make($list)->label(self::LISTS[$list])->hintIcon('heroicon-o-information-circle', tooltip: $help[$list].' Type one and press Enter.')->default([]),
             array_keys(self::LISTS),
         );
     }

@@ -13,14 +13,4 @@
             </button>
         @endforeach
     </div>
-    <div class="flex flex-col gap-2">
-        <span class="text-[11px] font-semibold uppercase leading-4 tracking-[0.6px] text-[#667085]">Your fields</span>
-        @foreach ($custom as $kind)
-            <button type="button" draggable="true" x-on:dragstart="$event.dataTransfer.setData('text/plain', @js(json_encode(['type' => 'custom_fields', 'part' => null, 'fieldType' => $kind['kind']])))"
-                @if ($canEdit) wire:click="addBlock('{{ $customPart }}', 'custom_fields', '{{ $kind['kind'] }}')" @endif x-show="q === '' || @js(mb_strtolower($kind['label'].' '.$kind['description'])).includes(q.toLowerCase())" data-field-kind="{{ $kind['kind'] }}" class="{{ $card }}">
-                <span class="flex min-w-0 flex-1 flex-col gap-px"><span class="text-[13px] font-medium leading-[18px] text-[#0e1726] dark:text-white">{{ $kind['label'] }}</span><span class="text-xs font-medium leading-4 text-[#667085]">{{ $kind['description'] }}</span></span>
-                <x-filament::icon icon="heroicon-m-bars-2" class="size-3.5 shrink-0 text-[#98a2b3]" />
-            </button>
-        @endforeach
-    </div>
 </aside>

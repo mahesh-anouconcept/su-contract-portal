@@ -43,7 +43,7 @@ final class BranchesBlock extends Block
     public function fields(): array
     {
         return [
-            TextInput::make('label')->label('What do they call a branch?')->default('Branch')->required()->maxLength(30)->helperText('For example Branch, Store or Site. Shown wherever people choose where they work.'),
+            TextInput::make('label')->label('What do they call a branch?')->default('Branch')->required()->maxLength(30)->hintIcon('heroicon-o-information-circle', tooltip: 'For example Branch, Store or Site. Shown wherever people choose where they work.'),
             Text::make(fn (): string => 'Accounts in this contract: '.Account::query()->count().'. Set up their addresses on the Delivery addresses page.')->color('gray'),
         ];
     }

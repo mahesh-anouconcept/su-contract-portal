@@ -3,6 +3,7 @@
 namespace App\ContractEngine\Blocks;
 
 use App\ContractEngine\ContractRulesRefused;
+use App\ContractEngine\ContractSnapshot;
 use App\Enums\ContractPartName;
 use Illuminate\Container\Attributes\Singleton;
 use Illuminate\Support\Str;
@@ -113,9 +114,12 @@ final class BlockRegistry
 
             $data = $this->validated($definition, $block['data'] ?? [], $index);
 
+            // A field of the retired custom fields block may keep its key when it moves into a blueprint block of the same part.
+            $known = ($rowKeys[$definition->type()] ?? []) + ($definition instanceof BlueprintBlock ? $rowKeys[ContractSnapshot::CUSTOM_FIELDS_BLOCK] ?? [] : []);
+
             foreach ($definition->keyedLists() as $list) {
                 foreach ($data[$list] as $row => $item) {
-                    $data[$list][$row]['key'] = $this->claim($item['key'] ?? null, ($rowKeys[$definition->type()] ?? []) + $minted, $used);
+                    $data[$list][$row]['key'] = $this->claim($item['key'] ?? null, $known + $minted, $used);
                 }
             }
 

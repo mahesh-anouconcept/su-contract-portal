@@ -29,6 +29,19 @@ final class FreightBlock extends Block
 
     public const BASES = ['flat_per_order' => 'A flat amount per order', 'flat_per_address' => 'A flat amount per delivery address', 'weight_band' => 'By weight band'];
 
+    public const MODE_TIPS = [
+        'free' => 'No freight is added to any order.',
+        'employer' => 'Freight is added to the invoice the company pays. The person is not charged.',
+        'employee' => 'Freight is added to the order and the person pays it by card.',
+        'included' => 'Freight is already in the item prices, so nothing extra is added.',
+    ];
+
+    public const BASE_TIPS = [
+        'flat_per_order' => 'One amount is charged for each order, however much it weighs.',
+        'flat_per_address' => 'One amount is charged for each delivery address in an order.',
+        'weight_band' => 'The charge depends on the order’s weight. You set the weight bands and their prices.',
+    ];
+
     public const MAX_BANDS = 10;
 
     public const MAX_PRODUCTS = 500;
@@ -119,16 +132,16 @@ final class FreightBlock extends Block
         $charged = fn ($get): bool => in_array($get('mode'), ['employer', 'employee'], true);
 
         return [
-            Radio::make('mode')->label('Freight')->options(self::MODES)->default('free')->required()->live(),
-            Radio::make('charge_basis')->label('How is it charged?')->options(self::BASES)->visible($charged)->required($charged)->live(),
+            Radio::make('mode')->label('Freight')->options(OptionHints::options(self::MODES, self::MODE_TIPS))->default('free')->required()->live(),
+            Radio::make('charge_basis')->label('How is it charged?')->options(OptionHints::options(self::BASES, self::BASE_TIPS))->visible($charged)->required($charged)->live(),
             MoneyInput::make('flat_cents')->label('Freight amount')->visible(fn ($get): bool => $charged($get) && in_array($get('charge_basis'), ['flat_per_order', 'flat_per_address'], true))->required(fn ($get): bool => $charged($get) && in_array($get('charge_basis'), ['flat_per_order', 'flat_per_address'], true)),
             Repeater::make('weight_bands')->label('Weight bands')->schema([
                 TextInput::make('up_to_grams')->label('Up to (grams)')->integer()->minValue(1)->maxValue(1000000)->required(),
                 MoneyInput::make('price_cents')->label('Freight for this band')->required(),
-            ])->columns(2)->defaultItems(0)->maxItems(self::MAX_BANDS)->addActionLabel('Add a weight band')->visible(fn ($get): bool => $charged($get) && $get('charge_basis') === 'weight_band')->helperText('A parcel pays the first band it fits in.'),
-            MoneyInput::make('free_over_cents')->label('Free freight when an order is over (optional)')->visible($charged)->helperText('Leave empty for no free-freight threshold.'),
+            ])->columns(2)->defaultItems(0)->maxItems(self::MAX_BANDS)->addActionLabel('Add a weight band')->visible(fn ($get): bool => $charged($get) && $get('charge_basis') === 'weight_band')->hintIcon('heroicon-o-information-circle', tooltip: 'A parcel pays the first band it fits in.'),
+            MoneyInput::make('free_over_cents')->label('Free freight when an order is over (optional)')->visible($charged)->hintIcon('heroicon-o-information-circle', tooltip: 'Leave empty for no free-freight threshold.'),
             Select::make('price_includes_shipping')->label('Products whose price includes shipping')->multiple()->options(fn (): array => app(ContractProductOptions::class)->options())->searchable()->visible($charged)
-                ->helperText('These products add no freight, because their price already carries it.'),
+                ->hintIcon('heroicon-o-information-circle', tooltip: 'These products add no freight, because their price already carries it.'),
         ];
     }
 }

@@ -3,6 +3,7 @@
 namespace App\ContractEngine\Components;
 
 use App\ContractEngine\Blocks\BlockRegistry;
+use App\ContractEngine\Blocks\InvoiceScheduleBlock;
 use App\ContractEngine\ContractPublisher;
 use App\Enums\ContractPartName;
 
@@ -83,6 +84,10 @@ final class GoLiveChecklist
             if (! $handled && $blocks === []) {
                 $items[] = $this->forEmptyPart($part, $present, $cards);
             }
+        }
+
+        foreach ($this->publisher->missing()[ContractPartName::Invoices->value] ?? [] as $reason) {
+            $reason === InvoiceScheduleBlock::NO_CONTACT_EMAIL && $items[] = ['group' => $cards['invoices']['label'], 'text' => lcfirst($reason), 'where' => 'details'];
         }
 
         foreach ($this->publisher->blockers() as $reason) {

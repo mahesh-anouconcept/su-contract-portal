@@ -207,6 +207,6 @@ describe('Structure and Details stay linked', function () {
         $this->get(ContractBlueprint::urlFor($this->draft->slug).'?tab=structure')->assertOk()
             ->assertSee('Fill in')->assertSeeHtml('step=client_details');
         $this->get(ContractBlueprint::urlFor($this->draft->slug).'?tab=details&step=contract_dates')->assertOk()
-            ->assertSee('Orders open on the start date you choose when you press Go live.');
+            ->assertSee('Chosen when you press Go live');
     });
 });

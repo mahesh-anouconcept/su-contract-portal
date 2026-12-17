@@ -9,6 +9,7 @@ use App\ContractEngine\Blocks\BlockRegistry;
 use App\ContractEngine\Blocks\BlueprintBlock;
 use App\ContractEngine\Blocks\ContractDatesBlock;
 use App\ContractEngine\Blocks\CustomFieldsBlock;
+use App\ContractEngine\Blocks\InvoiceScheduleBlock;
 use App\ContractEngine\Blocks\ProductsBlock;
 use App\ContractEngine\Blocks\StructureLimitsBlock;
 use App\ContractEngine\Components\ComponentCatalogue;
@@ -31,9 +32,11 @@ use Filament\Actions\Action;
 use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Icon;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Text;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\ValidationException;
 
@@ -67,7 +70,7 @@ trait EditsContractDetails
 
             $sections[] = Section::make($entry['title'])
                 ->id('details-'.$type)
-                ->description($block->description())
+                ->afterHeader(Icon::make(Heroicon::OutlinedInformationCircle)->tooltip($block->description()))
                 ->statePath($type)
                 ->schema([
                     ...($block instanceof ContractDatesBlock ? [$this->startLine()] : []),
@@ -93,6 +96,11 @@ trait EditsContractDetails
 
         foreach ($this->detailEntries() as $entry) {
             $state[$entry['type']] = $stored[$entry['type']]['data'] ?? [];
+        }
+
+        // An invoice schedule saved before "Send invoices to" existed shows the choice its values already make.
+        if (isset($stored['invoice_schedule']) && ! isset($state['invoice_schedule']['recipient_mode']) && isset($state['invoice_schedule'])) {
+            $state['invoice_schedule']['recipient_mode'] = InvoiceScheduleBlock::modeOf($state['invoice_schedule'], (array) ($stored['client_details']['data'] ?? []));
         }
 
         foreach ($this->detailSteps() as $step) {
@@ -161,7 +169,7 @@ trait EditsContractDetails
     {
         $type = $entry['type'];
         $part = $entry['part'];
-        $values = (array) ($this->getSchema('form')?->getRawState()[$type] ?? []);
+        $values = $entry['block']->completeHidden((array) ($this->getSchema('form')?->getRawState()[$type] ?? []));
         $given = [];
         $found = false;
 
@@ -566,13 +574,13 @@ trait EditsContractDetails
             ->color('gray');
     }
 
-    /** When orders open: the first version's start on a live contract; on a draft it is chosen in the Go live dialog. */
+    /** When orders open: the first version's start; on a draft it is chosen in the Go live dialog. A status line, so it stays visible. */
     private function startLine(): Text
     {
         $first = ContractVersion::query()->where('contract_id', $this->contractId)->orderBy('effective_from')->value('effective_from');
         $text = $first === null
-            ? 'Orders open on the start date you choose when you press Go live.'
-            : 'Orders opened on '.CarbonImmutable::parse($first)->timezone('Australia/Sydney')->format('d/m/Y').', when the contract went live.';
+            ? 'Orders open: Chosen when you press Go live'
+            : 'Orders open on '.CarbonImmutable::parse($first)->timezone('Australia/Sydney')->format('d/m/Y');
 
         return Text::make($text);
     }

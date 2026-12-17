@@ -119,20 +119,20 @@ final class DecorationBlock extends Block
         return [
             Repeater::make('decorations')->label('Logos and decorations')->schema([
                 Hidden::make('key'),
-                TextInput::make('name')->label('Name')->required()->maxLength(self::MAX_TEXT)->helperText('For example “Company logo”.'),
+                TextInput::make('name')->label('Name')->required()->maxLength(self::MAX_TEXT)->hintIcon('heroicon-o-information-circle', tooltip: 'For example “Company logo”.'),
                 Select::make('position')->label('Position')->options(self::POSITIONS)->required(),
                 Select::make('method')->label('Method')->options(self::METHODS)->required(),
-                TextInput::make('artwork_ref')->label('Artwork reference')->maxLength(100)->helperText('The artwork file name or code. Uploading the file arrives with the media library.'),
+                TextInput::make('artwork_ref')->label('Artwork reference')->maxLength(100)->hintIcon('heroicon-o-information-circle', tooltip: 'The artwork file name or code. Uploading the file arrives with the media library.'),
             ])->columns(2)->defaultItems(1)->maxItems(self::MAX_DECORATIONS)->addActionLabel('Add a logo or decoration')->itemLabel(fn (array $state): ?string => $state['name'] ?? null)->collapsible(),
             Repeater::make('applies')->label('Which products carry which decoration')->schema([
                 Select::make('product_id')->label('Product')->options(fn (): array => app(ContractProductOptions::class)->options())->searchable()->required(),
-                TextInput::make('decoration')->label('Decoration name')->required()->maxLength(self::MAX_TEXT)->helperText('Type the name exactly as listed above.'),
-                Toggle::make('mandatory')->label('Always applied')->helperText('Off means the person may choose it.')->default(true),
-                MoneyInput::make('price_cents')->label('Price per item')->default(0)->required()->helperText('0.00 when it is included in the item price.'),
+                TextInput::make('decoration')->label('Decoration name')->required()->maxLength(self::MAX_TEXT)->hintIcon('heroicon-o-information-circle', tooltip: 'Type the name exactly as listed above.'),
+                Toggle::make('mandatory')->label('Always applied')->hintIcon('heroicon-o-information-circle', tooltip: 'Off means the person may choose it.')->default(true),
+                MoneyInput::make('price_cents')->label('Price per item')->default(0)->required()->hintIcon('heroicon-o-information-circle', tooltip: '0.00 when it is included in the item price.'),
             ])->columns(2)->defaultItems(0)->maxItems(self::MAX_APPLIES)->addActionLabel('Add a product')->collapsible(),
-            TextInput::make('lead_time_days')->label('Extra lead time (business days)')->integer()->minValue(0)->maxValue(self::MAX_LEAD_DAYS)->default(0)->required()->helperText('Added to the delivery time of decorated items. Counted on the Sydney calendar.'),
-            Toggle::make('no_change_of_mind_returns')->label('Decorated items can’t be returned for a change of mind')->default(true)->helperText('On by default, because decorated items can’t be resold. Faulty items can always be returned.'),
-            Toggle::make('employer_always_pays')->label('The employer always pays for decoration')->default(false)->helperText('Off means decoration follows the “Who pays” block.'),
+            TextInput::make('lead_time_days')->label('Extra lead time (business days)')->integer()->minValue(0)->maxValue(self::MAX_LEAD_DAYS)->default(0)->required()->hintIcon('heroicon-o-information-circle', tooltip: 'Added to the delivery time of decorated items. Counted on the Sydney calendar.'),
+            Toggle::make('no_change_of_mind_returns')->label('Decorated items can’t be returned for a change of mind')->default(true)->hintIcon('heroicon-o-information-circle', tooltip: 'On by default, because decorated items can’t be resold. Faulty items can always be returned.'),
+            Toggle::make('employer_always_pays')->label('The employer always pays for decoration')->default(false)->hintIcon('heroicon-o-information-circle', tooltip: 'Off means decoration follows the “Who pays” block.'),
         ];
     }
 }

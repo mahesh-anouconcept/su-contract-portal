@@ -2,6 +2,7 @@
 
 namespace App\Invoicing;
 
+use App\ContractEngine\Blocks\InvoiceScheduleBlock;
 use App\Enums\OrderState;
 use App\Enums\Payer;
 use App\Lunar\Models\OrderLine;
@@ -192,15 +193,29 @@ final class Billables
         foreach ((array) ($snapshot['parts']['invoices'] ?? []) as $block) {
             if (($block['type'] ?? null) === 'invoice_schedule') {
                 $data = (array) ($block['data'] ?? []);
+                $recipient = InvoiceScheduleBlock::recipient($data, self::clientDetailsIn($snapshot));
 
-                return [
-                    'name' => isset($data['recipient_name']) ? (string) $data['recipient_name'] : null,
-                    'email' => isset($data['recipient_email']) ? (string) $data['recipient_email'] : null,
-                    'days' => (int) ($data['payment_terms_days'] ?? 14),
-                ];
+                return ['name' => $recipient['name'], 'email' => $recipient['email'], 'days' => (int) ($data['payment_terms_days'] ?? 14)];
             }
         }
 
         return ['name' => null, 'email' => null, 'days' => 14];
+    }
+
+    /**
+     * The client details block of a version, for the main contact.
+     *
+     * @param  array<string, mixed>|null  $snapshot
+     * @return array<string, mixed>
+     */
+    public static function clientDetailsIn(?array $snapshot): array
+    {
+        foreach ((array) ($snapshot['parts']['basic_info'] ?? []) as $block) {
+            if (($block['type'] ?? null) === 'client_details') {
+                return (array) ($block['data'] ?? []);
+            }
+        }
+
+        return [];
     }
 }

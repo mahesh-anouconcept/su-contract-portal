@@ -106,6 +106,18 @@ abstract class Block
     }
 
     /**
+     * What a form hides it does not ask, so the values it sends are completed with what the engine assumes (for example the default
+     * delivery place when only one place is ticked). The data then goes through validate() like any other. Reads the contract in context.
+     *
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     */
+    public function completeHidden(array $values): array
+    {
+        return $values;
+    }
+
+    /**
      * Cleans and checks the data, and returns only the keys the rules name.
      *
      * @param  array<string, mixed>  $data

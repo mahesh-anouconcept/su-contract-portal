@@ -8,7 +8,6 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Grid;
-use Filament\Schemas\Components\Text;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -37,6 +36,13 @@ final class StructureLimitsBlock extends Block
         'people' => 'Everyone orders for themselves',
         'others' => 'Only managers, for their staff',
         'both' => 'Both',
+    ];
+
+    /** What each answer means and does, shown in its (i) tooltip. */
+    public const WHO_SIGNS_IN_TIPS = [
+        'people' => 'Every person has their own sign-in and orders for themselves. Managers do not order for others.',
+        'others' => 'Staff get no sign-in. Managers order for them, and staff can’t pay by card.',
+        'both' => 'People can order for themselves, and managers can also order for their staff.',
     ];
 
     public function type(): string
@@ -119,20 +125,19 @@ final class StructureLimitsBlock extends Block
     public function fields(): array
     {
         return [
-            Radio::make(self::WHO_ORDERS)->label('Who signs in and orders?')->options(self::WHO_SIGNS_IN)->default('both')->required()
+            Radio::make(self::WHO_ORDERS)->label('Who signs in and orders?')->options(OptionHints::options(self::WHO_SIGNS_IN, self::WHO_SIGNS_IN_TIPS))->default('both')->required()
                 ->hintIcon('heroicon-o-information-circle', 'Asked only here. With only managers, staff have no sign-in: they are added without one and the managers order for them. It also decides whether the main admin may order for other people.'),
             Select::make('levels')->label('Number of levels')->options(array_combine(range(1, self::MAX_LEVELS), array_map(fn (int $n): string => "{$n} levels (1–5)", range(1, self::MAX_LEVELS))))
                 ->default(self::MAX_LEVELS)->required()->live()->selectablePlaceholder(false)
-                ->helperText('How many layers of accounts the client can build, from head office down. Level 1 is the top.'),
+                ->hintIcon('heroicon-o-information-circle', tooltip: 'How many layers of accounts the client can build, from head office down. Level 1 is the top.'),
             Grid::make(['default' => 2, 'md' => self::MAX_LEVELS])->schema(array_map(fn (int $n): TextInput => TextInput::make('level_names.'.($n - 1))->label("Level {$n} name")->default(self::DEFAULT_NAMES[$n - 1])->maxLength(30)
                 ->visible(fn (callable $get): bool => (int) $get('levels') >= $n), range(1, self::MAX_LEVELS))),
-            Toggle::make('clients_add_branches')->label('Client admins may add branches')->default(true)->helperText('Off means only Southern Uniforms can add a branch.'),
-            TextInput::make('max_branches')->label('Maximum branches')->integer()->minValue(1)->maxValue(10000)->suffix('branches')->helperText('Nobody can go past this. Leave empty for no limit.'),
+            Toggle::make('clients_add_branches')->label('Client admins may add branches')->default(true)->hintIcon('heroicon-o-information-circle', tooltip: 'Off means only Southern Uniforms can add a branch.'),
+            TextInput::make('max_branches')->label('Maximum branches')->integer()->minValue(1)->maxValue(10000)->suffix('branches')->hintIcon('heroicon-o-information-circle', tooltip: 'Nobody can go past this. Leave empty for no limit. Lowering a limit never removes anyone: people already added keep working, but nobody can add more until the count drops.'),
             Grid::make(['default' => 1, 'md' => 2])->schema([
-                TextInput::make('max_users')->label('Maximum users (whole contract)')->integer()->minValue(1)->maxValue(100000)->suffix('users')->helperText('Everyone with a sign-in, in every branch.'),
-                TextInput::make('max_users_per_branch')->label('Maximum users per branch (optional)')->integer()->minValue(1)->maxValue(100000)->suffix('per branch')->helperText('Stops one branch using up the whole limit.'),
+                TextInput::make('max_users')->label('Maximum users (whole contract)')->integer()->minValue(1)->maxValue(100000)->suffix('users')->hintIcon('heroicon-o-information-circle', tooltip: 'Everyone with a sign-in, in every branch.'),
+                TextInput::make('max_users_per_branch')->label('Maximum users per branch (optional)')->integer()->minValue(1)->maxValue(100000)->suffix('per branch')->hintIcon('heroicon-o-information-circle', tooltip: 'Stops one branch using up the whole limit.'),
             ]),
-            Text::make('Lowering a limit never removes anyone. People already added keep working, but nobody can add more until the count drops.')->color('info'),
         ];
     }
 }

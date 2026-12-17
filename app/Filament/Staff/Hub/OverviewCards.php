@@ -3,6 +3,7 @@
 namespace App\Filament\Staff\Hub;
 
 use App\Allowances\AllowanceTerms;
+use App\ContractEngine\Blocks\InvoiceScheduleBlock;
 use App\ContractEngine\ContractVersions;
 use App\ContractEngine\TimeWindows;
 use App\Enums\DeliveryDestination;
@@ -186,7 +187,7 @@ final class OverviewCards
         return array_values(array_filter([
             is_int($data['billing_cycle_days'] ?? null) ? ['Cycle', 'Every '.$data['billing_cycle_days'].' days after delivery'] : null,
             is_int($data['billing_cycle_days'] ?? null) ? ['Next invoice', $next === null ? 'Nothing delivered to bill yet' : $next->format('d/m/Y')] : null,
-            is_string($data['recipient_email'] ?? null) && $data['recipient_email'] !== '' ? ['Sent to', $data['recipient_email']] : null,
+            ($sendTo = InvoiceScheduleBlock::recipient($data, $this->block('client_details') ?? [])['email']) !== null ? ['Sent to', $sendTo] : null,
             is_int($data['payment_terms_days'] ?? null) ? ['Payment terms', $data['payment_terms_days'].' days'] : null,
         ]));
     }

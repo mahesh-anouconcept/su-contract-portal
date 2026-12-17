@@ -3,6 +3,7 @@
 namespace App\ContractEngine\Blocks;
 
 use App\Enums\ContractPartName;
+use App\Models\ContractPart;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Select;
@@ -18,6 +19,21 @@ use Illuminate\Validation\Rule;
 final class AllowanceBlock extends Block
 {
     public const PERIODS = [6 => '6 months', 12 => '12 months (a year)', 18 => '18 months', 24 => '24 months', 36 => '36 months'];
+
+    /** Does the contract in context have an allowance (this block saved, with its period set)? */
+    public static function contractHasAllowance(): bool
+    {
+        $part = ContractPart::query()->where('part', ContractPartName::Ordering->value)->first();
+        $blocks = $part === null ? [] : $part->blocks;
+
+        foreach ($blocks as $block) {
+            if ($block['type'] === 'allowance' && isset($block['data']['period_months'])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     public function type(): string
     {
@@ -63,7 +79,7 @@ final class AllowanceBlock extends Block
     {
         return [
             Select::make('period_months')->label('Allowance period')->options(self::PERIODS)->default(12)->required(),
-            Radio::make('reset_basis')->label('When does it reset?')->options(['anniversary' => 'On each person’s start-date anniversary', 'fixed_date' => 'On one fixed date for everyone'])->default('anniversary')->required()->live(),
+            Radio::make('reset_basis')->label('When does it reset?')->options(OptionHints::options(['anniversary' => 'On each person’s start-date anniversary', 'fixed_date' => 'On one fixed date for everyone'], ['anniversary' => 'Each person’s allowance starts again on the yearly date they started. Resets fall on different days.', 'fixed_date' => 'Everyone’s allowance starts again on the same date. You choose the date next.']))->default('anniversary')->required()->live(),
             DatePicker::make('fixed_reset_date')->label('Fixed reset date')->native(false)->displayFormat('j M Y')->visible(fn ($get): bool => $get('reset_basis') === 'fixed_date')->required(fn ($get): bool => $get('reset_basis') === 'fixed_date'),
             TextInput::make('cover_days')->label('Cover window (days after delivery)')->integer()->minValue(0)->maxValue(365)->default(60)->required(),
         ];

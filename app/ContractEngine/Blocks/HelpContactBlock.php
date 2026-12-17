@@ -80,8 +80,8 @@ final class HelpContactBlock extends Block
     {
         return [
             TextInput::make('email')->label('Help email')->email()->maxLength(120),
-            TextInput::make('phone')->label('Help phone number')->tel()->maxLength(20)->helperText('Digits, spaces, + ( ) and - only.'),
-            TextInput::make('hours')->label('Opening hours')->maxLength(100)->helperText('For example “Mon to Fri, 9 to 5”.'),
+            TextInput::make('phone')->label('Help phone number')->tel()->maxLength(20)->hintIcon('heroicon-o-information-circle', tooltip: 'Digits, spaces, + ( ) and - only.'),
+            TextInput::make('hours')->label('Opening hours')->maxLength(100)->hintIcon('heroicon-o-information-circle', tooltip: 'For example “Mon to Fri, 9 to 5”.'),
             Textarea::make('note')->label('Note')->maxLength(300)->rows(2),
         ];
     }

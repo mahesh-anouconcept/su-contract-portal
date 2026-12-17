@@ -16,6 +16,12 @@ use Illuminate\Validation\Rule;
  */
 final class DeliveryBlock extends Block
 {
+    public const TIPS = [
+        'branch' => 'Orders can be sent to the address of the person’s branch or site.',
+        'sub_agent' => 'Orders can be sent to the address of the sub-agent the person sits under.',
+        'person' => 'Orders can be sent to the person’s own address (home delivery). It is offered only when you tick it.',
+    ];
+
     public function type(): string
     {
         return 'delivery';
@@ -77,12 +83,30 @@ final class DeliveryBlock extends Block
         return ['destinations' => [$data['default_destination'], ...$others], 'default_destination' => $data['default_destination']];
     }
 
+    /**
+     * With one place ticked that place is the default, so the question is not asked.
+     *
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     */
+    public function completeHidden(array $values): array
+    {
+        $places = array_values(array_filter((array) ($values['destinations'] ?? []), 'is_string'));
+
+        if (count($places) === 1) {
+            $values['default_destination'] = $places[0];
+        }
+
+        return $values;
+    }
+
     public function fields(): array
     {
         return [
-            CheckboxList::make('destinations')->label('Orders can go to')->options(DeliveryDestination::options())->required(),
-            Select::make('default_destination')->label('Offered first at checkout')->options(DeliveryDestination::options())->required()
-                ->helperText('Must be one of the places ticked above. People can still choose another.'),
+            CheckboxList::make('destinations')->label('Orders can go to')->options(OptionHints::options(DeliveryDestination::options(), self::TIPS))->allowHtml()->required()->live(),
+            Select::make('default_destination')->label('Offered first at checkout')->options(DeliveryDestination::options())
+                ->visible(fn ($get): bool => count((array) $get('destinations')) >= 2)->required(fn ($get): bool => count((array) $get('destinations')) >= 2)
+                ->hintIcon('heroicon-o-information-circle', tooltip: 'Must be one of the places ticked above. People can still choose another.'),
         ];
     }
 }

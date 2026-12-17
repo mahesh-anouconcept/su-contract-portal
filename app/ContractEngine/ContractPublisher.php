@@ -6,6 +6,7 @@ use App\Auth\ClientInvitations;
 use App\ContractEngine\Blocks\AccessCeilingBlock;
 use App\ContractEngine\Blocks\ApprovalBlock;
 use App\ContractEngine\Blocks\BlockRegistry;
+use App\ContractEngine\Blocks\InvoiceScheduleBlock;
 use App\ContractEngine\Blocks\StructureLimitsBlock;
 use App\ContractEngine\Components\AllowanceDrift;
 use App\Enums\AllowanceMode;
@@ -59,6 +60,13 @@ final class ContractPublisher
             if ($reasons !== []) {
                 $missing[$part->value] = $reasons;
             }
+        }
+
+        $invoices = collect($stored->get(ContractPartName::Invoices->value)->blocks ?? [])->firstWhere('type', 'invoice_schedule');
+        $client = collect($stored->get(ContractPartName::BasicInfo->value)->blocks ?? [])->firstWhere('type', 'client_details');
+
+        if ($invoices !== null && InvoiceScheduleBlock::lacksContactEmail((array) $invoices['data'], (array) ($client['data'] ?? []))) {
+            $missing[ContractPartName::Invoices->value][] = InvoiceScheduleBlock::NO_CONTACT_EMAIL;
         }
 
         return $missing;

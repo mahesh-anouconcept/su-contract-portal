@@ -23,6 +23,19 @@ final class ApprovalBlock extends Block
 
     public const APPROVERS = ['su' => 'Southern Uniforms', 'client_admin' => 'A client admin'];
 
+    public const MODE_TIPS = [
+        'none' => 'Orders are sent as soon as they are placed. Nobody is asked to approve.',
+        'su' => 'Every order waits until Southern Uniforms approves it.',
+        'client_admin' => 'Every order waits until a client admin approves it.',
+        'both' => 'A client admin approves first, then Southern Uniforms. The order waits for both.',
+        'over_allocation_only' => 'Orders inside the allowance go straight through. An order that goes past it waits for approval.',
+    ];
+
+    public const APPROVER_TIPS = [
+        'su' => 'Southern Uniforms decides on orders that go past the allowance.',
+        'client_admin' => 'A client admin decides on orders that go past the allowance.',
+    ];
+
     public function type(): string
     {
         return 'approval';
@@ -82,13 +95,30 @@ final class ApprovalBlock extends Block
         return $data;
     }
 
+    /**
+     * The approver is asked only when the contract has an allowance. Without one it is not asked and not checked: Southern Uniforms, the
+     * engine's own default (OrderRules::overAllocationApprover).
+     *
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     */
+    public function completeHidden(array $values): array
+    {
+        if (($values['mode'] ?? null) === 'over_allocation_only' && ! AllowanceBlock::contractHasAllowance() && blank($values['over_allocation_approver'] ?? null)) {
+            $values['over_allocation_approver'] = 'su';
+        }
+
+        return $values;
+    }
+
     public function fields(): array
     {
         return [
-            Radio::make('mode')->label('Which orders need approval?')->options(self::MODES)->default('over_allocation_only')->required()->live(),
-            Radio::make('over_allocation_approver')->label('Who approves an order past the allowance?')->options(self::APPROVERS)->default('su')
-                ->visible(fn ($get): bool => $get('mode') === 'over_allocation_only')->required(fn ($get): bool => $get('mode') === 'over_allocation_only'),
-            TextInput::make('expiry_days')->label('Request expires after (days)')->integer()->minValue(1)->maxValue(90)->default(14)->required()->helperText('An approval request nobody answers lapses after this long.'),
+            Radio::make('mode')->label('Which orders need approval?')->options(OptionHints::options(self::MODES, self::MODE_TIPS))->default('over_allocation_only')->required()->live(),
+            Radio::make('over_allocation_approver')->label('Who approves an order past the allowance?')->options(OptionHints::options(self::APPROVERS, self::APPROVER_TIPS))->default('su')
+                ->visible(fn ($get): bool => $get('mode') === 'over_allocation_only' && AllowanceBlock::contractHasAllowance())
+                ->required(fn ($get): bool => $get('mode') === 'over_allocation_only' && AllowanceBlock::contractHasAllowance()),
+            TextInput::make('expiry_days')->label('Request expires after (days)')->integer()->minValue(1)->maxValue(90)->default(14)->required()->hintIcon('heroicon-o-information-circle', tooltip: 'An approval request nobody answers lapses after this long.'),
         ];
     }
 }

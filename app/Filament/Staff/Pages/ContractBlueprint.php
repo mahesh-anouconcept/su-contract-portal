@@ -12,6 +12,7 @@ use App\ContractEngine\Components\ComponentLibrary;
 use App\ContractEngine\Components\ContractBoards;
 use App\ContractEngine\Components\GoLiveChecklist;
 use App\ContractEngine\Components\RequiredFieldGroups;
+use App\ContractEngine\Components\RetiredCustomFields;
 use App\ContractEngine\ContractParts;
 use App\ContractEngine\ContractRulesRefused;
 use App\ContractEngine\ContractVersions;
@@ -36,6 +37,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\View\View as ViewContract;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 
 /**
@@ -147,7 +149,7 @@ class ContractBlueprint extends Page
     }
 
     /**
-     * A contract made before some field groups became required gets them when a staff member who may edit it opens it (never for someone
+     * A contract made before some field groups became required gets them (and the fields of the retired custom fields block move into field groups, RetiredCustomFields) when a staff member who may edit it opens it (never for someone
      * who may only look). It goes through the engine's normal save, so it takes the contract lock, goes into the draft side only (a live
      * contract's published version never changes until someone publishes), is audited as this person and does nothing the second time.
      * A refusal (an archived contract, someone else saving at the same moment) leaves the page as it was.
@@ -158,10 +160,12 @@ class ContractBlueprint extends Page
             return;
         }
 
-        try {
-            app(RequiredFieldGroups::class)->ensure($this->staff());
-        } catch (ContractRulesRefused|AuthorizationException) {
-            // Nothing is changed; the groups are added the next time the page opens.
+        foreach ([RequiredFieldGroups::class => 'ensure', RetiredCustomFields::class => 'move'] as $class => $method) {
+            try {
+                app($class)->{$method}($this->staff());
+            } catch (ContractRulesRefused|AuthorizationException|ValidationException) {
+                // Nothing is changed; it is done the next time the page opens.
+            }
         }
     }
 

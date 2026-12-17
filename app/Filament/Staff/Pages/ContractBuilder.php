@@ -10,13 +10,13 @@ use App\ContractEngine\Blocks\Block;
 use App\ContractEngine\Blocks\BlockRegistry;
 use App\ContractEngine\Blocks\BlueprintBlock;
 use App\ContractEngine\Blocks\CustomFieldsBlock;
+use App\ContractEngine\Blocks\InvoiceScheduleBlock;
 use App\ContractEngine\ContractDates;
 use App\ContractEngine\ContractFlowSummary;
 use App\ContractEngine\ContractParts;
 use App\ContractEngine\ContractSnapshot;
 use App\ContractEngine\ContractVersions;
 use App\ContractEngine\StructureLimits;
-use App\Enums\CheckoutFieldType;
 use App\Enums\ContractPartName;
 use App\Enums\ContractStatus;
 use App\Enums\DeliveryDestination;
@@ -206,12 +206,13 @@ class ContractBuilder extends Page
      * Adds an empty block of a known type to a part's form. Nothing is saved until the part is saved,
      * and the server checks the type, the part and every value again then.
      */
-    public function addBlock(string $part, string $type, ?string $fieldType = null): void
+    public function addBlock(string $part, string $type): void
     {
         $name = ContractPartName::tryFrom($part) ?? abort(404);
         abort_unless(self::permits(ContractParts::UPDATE_PERMISSION), 403);
         $this->enterContract();
         $block = app(BlockRegistry::class)->pickerFor($name)[$type] ?? abort(404);
+        abort_if($block instanceof CustomFieldsBlock, 404); // retired: its fields live in field groups (RetiredCustomFields)
         $items = (array) ($this->data[$part] ?? []);
 
         if (count($items) >= BlockRegistry::MAX_BLOCKS_PER_PART || ($block->singleton() && collect($items)->contains(fn (mixed $item): bool => ($item['type'] ?? null) === $type))) {
@@ -220,14 +221,7 @@ class ContractBuilder extends Page
             return;
         }
 
-        $fieldType = $fieldType === null ? null : (CheckoutFieldType::tryFrom($fieldType) ?? abort(404))->value;
-        $values = [self::KEY_FIELD => null];
-
-        if ($block instanceof CustomFieldsBlock && $fieldType !== null) {
-            $values['fields'] = [['type' => $fieldType]];
-        }
-
-        $this->data[$part][(string) Str::uuid()] = ['type' => $type, 'data' => $values];
+        $this->data[$part][(string) Str::uuid()] = ['type' => $type, 'data' => [self::KEY_FIELD => null]];
         $this->editing[$part] = true;
         $this->formSchema()->fill($this->data);
         Notification::make()->success()->title("Added to {$name->label()}")->body('Fill it in, then save the part.')->send();
@@ -295,16 +289,7 @@ class ContractBuilder extends Page
             }
         }
 
-        $kinds = [
-            'text' => ['Text', 'Any short answer'],
-            'choice' => ['Pick list', 'Choose from options'],
-            'yes_no' => ['Yes or no', 'A tick box'],
-            'number' => ['Number', 'A figure or amount'],
-            'date' => ['Date', 'A calendar date'],
-        ];
-        $custom = array_map(fn (string $kind, array $text): array => ['kind' => $kind, 'label' => $text[0], 'description' => $text[1]], array_keys($kinds), $kinds);
-
-        return ['ready' => $ready, 'custom' => $custom, 'customPart' => ContractPartName::Ordering->value, 'canEdit' => self::permits(ContractParts::UPDATE_PERMISSION)];
+        return ['ready' => $ready, 'canEdit' => self::permits(ContractParts::UPDATE_PERMISSION)];
     }
 
     /** @return array<string, mixed> */
@@ -461,7 +446,8 @@ class ContractBuilder extends Page
             $key = $data[self::KEY_FIELD] ?? null;
             unset($data[self::KEY_FIELD]);
 
-            $blocks[] = ['type' => $item['type'] ?? null, 'key' => $key, 'data' => self::relist($data)];
+            $definition = is_string($item['type'] ?? null) ? app(BlockRegistry::class)->forPart($name)[$item['type']] ?? null : null;
+            $blocks[] = ['type' => $item['type'] ?? null, 'key' => $key, 'data' => self::relist($definition?->completeHidden($data) ?? $data)];
         }
 
         if (Outcome::run(fn () => $parts->save($name, $blocks, $by, $this->loaded[$name->value] ?? ''), "{$name->label()} saved")) {
@@ -513,7 +499,7 @@ class ContractBuilder extends Page
     {
         $complete = fn (): bool => ! isset($this->missing()[$part->value]);
         $required = collect(app(BlockRegistry::class)->forPart($part))->contains(fn (Block $block): bool => $block->isRequired());
-        $drop = "const d = JSON.parse(\$event.dataTransfer.getData('text/plain') || '{}'); if (d.type && (d.part === null || d.part === '{$part->value}')) { \$wire.addBlock('{$part->value}', d.type, d.fieldType ?? null) }";
+        $drop = "const d = JSON.parse(\$event.dataTransfer.getData('text/plain') || '{}'); if (d.type && (d.part === null || d.part === '{$part->value}')) { \$wire.addBlock('{$part->value}', d.type) }";
 
         return Section::make($part->label())
             ->id('part-'.$part->value)
@@ -605,8 +591,10 @@ class ContractBuilder extends Page
                 continue;
             }
 
+            $client = (array) (collect($parts['basic_info']->blocks ?? [])->firstWhere('type', 'client_details')['data'] ?? []);
+
             $state[$name->value] = array_map(
-                fn (array $block): array => ['type' => $block['type'], 'data' => [...$block['data'], self::KEY_FIELD => $block['key']]],
+                fn (array $block): array => ['type' => $block['type'], 'data' => [...$block['data'], self::KEY_FIELD => $block['key'], ...($block['type'] === 'invoice_schedule' ? ['recipient_mode' => InvoiceScheduleBlock::modeOf($block['data'], $client)] : [])]],
                 array_values(array_filter($parts[$name->value]->blocks ?? [], fn (array $block): bool => $block['type'] !== BlueprintBlock::TYPE)),
             );
         }

@@ -62,7 +62,7 @@ final class WhoCanOrderBlock extends Block
     {
         return [
             TextInput::make('order_edit_hours')->label('Order can be changed for (hours)')->integer()->minValue(0)->maxValue(720)->default(24)->required()
-                ->helperText('After this, or once the order is dispatched, it can no longer be changed. 0 means never.'),
+                ->hintIcon('heroicon-o-information-circle', tooltip: 'After this, or once the order is dispatched, it can no longer be changed. 0 means never.'),
         ];
     }
 }

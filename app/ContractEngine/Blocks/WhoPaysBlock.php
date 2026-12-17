@@ -19,6 +19,13 @@ final class WhoPaysBlock extends Block
         'person' => 'The person pays for everything',
     ];
 
+    /** What each answer means and does, shown in its (i) tooltip. */
+    public const TIPS = [
+        'allowance' => 'Each person has an allowance. Items it covers are paid by the company, and the person pays the rest by card.',
+        'employer' => 'An order goes through the person’s allowance first for the products it covers (entitlement, then approval). The company pays the rest, and nobody pays by card.',
+        'person' => 'The person pays for everything by card. Allowances are not used.',
+    ];
+
     public function type(): string
     {
         return 'who_pays';
@@ -72,15 +79,10 @@ final class WhoPaysBlock extends Block
     public function fields(): array
     {
         return [
-            Radio::make('payer_model')->label('Who pays?')->options(self::MODELS)->default('allowance')->required()->live()
-                ->descriptions([
-                    'allowance' => 'Each person has an allowance. Items it covers are paid by the company, and the person pays the rest.',
-                    'employer' => 'An order still goes through the person’s allowance first for the products it covers (entitlement, then approval, and the company pays). The company pays the rest, and nobody pays by card. The person’s allowance balance falls as they order.',
-                    'person' => 'The person pays for everything by card. Allowances are not used.',
-                ]),
+            Radio::make('payer_model')->label('Who pays?')->options(OptionHints::options(self::MODELS, self::TIPS))->default('allowance')->required()->live(),
             Toggle::make('card_extras_allowed')->label('People may pay by card for what the company doesn’t cover')->default(true)
                 ->visible(fn ($get): bool => $get('payer_model') !== 'person')
-                ->helperText('Used only when the company pays an allowance. Off means an order past the allowance is refused.'),
+                ->hintIcon('heroicon-o-information-circle', tooltip: 'Used only when the company pays an allowance. Off means an order past the allowance is refused.'),
         ];
     }
 }
