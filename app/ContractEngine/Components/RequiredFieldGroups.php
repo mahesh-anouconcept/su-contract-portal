@@ -58,6 +58,7 @@ final class RequiredFieldGroups
 
         $edits = new CanvasEdits($work, [...$this->layout->read(), ...$derived['layout']], CanvasEdits::highestRef($work) + 1, [], $this->library->names());
         $added = array_map(fn (string $key): string => $edits->addComponent($key, [], true), $missing);
+        $edits->placeInCatalogueOrder($added);
 
         $changes = [];
 

@@ -310,6 +310,51 @@ final class CanvasEdits
         }
     }
 
+    /**
+     * Moves the named ready-made cards to their natural place: just before the first ready-made card that comes later in the catalogue,
+     * so a field group added to an older contract does not land at the end. Other cards keep their order.
+     *
+     * @param  list<string>  $ids
+     */
+    public function placeInCatalogueOrder(array $ids): void
+    {
+        $orders = CanvasBoard::orders($this->parts, [...$this->positions, ...$this->layout]);
+        asort($orders);
+        $list = array_map('strval', array_keys($orders));
+        $rank = array_flip(array_keys(ComponentCatalogue::all()));
+        $componentOf = [];
+
+        foreach ($this->cards() as $card) {
+            $componentOf[CanvasBoard::idOf($card)] = $card['data']['component'] ?? null;
+        }
+
+        $rankOf = fn (string $id): ?int => $rank[$componentOf[$id] ?? ''] ?? null;
+
+        foreach ($ids as $id) {
+            $mine = $rankOf($id);
+
+            if ($mine === null || ! in_array($id, $list, true)) {
+                continue;
+            }
+
+            $list = array_values(array_diff($list, [$id]));
+            $at = count($list);
+
+            foreach ($list as $index => $other) {
+                $theirs = $rankOf($other);
+
+                if ($theirs !== null && $theirs > $mine) {
+                    $at = $index;
+                    break;
+                }
+            }
+
+            array_splice($list, $at, 0, [$id]);
+        }
+
+        $this->reorder($list);
+    }
+
     /** A new component goes to the end: one past the highest order on the list. */
     private function append(string $ref): void
     {

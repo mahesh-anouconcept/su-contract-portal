@@ -1,6 +1,7 @@
 <?php
 
 use App\Auth\StaffRoles;
+use App\ContractEngine\Components\ComponentCatalogue;
 use App\ContractEngine\Components\GoLiveChecklist;
 use App\ContractEngine\Components\RequiredFieldGroups;
 use App\ContractEngine\ContractPublisher;
@@ -100,6 +101,16 @@ describe('older contracts get the required field groups', function () {
             ->and(auditCount($this->draft))->toBe($audits)->and(partCount($this->draft))->toBe($count)
             ->and(DB::table('audits')->where('contract_id', $this->draft->id)->where('user_id', $this->admin->getKey())->exists())->toBeTrue()
             ->and(lacking($other))->not->toBeEmpty()->and(auditCount($other))->toBe($otherAudits);
+    });
+
+    it('puts the added field groups in their natural order, not at the end', function () {
+        signedIn($this->admin);
+        Livewire::test(ContractBlueprint::class, ['contract' => $this->draft->slug]);
+
+        $names = collect(Livewire::test(ContractBlueprint::class, ['contract' => $this->draft->slug])->instance()->board()['cards'])->pluck('name')->all();
+        $natural = collect(ComponentCatalogue::all())->pluck('label')->filter(fn (string $label): bool => in_array($label, $names, true))->values()->all();
+
+        expect($names)->toBe($natural)->and($names[0])->toBe('Client details');
     });
 
     it('adds nothing when a person who may only look opens the contract', function () {
