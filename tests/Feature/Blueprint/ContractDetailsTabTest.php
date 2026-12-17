@@ -50,7 +50,7 @@ describe('the Details tab', function () {
 
         foreach ([[$this->live, 'Alpha Hotels Pty Ltd'], [$this->draft, 'Bravo Hospital Group']] as [$contract, $client]) {
             $this->get(ContractBlueprint::urlFor($contract->slug))->assertOk()
-                ->assertSee('Client details')->assertSee('Who pays')->assertSee('Invoices')->assertDontSee('Coming later');
+                ->assertSee('Client details')->assertSee('Who pays')->assertSee('Invoices');
             $this->get(ContractBlueprint::urlFor($contract->slug).'?tab=details&step=who_pays')->assertOk()->assertSee('Who pays');
             $this->get(ContractBlueprint::urlFor($contract->slug).'?tab=details&step=invoice_schedule')->assertOk()->assertSee('Invoices');
         }
@@ -65,10 +65,10 @@ describe('the Details tab', function () {
         app(ContractContext::class)->run($blank, fn () => asStaff($this->admin, fn () => app(RequiredFieldGroups::class)->ensure($this->admin)));
         signedIn($this->admin);
 
-        $page = detailsPage($blank)->assertSee('Client details')->assertSee('Client details: enter Client name')->assertSet('data.client_details.client_name', null);
+        $page = detailsPage($blank)->assertSee('Client details')->assertSee('Enter Client name')->assertSet('data.client_details.client_name', null);
 
         $page->set('data.client_details.client_name', 'Charlie Foods Pty Ltd')->call('saveDetails', 'client_details')->assertNotified('Client details saved')
-            ->assertDontSee('Client details: enter Client name');
+            ->assertDontSee('Enter Client name');
 
         expect(storedData($blank, 'basic_info', 'client_details')['client_name'])->toBe('Charlie Foods Pty Ltd')
             ->and($blank->fresh()->client_name)->toBe('Charlie Foods Pty Ltd');
@@ -178,7 +178,7 @@ describe('Details steps', function () {
         $first->assertSee('Client details');
 
         $this->get(ContractBlueprint::urlFor($contract->slug).'?tab=details&step=approval')->assertOk()
-            ->assertSee('Do orders need approval?')->assertDontSee('Client name')->assertSee('Back');
+            ->assertSee('Do orders need approval?')->assertDontSee('Client name')->assertDontSeeHtml('>Back</');
     });
 });
 

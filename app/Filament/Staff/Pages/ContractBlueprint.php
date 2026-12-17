@@ -25,6 +25,7 @@ use App\Filament\Staff\Pages\Concerns\EditsContractBoard;
 use App\Filament\Staff\Pages\Concerns\EditsContractDetails;
 use App\Filament\Staff\Pages\Concerns\ManagesContractAccounts;
 use App\Filament\Staff\Pages\Concerns\PublishesContract;
+use App\Filament\Staff\Pages\Concerns\ShowsPreviewAndGoLive;
 use App\Models\Audit;
 use App\Models\Contract;
 use App\Models\LibraryBlock;
@@ -32,7 +33,6 @@ use App\Support\ContractContext;
 use Filament\Pages\Page;
 use Filament\Panel;
 use Filament\Schemas\Components\EmbeddedSchema;
-use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
@@ -63,6 +63,7 @@ class ContractBlueprint extends Page
     }
     use EditsContractDetails;
     use PublishesContract;
+    use ShowsPreviewAndGoLive;
 
     public const DETAILS = 'details';
 
@@ -72,7 +73,11 @@ class ContractBlueprint extends Page
 
     public const HISTORY = 'history';
 
-    public const TABS = [self::DETAILS, self::PEOPLE, self::STRUCTURE, self::HISTORY];
+    public const PREVIEW = 'preview';
+
+    public const GOLIVE = 'golive';
+
+    public const TABS = [self::DETAILS, self::PEOPLE, self::STRUCTURE, self::PREVIEW, self::GOLIVE, self::HISTORY];
 
     /** Which tab is open. Fixed when the page opens: a tab is a separate address. */
     #[Locked]
@@ -142,7 +147,8 @@ class ContractBlueprint extends Page
         $this->addRequiredFieldGroups();
         $this->loaded = $this->tokens();
         $tab = (string) request()->query('tab', self::DETAILS);
-        $this->tab = in_array($tab, self::TABS, true) && ($tab !== self::HISTORY || self::canSeeHistory()) ? $tab : self::DETAILS;
+        $this->tab = in_array($tab, self::TABS, true) && ($tab !== self::HISTORY || self::canSeeHistory()) && ($tab !== self::GOLIVE || ($this->contract()->status === ContractStatus::Draft && self::permits(ContractVersions::PUBLISH_PERMISSION))) ? $tab : self::DETAILS;
+        $this->openPreviewAndGoLive();
 
         if ($this->tab === self::DETAILS) {
             $this->step = (string) ($this->currentDetailStep()['key'] ?? '');
@@ -337,17 +343,19 @@ class ContractBlueprint extends Page
                     'structureUrl' => self::tabUrl($this->contract()->slug, self::STRUCTURE),
                     'empty' => $this->detailSteps() === [],
                 ]),
-                Grid::make(['default' => 1, 'lg' => 4])->schema([
-                    View::make('filament.staff.contract-builder.details-steps')->viewData(fn (): array => $this->stepsView())->columnSpan(['default' => 1, 'lg' => 1]),
+                Group::make([
+                    View::make('filament.staff.contract-builder.details-steps')->viewData(fn (): array => $this->stepsView()),
                     Group::make([
                         EmbeddedSchema::make('form'),
                         View::make('filament.staff.contract-builder.details-pager')->viewData(fn (): array => $this->stepsView() + ['canEdit' => self::permits(ContractParts::UPDATE_PERMISSION)]),
-                    ])->columnSpan(['default' => 1, 'lg' => 3]),
-                ]),
+                    ])->extraAttributes(['class' => 'cbd-main']),
+                ])->extraAttributes(['class' => 'cbd-wrap']),
             ])->extraAttributes($frame)],
             self::PEOPLE => [Group::make([
                 View::make('filament.staff.hub.accounts')->viewData(fn (): array => $this->accountsView() + ['held' => app(SetupOverview::class)->read()['held']]),
             ])->extraAttributes($frame)],
+            self::PREVIEW => [Group::make([View::make('filament.staff.contract-builder.preview')->viewData(fn (): array => $this->previewView())])->extraAttributes($frame)],
+            self::GOLIVE => [Group::make([View::make('filament.staff.contract-builder.go-live')->viewData(fn (): array => $this->goLiveView())])->extraAttributes($frame)],
             default => [],
         };
     }
@@ -412,13 +420,17 @@ class ContractBlueprint extends Page
     /** @return list<array{key: string, label: string, url: string}> */
     private function tabList(): array
     {
-        $labels = [self::DETAILS => 'Details', self::PEOPLE => 'People and sites', self::STRUCTURE => 'Structure', self::HISTORY => 'History'];
+        $labels = [self::DETAILS => 'Details', self::PEOPLE => 'People and sites', self::STRUCTURE => 'Structure', self::PREVIEW => 'Preview', self::GOLIVE => 'Go live', self::HISTORY => 'History'];
         $out = [];
 
         foreach ($labels as $key => $label) {
-            if ($key !== self::HISTORY || self::canSeeHistory()) {
-                $out[] = ['key' => $key, 'label' => $label, 'url' => self::tabUrl($this->contract()->slug, $key)];
-            }
+            $shown = match ($key) {
+                self::HISTORY => self::canSeeHistory(),
+                self::GOLIVE => $this->contract()->status === ContractStatus::Draft && self::permits(ContractVersions::PUBLISH_PERMISSION),
+                default => true,
+            };
+
+            $shown && $out[] = ['key' => $key, 'label' => $label, 'url' => self::tabUrl($this->contract()->slug, $key)];
         }
 
         return $out;

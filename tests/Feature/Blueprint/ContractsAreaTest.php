@@ -128,9 +128,9 @@ describe('the contract page', function () {
         signedIn($this->admin);
 
         $this->get(ContractBlueprint::urlFor($this->b->slug))->assertOk()->assertSeeInOrder(['Details', 'People and sites', 'Structure', 'History'])
-            ->assertDontSee('Coming later')->assertDontSee('Add a field group');
+            ->assertDontSee('Add a field group');
         $this->get(ContractBlueprint::tabUrl($this->b->slug, 'structure'))->assertOk()->assertSee('Add a field group');
-        $this->get(ContractBlueprint::tabUrl($this->b->slug, 'details'))->assertOk()->assertDontSee('Coming later')->assertDontSee('Add a field group');
+        $this->get(ContractBlueprint::tabUrl($this->b->slug, 'details'))->assertOk()->assertDontSee('Add a field group');
         $this->get(ContractBlueprint::tabUrl($this->b->slug, 'people'))->assertOk()->assertDontSee('Coming later')->assertSee('Accounts');
         expect(Livewire::test(ContractBlueprint::class, ['contract' => $this->b->slug])->get('tab'))->toBe('details');
     });

@@ -73,7 +73,7 @@
         @endforeach
     </x-filament::tabs>
 
-    @if ($tab === 'details' || $tab === 'people')
+    @if (in_array($tab, ['details', 'people', 'preview', 'golive'], true))
         {{-- Drawn by the page under the tabs: the Details form and the People and sites accounts. --}}
     @elseif ($tab === 'history')
         @if ($history === [])

@@ -32,6 +32,7 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property string|null $address_postcode
  * @property string|null $address_phone
  * @property string|null $address_instructions
+ * @property array<string, mixed>|null $field_values the Details values kept for this branch or site (BranchFieldValues)
  */
 class Account extends Model implements AuditableContract, ContractOwned, Recoverable
 {
@@ -51,6 +52,7 @@ class Account extends Model implements AuditableContract, ContractOwned, Recover
     {
         return [
             'is_sub_agent' => 'boolean',
+            'field_values' => 'array',
             'address_state' => AustralianState::class,
         ];
     }

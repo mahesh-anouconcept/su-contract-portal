@@ -4,6 +4,7 @@ namespace App\ContractEngine\Components;
 
 use App\ContractEngine\ContractRulesRefused;
 use App\Enums\FieldFilledBy;
+use App\Enums\FieldShowsOn;
 use Illuminate\Validation\Rule;
 
 /**
@@ -97,6 +98,11 @@ final class FieldSettings
         if ($filledBy !== null && ($field['engine'] ?? null) === null) {
             $field['filled_by'] = $filledBy->value;
             $field['shows_on'] = $filledBy === FieldFilledBy::Orderer ? array_values(array_unique([...($field['shows_on'] ?? []), 'order_form'])) : ($field['shows_on'] ?? []);
+        }
+
+        // "What does this field do?" (the Details "Add a field" window): the places a value is shown, only the known ones.
+        if (is_array($input['shows_on'] ?? null) && ($field['engine'] ?? null) === null) {
+            $field['shows_on'] = array_values(array_intersect(array_keys(FieldShowsOn::options()), array_map('strval', $input['shows_on'])));
         }
 
         if (is_array($input['settings'] ?? null)) {
