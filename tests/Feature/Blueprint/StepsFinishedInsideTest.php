@@ -340,8 +340,8 @@ describe('Embroidery', function () {
         $structure = Livewire::withQueryParams(['tab' => 'structure'])->test(ContractBlueprint::class, ['contract' => $this->a->slug]);
         $library = collect($structure->instance()->board()['library'])->firstWhere('name', 'Embroidery');
 
+        // The library tile is offered as ready (the "Add a field" window says "Coming later" only for its product-only option).
         expect($library['disabled'])->toBeFalse()->and($library['hint'])->toBe('');
-        $structure->assertDontSee('Coming later');
 
         $added = $structure->instance()->addComponent($library['ref']);
         expect($added['ok'])->toBeTrue()->and(ComponentCatalogue::find('embroidery')['placeable'])->toBeTrue();

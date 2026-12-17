@@ -136,7 +136,7 @@ final class GoLiveChecklist
             }
         }
 
-        return array_diff(RequiredFieldGroups::keys(), $present) === [];
+        return array_diff(RequiredFieldGroups::keys(), $present, app(FieldGroupControls::class)->optionalComponents()) === [];
     }
 
     private function componentOf(string $blockType): ?string

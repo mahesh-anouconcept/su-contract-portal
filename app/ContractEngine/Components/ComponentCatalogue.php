@@ -46,6 +46,31 @@ final class ComponentCatalogue
 
     public const SHARED = 'shared';
 
+    /** What each ready-made field group is for: the text of its (i) on the Structure tab. */
+    private const ABOUT = [
+        'client_details' => 'Who the client is and how to reach them.',
+        'contract_period' => 'When orders open and the last day of ordering.',
+        'main_admin' => 'The person at the client who runs their portal, and what they can do.',
+        'account_structure' => 'How the client is organised, who signs in and the limits on branches and users.',
+        'staff_details' => 'What is known about each person, such as department or job title.',
+        'sites' => 'The branches and sites where people work and orders can go.',
+        'allowance' => 'How much each person may order in a period, in items, money or both.',
+        'who_pays' => 'Who pays for each order line.',
+        'approval' => 'Which orders need approval, and who approves them.',
+        'who_can_order' => 'Who may order, and for whom.',
+        'delivery' => 'Where orders go and how freight is charged.',
+        'returns' => 'When and how items can come back.',
+        'invoices' => 'How often invoices go out and to whom.',
+        'embroidery' => 'Decoration on garments and who pays for it.',
+        'cost_centre' => 'A cost centre for each person or order.',
+    ];
+
+    /** What a field group is for, in plain words. */
+    public static function about(?string $component): string
+    {
+        return self::ABOUT[$component ?? ''] ?? 'A field group of your own for this contract.';
+    }
+
     /** @var array<string, Component>|null */
     private static ?array $all = null;
 
