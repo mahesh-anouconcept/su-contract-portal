@@ -15,15 +15,18 @@ use App\ContractEngine\Blocks\CustomFieldsBlock;
 use App\ContractEngine\Blocks\InvoiceScheduleBlock;
 use App\ContractEngine\Blocks\ProductsBlock;
 use App\ContractEngine\Blocks\StructureLimitsBlock;
+use App\ContractEngine\Components\BranchFieldValues;
 use App\ContractEngine\Components\BuiltInFields;
 use App\ContractEngine\Components\ComponentCatalogue;
 use App\ContractEngine\Components\FieldSettings;
+use App\ContractEngine\Components\FieldUse;
 use App\ContractEngine\Components\FieldValues;
 use App\ContractEngine\Components\GoLiveChecklist;
 use App\ContractEngine\ContractParts;
 use App\ContractEngine\StructureLimits;
 use App\Enums\ContractPartName;
 use App\Enums\ContractStatus;
+use App\Enums\FieldFilledBy;
 use App\Filament\Outcome;
 use App\Filament\Staff\BuiltInFieldInputs;
 use App\Filament\Staff\FieldValueInputs;
@@ -48,14 +51,15 @@ use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Grid;
-use Filament\Schemas\Components\Icon;
+use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
-use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\HtmlString;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Url;
 
 /**
  * The Details tab of the contract page: the contract's own values, one white card for each field group of the Structure tab, in the same
@@ -75,57 +79,110 @@ trait EditsContractDetails
     /** How many of the contract's variants the Products and prices step lists with a price box. */
     private const PRICE_ROWS = 200;
 
+    /** The steps that can hold a value for each branch or site (plan piece 6): the "Same for all / Per branch or site" switch. */
+    private const PER_BRANCH_STEPS = ['products', 'who_pays', 'approval', 'delivery', 'invoice_schedule', 'returns'];
+
     /** @var array<string, mixed>|null the form state: one entry for each block type, its values */
     public ?array $data = [];
+
+    /** "Same for all" (`all`) or "Per branch or site" (`branch`). Only a step that can hold per-branch values honours `branch` (see scopeIsBranch). */
+    #[Url(as: 'scope')]
+    public string $scope = 'all';
+
+    /** The branch or site whose values the "Per branch or site" view shows (0 is the first). Always read again inside the contract. */
+    #[Url(as: 'branch')]
+    public int $branch = 0;
 
     public function form(Schema $schema): Schema
     {
         $canEdit = self::permits(ContractParts::UPDATE_PERMISSION);
-        $sections = [];
         $open = $this->tab === ContractBlueprint::DETAILS && $this->contractId !== 0;
         $open && $this->enterContract(); // Filament builds the form before mount and hydrate have run
 
         $step = $open ? $this->currentDetailStep() : null;
 
-        $builtIn = $step === null ? [] : BuiltInFields::forContract();
-
-        if ($step !== null) {
-            $sections = $this->stepOpening($step);
+        if ($step === null) {
+            return $schema->statePath('data')->components([]);
         }
 
-        foreach ($step === null ? [] : $step['entries'] as $entry) {
-            $block = $entry['block'];
-            $type = $entry['type'];
+        $builtIn = BuiltInFields::forContract();
+        $body = [];
 
-            // Products and prices is drawn by its own section (stepOpening): the products are picked and priced right in the step.
-            if ($block instanceof ProductsBlock) {
-                continue;
+        if ($this->scopeIsBranch($step)) {
+            // Per branch or site: only the fields people added can hold a value for each branch (the engine's own settings are for all).
+            $body[] = View::make('filament.staff.contract-builder.details-branches')->viewData(fn (): array => ['branches' => $this->scopeView()['branches']]);
+
+            foreach ($step['added'] as $group) {
+                $group['editable'] === [] || $body[] = $this->addedFieldsSection($group, $canEdit, branch: true);
+            }
+        } else {
+            $body = $this->stepOpening($step);
+
+            foreach ($step['entries'] as $entry) {
+                $block = $entry['block'];
+                $type = $entry['type'];
+
+                // Products and prices is drawn by its own section (stepOpening): the products are picked and priced right in the step.
+                if ($block instanceof ProductsBlock) {
+                    continue;
+                }
+
+                $fields = $block->fields();
+                BuiltInFieldInputs::apply($fields, ComponentCatalogue::forBlockType($type), $builtIn);
+                BuiltInFieldInputs::chipsWithAdd($fields);
+                $details = [
+                    ...($block instanceof ContractDatesBlock ? [$this->startField()] : []),
+                    ...$fields,
+                    ...($block instanceof AccessCeilingBlock ? [$this->orderingForOthersField()] : []),
+                ];
+
+                // A step with more than one engine card names each; a step with one has its name in the card's header.
+                $body[] = Group::make([
+                    ...(count($step['entries']) > 1 && $entry['title'] !== $step['label'] ? [View::make('filament.staff.contract-builder.details-subheading')->viewData(['title' => $entry['title'], 'tip' => $block->description()])] : []),
+                    ...$details,
+                ])->statePath($type)->id('details-'.$type);
             }
 
-            $fields = $block->fields();
-            BuiltInFieldInputs::apply($fields, ComponentCatalogue::forBlockType($type), $builtIn);
+            foreach ($step['added'] as $group) {
+                $body[] = $this->addedFieldsSection($group, $canEdit);
+            }
 
-            $sections[] = Section::make($entry['title'])
-                ->id('details-'.$type)
-                ->afterHeader(Icon::make(Heroicon::OutlinedInformationCircle)->tooltip($block->description()))
-                ->statePath($type)
-                ->schema([
-                    ...($block instanceof ContractDatesBlock ? [$this->startLine()] : []),
-                    ...$fields,
-                    ...($block instanceof AccessCeilingBlock ? [$this->orderingForOthersLine()] : []),
-                ])
-                ->disabled(! $canEdit);
+            $body = [...$body, ...$this->stepClosing($step)];
         }
 
-        foreach ($step === null ? [] : $step['added'] as $group) {
-            $sections[] = $this->addedFieldsSection($group, $canEdit);
+        $body[] = View::make('filament.staff.contract-builder.details-add-field')->viewData(fn (): array => $this->addFieldView());
+
+        $heading = new HtmlString(view('filament.staff.contract-builder.details-title', ['title' => $step['label'], 'tip' => $this->stepTip($step)])->render());
+
+        return $schema->statePath('data')->components([
+            Section::make($heading)->id('details-step')
+                ->afterHeader([View::make('filament.staff.contract-builder.details-scope')->viewData(fn (): array => $this->scopeView())])
+                ->schema($body)
+                ->disabled(! $canEdit),
+        ]);
+    }
+
+    /**
+     * The words of the step's (i) "About this step": what each of its engine cards says about itself, then any notes about this contract.
+     *
+     * @param  array<string, mixed>  $step
+     */
+    private function stepTip(array $step): string
+    {
+        $parts = [];
+
+        foreach ($step['entries'] as $entry) {
+            $parts[] = $entry['block']->description();
         }
 
-        if ($step !== null) {
-            $sections = [...$sections, ...$this->stepClosing($step)];
-        }
+        $parts === [] && $parts[] = $step['key'] === self::PRODUCTS_STEP
+            ? 'The products this contract sells and their contract prices. Pick products from the catalogue, then set the price of each variant. A blank price box leaves the price as it is.'
+            : 'The fields you added to '.$step['label'].'.';
 
-        return $schema->statePath('data')->components($sections);
+        $this->contract()->status === ContractStatus::Live && $parts[] = 'This contract is live. Changes you save here are drafts and reach clients when you publish.';
+        self::permits(ContractParts::UPDATE_PERMISSION) || $parts[] = 'You can look at these values but not change them.';
+
+        return implode(' ', array_filter($parts));
     }
 
     /**
@@ -138,9 +195,10 @@ trait EditsContractDetails
     private function stepOpening(array $step): array
     {
         return match ($step['key']) {
-            'access_ceiling' => [Section::make('Choose the main admin')->id('details-main-admin')
-                ->afterHeader(Icon::make(Heroicon::OutlinedInformationCircle)->tooltip('Runs the contract for the client. They invite their own people, within what you tick below. Choose someone already in this contract or invite them by email, and place them in an account (the head office by default).'))
-                ->schema([View::make('filament.staff.contract-builder.step-main-admin')->viewData(fn (): array => $this->mainAdminView())])],
+            'access_ceiling' => [Group::make([
+                View::make('filament.staff.contract-builder.details-subheading')->viewData(['title' => 'Choose the main admin', 'tip' => 'Runs the contract for the client. They invite their own people, within what you tick below. Choose someone already in this contract or invite them by email, and place them in an account (the head office by default).']),
+                View::make('filament.staff.contract-builder.step-main-admin')->viewData(fn (): array => $this->mainAdminView()),
+            ])->id('details-main-admin')],
             'products' => $this->productsSections(),
             default => [],
         };
@@ -155,9 +213,10 @@ trait EditsContractDetails
     private function stepClosing(array $step): array
     {
         return match ($step['key']) {
-            'structure_limits' => [Section::make('Sites and delivery addresses')->id('details-sites')
-                ->afterHeader(Icon::make(Heroicon::OutlinedInformationCircle)->tooltip('The head office and the places under it. Each site has a delivery address. A site that still has people, branches or an allowance rule can’t be removed until they are moved.'))
-                ->schema([View::make('filament.staff.contract-builder.step-sites')->viewData(fn (): array => $this->sitesView())])],
+            'structure_limits' => [Group::make([
+                View::make('filament.staff.contract-builder.details-subheading')->viewData(['title' => 'Sites and delivery addresses', 'tip' => 'The head office and the places under it. Each site has a delivery address. A site that still has people, branches or an allowance rule can’t be removed until they are moved.']),
+                View::make('filament.staff.contract-builder.step-sites')->viewData(fn (): array => $this->sitesView()),
+            ])->id('details-sites')],
             default => [],
         };
     }
@@ -184,6 +243,7 @@ trait EditsContractDetails
         }
 
         $state['prices'] = $this->priceState();
+        $state['branchValues'] = $this->branchState();
 
         $this->getSchema('form')?->fill($state);
     }
@@ -217,7 +277,16 @@ trait EditsContractDetails
 
         $this->resetErrorBag();
         $editable = array_filter($step['entries'], fn (array $entry): bool => $entry['block']->rules() !== []);
-        $saved = Outcome::run(function () use ($editable, $step): void {
+        $branch = $this->scopeIsBranch($step);
+        $saved = Outcome::run(function () use ($editable, $step, $branch): void {
+            if ($branch) {
+                foreach ($step['added'] as $group) {
+                    $group['editable'] === [] || $this->storeBranchValues($group);
+                }
+
+                return;
+            }
+
             foreach ($editable as $entry) {
                 $this->storeCard($entry);
             }
@@ -329,7 +398,7 @@ trait EditsContractDetails
      * to it (`added`); a field group with only added fields is a step too. A step is done when the Go live check finds nothing missing
      * in any of its field groups, each of its cards has been saved at least once, and no required added field is empty.
      *
-     * @return list<array{key: string, label: string, entries: list<array{type: string, part: ContractPartName, title: string, block: Block, stage: string}>, added: list<array<string, mixed>>, done: bool, reasons: list<array{group: string|null, text: string}>}>
+     * @return list<array{key: string, label: string, card: string|null, entries: list<array{type: string, part: ContractPartName, title: string, block: Block, stage: string}>, added: list<array<string, mixed>>, done: bool, reasons: list<array{group: string|null, text: string}>}>
      */
     protected function detailSteps(): array
     {
@@ -363,10 +432,10 @@ trait EditsContractDetails
             }
 
             $stepOfCard[(string) $card['id']] = count($groups);
-            $groups[] = ['key' => $entry === null ? (string) $card['id'] : $entry['type'], 'label' => (string) $card['name'], 'entries' => $entry === null ? [] : [$entry], 'added' => $group === null ? [] : [$group], 'names' => [$name]];
+            $groups[] = ['key' => $entry === null ? (string) $card['id'] : $entry['type'], 'label' => (string) $card['name'], 'entries' => $entry === null ? [] : [$entry], 'added' => $group === null ? [] : [$group], 'names' => [$name], 'card' => (string) $card['id']];
         }
 
-        $steps = array_map(fn (array $step): array => $this->stepOf($step['key'], $step['label'], $step['entries'], $step['added'], $missing, $stored, $step['names']), $groups);
+        $steps = array_map(fn (array $step): array => $this->stepOf($step['key'], $step['label'], $step['entries'], $step['added'], $missing, $stored, $step['names'], $step['card']), $groups);
 
         foreach ($entries as $entry) {
             $entry === null || $steps[] = $this->stepOf($entry['type'], $entry['title'], [$entry], [], $missing, $stored);
@@ -391,7 +460,7 @@ trait EditsContractDetails
      * @param  list<string>  $names  other names the checklist may use for this step's field group (its catalogue name)
      * @return array{key: string, label: string, entries: list<array<string, mixed>>, added: list<array<string, mixed>>, done: bool, reasons: list<array{group: string|null, text: string}>}
      */
-    private function stepOf(string $key, string $label, array $entries, array $added, array $missing, array $stored, array $names = []): array
+    private function stepOf(string $key, string $label, array $entries, array $added, array $missing, array $stored, array $names = [], ?string $card = null): array
     {
         // The product selection is the "Products" group of the Go live check, shown under Products and prices.
         if ($key === self::PRODUCTS_STEP) {
@@ -409,13 +478,17 @@ trait EditsContractDetails
             $entry['block']->rules() !== [] && ! isset($stored[$entry['type']]) && $reasons[] = ['group' => null, 'text' => 'Not saved yet'];
         }
 
+        if ($key === self::PRODUCTS_STEP && ($unpriced = $this->unpricedProducts()) > 0) {
+            $reasons[] = ['group' => null, 'text' => 'Set a price for '.$unpriced.($unpriced === 1 ? ' product' : ' products')];
+        }
+
         foreach ($added as $group) {
             foreach ($group['editable'] as $field) {
                 ($field['required'] ?? false) === true && $field['type'] !== 'yes_no' && ! isset($group['values'][$field['key']]) && $reasons[] = ['group' => null, 'text' => 'Fill in '.$field['label']];
             }
         }
 
-        return ['key' => $key, 'label' => $label, 'entries' => $entries, 'added' => $added, 'done' => $reasons === [], 'reasons' => $reasons];
+        return ['key' => $key, 'label' => $label, 'entries' => $entries, 'added' => $added, 'done' => $reasons === [], 'reasons' => $reasons, 'card' => $card];
     }
 
     private function catalogueLabelOf(string $blockType): ?string
@@ -483,29 +556,29 @@ trait EditsContractDetails
     }
 
     /**
-     * The card of added fields on a step: its own inputs, then a plain line for each field whose value is entered elsewhere.
+     * The fields people added to a step: its own inputs, then a read-only box for each field whose value is entered elsewhere. In the
+     * "Per branch or site" view the inputs hold the chosen branch's values instead of the contract's.
      *
      * @param  array<string, mixed>  $group
      */
-    private function addedFieldsSection(array $group, bool $canEdit): Section
+    private function addedFieldsSection(array $group, bool $canEdit, bool $branch = false): Group
     {
         $people = $group['link'] && PeopleDirectory::canAccess() ? PeopleDirectory::getUrl(['contract' => $this->contract()->slug]) : null;
+        $readonly = fn (string $label, string $value, string $tip): Component => View::make('filament.staff.contract-builder.details-readonly')->viewData(['label' => $label, 'value' => $value, 'tip' => $tip]);
 
-        return Section::make($group['hasEngine'] ? 'Fields you added' : $group['title'])
-            ->id('details-fields-'.$group['card'])
-            ->statePath('values.'.$group['card'])
-            ->schema([
-                ...array_map(fn (array $field): Component => FieldValueInputs::make($field, $canEdit), $group['editable']),
-                ...$this->peopleRows($group, $canEdit),
-                ...array_map(fn (array $shown): Component => FieldValueInputs::make($shown[0], false)->statePath('none.'.$shown[0]['key'])->dehydrated(false)->helperText($shown[1]), $group['elsewhere']),
-                ...array_map(fn (string $line): Text => Text::make($line)->color('gray'), $group['lines']),
-                ...($people === null ? [] : [Actions::make([Action::make('openPeople'.$group['card'])->label('Open People')->icon('heroicon-m-arrow-top-right-on-square')->color('gray')->url($people)])]),
-            ]);
+        return Group::make([
+            ...($group['hasEngine'] && ! $branch ? [View::make('filament.staff.contract-builder.details-subheading')->viewData(['title' => 'Fields you added', 'tip' => 'The fields you added to this step. Their values are filled in here, or where each one says.'])] : []),
+            ...array_map(fn (array $field): Component => FieldValueInputs::make($field, $canEdit)->hintIcon('heroicon-o-information-circle', tooltip: FieldUse::line($field)), $group['editable']),
+            ...($branch ? [] : $this->peopleRows($group, $canEdit)),
+            ...($branch ? [] : array_map(fn (array $shown): Component => $readonly((string) $shown[0]['label'], 'Asked on the order form', $shown[1]), $group['elsewhere'])),
+            ...($branch ? [] : array_map(fn (string $line): Component => $readonly(strstr($line, ':', true) ?: $line, 'Coming later', $line), $group['lines'])),
+            ...($people === null || $branch ? [] : [Actions::make([Action::make('openPeople'.$group['card'])->label('Open People')->icon('heroicon-m-arrow-top-right-on-square')->color('gray')->url($people)])]),
+        ])->statePath(($branch ? 'branchValues.' : 'values.').$group['card'])->id('details-fields-'.$group['card'].($branch ? '-branch' : ''));
     }
 
     /**
-     * Per-person fields, entered right here: one row for each person of the contract, one input for each field. With no people yet,
-     * a line says where people are added.
+     * Per-person fields, entered right here: a box of people, one row for each person of the contract, one input for each field. With no
+     * people yet, a read-only box says where people are added.
      *
      * @param  array<string, mixed>  $group
      * @return list<Component>
@@ -519,20 +592,25 @@ trait EditsContractDetails
         $people = $this->contractPeople();
 
         if ($people->isEmpty()) {
-            return [
-                ...array_map(fn (array $field): Component => FieldValueInputs::make($field, false)->statePath('none.'.$field['key'])->dehydrated(false)
-                    ->helperText('Filled in for each person. This contract has no people yet: add them on People and sites, and a box appears here for each of them.'), $group['person']),
-            ];
+            return array_map(fn (array $field): Component => View::make('filament.staff.contract-builder.details-readonly')->viewData([
+                'label' => (string) $field['label'], 'value' => 'Filled in for each person',
+                'tip' => 'Filled in for each person. This contract has no people yet: add them on People and sites, and a box appears here for each of them.',
+            ]), $group['person']);
         }
 
+        $several = count($group['person']) > 1;
         $columns = ['default' => 1, 'md' => count($group['person']) + 1];
-        $rows = [Grid::make($columns)->schema([
-            Text::make('Person')->weight('semibold'),
-            ...array_map(fn (array $field): Text => Text::make((string) $field['label'])->weight('semibold'), $group['person']),
-        ])];
+        $rows = [];
+
+        if ($several) {
+            $rows[] = Grid::make($columns)->extraAttributes(['class' => 'cbd-prow cbd-phead'])->schema([
+                Text::make('Person')->weight('semibold'),
+                ...array_map(fn (array $field): Text => Text::make((string) $field['label'])->weight('semibold'), $group['person']),
+            ]);
+        }
 
         foreach ($people as $membership) {
-            $rows[] = Grid::make($columns)
+            $rows[] = Grid::make($columns)->extraAttributes(['class' => 'cbd-prow'])
                 ->statePath('people.'.$membership->getKey())
                 ->schema([
                     Text::make((string) ($membership->user->name ?? $membership->user->email ?? 'Person')),
@@ -544,7 +622,10 @@ trait EditsContractDetails
             $rows[] = Text::make('The first '.self::PEOPLE_ROWS.' people are shown. For more, open each person on People or import a file.')->color('gray');
         }
 
-        return $rows;
+        return [
+            ...($several ? [] : [View::make('filament.staff.contract-builder.details-label')->viewData(['label' => (string) $group['person'][0]['label'], 'tip' => FieldUse::line($group['person'][0]), 'required' => ($group['person'][0]['required'] ?? false) === true])]),
+            Group::make($rows)->extraAttributes(['class' => 'cbd-people']),
+        ];
     }
 
     /** @return Collection<int, Membership> the contract's people, by name, at most PEOPLE_ROWS */
@@ -644,7 +725,7 @@ trait EditsContractDetails
      * The open step: the one in the address (`?step=`), or the first. Filament builds the form before mount, so the address is read
      * here too.
      *
-     * @return array{key: string, label: string, entries: list<array{type: string, part: ContractPartName, title: string, block: Block, stage: string}>, added: list<array<string, mixed>>, done: bool, reasons: list<array{group: string|null, text: string}>}|null
+     * @return array{key: string, label: string, card: string|null, entries: list<array{type: string, part: ContractPartName, title: string, block: Block, stage: string}>, added: list<array<string, mixed>>, done: bool, reasons: list<array{group: string|null, text: string}>}|null
      */
     protected function currentDetailStep(): ?array
     {
@@ -654,28 +735,210 @@ trait EditsContractDetails
         return collect($steps)->firstWhere('key', $wanted) ?? ($steps[0] ?? null);
     }
 
-    /** Main admin does not ask about ordering for other people: it follows "Who signs in and orders?" in People and places. The line says what it is now. */
-    private function orderingForOthersLine(): Text
+    /** Main admin does not ask about ordering for other people: it follows "Who signs in and orders?" in People and places. The box says what it is now. */
+    private function orderingForOthersField(): Component
     {
         $who = $this->storedBlocks()[StructureLimitsBlock::TYPE]['data'][StructureLimitsBlock::WHO_ORDERS] ?? $this->storedBlocks()['who_can_order']['data']['who_orders'] ?? null;
         $answer = is_string($who) ? (StructureLimitsBlock::WHO_SIGNS_IN[$who] ?? null) : null;
         $allowed = AccessCeilingBlock::withOrderingFrom([], $answer === null ? null : $who) === [ClientPermissions::ORDER_FOR_OTHERS];
 
-        return Text::make($answer === null
-            ? 'Order for other people: follows “Who signs in and orders?” in People and places, which is not answered yet.'
-            : 'Order for other people: '.($allowed ? 'allowed' : 'not allowed').', from People and places (“'.$answer.'”).')
-            ->color('gray');
+        return View::make('filament.staff.contract-builder.details-readonly')->viewData([
+            'label' => 'Order for other people',
+            'value' => $answer === null ? 'Not decided yet' : ($allowed ? 'Allowed' : 'Not allowed'),
+            'tip' => $answer === null
+                ? 'Order for other people: follows “Who signs in and orders?” in People and places, which is not answered yet.'
+                : 'Order for other people: '.($allowed ? 'allowed' : 'not allowed').', from People and places (“'.$answer.'”).',
+        ]);
     }
 
-    /** When orders open: the first version's start; on a draft it is chosen in the Go live dialog. A status line, so it stays visible. */
-    private function startLine(): Text
+    /** When orders open: the first version's start; on a draft it is chosen on the Go live screen. A read-only box, so it stays visible. */
+    private function startField(): Component
     {
         $first = ContractVersion::query()->where('contract_id', $this->contractId)->orderBy('effective_from')->value('effective_from');
-        $text = $first === null
-            ? 'Orders open: Chosen when you press Go live'
-            : 'Orders open on '.CarbonImmutable::parse($first)->timezone('Australia/Sydney')->format('d/m/Y');
 
-        return Text::make($text);
+        return View::make('filament.staff.contract-builder.details-readonly')->viewData([
+            'label' => 'Orders open on',
+            'value' => $first === null ? 'Chosen when you press Go live' : CarbonImmutable::parse($first)->timezone('Australia/Sydney')->format('d/m/Y'),
+            'tip' => 'When clients can start ordering. A draft gets its date when you press Go live.',
+        ]);
+    }
+
+    // ---- Same for all / Per branch or site ----
+
+    /** Can this step hold a value for each branch or site? Only the steps of plan piece 6, and only for the fields people added to them. */
+    /** @param array<string, mixed> $step */
+    private function stepHoldsBranchValues(array $step): bool
+    {
+        return in_array($step['key'], self::PER_BRANCH_STEPS, true) && collect($step['added'])->contains(fn (array $group): bool => $group['editable'] !== []);
+    }
+
+    /** Is the step showing the "Per branch or site" view? Never trusted from the address: a step that cannot hold per-branch values ignores it. */
+    /** @param array<string, mixed> $step */
+    private function scopeIsBranch(array $step): bool
+    {
+        return $this->scope === 'branch' && $this->stepHoldsBranchValues($step);
+    }
+
+    /**
+     * What the switch in the step's header draws: the two choices, whether "Per branch or site" is offered, and the branches and sites to pick.
+     *
+     * @return array{show: bool, branchOn: bool, branchable: bool, branches: list<array{id: int, name: string, on: bool}>}
+     */
+    private function scopeView(): array
+    {
+        $step = $this->currentDetailStep();
+        $show = $step !== null && in_array($step['key'], self::PER_BRANCH_STEPS, true);
+        $branchOn = $step !== null && $this->scopeIsBranch($step);
+        $branches = [];
+
+        if ($branchOn) {
+            $chosen = $this->branchId();
+
+            foreach (Account::query()->orderBy('id')->get() as $account) {
+                $branches[] = ['id' => (int) $account->getKey(), 'name' => (string) $account->name, 'on' => $account->getKey() === $chosen];
+            }
+        }
+
+        return ['show' => $show, 'branchOn' => $branchOn, 'branchable' => $step !== null && $this->stepHoldsBranchValues($step), 'branches' => $branches];
+    }
+
+    public function setScope(string $scope): void
+    {
+        $this->enterContract();
+        $step = $this->currentDetailStep();
+        abort_if($step === null, 404);
+        $this->scope = $scope === 'branch' && $this->stepHoldsBranchValues($step) ? 'branch' : 'all';
+        $this->fillDetails();
+    }
+
+    /** Opens another branch's values. The branch is read inside this contract, so another contract's branch is a 404. */
+    public function setBranch(int $id): void
+    {
+        $this->enterContract();
+        $this->branch = (int) Account::query()->findOrFail($id)->getKey();
+        $this->fillDetails();
+    }
+
+    /** The branch whose values show: the chosen one when it is in this contract, otherwise the first. */
+    private function branchId(): int
+    {
+        $chosen = $this->branch === 0 ? null : Account::query()->find($this->branch);
+
+        return (int) ($chosen ?? Account::query()->orderBy('id')->first())?->getKey();
+    }
+
+    /**
+     * What the "Per branch or site" inputs hold: the chosen branch's stored values for each field group's added fields.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private function branchState(): array
+    {
+        $account = $this->scope === 'branch' ? Account::query()->find($this->branchId()) : null;
+        $state = [];
+
+        foreach ($account === null ? [] : $this->detailSteps() as $step) {
+            foreach ($step['added'] as $group) {
+                foreach ($group['editable'] as $field) {
+                    $state[$group['card']][$field['key']] = FieldValueInputs::state($field, ((array) $account->field_values)[$field['key']] ?? null);
+                }
+            }
+        }
+
+        return $state;
+    }
+
+    /**
+     * Saves the typed branch values of one field group for the chosen branch, through BranchFieldValues (permission, contract and
+     * checks again on the server). A refusal lands on the field's own input.
+     *
+     * @param  array<string, mixed>  $group
+     */
+    private function storeBranchValues(array $group): void
+    {
+        $raw = (array) ($this->getSchema('form')?->getRawState()['branchValues'][$group['card']] ?? []);
+        $values = [];
+
+        foreach ($group['editable'] as $field) {
+            $values[$field['key']] = FieldValueInputs::value($field, $raw[$field['key']] ?? null);
+        }
+
+        try {
+            app(BranchFieldValues::class)->save($this->branchId(), $group['card'], $values, $this->staff());
+        } catch (ValidationException $invalid) {
+            foreach ($invalid->errors() as $key => $messages) {
+                $this->addError("data.branchValues.{$group['card']}.{$key}", (string) $messages[0]);
+            }
+
+            throw $invalid;
+        }
+
+        $this->fillDetails();
+    }
+
+    // ---- "+ Add a field" ----
+
+    /**
+     * What the "Add a field" window needs: the step's field group, the pick lists of the contract's other field groups, and the words.
+     *
+     * @return array<string, mixed>
+     */
+    private function addFieldView(): array
+    {
+        $step = $this->currentDetailStep();
+        $card = $step['card'] ?? null;
+        $sources = [];
+
+        foreach ($card === null ? [] : $this->board()['cards'] as $other) {
+            foreach ($other['fields'] as $field) {
+                $field['type'] === 'choice' && $other['id'] !== $card && $sources[] = ['card' => (string) $other['id'], 'field' => (string) $field['id'], 'label' => (string) $field['label']];
+            }
+        }
+
+        return [
+            'card' => $card,
+            'step' => (string) ($step['label'] ?? ''),
+            'can' => $card !== null && self::permits(ContractParts::UPDATE_PERMISSION) && $this->contract()->status !== ContractStatus::Archived,
+            'sources' => $sources,
+            'uses' => FieldUse::LINES,
+            'names' => FieldUse::NAMES,
+            'showsOn' => FieldUse::SHOWS_ON,
+            'later' => FieldUse::LATER,
+            'provides' => FieldFilledBy::options(),
+        ];
+    }
+
+    /**
+     * "Add field" in the window: adds a field to the step's field group through the same engine path as Structure (CanvasEdits, saved by
+     * saveMany under the contract lock, with the permission, the stale tokens, the rules and the audit rows). The browser sends only a card
+     * id, a type, a name and plain choices; CanvasEdits refuses a card that is not this contract's.
+     *
+     * @param  array<string, mixed>  $input  type, label, mode, choices, source, settings, filled_by, shows_on
+     * @return array{ok: bool, message: string, board: array<string, mixed>}
+     */
+    public function addStepField(string $card, array $input): array
+    {
+        $step = $this->currentDetailStep();
+        abort_if($step === null || ($step['card'] ?? null) !== $card, 404);
+
+        return $this->saveField($card, null, $input);
+    }
+
+    /** How many products the contract sells that have no contract price yet (a product counts once, whichever variant lacks the price). */
+    protected function unpricedProducts(): int
+    {
+        if (! self::permits('ViewAny:ContractCatalogue') || $this->contractId === 0) {
+            return 0;
+        }
+
+        $overview = app(ContractCatalogueWrites::class)->overview($this->openContract());
+        $unpriced = [];
+
+        foreach ($overview['variants'] as $variantId => $productId) {
+            isset($overview['prices'][$variantId]) || $unpriced[$productId] = true;
+        }
+
+        return count($unpriced);
     }
 
     /** The stage of an engine block that is stored but not on the board: the stage of the ready-made field group built on it. */
@@ -795,21 +1058,19 @@ trait EditsContractDetails
             ->hintIcon('heroicon-o-information-circle', tooltip: ($row['base'] === null ? 'No base price.' : 'Base price '.$row['base'].'.').' Contract price in dollars, up to two decimals. A blank box leaves the price as it is.'), $see ? $this->soldVariants() : []);
 
         return [
-            Section::make('Products and prices')->id('details-products')
-                ->afterHeader(Icon::make(Heroicon::OutlinedInformationCircle)->tooltip('The products this contract sells and their contract prices. Pick products from the catalogue, then set the price of each variant. A blank price box leaves the price as it is.'))
-                ->schema([
-                    View::make('filament.staff.contract-builder.step-products')->viewData(function () use ($see, $open): array {
-                        $count = $see ? count($this->soldVariants()) : 0;
+            Group::make([
+                View::make('filament.staff.contract-builder.step-products')->viewData(function () use ($see, $open): array {
+                    $count = $see ? count($this->soldVariants()) : 0;
 
-                        return [
-                            'see' => $see,
-                            'count' => $count,
-                            'canAdd' => $see && $open && self::permits('Update:ContractProduct'),
-                            'capped' => $count === self::PRICE_ROWS,
-                        ];
-                    }),
-                    Grid::make(['default' => 1, 'md' => 2])->statePath('prices')->schema($inputs),
-                ]),
+                    return [
+                        'see' => $see,
+                        'count' => $count,
+                        'canAdd' => $see && $open && self::permits('Update:ContractProduct'),
+                        'capped' => $count === self::PRICE_ROWS,
+                    ];
+                }),
+                Grid::make(['default' => 1, 'md' => 2])->statePath('prices')->schema($inputs),
+            ])->id('details-products'),
         ];
     }
 

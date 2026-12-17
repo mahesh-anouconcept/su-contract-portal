@@ -247,12 +247,12 @@ describe('Products and prices', function () {
         $page->callAction('addContractProducts', ['products' => [$variant->product_id]]);
         $page->assertNotified('Products added');
         expect(inContract($this->a, fn () => ContractProductVariant::query()->where('product_variant_id', $variant->id)->exists()))->toBeTrue()
-            ->and(stepNamed($page, 'products')['done'])->toBeTrue()->and(stepNamed($page, 'products')['reasons'])->toBe([]);
+            ->and(stepNamed($page, 'products')['done'])->toBeFalse()->and(collect(stepNamed($page, 'products')['reasons'])->pluck('text')->all())->toBe(['Set a price for 1 product']);
         $page->assertSee('JACKET-M');
 
         $page->set('data.prices.'.$variant->id, '45.50')->call('saveStep');
 
-        expect(stepPriceOf($this->a, $variant))->toBe(4550)
+        expect(stepPriceOf($this->a, $variant))->toBe(4550)->and(stepNamed($page, 'products')['done'])->toBeTrue()->and(stepNamed($page, 'products')['reasons'])->toBe([])
             ->and(Audit::query()->where('contract_id', $this->a->id)->where('auditable_type', (new Price)->getMorphClass())->where('event', 'created')->exists())->toBeTrue();
 
         // A later change is audited with before and after, and nothing else of the contract moves.

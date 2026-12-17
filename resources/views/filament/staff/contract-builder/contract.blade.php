@@ -71,10 +71,11 @@
         <div class="cb-req" role="alert">
             <b>Actions required before Go live</b>
             <ul>@foreach ($required as $item)<li><strong>{{ $item['group'] }}:</strong> {{ $item['text'] }}@if ($item['url']) <x-filament::link :href="$item['url']" size="sm" style="margin-left:6px">{{ $item['link'] }}</x-filament::link>@endif</li>@endforeach</ul>
+        @if ($canGoLive)<a class="cb-link" href="{{ $goLiveUrl }}" style="display:inline-block;margin-top:6px;font-size:13px;font-weight:600">Open the Go live screen</a>@endif
         </div>
     @endif
 
-    @if ($tab === 'details' || $tab === 'people')
+    @if (in_array($tab, ['details', 'people', 'preview', 'golive'], true))
         {{-- Drawn by the page under the tabs: the Details form and the People and sites accounts. --}}
     @elseif ($tab === 'history')
         @if ($history === [])
@@ -91,8 +92,6 @@
             </table>
             <p class="cb-ty" style="margin:10px 4px 0;font-size:12px">The latest {{ count($history) }} changes to this contract, newest first.</p>
         @endif
-    @elseif ($tab === 'preview')
-        <div class="cb-soon"><b>Preview</b>See the shop as a staff member or a branch manager. Coming later.</div>
     @else
         @include('filament.staff.contract-builder.structure')
     @endif

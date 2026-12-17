@@ -5,6 +5,7 @@ namespace App\Filament\Staff;
 use App\ContractEngine\Components\BuiltInFields;
 use App\ContractEngine\Components\ComponentCatalogue;
 use Filament\Forms\Components\Field;
+use Filament\Forms\Components\TagsInput;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
 
@@ -34,6 +35,24 @@ final class BuiltInFieldInputs
         }
 
         self::walk($components, $byInput);
+    }
+
+    /**
+     * A list of tags is chips with one "+ Add" chip, so its empty box says "+ Add" (the Details step's lists, edited in place).
+     *
+     * @param  array<int|string, mixed>  $components  the block's inputs (changed in place)
+     */
+    public static function chipsWithAdd(array $components): void
+    {
+        foreach ($components as $input) {
+            if (! $input instanceof Component) {
+                continue;
+            }
+
+            $input instanceof TagsInput && $input->placeholder('+ Add');
+            $children = $input->getDefaultChildComponents();
+            $children instanceof Schema || self::chipsWithAdd($children);
+        }
     }
 
     /**
