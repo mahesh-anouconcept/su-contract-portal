@@ -2,6 +2,9 @@
 
 namespace App\ContractEngine\Guided;
 
+use App\Lunar\Models\Product;
+use App\Lunar\Staff\ContractCatalogueWrites;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -20,6 +23,18 @@ final class GuidedTree
 {
     public const MAX_NAME = 120;
 
+    /**
+     * The value questions at the end (owner, 17/12/2026): the only things with no safe default, so the only things asked beyond the choices.
+     * The limit amount is asked only when the company pays up to a limit. All of them are asked only when the screen passes $withValues.
+     */
+    public const VALUE_KEYS = ['limit', 'contact', 'products'];
+
+    public const MAX_LIMIT_CENTS = 100_000_000;
+
+    public const MAX_LIMIT_ITEMS = 999;
+
+    public const MAX_PRODUCTS = 50;
+
     private const DIFF = ['same' => 'Same for everyone', 'job_title' => 'Differs by job title', 'department' => 'Differs by department', 'employment_type' => 'Differs by employment type'];
 
     private const DIFF_TIPS = [
@@ -33,9 +48,10 @@ final class GuidedTree
      * The questions to ask, in order, for these answers. Every skip rule lives here.
      *
      * @param  array<string, mixed>  $answers
+     * @param  bool  $withValues  also ask the main contact and the products, after every other question
      * @return list<string>
      */
-    public static function order(array $answers): array
+    public static function order(array $answers, bool $withValues = false): array
     {
         $order = ['name', 'org', 'who', 'pays'];
         $pays = $answers['pays'] ?? null;
@@ -60,7 +76,7 @@ final class GuidedTree
             }
         }
 
-        return $order;
+        return $withValues ? [...$order, ...array_values(array_filter(self::VALUE_KEYS, fn (string $key): bool => $key !== 'limit' || $pays === 'allowance'))] : $order;
     }
 
     /**
@@ -68,9 +84,9 @@ final class GuidedTree
      *
      * @param  array<string, mixed>  $answers
      */
-    public static function next(array $answers): ?string
+    public static function next(array $answers, bool $withValues = false): ?string
     {
-        foreach (self::order($answers) as $key) {
+        foreach (self::order($answers, $withValues) as $key) {
             if (! array_key_exists($key, $answers)) {
                 return $key;
             }
@@ -83,7 +99,7 @@ final class GuidedTree
      * The question as the screen draws it.
      *
      * @param  array<string, mixed>  $answers
-     * @return array{key: string, text: string, kind: string, choices: array<string, array{label: string, tip: string, soon?: true}>}
+     * @return array{key: string, text: string, kind: string, tip?: string, choices: array<string, array{label: string, tip: string, soon?: true}>}
      */
     public static function question(string $key, array $answers): array
     {
@@ -91,6 +107,9 @@ final class GuidedTree
 
         return match ($key) {
             'name' => ['key' => $key, 'text' => 'Who is the contract for?', 'kind' => 'name', 'choices' => []],
+            'limit' => ['key' => $key, 'text' => 'How much is each person’s limit?', 'kind' => 'limit', 'tip' => 'The same for everyone to start with. Money is in dollars, GST included. To give a job title, department or employment type its own limit, change it in Allowance set-up.', 'choices' => []],
+            'contact' => ['key' => $key, 'text' => 'Who is the main contact?', 'kind' => 'contact', 'tip' => 'They are the client’s contact, the main admin who gets the invitation to sign in, and the person invoices go to. You can change any of these later in Details.', 'choices' => []],
+            'products' => ['key' => $key, 'text' => 'Which products do they get?', 'kind' => 'products', 'tip' => 'Search the active catalogue and tick the products. Each starts at its catalogue price. You can change the products and prices later in Details.', 'choices' => []],
             'org' => ['key' => $key, 'text' => "How is {$client} organised?", 'kind' => 'one', 'choices' => self::lines(SetupChoices::ORG, SetupChoices::ORG_TIPS)],
             'who' => ['key' => $key, 'text' => 'Who signs in and orders?', 'kind' => 'one', 'choices' => self::lines(SetupChoices::WHO, SetupChoices::WHO_TIPS)],
             'pays' => ['key' => $key, 'text' => 'Who pays for orders?', 'kind' => 'one', 'choices' => self::choicesOf('pays', $answers)],
@@ -167,14 +186,26 @@ final class GuidedTree
      *
      * @throws ValidationException
      */
-    public static function accept(array $answers, string $key, mixed $value): array
+    public static function accept(array $answers, string $key, mixed $value, bool $withValues = false): array
     {
-        if (self::next($answers) !== $key) {
+        if (self::next($answers, $withValues) !== $key) {
             throw ValidationException::withMessages(['answer' => 'That question isn’t being asked.']);
         }
 
         $question = self::question($key, $answers);
         $field = "answers.{$key}";
+
+        if ($question['kind'] === 'limit') {
+            return [...$answers, $key => self::limit($value, (array) ($answers['unit'] ?? []))];
+        }
+
+        if ($question['kind'] === 'contact') {
+            return [...$answers, $key => self::contact($value)];
+        }
+
+        if ($question['kind'] === 'products') {
+            return [...$answers, $key => self::products($value)];
+        }
 
         if ($question['kind'] === 'name') {
             $text = trim((string) preg_replace('/\p{Cc}/u', '', is_string($value) ? $value : ''));
@@ -213,6 +244,96 @@ final class GuidedTree
     }
 
     /**
+     * The limit amount for each unit the limit is counted in: dollars (up to two decimals) for money, a whole number for items. Kept as
+     * the cents or the count, so nothing downstream parses text.
+     *
+     * @param  list<string>  $units
+     * @return array{money_cents?: int, items?: int}
+     *
+     * @throws ValidationException
+     */
+    private static function limit(mixed $value, array $units): array
+    {
+        $given = is_array($value) ? $value : [];
+        $field = 'answers.limit';
+        $out = [];
+
+        if (in_array('money', $units, true)) {
+            $dollars = is_string($given['money'] ?? null) || is_int($given['money'] ?? null) ? trim((string) $given['money']) : '';
+            // An answer already accepted is kept as cents; Create checks the whole set again.
+            $cents = is_int($given['money_cents'] ?? null) ? $given['money_cents'] : (preg_match('/^\d{1,7}(\.\d{1,2})?$/', $dollars) === 1 ? (int) round(((float) $dollars) * 100) : 0);
+
+            if ($cents < 1 || $cents > self::MAX_LIMIT_CENTS) {
+                throw ValidationException::withMessages([$field => 'Enter the money limit in dollars, more than $0.00 and up to $1,000,000.00.']);
+            }
+
+            $out['money_cents'] = $cents;
+        }
+
+        if (in_array('items', $units, true)) {
+            $count = is_string($given['items'] ?? null) || is_int($given['items'] ?? null) ? trim((string) $given['items']) : '';
+
+            if (preg_match('/^\d{1,3}$/', $count) !== 1 || (int) $count < 1 || (int) $count > self::MAX_LIMIT_ITEMS) {
+                throw ValidationException::withMessages([$field => 'Enter the items limit as a whole number from 1 to '.self::MAX_LIMIT_ITEMS.'.']);
+            }
+
+            $out['items'] = (int) $count;
+        }
+
+        return $out;
+    }
+
+    /**
+     * The main contact: a name and a valid email, kept as typed except for control characters and the email's case.
+     *
+     * @return array{name: string, email: string}
+     *
+     * @throws ValidationException
+     */
+    private static function contact(mixed $value): array
+    {
+        $given = is_array($value) ? $value : [];
+        $name = trim((string) preg_replace('/\p{Cc}/u', '', is_string($given['name'] ?? null) ? $given['name'] : ''));
+        $email = mb_strtolower(trim(is_string($given['email'] ?? null) ? $given['email'] : ''));
+        $field = 'answers.contact';
+
+        if ($name === '' || mb_strlen($name) > 100) {
+            throw ValidationException::withMessages([$field => 'Enter the main contact’s name, up to 100 characters.']);
+        }
+
+        if (Validator::make(['email' => $email], ['email' => ['required', 'email:rfc', 'max:150']])->fails()) {
+            throw ValidationException::withMessages([$field => 'Enter a valid email address for the main contact.']);
+        }
+
+        return ['name' => $name, 'email' => $email];
+    }
+
+    /**
+     * The products ticked: at least one, each in the active catalogue (published, not archived).
+     *
+     * @return list<int>
+     *
+     * @throws ValidationException
+     */
+    private static function products(mixed $value): array
+    {
+        $asked = is_array($value) ? array_values(array_unique(array_map('intval', array_filter($value, fn (mixed $id): bool => is_int($id) || (is_string($id) && ctype_digit($id)))))) : [];
+        $field = 'answers.products';
+
+        if ($asked === [] || count($asked) > self::MAX_PRODUCTS) {
+            throw ValidationException::withMessages([$field => 'Tick at least one product, up to '.self::MAX_PRODUCTS.'.']);
+        }
+
+        $active = ContractCatalogueWrites::activeProductIds($asked);
+
+        if (count($active) !== count($asked)) {
+            throw ValidationException::withMessages([$field => 'Each product must be in the active catalogue.']);
+        }
+
+        return $active;
+    }
+
+    /**
      * Checks a whole set of answers, as sent from the screen to Create: every asked question answered, none unasked, every value a
      * choice. Returns the clean answers.
      *
@@ -221,20 +342,20 @@ final class GuidedTree
      *
      * @throws ValidationException
      */
-    public static function validate(array $answers): array
+    public static function validate(array $answers, bool $withValues = false): array
     {
         $clean = [];
 
-        foreach (self::order($answers) as $key) {
+        foreach (self::order($answers, $withValues) as $key) {
             // Each answer is judged with the answers before it, so a choice an earlier answer removed is refused.
             if (! array_key_exists($key, $answers)) {
                 throw ValidationException::withMessages(['answer' => 'Answer every question first.']);
             }
 
-            $clean = self::accept($clean, $key, $answers[$key]);
+            $clean = self::accept($clean, $key, $answers[$key], $withValues);
         }
 
-        $known = self::order($clean);
+        $known = self::order($clean, $withValues);
 
         foreach (array_keys($answers) as $key) {
             if (! in_array($key, $known, true)) {
@@ -252,11 +373,11 @@ final class GuidedTree
      * @param  array<string, mixed>  $answers
      * @return array<string, mixed>
      */
-    public static function clearFrom(array $answers, string $key): array
+    public static function clearFrom(array $answers, string $key, bool $withValues = false): array
     {
         $kept = [];
 
-        foreach (self::order($answers) as $asked) {
+        foreach (self::order($answers, $withValues) as $asked) {
             if ($asked === $key) {
                 break;
             }
@@ -280,6 +401,20 @@ final class GuidedTree
 
         if ($key === 'name') {
             return (string) $value;
+        }
+
+        if ($key === 'limit') {
+            return implode(', ', array_filter([isset($value['money_cents']) ? SetupChoices::UNIT['money'].': $'.number_format($value['money_cents'] / 100, 2) : null, isset($value['items']) ? SetupChoices::UNIT['items'].': '.$value['items'] : null]));
+        }
+
+        if ($key === 'contact') {
+            return trim(($value['name'] ?? '').', '.($value['email'] ?? ''), ', ');
+        }
+
+        if ($key === 'products') {
+            $names = Product::query()->whereKey((array) $value)->orderBy('id')->get()->map(fn (Product $product): string => (string) ($product->translateAttribute('name') ?: 'Product '.$product->id))->all();
+
+            return implode(', ', $names);
         }
 
         $question = self::question($key, $answers);
@@ -330,6 +465,9 @@ final class GuidedTree
                 'same' => 'One limit for everyone.',
                 default => 'I’ve added '.str_replace('_', ' ', (string) $v).' to each person, and the limit can be set for each.',
             },
+            'limit' => 'The same limit for everyone to start with.',
+            'contact' => ($answers['contact']['name'] ?? '').' is the main contact. I’ll invite them as the main admin, and invoices go to them.',
+            'products' => count((array) ($answers['products'] ?? [])).' '.(count((array) ($answers['products'] ?? [])) === 1 ? 'product' : 'products').', each at its catalogue price.',
             'inv' => 'One invoice to head office.',
             'first' => self::label('first', $answers).' is offered first; people can still choose another.',
             default => count((array) $v) >= 2 ? 'Orders can go to '.mb_strtolower(self::label('goes', $answers)).'. I’ll ask which is offered first.' : 'Orders go to '.mb_strtolower(self::label('goes', $answers)).'.',
@@ -342,15 +480,15 @@ final class GuidedTree
      * @param  array<string, mixed>  $answers
      * @return list<string>
      */
-    public static function summary(array $answers): array
+    public static function summary(array $answers, bool $withValues = false): array
     {
-        $titles = ['name' => 'Client', 'org' => 'People and places', 'who' => 'Sign-in', 'pays' => 'Who pays', 'unit' => 'Limit in', 'above' => 'Over the limit', 'diff' => 'Limit', 'appr' => 'Approval', 'inv' => 'Invoice', 'goes' => 'Delivery', 'first' => 'Offered first'];
+        $titles = ['limit' => 'Limit amount', 'contact' => 'Main contact', 'products' => 'Products', 'name' => 'Client', 'org' => 'People and places', 'who' => 'Sign-in', 'pays' => 'Who pays', 'unit' => 'Limit in', 'above' => 'Over the limit', 'diff' => 'Limit', 'appr' => 'Approval', 'inv' => 'Invoice', 'goes' => 'Delivery', 'first' => 'Offered first'];
         $lines = [];
 
-        foreach (self::order($answers) as $key) {
+        foreach (self::order($answers, $withValues) as $key) {
             if (array_key_exists($key, $answers)) {
                 $text = self::label($key, $answers);
-                $lines[] = $titles[$key].': '.($key === 'name' ? $text : mb_strtolower($text));
+                $lines[] = $titles[$key].': '.(in_array($key, ['name', 'limit', 'contact', 'products'], true) ? $text : mb_strtolower($text));
             }
         }
 

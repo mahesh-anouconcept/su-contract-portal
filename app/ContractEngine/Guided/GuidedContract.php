@@ -3,8 +3,11 @@
 namespace App\ContractEngine\Guided;
 
 use App\Allowances\AllowanceRules;
+use App\Auth\ClientInvitations;
+use App\ContractEngine\Blocks\AccessCeilingBlock;
 use App\ContractEngine\Blocks\BlockRegistry;
 use App\ContractEngine\Blocks\BlueprintBlock;
+use App\ContractEngine\Blocks\InvoiceScheduleBlock;
 use App\ContractEngine\CanvasLayout;
 use App\ContractEngine\Components\CanvasBoard;
 use App\ContractEngine\Components\CanvasEdits;
@@ -16,7 +19,10 @@ use App\ContractEngine\ContractRulesRefused;
 use App\ContractEngine\NewContract;
 use App\ContractEngine\StaffActor;
 use App\Enums\ContractPartName;
+use App\Lunar\Staff\ContractCatalogueWrites;
+use App\Models\Account;
 use App\Models\AllowanceGroup;
+use App\Models\AllowanceRule;
 use App\Models\Contract;
 use App\Support\ContractContext;
 use Illuminate\Support\Facades\DB;
@@ -31,6 +37,12 @@ use Lunar\Admin\Models\Staff;
  * Every answer is a real setting the engine acts on. A choice the engine can't do yet is not a choice (GuidedTree refuses it), so nothing is
  * written as a note in place of a setting. A limit counted in money makes the contract's money limit group; its amounts, like the items
  * amounts, are set in Allowance set-up.
+ *
+ * With the two value answers (the main contact and the products) the draft is also ready to go live (owner, 17/12/2026: "once you answer
+ * questions you go live, no extra info needed unless it's custom"). The contact becomes the client contact, the help contact, the invoice
+ * recipient (Main contact) and the main admin, who is invited the normal way (held until the contract goes live). The products go on the
+ * contract at their catalogue price. Every other step the publisher needs gets the value its block already offers (DEFAULTS and the notes
+ * beside it); none of these is a business decision the owner has not already made in the blocks.
  */
 final class GuidedContract
 {
@@ -39,25 +51,43 @@ final class GuidedContract
 
     public const MONEY_LIMIT = 'Spending limit';
 
-    public function __construct(private readonly ContractParts $parts, private readonly BlockRegistry $registry, private readonly CanvasLayout $layout, private readonly ContractBoards $boards, private readonly ComponentLibrary $library, private readonly NewContract $new, private readonly AllowanceRules $allowances) {}
+    public const ITEMS_LIMIT = 'Items limit';
+
+    /** The invoice cycle the Invoices card offers first (InvoiceScheduleBlock form default). */
+    public const BILLING_CYCLE_DAYS = 30;
+
+    /** Payment terms the Invoices card offers first (InvoiceScheduleBlock form default). */
+    public const PAYMENT_TERMS_DAYS = 14;
+
+    /** The returns window and reasons the Returns card offers first (ReturnsBlock form defaults). */
+    public const RETURN_DAYS = 30;
+
+    public const RETURN_REASONS = ['Wrong size', 'Faulty item'];
+
+    /** The note on the products' price reason in the audit trail. */
+    private const PRICE_REASON = 'Starting price from the catalogue';
+
+    public function __construct(private readonly ContractParts $parts, private readonly BlockRegistry $registry, private readonly CanvasLayout $layout, private readonly ContractBoards $boards, private readonly ComponentLibrary $library, private readonly NewContract $new, private readonly AllowanceRules $allowances, private readonly ClientInvitations $invitations, private readonly ContractCatalogueWrites $catalogue) {}
 
     /**
      * @param  array<string, mixed>  $answers  as sent from the screen; checked here (GuidedTree::validate)
+     * @param  bool  $withValues  the answers include the main contact and the products, so the draft is made ready to go live
      *
      * @throws ContractRulesRefused
      * @throws ValidationException
      */
-    public function build(array $answers, Staff $by): Contract
+    public function build(array $answers, Staff $by, bool $withValues = false): Contract
     {
-        $answers = GuidedTree::validate($answers);
+        $answers = GuidedTree::validate($answers, $withValues);
         StaffActor::require($by, ContractParts::UPDATE_PERMISSION);
 
-        return DB::transaction(function () use ($answers, $by): Contract {
+        return DB::transaction(function () use ($answers, $by, $withValues): Contract {
             $contract = $this->new->create((string) $answers['name'], $by);
-            app(ContractContext::class)->run($contract, function () use ($answers, $by): void {
+            app(ContractContext::class)->run($contract, function () use ($answers, $by, $contract, $withValues): void {
                 $this->setValues($answers, $by);
                 $this->setStructure($answers, $by);
                 in_array('money', (array) ($answers['unit'] ?? []), true) && $this->allowances->saveGroup(null, self::MONEY_LIMIT, [], $by, AllowanceGroup::MONEY);
+                $withValues && $this->readyToGoLive($contract, $answers, $by);
             });
 
             return $contract;
@@ -77,7 +107,7 @@ final class GuidedContract
         $above = $a['above'] ?? null;
         [$places, $first] = self::places($a);
 
-        $this->setBlocks(ContractPartName::BasicInfo, ['client_details' => ['client_name' => $a['name']]], $by);
+        $this->setBlocks(ContractPartName::BasicInfo, ['client_details' => ['client_name' => $a['name'], ...(isset($a['contact']) ? ['contact_name' => $a['contact']['name'], 'contact_email' => $a['contact']['email']] : [])]], $by);
 
         $this->setBlocks(ContractPartName::PeopleAccounts, [
             'structure_limits' => ['levels' => $one ? 1 : 2, 'level_names' => $one ? ['Head office'] : ['Head office', $branches ? 'Branch' : 'Site'], 'clients_add_branches' => ! $one, 'max_branches' => null, 'max_users' => null, 'max_users_per_branch' => null, 'who_orders' => $a['who']],
@@ -99,6 +129,50 @@ final class GuidedContract
         $this->setBlocks(ContractPartName::Delivery, [
             'delivery' => ['destinations' => $places, 'default_destination' => $first],
         ], $by);
+    }
+
+    /**
+     * What a draft needs to go live that no question can answer for it, so that its go-live list is empty (GoLiveChecklist). Each value is
+     * the one its block already offers: the invoice cycle and terms (InvoiceScheduleBlock), the returns window and reasons (ReturnsBlock),
+     * free freight (FreightBlock, the only freight that is live), no end date (ContractDatesBlock), and what clients may do (every
+     * permission the access ceiling offers; ordering for others follows Who signs in and orders). The help contact is the main contact. The
+     * contract starts on the day it goes live, in Sydney time.
+     *
+     * @param  array<string, mixed>  $a
+     */
+    private function readyToGoLive(Contract $contract, array $a, Staff $by): void
+    {
+        $contact = (array) $a['contact'];
+
+        $this->setBlocks(ContractPartName::BasicInfo, ['contract_dates' => ['ends_on' => null], 'help_contact' => ['email' => $contact['email']]], $by);
+        $this->setBlocks(ContractPartName::ClientAccess, ['access_ceiling' => ['permissions' => AccessCeilingBlock::withOrderingFrom(array_keys(AccessCeilingBlock::tickable()), (string) $a['who'])]], $by);
+        $this->setBlocks(ContractPartName::Returns, ['returns' => ['return_days' => self::RETURN_DAYS, 'reasons' => self::RETURN_REASONS]], $by);
+        $this->setBlocks(ContractPartName::Invoices, ['invoice_schedule' => ['billing_cycle_days' => self::BILLING_CYCLE_DAYS, 'recipient_mode' => InvoiceScheduleBlock::MAIN_CONTACT, 'payment_terms_days' => self::PAYMENT_TERMS_DAYS]], $by);
+        $this->setBlocks(ContractPartName::Delivery, ['freight' => ['mode' => 'free']], $by);
+
+        $this->setBlocks(ContractPartName::ProductsPrices, ['products' => []], $by);
+        $this->catalogue->startProducts($contract, (array) $a['products'], self::PRICE_REASON);
+        isset($a['limit']) && $this->setLimit((array) $a['limit'], (array) $a['products'], $by);
+        $this->invitations->inviteMainAdmin($contract, (string) $contact['name'], (string) $contact['email'], (int) Account::query()->whereNull('parent_id')->value('id'), $by);
+    }
+
+    /**
+     * The limit amount, the same for everyone: one rule on the money limit (made by build) and, for items, one group holding the chosen
+     * products with one rule. Different amounts for a job title or a department are set in Allowance set-up.
+     *
+     * @param  array{money_cents?: int, items?: int}  $limit
+     * @param  list<int>  $productIds
+     */
+    private function setLimit(array $limit, array $productIds, Staff $by): void
+    {
+        if (isset($limit['money_cents'])) {
+            $this->allowances->saveRules(AllowanceGroup::query()->where('unit', AllowanceGroup::MONEY)->sole(), [['kind' => AllowanceRule::REPLACEMENT, 'amount_cents' => $limit['money_cents']]], $by);
+        }
+
+        if (isset($limit['items'])) {
+            $group = $this->allowances->saveGroup(null, self::ITEMS_LIMIT, $productIds, $by, AllowanceGroup::ITEMS);
+            $this->allowances->saveRules($group, [['kind' => AllowanceRule::REPLACEMENT, 'quantity' => $limit['items']]], $by);
+        }
     }
 
     /**

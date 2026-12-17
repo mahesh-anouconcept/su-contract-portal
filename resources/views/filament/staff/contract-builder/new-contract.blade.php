@@ -46,7 +46,7 @@
                 <div class="na-main">
                     @foreach ($done as $d)
                         <div class="na-done">
-                            <div class="na-doneq"><span>{{ $d['text'] }}</span><button type="button" class="na-change" wire:click="change('{{ $d['key'] }}')">Change</button></div>
+                            <div class="na-doneq"><span>{{ $d['text'] }}</span>@unless ($created)<button type="button" class="na-change" wire:click="change('{{ $d['key'] }}')">Change</button>@endunless</div>
                             <div class="na-you">{{ $d['answer'] }}</div>
                             <div class="na-ack">{{ $d['ack'] }}</div>
                         </div>
@@ -54,8 +54,44 @@
 
                     @if ($ask)
                         <div class="na-ask">
-                            <div class="q">{{ $ask['text'] }}</div>
-                            @if ($ask['kind'] === 'name')
+                            <div class="q">{{ $ask['text'] }}@isset($ask['tip']) <span class="tip" title="{{ $ask['tip'] }}">{!! $tipIcon !!}</span>@endisset</div>
+                            @if ($ask['kind'] === 'limit')
+                                <form style="display:flex;flex-direction:column;gap:8px" wire:submit="answer('limit')">
+                                    @if (in_array('money', $units, true))
+                                        <input type="text" inputmode="decimal" class="na-in" wire:model="limitMoney" aria-label="Money limit in dollars" placeholder="Money, in dollars" maxlength="10" autocomplete="off">
+                                    @endif
+                                    @if (in_array('items', $units, true))
+                                        <input type="text" inputmode="numeric" class="na-in" wire:model="limitItems" aria-label="Items limit" placeholder="Items" maxlength="3" autocomplete="off">
+                                    @endif
+                                    <button type="submit" class="na-go" style="align-self:flex-start">Continue</button>
+                                </form>
+                                @error('answers.limit')<p class="err" role="alert">{{ $message }}</p>@enderror
+                            @elseif ($ask['kind'] === 'contact')
+                                <form style="display:flex;flex-direction:column;gap:8px" wire:submit="answer('contact')">
+                                    <input type="text" class="na-in" wire:model="contactName" aria-label="Main contact name" placeholder="Name" maxlength="100" autocomplete="off">
+                                    <input type="email" class="na-in" wire:model="contactEmail" aria-label="Main contact email" placeholder="Email" maxlength="150" autocomplete="off">
+                                    <button type="submit" class="na-go" style="align-self:flex-start">Continue</button>
+                                </form>
+                                @error('answers.contact')<p class="err" role="alert">{{ $message }}</p>@enderror
+                            @elseif ($ask['kind'] === 'products')
+                                @if ($canPick)
+                                    <input type="search" class="na-in" wire:model.live.debounce.300ms="search" aria-label="Search products" placeholder="Search by name or SKU" autocomplete="off">
+                                    <div class="na-opts">
+                                        @forelse ($results as $id => $name)
+                                            <button type="button" class="na-pill {{ in_array((string) $id, $ticks, true) ? 'on' : '' }}" role="checkbox" aria-checked="{{ in_array((string) $id, $ticks, true) ? 'true' : 'false' }}" wire:click="toggleTick('{{ $id }}')">{{ in_array((string) $id, $ticks, true) ? '✓ ' : '' }}{{ $name }}</button>
+                                        @empty
+                                            <span style="font-size:13px;color:#6b7280">No products match.</span>
+                                        @endforelse
+                                    </div>
+                                    @if ($picked !== [])
+                                        <div style="font-size:13px;color:#374151">Ticked: {{ implode(', ', $picked) }}</div>
+                                    @endif
+                                @else
+                                    <div style="font-size:13px;color:#6b7280">Choosing products needs the permission to change what a contract sells.</div>
+                                @endif
+                                @error('answers.products')<p class="err" role="alert">{{ $message }}</p>@enderror
+                                <button type="button" class="na-go" style="align-self:flex-start" wire:click="confirmTicks" @disabled($ticks === [])>Continue</button>
+                            @elseif ($ask['kind'] === 'name')
                                 <form style="display:flex;gap:8px;align-items:center" wire:submit="answer('name')">
                                     <input type="text" class="na-in" style="flex:1" wire:model="client" aria-label="Client name" placeholder="Client name" maxlength="120" autocomplete="off">
                                     <button type="submit" class="na-go">Continue</button>
@@ -91,12 +127,30 @@
 
                     @if ($finished)
                         <div class="na-ask">
-                            <div class="q">That’s all I need. You answered {{ $count }} questions.</div>
-                            <div style="font-size:14px;color:#374151">Everything else starts with the usual values, and you can change any of it in Details.</div>
-                            @if ($canBuild)
-                                <button type="button" class="na-go" style="align-self:flex-start" wire:click="create" wire:loading.attr="disabled" wire:target="create">Create contract</button>
+                            @if ($created === null)
+                                <div class="q">That’s all I need. You answered {{ $count }} questions.</div>
+                                @if ($canBuild)
+                                    <button type="button" class="na-go" style="align-self:flex-start" wire:click="create" wire:loading.attr="disabled" wire:target="create">Create contract</button>
+                                @else
+                                    <button type="button" class="na-go" style="align-self:flex-start" disabled title="Changing how a contract is set up needs the permission to change contract set-up.">Create contract</button>
+                                @endif
+                            @elseif ($created['items'] === [])
+                                <div class="q">Ready to go live <span class="tip" title="Every answer is in and everything else has its usual value. The contract starts today. Nobody can sign in or order until it is live, and the main admin’s invitation is sent when it goes live.">{!! $tipIcon !!}</span></div>
+                                <div style="font-size:14px;color:#374151">Starts {{ $created['starts'] }}</div>
+                                <div class="na-opts">
+                                    @if ($created['canGoLive'])
+                                        <button type="button" class="na-go" wire:click="goLive" wire:loading.attr="disabled" wire:target="goLive">Go live</button>
+                                    @else
+                                        <button type="button" class="na-go" disabled title="Going live needs the permission to publish contracts.">Go live</button>
+                                    @endif
+                                    <a class="na-pill" href="{{ $created['url'] }}">Review details first</a>
+                                </div>
                             @else
-                                <button type="button" class="na-go" style="align-self:flex-start" disabled title="Changing how a contract is set up needs the permission to change contract set-up.">Create contract</button>
+                                <div class="q">Not ready to go live yet</div>
+                                @foreach ($created['items'] as $item)
+                                    <div style="font-size:14px;color:#374151">{{ $item['group'] }}: {{ $item['text'] }}</div>
+                                @endforeach
+                                <a class="na-pill" style="align-self:flex-start" href="{{ $created['url'] }}">Review details first</a>
                             @endif
                         </div>
                     @endif

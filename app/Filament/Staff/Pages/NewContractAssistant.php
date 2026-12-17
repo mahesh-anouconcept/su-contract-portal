@@ -3,12 +3,22 @@
 namespace App\Filament\Staff\Pages;
 
 use App\Auth\PanelAccess;
+use App\Auth\StaffContracts;
 use App\Auth\StaffRoles;
+use App\ContractEngine\Components\GoLiveChecklist;
 use App\ContractEngine\ContractParts;
+use App\ContractEngine\ContractPublisher;
+use App\ContractEngine\ContractVersions;
 use App\ContractEngine\Guided\GuidedContract;
 use App\ContractEngine\Guided\GuidedTree;
 use App\ContractEngine\NewContract;
+use App\ContractEngine\TimeWindows;
+use App\Enums\AllowanceMode;
+use App\Enums\ContractStatus;
 use App\Filament\Outcome;
+use App\Lunar\Staff\ContractCatalogueWrites;
+use App\Support\ContractContext;
+use Carbon\CarbonImmutable;
 use Filament\Pages\Page;
 use Filament\Panel;
 use Filament\Schemas\Components\View;
@@ -52,6 +62,20 @@ class NewContractAssistant extends Page
     public array $ticks = [];
 
     public string $blankName = '';
+
+    public string $limitMoney = '';
+
+    public string $limitItems = '';
+
+    public string $contactName = '';
+
+    public string $contactEmail = '';
+
+    public string $search = '';
+
+    /** The readable key of the contract Create made. Set once; after it the answers can't change and the end screen offers Go live. */
+    #[Locked]
+    public ?string $createdSlug = null;
 
     public static function getRelativeRouteName(Panel $panel): string
     {
@@ -101,16 +125,18 @@ class NewContractAssistant extends Page
     /** @return array<string, mixed> */
     private function viewData(): array
     {
-        $next = GuidedTree::next($this->answers);
+        $next = GuidedTree::next($this->answers, true);
         $done = [];
 
-        foreach (GuidedTree::order($this->answers) as $key) {
+        foreach (GuidedTree::order($this->answers, true) as $key) {
             if (! array_key_exists($key, $this->answers)) {
                 break;
             }
 
             $done[] = ['key' => $key, 'text' => GuidedTree::question($key, $this->answers)['text'], 'answer' => GuidedTree::label($key, $this->answers), 'ack' => GuidedTree::ack($key, $this->answers)];
         }
+
+        $products = $next === 'products' && self::permits('Update:ContractProduct');
 
         return [
             'backUrl' => ContractList::getUrl(),
@@ -119,9 +145,38 @@ class NewContractAssistant extends Page
             'done' => $done,
             'ask' => $next === null ? null : GuidedTree::question($next, $this->answers),
             'finished' => $next === null,
-            'count' => count(GuidedTree::order($this->answers)),
-            'summary' => GuidedTree::summary($this->answers),
+            'count' => count(GuidedTree::order($this->answers, true)),
+            'summary' => GuidedTree::summary($this->answers, true),
+            'units' => (array) ($this->answers['unit'] ?? []),
             'canBuild' => self::permits(ContractParts::UPDATE_PERMISSION),
+            'canPick' => $products,
+            'results' => $products ? app(ContractCatalogueWrites::class)->productChoices(trim($this->search), [], true) : [],
+            'picked' => $products && $this->ticks !== [] ? app(ContractCatalogueWrites::class)->productChoices('', array_map('intval', $this->ticks), true) : [],
+            'created' => $this->createdSlug === null ? null : $this->goLiveView($this->createdSlug),
+        ];
+    }
+
+    /**
+     * The end screen of a contract Create made: what still stops it going live (the same list the publisher and the contract page use),
+     * and the day it would start. The list is read inside the contract, never assumed empty.
+     *
+     * @return array{url: string, items: list<array{group: string, text: string}>, starts: string, canGoLive: bool}|null
+     */
+    private function goLiveView(string $slug): ?array
+    {
+        $contract = StaffContracts::findBySlug($slug);
+
+        if ($contract === null) {
+            return null;
+        }
+
+        $items = app(ContractContext::class)->run($contract, fn (): array => $contract->status === ContractStatus::Draft ? app(GoLiveChecklist::class)->items() : [['group' => 'Contract', 'text' => 'is already live', 'where' => 'details']]);
+
+        return [
+            'url' => ContractBlueprint::tabUrl($slug, ContractBlueprint::DETAILS),
+            'items' => array_map(fn (array $item): array => ['group' => $item['group'], 'text' => $item['text']], $items),
+            'starts' => CarbonImmutable::now(TimeWindows::ZONE)->format('d/m/Y'),
+            'canGoLive' => self::permits(ContractVersions::PUBLISH_PERMISSION),
         ];
     }
 
@@ -148,10 +203,16 @@ class NewContractAssistant extends Page
     public function answer(string $key, mixed $value = null): void
     {
         $this->guard();
+        abort_if($this->createdSlug !== null, 422);
         $this->resetErrorBag();
 
         try {
-            $this->answers = GuidedTree::accept($this->answers, $key, $key === 'name' ? $this->client : $value);
+            $this->answers = GuidedTree::accept($this->answers, $key, match ($key) {
+                'name' => $this->client,
+                'limit' => ['money' => $this->limitMoney, 'items' => $this->limitItems],
+                'contact' => ['name' => $this->contactName, 'email' => $this->contactEmail],
+                default => $value,
+            }, true);
         } catch (ValidationException $invalid) {
             $this->setErrorBag($invalid->validator->errors());
 
@@ -159,6 +220,7 @@ class NewContractAssistant extends Page
         }
 
         $this->ticks = [];
+        $this->search = '';
     }
 
     public function toggleTick(string $choice): void
@@ -169,15 +231,15 @@ class NewContractAssistant extends Page
 
     public function confirmTicks(): void
     {
-        $this->answer((string) GuidedTree::next($this->answers), $this->ticks);
+        $this->answer((string) GuidedTree::next($this->answers, true), $this->ticks);
     }
 
     /** Change: takes this answer and every later one away, and asks it again. */
     public function change(string $key): void
     {
         $this->guard();
-        abort_unless(array_key_exists($key, $this->answers), 422);
-        $this->answers = GuidedTree::clearFrom($this->answers, $key);
+        abort_unless(array_key_exists($key, $this->answers) && $this->createdSlug === null, 422);
+        $this->answers = GuidedTree::clearFrom($this->answers, $key, true);
         $this->client = (string) ($this->answers['name'] ?? $this->client);
         $this->ticks = [];
         $this->resetErrorBag();
@@ -186,16 +248,33 @@ class NewContractAssistant extends Page
     public function create(): void
     {
         $this->guard();
+        abort_if($this->createdSlug !== null, 422);
         $this->resetErrorBag();
         $contract = null;
         $by = Auth::guard(StaffRoles::GUARD)->user();
         abort_unless($by instanceof Staff, 403);
 
         $made = Outcome::run(function () use (&$contract, $by): void {
-            $contract = app(GuidedContract::class)->build($this->answers, $by);
+            $contract = app(GuidedContract::class)->build($this->answers, $by, withValues: true);
         }, 'Contract created');
 
-        $made && $contract !== null && $this->redirect(ContractBlueprint::urlFor((string) $contract->slug));
+        // The contract exists as a draft now. The end screen shows what still stops it going live (nothing, when every answer was given).
+        $made && $contract !== null && $this->createdSlug = (string) $contract->slug;
+    }
+
+    /** Go live from the end screen: the real publish, starting today (Sydney). The publisher checks the permission and every rule again. */
+    public function goLive(): void
+    {
+        $this->guard();
+        abort_unless($this->createdSlug !== null && self::permits(ContractVersions::PUBLISH_PERMISSION), 403);
+        $by = Auth::guard(StaffRoles::GUARD)->user();
+        abort_unless($by instanceof Staff, 403);
+        $contract = StaffContracts::findBySlug($this->createdSlug);
+        abort_if($contract === null, 404);
+
+        $published = Outcome::run(fn () => app(ContractContext::class)->run($contract, fn () => app(ContractPublisher::class)->publish(CarbonImmutable::now(TimeWindows::ZONE)->toDateString(), AllowanceMode::NextReset, $by, app(ContractParts::class)->stateToken())), 'Contract is live');
+
+        $published && $this->redirect(ContractBlueprint::urlFor($this->createdSlug));
     }
 
     public function createBlank(): void
@@ -217,6 +296,7 @@ class NewContractAssistant extends Page
             $contract = app(NewContract::class)->create($name, $by);
         }, 'Contract created');
 
-        $made && $contract !== null && $this->redirect(ContractBlueprint::urlFor((string) $contract->slug));
+        // Blank starts in Structure, where the field groups are built; staff who can't change set-up open Details instead.
+        $made && $contract !== null && $this->redirect(ContractBlueprint::tabUrl((string) $contract->slug, self::permits(ContractParts::UPDATE_PERMISSION) ? ContractBlueprint::STRUCTURE : ContractBlueprint::DETAILS));
     }
 }

@@ -9,13 +9,18 @@ use App\Auth\StaffRoles;
 use App\Auth\TermsAcceptance;
 use App\ContractEngine\AccountAddresses;
 use App\ContractEngine\AccountTree;
+use App\ContractEngine\Components\GoLiveChecklist;
 use App\ContractEngine\ContractParts;
 use App\ContractEngine\ContractPublisher;
 use App\ContractEngine\ContractRulesRefused;
 use App\ContractEngine\Guided\GuidedContract;
 use App\Enums\AllowanceMode;
 use App\Enums\ContractPartName;
+use App\Enums\ContractStatus;
+use App\Filament\Staff\Pages\ContractBlueprint;
+use App\Filament\Staff\Pages\NewContractAssistant;
 use App\Invoicing\InvoiceGenerator;
+use App\Lunar\Models\ContractProduct;
 use App\Lunar\Models\ProductVariant;
 use App\Lunar\ReferenceData;
 use App\Lunar\Staff\ContractCatalogueWrites;
@@ -24,10 +29,12 @@ use App\Models\AllowanceGroup;
 use App\Models\ClientRole;
 use App\Models\Contract;
 use App\Models\ContractPart;
+use App\Models\ContractVersion;
 use App\Models\Invoice;
 use App\Models\Membership;
 use App\Models\OrderApproval;
 use App\Models\OrderDetail;
+use App\Models\UserInvitation;
 use App\Orders\Checkout;
 use App\Orders\OrderApprovals;
 use App\Orders\OrderExits;
@@ -35,6 +42,8 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
+use Livewire\Livewire;
+use Lunar\FieldTypes\Number;
 use Lunar\FieldTypes\Text;
 use Lunar\FieldTypes\TranslatedText;
 use Lunar\Models\Channel;
@@ -397,5 +406,209 @@ describe('over the limit: the main admin approves it', function () {
                 ->and(DB::table('lunar_order_lines')->whereIn('order_id', [$first->order_id, $second->order_id])->whereNotNull('over_limit_approved_at')->count())->toBe(0)
                 ->and(DB::table('lunar_transactions')->count())->toBe(0);
         });
+    });
+});
+
+describe('answering the questions is enough to go live (owner, 17/12/2026)', function () {
+    /** @return array<string, mixed> */
+    function liveProfileA(): array
+    {
+        return ['name' => 'Alpha Care', 'org' => 'one', 'who' => 'people', 'pays' => 'allowance', 'unit' => ['money'], 'above' => 'card', 'diff' => 'job_title'];
+    }
+
+    /** @return array<string, mixed> */
+    function liveProfileB(): array
+    {
+        return ['name' => 'Bravo Group', 'org' => 'branches', 'who' => 'others', 'pays' => 'employer', 'appr' => 'su', 'inv' => 'head', 'goes' => ['branch']];
+    }
+
+    /** Active catalogue products with one variant each and a base price of $10.00 and $5.00 (cents, before GST). */
+    function liveCatalogue(): array
+    {
+        app(ReferenceData::class)->provision();
+        Channel::query()->where('default', true)->exists() || Channel::factory()->create(['default' => true]);
+        $made = [];
+
+        foreach (['Polo shirt' => 1000, 'Cap' => 500] as $name => $cents) {
+            $product = Product::factory()->create(['status' => 'published', 'attribute_data' => collect(['name' => new TranslatedText(collect(['en' => new Text($name)]))])]);
+            ProductVariant::factory()->for($product, 'product')->create(['sku' => fake()->unique()->bothify('LIVE-####'), 'tax_class_id' => TaxClass::query()->where('default', true)->value('id'), 'stock' => 100, 'purchasable' => 'in_stock', 'attribute_data' => collect(['base_price_cents' => new Number($cents)])]);
+            $made[$name] = $product->id;
+        }
+
+        return $made;
+    }
+
+    /** Answers the questions on the real screen, in order, up to (not including) $stopAt. Returns the page. */
+    function liveAnswer(array $answers, array $values, ?string $stopAt = null)
+    {
+        $page = Livewire::test(NewContractAssistant::class)->set('client', $answers['name'])->call('answer', 'name');
+
+        foreach (['org', 'who', 'pays', 'unit', 'above', 'diff', 'appr', 'inv', 'goes', 'first'] as $key) {
+            if (! array_key_exists($key, $answers)) {
+                continue;
+            }
+
+            if (is_array($answers[$key])) {
+                foreach ($answers[$key] as $tick) {
+                    $page->call('toggleTick', $tick);
+                }
+
+                $page->call('confirmTicks');
+            } else {
+                $page->call('answer', $key, $answers[$key]);
+            }
+        }
+
+        if (($answers['pays'] ?? null) === 'allowance') {
+            $page->set('limitMoney', $values['limit']['money'] ?? '')->set('limitItems', $values['limit']['items'] ?? '')->call('answer', 'limit');
+        }
+
+        if ($stopAt === 'contact') {
+            return $page;
+        }
+
+        $page->set('contactName', $values['name'])->set('contactEmail', $values['email'])->call('answer', 'contact');
+
+        if ($stopAt === 'products') {
+            return $page;
+        }
+
+        foreach ($values['products'] as $id) {
+            $page->call('toggleTick', (string) $id);
+        }
+
+        return $page->call('confirmTicks');
+    }
+
+    it('gives a contract with nothing left to do, then goes live from the end screen', function (string $profile) {
+        Notification::fake();
+        $products = liveCatalogue();
+        signedIn(superAdmin());
+        $answers = $profile();
+
+        $page = liveAnswer($answers, ['name' => 'Ada Admin', 'email' => 'Ada@Example.test', 'limit' => ['money' => '50.00'], 'products' => array_values($products)])
+            ->assertSee('Set up so far')->assertSee('Main contact: Ada Admin, ada@example.test')->assertSee('Create contract')->assertDontSee('Ready to go live')
+            ->call('create')
+            ->assertSee('Ready to go live')->assertSee('Go live')->assertSee('Review details first')->assertSee('Starts '.now('Australia/Sydney')->format('d/m/Y'));
+
+        $contract = Contract::query()->where('name', $answers['name'])->sole();
+        inContract($contract, function () use ($products) {
+            // Nothing to do: the go-live list is empty and the publisher agrees.
+            expect(app(GoLiveChecklist::class)->items())->toBe([])->and(app(ContractPublisher::class)->missing())->toBe([])->and(app(ContractPublisher::class)->blockers())->toBe([]);
+
+            // One main admin, invited once (held until the contract is live).
+            expect(Membership::query()->where('is_main_admin', true)->count())->toBe(1)->and(UserInvitation::query()->count())->toBe(1);
+
+            // The products are on the contract, each at its catalogue price.
+            $priced = collect($products)->map(fn (int $id): int => (int) app(ContractCatalogueWrites::class)->currentPrice(Contract::query()->sole(), ProductVariant::query()->where('product_id', $id)->sole()))->all();
+            expect(ContractProduct::query()->pluck('product_id')->sort()->values()->all())->toBe(collect($products)->sort()->values()->all())->and($priced)->toBe(['Polo shirt' => 1000, 'Cap' => 500]);
+        });
+
+        $page->call('goLive')->assertRedirect();
+        expect($contract->fresh()->status)->toBe(ContractStatus::Live)->and(inContract($contract, fn (): int => ContractVersion::query()->count()))->toBe(1);
+    })->with(['profile A' => 'liveProfileA', 'profile B' => 'liveProfileB']);
+
+    it('refuses a bad email, no products, an archived product and a product outside the catalogue, on the server', function () {
+        $products = liveCatalogue();
+        signedIn(superAdmin());
+        $archived = Product::factory()->create(['status' => 'published']);
+        ProductVariant::factory()->for($archived, 'product')->create(['sku' => 'LIVE-ARCH', 'tax_class_id' => TaxClass::query()->where('default', true)->value('id')]);
+        $archived->fresh()->delete();
+        $draft = Product::factory()->create(['status' => 'draft']);
+        ProductVariant::factory()->for($draft, 'product')->create(['sku' => 'LIVE-DRAFT', 'tax_class_id' => TaxClass::query()->where('default', true)->value('id')]);
+        $values = ['name' => 'Ada Admin', 'email' => 'ada@example.test', 'products' => []];
+
+        foreach (['not an email', '', 'ada@'] as $bad) {
+            liveAnswer(liveProfileB(), [...$values, 'email' => $bad], 'contact')
+                ->set('contactName', 'Ada')->set('contactEmail', $bad)->call('answer', 'contact')->assertHasErrors(['answers.contact']);
+        }
+
+        liveAnswer(liveProfileB(), $values, 'contact')->set('contactName', '')->set('contactEmail', 'ada@example.test')->call('answer', 'contact')->assertHasErrors(['answers.contact']);
+
+        $page = liveAnswer(liveProfileB(), $values, 'products');
+        $page->call('confirmTicks')->assertHasErrors(['answers.products']);
+
+        foreach ([[$archived->id], [$draft->id], [999999], [$products['Cap'], $archived->id]] as $ids) {
+            $page = liveAnswer(liveProfileB(), $values, 'products');
+
+            foreach ($ids as $id) {
+                $page->call('toggleTick', (string) $id);
+            }
+
+            $page->call('confirmTicks')->assertHasErrors(['answers.products'])->assertSet('answers', fn (array $set): bool => ! array_key_exists('products', $set));
+        }
+
+        expect(Contract::query()->count())->toBe(0);
+    });
+
+    it('asks for the limit amount, refuses a bad one, and gives an items limit its own group of the chosen products', function () {
+        Notification::fake();
+        $products = liveCatalogue();
+        signedIn(superAdmin());
+        $items = [...liveProfileA(), 'name' => 'Items Co', 'unit' => ['items', 'money'], 'diff' => 'same'];
+        $values = ['name' => 'Ada Admin', 'email' => 'ada@example.test', 'products' => array_values($products)];
+
+        foreach ([['', ''], ['0', '2'], ['abc', '2'], ['50.123', '2'], ['50', '0'], ['50', '1000'], ['50', '']] as [$money, $count]) {
+            Livewire::test(NewContractAssistant::class)->set('client', 'Items Co')->call('answer', 'name')->call('answer', 'org', 'one')->call('answer', 'who', 'people')->call('answer', 'pays', 'allowance')
+                ->call('toggleTick', 'items')->call('toggleTick', 'money')->call('confirmTicks')->call('answer', 'above', 'card')->call('answer', 'diff', 'same')
+                ->assertSee('How much is each person’s limit?')->set('limitMoney', $money)->set('limitItems', $count)->call('answer', 'limit')->assertHasErrors(['answers.limit']);
+        }
+
+        liveAnswer($items, [...$values, 'limit' => ['money' => '50.00', 'items' => '2']])->call('create')->assertSee('Ready to go live');
+        $contract = Contract::query()->where('name', 'Items Co')->sole();
+        inContract($contract, function () use ($products) {
+            $group = AllowanceGroup::query()->where('unit', 'items')->sole();
+            expect(app(GoLiveChecklist::class)->items())->toBe([])
+                ->and($group->products()->pluck('product_id')->sort()->values()->all())->toBe(collect($products)->sort()->values()->all())
+                ->and($group->rules()->sole()->quantity)->toBe(2)
+                ->and(AllowanceGroup::query()->where('unit', 'money')->sole()->rules()->sole()->amount_cents)->toBe(5000);
+        });
+    });
+
+    it('still starts blank with an empty draft', function () {
+        liveCatalogue();
+        signedIn(superAdmin());
+
+        Livewire::test(NewContractAssistant::class)->call('chooseStart', 'blank')->set('blankName', 'Blank Co')->call('createBlank');
+        $contract = Contract::query()->where('name', 'Blank Co')->sole();
+        Livewire::test(NewContractAssistant::class)->call('chooseStart', 'blank')->set('blankName', 'Blank Two')->call('createBlank')
+            ->assertRedirect(ContractBlueprint::tabUrl((string) Contract::query()->where('name', 'Blank Two')->sole()->slug, ContractBlueprint::STRUCTURE));
+
+        expect($contract->status)->toBe(ContractStatus::Draft)->and(inContract($contract, fn (): array => [app(GoLiveChecklist::class)->items() === [], ContractProduct::query()->count(), Membership::query()->count()]))->toBe([false, 0, 0]);
+
+        // Staff who may not change set-up land on Details instead.
+        $this->flushSession();
+        signedIn(staffWith(['ViewAny:Contract', 'Create:Contract']));
+        Livewire::test(NewContractAssistant::class)->call('chooseStart', 'blank')->set('blankName', 'Blank Three')->call('createBlank')
+            ->assertRedirect(ContractBlueprint::tabUrl((string) Contract::query()->where('name', 'Blank Three')->sole()->slug, ContractBlueprint::DETAILS));
+    });
+
+    it('lets allowed staff create and go live, and refuses staff who lack the permission', function () {
+        Notification::fake();
+        $products = liveCatalogue();
+        $values = ['name' => 'Ada Admin', 'email' => 'ada@example.test', 'products' => array_values($products)];
+        $create = ['ViewAny:Contract', 'Create:Contract', 'Update:Contract', 'Update:ContractProduct', 'ViewAny:ContractCatalogue', 'Update:ContractPrice', 'Create:Membership'];
+
+        // Without Publish:Contract: Create works, Go live is refused and the contract stays a draft.
+        signedIn(staffWith($create));
+        $page = liveAnswer(liveProfileB(), $values)->call('create')->assertSee('Ready to go live');
+        $page->call('goLive')->assertForbidden();
+        expect(Contract::query()->where('name', 'Bravo Group')->sole()->status)->toBe(ContractStatus::Draft);
+
+        // With it: Go live publishes.
+        $this->flushSession();
+        signedIn(staffWith([...$create, 'Publish:Contract']));
+        liveAnswer([...liveProfileB(), 'name' => 'Bravo Two'], [...$values, 'email' => 'ada2@example.test'])->call('create')->call('goLive')->assertRedirect();
+        expect(Contract::query()->where('name', 'Bravo Two')->sole()->status)->toBe(ContractStatus::Live);
+
+        // Without Create:Contract the screen is refused. Without Create:Membership no contract is left behind (the invitation is part of Create).
+        $this->flushSession();
+        signedIn(staffWith(['ViewAny:Contract']));
+        Livewire::test(NewContractAssistant::class)->assertForbidden();
+
+        $this->flushSession();
+        signedIn(staffWith(array_values(array_diff($create, ['Create:Membership']))));
+        liveAnswer([...liveProfileB(), 'name' => 'Bravo Three'], [...$values, 'email' => 'ada3@example.test'])->call('create')->assertDontSee('Ready to go live');
+        expect(Contract::query()->where('name', 'Bravo Three')->exists())->toBeFalse();
     });
 });

@@ -8,6 +8,8 @@ use App\Enums\ContractPartName;
 use App\Filament\Staff\Pages\ContractBlueprint;
 use App\Filament\Staff\Pages\ContractList;
 use App\Filament\Staff\Pages\NewContractAssistant;
+use App\Lunar\Models\ProductVariant;
+use App\Lunar\ReferenceData;
 use App\Models\AllowanceGroup;
 use App\Models\Contract;
 use App\Models\ContractPart;
@@ -16,6 +18,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
+use Lunar\Models\Product;
+use Lunar\Models\TaxClass;
 
 /*
  * Piece 5a: the guided new-contract assistant (plan 1c). The tree and its skip rules, the server refusing what was not asked, the
@@ -195,11 +199,11 @@ describe('the screen', function () {
             ->assertDontSee('Each person')
             ->call('answer', 'pays', 'employer')
             ->assertSee('Do orders need approval?')->call('answer', 'appr', 'none')
-            ->assertSee('That’s all I need. You answered 5 questions.')->assertSee('Set up so far')->assertSee('Who pays: the company, for everything');
+            ->assertSee('Who is the main contact?')->assertDontSee('Create contract')->assertSee('Set up so far')->assertSee('Who pays: the company, for everything');
 
         $page->call('change', 'who')
             ->assertSet('answers', ['name' => 'Harbour Health', 'org' => 'one'])
-            ->assertSee('Who signs in and orders?')->assertDontSee('That’s all I need');
+            ->assertSee('Who signs in and orders?')->assertDontSee('Who is the main contact?');
     });
 
     it('shows Copy another contract disabled, and refuses it on the server', function () {
@@ -217,8 +221,10 @@ describe('the screen', function () {
         Livewire::test(NewContractAssistant::class)->assertForbidden();
     });
 
-    it('creates the contract from the answers and opens its Details tab', function () {
-        signedIn(staffWith(['ViewAny:Contract', 'Create:Contract', 'Update:Contract']));
+    it('creates the contract from the answers and offers Go live or the Details tab', function () {
+        app(ReferenceData::class)->provision();
+        $product = guidedProduct();
+        signedIn(superAdmin());
         $page = Livewire::test(NewContractAssistant::class)->set('client', 'Alpha Care')->call('answer', 'name');
 
         foreach (['org' => 'one', 'who' => 'people', 'pays' => 'allowance'] as $key => $value) {
@@ -226,13 +232,18 @@ describe('the screen', function () {
         }
 
         $page->call('toggleTick', 'money')->call('confirmTicks')->call('answer', 'above', 'card')->call('answer', 'diff', 'job_title')
-            ->assertSee('You answered 7 questions.')->call('create');
+            ->assertSee('How much is each person’s limit?')->set('limitMoney', '50.00')->call('answer', 'limit')
+            ->assertSee('Who is the main contact?')->set('contactName', 'Ada Admin')->set('contactEmail', 'ada@example.test')->call('answer', 'contact')
+            ->assertSee('Which products do they get?')->call('toggleTick', (string) $product->id)->call('confirmTicks')
+            ->assertSee('You answered 10 questions.')->call('create');
 
         $contract = Contract::query()->where('name', 'Alpha Care')->sole();
-        $page->assertRedirect(ContractBlueprint::urlFor((string) $contract->slug));
+        $page->assertNoRedirect()->assertSee('Ready to go live')->assertSeeHtml(e(ContractBlueprint::tabUrl((string) $contract->slug, ContractBlueprint::DETAILS)));
     });
 
     it('does not create a contract for staff who may not change set-up', function () {
+        app(ReferenceData::class)->provision();
+        $product = guidedProduct();
         signedIn(staffWith(['ViewAny:Contract', 'Create:Contract']));
         $page = Livewire::test(NewContractAssistant::class)->set('client', 'Gamma')->call('answer', 'name');
 
@@ -240,10 +251,21 @@ describe('the screen', function () {
             $page->call('answer', $key, $value);
         }
 
+        $page->set('contactName', 'Ada Admin')->set('contactEmail', 'ada@example.test')->call('answer', 'contact')
+            ->call('toggleTick', (string) $product->id)->call('confirmTicks');
         $page->assertSeeHtml('disabled')->call('create')->assertNoRedirect();
         expect(Contract::query()->where('name', 'Gamma')->exists())->toBeFalse();
     });
 });
+
+/** An active catalogue product with one variant, for the screen's products question. */
+function guidedProduct(): Product
+{
+    $product = App\Lunar\Models\Product::factory()->create(['status' => 'published']);
+    ProductVariant::factory()->for($product, 'product')->create(['sku' => fake()->unique()->bothify('GUIDED-####'), 'tax_class_id' => TaxClass::query()->where('default', true)->value('id')]);
+
+    return $product;
+}
 
 describe('the draft it builds', function () {
     it('builds profile A: one place, everyone, company up to a money limit, card past it, differs by job title', function () {

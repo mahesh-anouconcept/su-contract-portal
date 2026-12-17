@@ -248,12 +248,13 @@ final class ContractCatalogueWrites
      * @param  list<int>  $only  when given, just these products' names
      * @return array<int, string>
      */
-    public function productChoices(string $search, array $only = []): array
+    public function productChoices(string $search, array $only = [], bool $activeOnly = false): array
     {
         $this->actor('Update:ContractProduct');
         $pattern = '%'.addcslashes($search, '%_\\').'%';
 
         return Product::query()
+            ->when($activeOnly, fn (Builder $query): Builder => $query->where('status', 'published')->whereHas('variants'))
             ->when($only !== [], fn (Builder $query): Builder => $query->whereKey(array_map('intval', $only)))
             ->when($only === [], fn (Builder $query): Builder => $query->where(fn (Builder $match): Builder => $match
                 ->whereLike('attribute_data->name->value->'.app()->getLocale(), $pattern)
@@ -287,6 +288,44 @@ final class ContractCatalogueWrites
         }
 
         $rows === [] || $this->saveGrid($contract, $rows, $reason);
+    }
+
+    /**
+     * Which of these products are active: published, not archived, and holding at least one variant. Reads the shared catalogue only.
+     *
+     * @param  list<int|string>  $ids
+     * @return list<int>
+     */
+    public static function activeProductIds(array $ids): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $ids), fn (int $id): bool => $id > 0)));
+
+        return $ids === [] ? [] : Product::query()->whereKey($ids)->where('status', 'published')->whereHas('variants')->pluck('id')->map(fn (mixed $id): int => (int) $id)->all();
+    }
+
+    /**
+     * Puts these active products on a new contract, each variant at the catalogue's reference price (its base price) when it has one. A
+     * variant with no base price is sold without a price, and Products and prices asks for one. The same audited saves as the staff grid.
+     *
+     * @param  list<int|string>  $productIds
+     */
+    public function startProducts(Contract $contract, array $productIds, string $reason): void
+    {
+        $this->actor('Update:ContractProduct');
+        $valid = $this->validated(['products' => $productIds], ['products' => ['required', 'array', 'min:1', 'max:50'], 'products.*' => ['required', 'integer', 'min:1', 'distinct']]);
+        $ids = array_map('intval', (array) $valid['products']);
+
+        if (count(self::activeProductIds($ids)) !== count($ids)) {
+            throw ValidationException::withMessages(['products' => 'Each selected product must be in the active catalogue and have at least one variant.']);
+        }
+
+        $rows = [];
+
+        foreach (ProductVariant::query()->whereIn('product_id', $ids)->get() as $variant) {
+            $rows[$variant->id] = ['wasSold' => false, 'before' => null, 'sell' => true, 'price' => $variant->basePriceCents()];
+        }
+
+        $this->saveGrid($contract, $rows, $reason);
     }
 
     /**

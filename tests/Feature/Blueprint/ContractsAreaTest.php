@@ -76,7 +76,7 @@ describe('the Contracts list', function () {
         $this->flushSession();
         signedIn($this->admin);
         Livewire::test(ContractList::class)->assertActionVisible('create')->assertActionHasUrl('create', NewContractAssistant::getUrl());
-        newBlankContract('Harbour Health')->assertRedirect(ContractBlueprint::urlFor('harbour-health'));
+        newBlankContract('Harbour Health')->assertRedirect(ContractBlueprint::tabUrl('harbour-health', ContractBlueprint::STRUCTURE));
 
         $made = Contract::query()->where('name', 'Harbour Health')->firstOrFail();
         expect($made->status)->toBe(ContractStatus::Draft);

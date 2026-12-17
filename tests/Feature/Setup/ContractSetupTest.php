@@ -80,7 +80,7 @@ describe('access', function () {
     it('is where a new contract leads', function () {
         signedIn(staffWith([...SETUP_STAFF, 'Create:Contract']));
 
-        newBlankContract('Fresh Co')->assertRedirect(ContractBlueprint::urlFor((string) Contract::query()->where('name', 'Fresh Co')->value('slug')));
+        newBlankContract('Fresh Co')->assertRedirect(ContractBlueprint::tabUrl((string) Contract::query()->where('name', 'Fresh Co')->value('slug'), ContractBlueprint::STRUCTURE));
     });
 });
 
