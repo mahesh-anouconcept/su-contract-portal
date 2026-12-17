@@ -191,7 +191,7 @@ final class CanvasEdits
      * Adds a field to a card, or changes one. The answers come from the dialog's plain questions:
      * - a pick list: its choices are typed (`choices`), or come `from` another card's field;
      * - a number, money or yes or no: it is the same for everyone, or `vary` for each choice of a pick list.
-     * Only what the dialog may set is taken. A built-in field keeps its name and type; only its choices (a typed list) and its answer change.
+     * Only what the dialog may set is taken. A built-in field keeps its type; it may be renamed, hidden, required and given a help tip (BuiltInFields), and its choices (a typed list) and its answer change.
      *
      * @param  array<string, mixed>  $input  `type`, `label`, `mode` (`type`, `from`, `same`, `vary`, `keep`), `choices` (text, a line each), `source` ({card, field})
      *
@@ -213,6 +213,10 @@ final class CanvasEdits
             }
 
             $field['label'] = $label;
+        } elseif (isset($block['data']['component'])) {
+            // A built-in field can be renamed, hidden, required and given a help tip. Its type and its place in the engine never change.
+            $field = BuiltInFields::apply($field, $input, (string) $block['data']['component'], $this->parts);
+            $label = (string) $field['label'];
         }
 
         $type = CanvasBoard::typeOf($field);

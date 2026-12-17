@@ -12,6 +12,7 @@ use App\ContractEngine\Blocks\CustomFieldsBlock;
 use App\ContractEngine\Blocks\InvoiceScheduleBlock;
 use App\ContractEngine\Blocks\ProductsBlock;
 use App\ContractEngine\Blocks\StructureLimitsBlock;
+use App\ContractEngine\Components\BuiltInFields;
 use App\ContractEngine\Components\ComponentCatalogue;
 use App\ContractEngine\Components\FieldSettings;
 use App\ContractEngine\Components\FieldValues;
@@ -19,6 +20,7 @@ use App\ContractEngine\Components\GoLiveChecklist;
 use App\ContractEngine\ContractParts;
 use App\Enums\ContractPartName;
 use App\Filament\Outcome;
+use App\Filament\Staff\BuiltInFieldInputs;
 use App\Filament\Staff\FieldValueInputs;
 use App\Filament\Staff\Pages\ContractBlueprint;
 use App\Filament\Staff\Pages\ContractCatalogue;
@@ -64,9 +66,13 @@ trait EditsContractDetails
 
         $step = $open ? $this->currentDetailStep() : null;
 
+        $builtIn = $step === null ? [] : BuiltInFields::forContract();
+
         foreach ($step === null ? [] : $step['entries'] as $entry) {
             $block = $entry['block'];
             $type = $entry['type'];
+            $fields = $block->fields();
+            BuiltInFieldInputs::apply($fields, ComponentCatalogue::forBlockType($type), $builtIn);
 
             $sections[] = Section::make($entry['title'])
                 ->id('details-'.$type)
@@ -74,7 +80,7 @@ trait EditsContractDetails
                 ->statePath($type)
                 ->schema([
                     ...($block instanceof ContractDatesBlock ? [$this->startLine()] : []),
-                    ...$block->fields(),
+                    ...$fields,
                     ...($block instanceof AccessCeilingBlock ? [$this->orderingForOthersLine()] : []),
                     ...($block instanceof ProductsBlock ? [$this->catalogueLink()] : []),
                 ])

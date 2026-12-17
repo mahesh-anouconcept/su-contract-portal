@@ -162,8 +162,10 @@ class PersonRecord extends Page
                 $options[$current] = $current.' (no longer on the list)';
             }
 
-            $inputs[] = Select::make('staff.'.$column)->label(StaffDetailLists::DETAILS[$column]['label'])->options($options)->placeholder('Not set')
-                ->helperText('From this contract’s '.StaffDetailLists::DETAILS[$column]['label'].' list on Staff details.');
+            $setting = app(StaffDetailLists::class)->setting($column);
+            $input = Select::make('staff.'.$column)->label($setting['label'])->options($options)->placeholder('Not set')
+                ->helperText('From this contract’s '.$setting['label'].' list on Staff details.');
+            $inputs[] = $setting['tip'] === null ? $input : $input->hintIcon('heroicon-o-information-circle', tooltip: $setting['tip']);
         }
 
         return $inputs;
@@ -186,7 +188,7 @@ class PersonRecord extends Page
 
         foreach (array_keys(app(StaffDetailLists::class)->lists()) as $column) {
             $value = $person->getAttribute($column);
-            $staff[] = ['label' => StaffDetailLists::DETAILS[$column]['label'], 'value' => is_string($value) && $value !== '' ? $value : 'Not set'];
+            $staff[] = ['label' => app(StaffDetailLists::class)->label($column), 'value' => is_string($value) && $value !== '' ? $value : 'Not set'];
         }
 
         return [...$staff, ...array_map(function (array $field) use ($stored): array {

@@ -194,7 +194,7 @@ final class PeopleCsvImport
      */
     private function unknownIn(array $labels, array $rows): array
     {
-        $known = [...self::REQUIRED, ...self::BUILT_IN, ...array_map(fn (array $field): string => mb_strtolower(trim((string) $field['label'])), $this->values->fields())];
+        $known = [...self::REQUIRED, ...self::BUILT_IN, ...array_merge(...array_values($this->details->importNames())), ...array_map(fn (array $field): string => mb_strtolower(trim((string) $field['label'])), $this->values->fields())];
         $unknown = [];
 
         foreach ($labels as $column => $label) {
@@ -371,8 +371,11 @@ final class PeopleCsvImport
     {
         $given = [];
 
-        foreach (StaffDetailLists::DETAILS as $column => $detail) {
-            ($row[$detail['column']] ?? '') === '' || $given[$column] = $row[$detail['column']];
+        // A detail is read from the column of its own name or the name this contract gave it on Structure; a hidden one is not read.
+        foreach ($this->details->importNames() as $column => $names) {
+            foreach ($names as $name) {
+                ($row[$name] ?? '') === '' || $given[$column] ??= $row[$name];
+            }
         }
 
         try {

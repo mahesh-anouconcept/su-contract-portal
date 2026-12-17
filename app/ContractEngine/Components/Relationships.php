@@ -75,7 +75,8 @@ final class Relationships
                     $sources[] = ['card' => $card['id'], 'field' => $field['id'], 'label' => $here, 'hows' => [$pickList ? self::FROM : self::VARY], 'builtIn' => $field['engine']];
                 }
 
-                if ($pickList || $field['list']) {
+                // A hidden field is not offered (plan section 2: built-in lists that are not hidden).
+                if (($pickList || $field['list']) && ! $field['hidden']) {
                     $targets[] = ['card' => $card['id'], 'field' => $field['id'], 'label' => $here];
                 }
 

@@ -2,6 +2,7 @@
 
 namespace App\People;
 
+use App\ContractEngine\Components\BuiltInFields;
 use App\ContractEngine\ContractParts;
 use App\ContractEngine\StaffActor;
 use App\Enums\ContractPartName;
@@ -24,12 +25,48 @@ final class StaffDetailLists
 {
     /** Person column => the Staff details list it is chosen from, its name, and its column in the People import. */
     public const DETAILS = [
-        'department' => ['list' => 'departments', 'label' => 'Department', 'column' => 'department'],
-        'job_role' => ['list' => 'job_titles', 'label' => 'Job title', 'column' => 'job title'],
-        'employment_type' => ['list' => 'employment_types', 'label' => 'Employment type', 'column' => 'employment type'],
+        'department' => ['list' => 'departments', 'label' => 'Department', 'column' => 'department', 'engine' => 'department'],
+        'job_role' => ['list' => 'job_titles', 'label' => 'Job title', 'column' => 'job title', 'engine' => 'job_title'],
+        'employment_type' => ['list' => 'employment_types', 'label' => 'Employment type', 'column' => 'employment type', 'engine' => 'employment_type'],
     ];
 
     public function __construct(private readonly ContractContext $context) {}
+
+    /**
+     * What the contract made of this built-in detail on Structure (BuiltInFields): its name now, whether it is hidden, its help tip.
+     *
+     * @return array{label: string, hidden: bool, tip: string|null}
+     */
+    public function setting(string $column): array
+    {
+        $set = BuiltInFields::forContract()['staff_details.'.self::DETAILS[$column]['engine']] ?? null;
+
+        return ['label' => $set['label'] ?? self::DETAILS[$column]['label'], 'hidden' => $set['hidden'] ?? false, 'tip' => $set['tip'] ?? null];
+    }
+
+    /** The name of a detail on this contract: the one Structure gives it. */
+    public function label(string $column): string
+    {
+        return $this->setting($column)['label'];
+    }
+
+    /**
+     * The names a column of the People import may have for each detail that is not hidden, in lower case: the original name and the
+     * contract's own name for it.
+     *
+     * @return array<string, list<string>> person column => names
+     */
+    public function importNames(): array
+    {
+        $names = [];
+
+        foreach (self::DETAILS as $column => $detail) {
+            $setting = $this->setting($column);
+            $setting['hidden'] || $names[$column] = array_values(array_unique([$detail['column'], mb_strtolower(trim($setting['label']))]));
+        }
+
+        return $names;
+    }
 
     /**
      * The lists this contract uses, by person column. A list with nothing on it is left out.
@@ -49,6 +86,10 @@ final class StaffDetailLists
         $lists = [];
 
         foreach (self::DETAILS as $column => $detail) {
+            if ($this->setting($column)['hidden']) {
+                continue;
+            }
+
             $values = array_values(array_filter((array) ($data[$detail['list']] ?? []), fn (mixed $value): bool => is_string($value) && $value !== ''));
             $values === [] || $lists[$column] = $values;
         }
@@ -90,10 +131,12 @@ final class StaffDetailLists
 
             if ($match !== null) {
                 $clean[$column] = $match;
+            } elseif ($this->setting($column)['hidden']) {
+                $errors[$column] = "This contract doesn’t use {$this->label($column)}. Leave it empty.";
             } elseif (! isset($lists[$column])) {
-                $errors[$column] = "This contract doesn’t use {$detail['label']}: its list on Staff details is empty. Leave it empty, or add the list first.";
+                $errors[$column] = "This contract doesn’t use {$this->label($column)}: its list on Staff details is empty. Leave it empty, or add the list first.";
             } else {
-                $errors[$column] = "“{$given}” isn’t on this contract’s {$detail['label']} list. Choose one of: ".implode(', ', $lists[$column]).'.';
+                $errors[$column] = "“{$given}” isn’t on this contract’s {$this->label($column)} list. Choose one of: ".implode(', ', $lists[$column]).'.';
             }
         }
 

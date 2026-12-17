@@ -2,6 +2,7 @@
 
 namespace App\ContractEngine\Blocks;
 
+use App\ContractEngine\Components\BuiltInFields;
 use App\ContractEngine\Components\ComponentCatalogue;
 use App\ContractEngine\Components\FieldSettings;
 use App\ContractEngine\Components\FieldValues;
@@ -107,6 +108,8 @@ final class BlueprintBlock extends Block
             'fields.*.unit' => ['nullable', Rule::in([self::MONEY_UNIT])],
             'fields.*.engine' => ['nullable', 'string', 'regex:/^[a-z_]{1,40}$/'],
             'fields.*.own' => ['nullable', 'boolean'],
+            'fields.*.hidden' => ['nullable', 'boolean'],
+            'fields.*.tip' => ['nullable', 'string', 'max:'.BuiltInFields::TIP_MAX],
             'fields.*.from' => ['nullable', 'array:block,field', 'filled'],
             'fields.*.from.block' => ['required_with:fields.*.from', 'string', 'regex:'.self::KEY_PATTERN],
             'fields.*.from.field' => ['required_with:fields.*.from', 'string', 'regex:'.self::KEY_PATTERN],
@@ -153,6 +156,8 @@ final class BlueprintBlock extends Block
             if (($field['own'] ?? false) === true) {
                 $tidy['own'] = true;
             }
+
+            $tidy = [...$tidy, ...BuiltInFields::tidy($field)];
 
             if (is_array($field['from'] ?? null)) {
                 $tidy['from'] = ['block' => $field['from']['block'], 'field' => $field['from']['field']];
@@ -211,6 +216,14 @@ final class BlueprintBlock extends Block
 
             if ($from !== null && ($field['choices'] ?? []) !== []) {
                 throw new ContractRulesRefused("“{$field['label']}” takes its choices from another field, so it keeps none of its own.");
+            }
+
+            if (($field['hidden'] ?? false) === true || ($field['tip'] ?? null) !== null) {
+                $built = ($field['engine'] ?? null) !== null;
+
+                if (! $built || (($field['hidden'] ?? false) === true && ! BuiltInFields::hideable($data['component'] ?? null, $field['engine']))) {
+                    throw new ContractRulesRefused("“{$field['label']}” can’t be hidden or carry a help tip. ".BuiltInFields::ESSENTIAL);
+                }
             }
 
             if (($field['engine'] ?? null) !== null && ($data['component'] ?? null) === null) {

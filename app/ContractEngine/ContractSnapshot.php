@@ -3,6 +3,7 @@
 namespace App\ContractEngine;
 
 use App\ContractEngine\Blocks\BlueprintBlock;
+use App\ContractEngine\Components\BuiltInFields;
 use App\ContractEngine\Components\ComponentCatalogue;
 use App\ContractEngine\Components\FieldSettings;
 use App\ContractEngine\Components\FieldValues;
@@ -308,7 +309,7 @@ final class ContractSnapshot
             $tidy['component'] = $data['component'];
         }
 
-        $tidy['fields'] = array_map(fn (mixed $field): array => self::blueprintField($field, $keys, isset($tidy['component'])), self::list($data['fields'] ?? null));
+        $tidy['fields'] = array_map(fn (mixed $field): array => self::blueprintField($field, $keys, isset($tidy['component']), $tidy['component'] ?? null), self::list($data['fields'] ?? null));
 
         if (isset($data['values'])) {
             $values = is_array($data['values']) ? FieldValues::clean($tidy['fields'], $data['values'], strict: false) : throw new ContractRulesRefused($refusal);
@@ -327,7 +328,7 @@ final class ContractSnapshot
      * @param  array<string, true>  $keys
      * @return array<string, mixed>
      */
-    private static function blueprintField(mixed $field, array &$keys, bool $onComponent): array
+    private static function blueprintField(mixed $field, array &$keys, bool $onComponent, ?string $component = null): array
     {
         if (! is_array($field)) {
             throw new ContractRulesRefused('A field in this contract is not set up correctly.');
@@ -336,7 +337,7 @@ final class ContractSnapshot
         $label = self::label($field['label'] ?? null, 'Give every field a label of up to '.self::MAX_LABEL_LENGTH.' characters.');
         $type = (string) ($field['type'] ?? '');
 
-        if (array_diff(array_keys($field), ['key', 'label', 'type', 'required', 'filled_by', 'shows_on', 'choices', 'unit', 'engine', 'own', 'from', 'vary_by', 'settings', 'unique', 'private']) !== []) {
+        if (array_diff(array_keys($field), ['key', 'label', 'type', 'required', 'filled_by', 'shows_on', 'choices', 'unit', 'engine', 'own', 'hidden', 'tip', 'from', 'vary_by', 'settings', 'unique', 'private']) !== []) {
             throw new ContractRulesRefused("The field “{$label}” has a setting the portal doesn’t know.");
         }
 
@@ -385,6 +386,16 @@ final class ContractSnapshot
         if (($field['own'] ?? false) === true) {
             $tidy['own'] = true;
         }
+
+        if (($field['hidden'] ?? null) !== null && ($field['hidden'] !== true || $engine === null || ! BuiltInFields::hideable($component, $engine))) {
+            throw new ContractRulesRefused("The field “{$label}” has a setting the portal doesn’t know.");
+        }
+
+        if (($field['tip'] ?? null) !== null && (! is_string($field['tip']) || $engine === null || mb_strlen($field['tip']) > BuiltInFields::TIP_MAX)) {
+            throw new ContractRulesRefused("The field “{$label}” has a setting the portal doesn’t know.");
+        }
+
+        $tidy = [...$tidy, ...BuiltInFields::tidy($field)];
 
         if ($from !== null) {
             $tidy['from'] = self::target($from, ['block', 'field'], $label);

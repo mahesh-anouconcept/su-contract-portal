@@ -80,6 +80,11 @@ final class GoLiveChecklist
                     : ['group' => $label, 'text' => 'add this field group', 'where' => 'structure'];
             }
 
+            foreach (BuiltInFields::missing($blocks) as $reason) {
+                $handled = true;
+                $items[] = [...$reason, 'where' => 'details'];
+            }
+
             // A part with no block at all (nothing chosen): name the field group it asks for.
             if (! $handled && $blocks === []) {
                 $items[] = $this->forEmptyPart($part, $present, $cards);

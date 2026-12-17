@@ -2,6 +2,7 @@
 
 namespace App\ContractEngine\Blocks;
 
+use App\ContractEngine\Components\BuiltInFields;
 use App\ContractEngine\ContractRulesRefused;
 use App\ContractEngine\ContractSnapshot;
 use App\Enums\ContractPartName;
@@ -185,6 +186,11 @@ final class BlockRegistry
             if ($definition !== null && ! $definition->isComplete($block['data'])) {
                 $missing[] = 'Finish the “'.self::nameOf($definition, $block['data']).'” block.';
             }
+        }
+
+        // A built-in field this contract made required must have a value (a hidden one is never asked).
+        foreach (BuiltInFields::missing($blocks) as $reason) {
+            $missing[] = ucfirst($reason['text']).' in “'.$reason['group'].'”.';
         }
 
         return $missing;

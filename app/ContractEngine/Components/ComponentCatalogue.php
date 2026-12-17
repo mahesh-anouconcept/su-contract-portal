@@ -20,7 +20,7 @@ use App\Enums\DeliveryDestination;
  * It also holds the one guard that decides what the browser may set: a card's `component` and a
  * field's `engine` are set here and never taken from the browser (seal()).
  *
- * @phpstan-type EngineField array{key: string, label: string, type: string, unit?: string, choices?: list<string>, sync?: string, list?: bool, reserved?: bool, added_later?: bool, varies_by?: list<string>, links?: list<array{how: string, to: array{component: string, field: string}}>}
+ * @phpstan-type EngineField array{key: string, label: string, type: string, form?: string, optional?: bool, hideable?: bool, unit?: string, choices?: list<string>, sync?: string, list?: bool, reserved?: bool, added_later?: bool, varies_by?: list<string>, links?: list<array{how: string, to: array{component: string, field: string}}>}
  * @phpstan-type Component array{label: string, former?: list<string>, within?: string, retired?: list<string>, stage: string, icon: string, part: ContractPartName, block: string|null, required: bool, placeable: bool, filled_by: string, shows_on: list<string>, fields: list<EngineField>, starter?: list<array{label: string, type: string}>, defaults: array<string, mixed>|null}
  * @phpstan-type Blocks list<array{type: string, key: string|null, data: array<string, mixed>}>
  */
@@ -362,9 +362,9 @@ final class ComponentCatalogue
                 'filled_by' => $su, 'shows_on' => $orderForm,
                 'fields' => [
                     ['key' => 'client_name', 'label' => 'Client name', 'type' => 'text'],
-                    ['key' => 'contact_name', 'label' => 'Main contact', 'type' => 'text'],
-                    ['key' => 'contact_email', 'label' => 'Contact email', 'type' => 'email'],
-                    ['key' => 'contact_phone', 'label' => 'Contact phone', 'type' => 'phone'],
+                    ['key' => 'contact_name', 'label' => 'Main contact', 'type' => 'text', 'optional' => true],
+                    ['key' => 'contact_email', 'label' => 'Contact email', 'type' => 'email', 'optional' => true],
+                    ['key' => 'contact_phone', 'label' => 'Contact phone', 'type' => 'phone', 'optional' => true, 'hideable' => true],
                 ],
                 // No safe default: the block needs the client's name, so it comes from set-up.
                 'defaults' => null,
@@ -372,7 +372,7 @@ final class ComponentCatalogue
             'contract_period' => [
                 'stage' => 'client', 'label' => 'Contract period', 'icon' => 'document', 'part' => ContractPartName::BasicInfo, 'block' => 'contract_dates', 'required' => true, 'placeable' => true,
                 'filled_by' => $su, 'shows_on' => $orderForm,
-                'fields' => [['key' => 'ends_on', 'label' => 'Last day of ordering', 'type' => 'date']],
+                'fields' => [['key' => 'ends_on', 'label' => 'Last day of ordering', 'type' => 'date', 'optional' => true]],
                 'defaults' => ['ends_on' => null],
             ],
             'main_admin' => [
@@ -390,10 +390,10 @@ final class ComponentCatalogue
                 'fields' => [
                     ['key' => 'levels', 'label' => 'Levels', 'type' => 'number', 'links' => [['how' => 'limits how many levels deep', 'to' => ['component' => 'sites', 'field' => 'site_name']]]],
                     ['key' => 'clients_add_branches', 'label' => 'Clients can add branches', 'type' => 'yes_no'],
-                    ['key' => 'max_branches', 'label' => 'Most branches', 'type' => 'number', 'links' => [['how' => 'limits how many', 'to' => ['component' => 'sites', 'field' => 'site_name']]]],
-                    ['key' => 'max_users', 'label' => 'Most users', 'type' => 'number'],
-                    ['key' => 'max_users_per_branch', 'label' => 'Most users per branch', 'type' => 'number'],
-                    ['key' => 'who_orders', 'label' => 'Who signs in and orders', 'type' => 'choice', 'choices' => $fixed(StructureLimitsBlock::WHO_SIGNS_IN), 'added_later' => true],
+                    ['key' => 'max_branches', 'label' => 'Most branches', 'type' => 'number', 'optional' => true, 'links' => [['how' => 'limits how many', 'to' => ['component' => 'sites', 'field' => 'site_name']]]],
+                    ['key' => 'max_users', 'label' => 'Most users', 'type' => 'number', 'optional' => true],
+                    ['key' => 'max_users_per_branch', 'label' => 'Most users per branch', 'type' => 'number', 'optional' => true],
+                    ['key' => 'who_orders', 'label' => 'Who signs in and orders', 'type' => 'choice', 'form' => 'who_orders', 'choices' => $fixed(StructureLimitsBlock::WHO_SIGNS_IN), 'added_later' => true],
                 ],
                 // "Who logs in" was an interim field (17/12/2026, opened on Grace Care) replaced by "Who signs in and orders".
                 'retired' => ['who_logs_in'],
@@ -403,9 +403,9 @@ final class ComponentCatalogue
                 'stage' => 'people', 'label' => 'Staff details', 'icon' => 'users', 'part' => ContractPartName::PeopleAccounts, 'block' => 'staff_details', 'required' => true, 'placeable' => true,
                 'filled_by' => $su, 'shows_on' => $orderForm,
                 'fields' => [
-                    ['key' => 'department', 'label' => 'Department', 'type' => 'choice', 'sync' => 'departments', 'list' => true],
-                    ['key' => 'job_title', 'label' => 'Job title', 'type' => 'choice', 'sync' => 'job_titles', 'list' => true],
-                    ['key' => 'employment_type', 'label' => 'Employment type', 'type' => 'choice', 'sync' => 'employment_types', 'list' => true],
+                    ['key' => 'department', 'label' => 'Department', 'type' => 'choice', 'sync' => 'departments', 'list' => true, 'form' => 'departments', 'optional' => true, 'hideable' => true],
+                    ['key' => 'job_title', 'label' => 'Job title', 'type' => 'choice', 'sync' => 'job_titles', 'list' => true, 'form' => 'job_titles', 'optional' => true, 'hideable' => true],
+                    ['key' => 'employment_type', 'label' => 'Employment type', 'type' => 'choice', 'sync' => 'employment_types', 'list' => true, 'form' => 'employment_types', 'optional' => true, 'hideable' => true],
                 ],
                 'defaults' => ['departments' => [], 'job_titles' => [], 'employment_types' => []],
             ],
@@ -435,13 +435,13 @@ final class ComponentCatalogue
             'who_pays' => [
                 'stage' => 'payment', 'label' => 'Who pays', 'icon' => 'receipt', 'part' => ContractPartName::Payments, 'block' => 'who_pays', 'required' => true, 'placeable' => true,
                 'filled_by' => $su, 'shows_on' => $orderForm,
-                'fields' => [['key' => 'payer', 'label' => 'Who pays', 'type' => 'choice', 'choices' => $fixed(WhoPaysBlock::MODELS), 'links' => [['how' => 'spends what the company pays against', 'to' => ['component' => 'allowance', 'field' => 'items_per_year']]]]],
+                'fields' => [['key' => 'payer', 'label' => 'Who pays', 'type' => 'choice', 'form' => 'payer_model', 'choices' => $fixed(WhoPaysBlock::MODELS), 'links' => [['how' => 'spends what the company pays against', 'to' => ['component' => 'allowance', 'field' => 'items_per_year']]]]],
                 'defaults' => ['payer_model' => 'allowance', 'card_extras_allowed' => true],
             ],
             'approval' => [
                 'stage' => 'ordering', 'label' => 'Approval', 'icon' => 'shield', 'part' => ContractPartName::Ordering, 'block' => 'approval', 'required' => true, 'placeable' => true,
                 'filled_by' => $su, 'shows_on' => $orderForm,
-                'fields' => [['key' => 'approver', 'label' => 'Who approves', 'type' => 'choice', 'choices' => $fixed(ApprovalBlock::MODES), 'links' => [['how' => 'needs a client admin who may approve orders, as set in', 'to' => ['component' => 'main_admin', 'field' => 'permissions']]]]],
+                'fields' => [['key' => 'approver', 'label' => 'Who approves', 'type' => 'choice', 'form' => 'mode', 'choices' => $fixed(ApprovalBlock::MODES), 'links' => [['how' => 'needs a client admin who may approve orders, as set in', 'to' => ['component' => 'main_admin', 'field' => 'permissions']]]]],
                 'defaults' => ['mode' => 'su', 'over_allocation_approver' => null, 'expiry_days' => 14],
             ],
             'who_can_order' => [
@@ -456,7 +456,7 @@ final class ComponentCatalogue
                 'stage' => 'delivery', 'label' => 'Delivery', 'icon' => 'truck', 'part' => ContractPartName::Delivery, 'block' => 'delivery', 'required' => true, 'placeable' => true,
                 'filled_by' => $su, 'shows_on' => $orderForm,
                 'fields' => [
-                    ['key' => 'deliver_to', 'label' => 'Deliver to', 'type' => 'choice', 'choices' => $fixed(DeliveryDestination::options()), 'links' => [['how' => 'uses the address of the person’s branch or site, from', 'to' => ['component' => 'sites', 'field' => 'address']]]],
+                    ['key' => 'deliver_to', 'label' => 'Deliver to', 'type' => 'choice', 'form' => 'destinations', 'choices' => $fixed(DeliveryDestination::options()), 'links' => [['how' => 'uses the address of the person’s branch or site, from', 'to' => ['component' => 'sites', 'field' => 'address']]]],
                     // The charged choices are not offered: the publisher refuses them until checkout can charge freight.
                     ['key' => 'freight', 'label' => 'Freight', 'type' => 'choice', 'choices' => ['Free freight', 'Included in the item price']],
                 ],
@@ -475,8 +475,8 @@ final class ComponentCatalogue
                 'stage' => 'invoicing', 'label' => 'Invoices', 'icon' => 'document', 'part' => ContractPartName::Invoices, 'block' => 'invoice_schedule', 'required' => true, 'placeable' => true,
                 'filled_by' => $su, 'shows_on' => $orderForm,
                 'fields' => [
-                    ['key' => 'how_often', 'label' => 'How often', 'type' => 'choice', 'choices' => $fixed(InvoiceScheduleBlock::CYCLES)],
-                    ['key' => 'send_to', 'label' => 'Send to', 'type' => 'text', 'links' => [['how' => 'receives the invoices for what the company pays, as set in', 'to' => ['component' => 'who_pays', 'field' => 'payer']]]],
+                    ['key' => 'how_often', 'label' => 'How often', 'type' => 'choice', 'form' => 'billing_cycle_days', 'choices' => $fixed(InvoiceScheduleBlock::CYCLES)],
+                    ['key' => 'send_to', 'label' => 'Send to', 'type' => 'text', 'form' => 'recipient_mode', 'links' => [['how' => 'receives the invoices for what the company pays, as set in', 'to' => ['component' => 'who_pays', 'field' => 'payer']]]],
                 ],
                 // No safe default: the block needs a real recipient, so the starter has to ask for one.
                 'defaults' => null,

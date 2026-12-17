@@ -54,7 +54,13 @@
 
             <div x-show="st.tab === 0">
                 <label class="l" for="cb-field-name">Name</label>
-                <input type="text" id="cb-field-name" x-ref="fieldName" x-model="st.label" maxlength="60" placeholder="e.g. Cost centre" :readonly="st.engine">
+                <input type="text" id="cb-field-name" x-ref="fieldName" x-model="st.label" maxlength="60" placeholder="e.g. Cost centre">
+                <template x-if="st.engine">
+                    <div>
+                        <label class="l" for="cb-field-tip">Help tip <span class="tip" title="Your own words, shown as this field's (i). Plain text, up to 300 characters."><svg class="cb-i"><use href="#cb-info"/></svg></span></label>
+                        <textarea id="cb-field-tip" x-model="st.tip" maxlength="300" rows="3" :readonly="!canEdit"></textarea>
+                    </div>
+                </template>
                 <template x-if="!st.engine && !['relation', 'component'].includes(st.type) && st.mode !== 'person'">
                     <div>
                         <label class="l" for="cb-field-who">Who fills it in?</label>
@@ -175,7 +181,8 @@
             </div>
 
             <div x-show="st.tab === 1">
-                <label class="ck"><input type="checkbox" x-model="st.required" :disabled="st.engine"> Required</label>
+                <label class="ck"><input type="checkbox" x-model="st.required" :disabled="st.engine && (!st.optional || st.hidden)"> Required <span class="tip" x-show="st.engine" :title="st.optional ? 'Done and Go live then need a value here.' : 'The portal always needs a value here.'"><svg class="cb-i"><use href="#cb-info"/></svg></span></label>
+                <label class="ck" x-show="st.engine"><input type="checkbox" x-model="st.hidden" :disabled="!!st.hideWhy"> Hide <span class="tip" :title="st.hideWhy || 'Not asked, not checked and not shown anywhere on this contract.'"><svg class="cb-i"><use href="#cb-info"/></svg></span></label>
                 <label class="ck" x-show="uniqueTypes.includes(st.type)"><input type="checkbox" x-model="st.unique" :disabled="st.engine"> Unique</label>
                 <label class="ck"><input type="checkbox" x-model="st.private" :disabled="st.engine"> Private (staff only) <span class="tip" title="Only Southern Uniforms staff see this field. The person ordering never does."><svg class="cb-i"><use href="#cb-info"/></svg></span></label>
             </div>
@@ -335,7 +342,7 @@ window.cbBuilder = function (cfg) {
             let mode = 'type', source = 0;
             if (f && f.from) { mode = 'from'; }
             if (['number', 'money', 'yes_no'].includes(type)) { mode = f && f.vary ? 'vary' : (f && f.varySetIn ? 'keep' : (f && f.filledBy === 'client_admin' ? 'person' : 'same')); }
-            this.st = {open: true, tab: 0, isNew: !f, cardId: c.id, cardName: c.name, fieldId: f ? f.id : null, type, label: f ? f.label : '', required: f ? f.required : false, unique: f ? f.unique : false, private: f ? f.private : false, filledBy: f ? (f.filledBy || '') : '',
+            this.st = {open: true, tab: 0, isNew: !f, cardId: c.id, cardName: c.name, fieldId: f ? f.id : null, type, label: f ? f.label : '', required: f ? f.required : false, hidden: f ? !!f.hidden : false, tip: f ? (f.tip || '') : '', optional: f ? !!f.optional : false, hideWhy: f ? (f.hideWhy || '') : '', unique: f ? f.unique : false, private: f ? f.private : false, filledBy: f ? (f.filledBy || '') : '',
                 settings, mode, links: f ? (f.links || []) : [], choices: f ? f.choices.join('\n') : '', source, engine: f ? f.engine : false, fixed: f ? f.fixed : false, varyOnly: f ? f.varyOnly : false, error: ''};
             const ref = f && (f.from || f.vary);
             if (ref) {
@@ -349,7 +356,7 @@ window.cbBuilder = function (cfg) {
             const st = this.st;
             if (st.type === 'long_text' && !Number.isInteger(st.settings.max_length)) { st.error = 'The maximum length is a whole number.'; return; }
             const pick = (st.mode === 'from' || st.mode === 'vary') ? this.sources()[st.source] : null;
-            const input = {type: st.type, label: st.label, required: st.required, unique: st.unique, private: st.private, filled_by: st.mode === 'person' ? 'client_admin' : (st.filledBy || null), settings: {...st.settings}, mode: st.engine && st.type !== 'choice' ? 'keep' : (st.mode === 'person' ? 'same' : st.mode), choices: st.choices,
+            const input = {type: st.type, label: st.label, required: st.required, ...(st.engine ? {hidden: st.hidden, tip: st.tip} : {}), unique: st.unique, private: st.private, filled_by: st.mode === 'person' ? 'client_admin' : (st.filledBy || null), settings: {...st.settings}, mode: st.engine && st.type !== 'choice' ? 'keep' : (st.mode === 'person' ? 'same' : st.mode), choices: st.choices,
                 source: pick ? (this.mode === 'contract' ? {card: pick.card, field: pick.field} : {component: pick.component, field: pick.field}) : null};
             const res = await this.call('saveField', this.fargs(st.cardId, st.isNew ? null : st.fieldId, input));
             if (!res.ok) { st.error = res.message; return; }
