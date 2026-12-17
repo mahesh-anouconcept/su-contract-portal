@@ -178,9 +178,7 @@ class ContractBlueprint extends Page
         $this->enterContract();
         $tab = (string) request()->query('tab', self::DETAILS);
 
-        // A contract started blank opens in Structure with nothing added: it is built there, field group by field group. Any other tab, or
-        // a contract that already has field groups, still gets the groups every contract needs.
-        ($tab === self::STRUCTURE && app(RequiredFieldGroups::class)->isBlank()) || $this->addRequiredFieldGroups();
+        $this->addRequiredFieldGroups();
         $this->loaded = $this->tokens();
         $this->tab = in_array($tab, self::TABS, true) && ($tab !== self::HISTORY || self::canSeeHistory()) && ($tab !== self::GOLIVE || ($this->contract()->status === ContractStatus::Draft && self::permits(ContractVersions::PUBLISH_PERMISSION))) ? $tab : self::DETAILS;
         $this->openPreviewAndGoLive();
@@ -199,7 +197,8 @@ class ContractBlueprint extends Page
      */
     private function addRequiredFieldGroups(): void
     {
-        if (! config('ops.add_required_groups_on_open') || ! self::permits(ContractParts::UPDATE_PERMISSION) || $this->contract()->status === ContractStatus::Archived) {
+        // A contract started blank is built by hand in Structure: nothing is added for it (requirement NEW-17).
+        if (! config('ops.add_required_groups_on_open') || $this->contract()->started_blank || ! self::permits(ContractParts::UPDATE_PERMISSION) || $this->contract()->status === ContractStatus::Archived) {
             return;
         }
 

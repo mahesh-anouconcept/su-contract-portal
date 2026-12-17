@@ -216,7 +216,7 @@ window.cbBuilder = function (cfg) {
         fileTypes: [['pdf', 'PDF'], ['image', 'Images (JPG, PNG, WebP)'], ['spreadsheet', 'Spreadsheets (CSV, Excel)'], ['word', 'Word documents']],
         uniqueTypes: ['text', 'number', 'money', 'date', 'email', 'phone'],
         busy: false, stale: false, toastText: '', toastBad: false, _toast: null,
-        add: {open: false, error: ''}, ed: {open: false, id: null, name: '', error: ''}, tg: {open: false, card: null, title: ''},
+        cd: {open: false, code: '', resolve: null}, add: {open: false, error: ''}, ed: {open: false, id: null, name: '', error: ''}, tg: {open: false, card: null, title: ''},
         ce: {open: false, name: '', error: ''},
         st: {open: false, tab: 0, isNew: true, cardId: null, cardName: '', fieldId: null, type: 'text', label: '', required: false, unique: false, private: false, settings: {}, mode: 'type', choices: '', source: 0, engine: false, fixed: false, varyOnly: false, error: ''},
         dragRow: null, overRow: null, dragField: null, overField: null, handleDown: false,
@@ -262,7 +262,17 @@ window.cbBuilder = function (cfg) {
 
         // ---- talking to the server ----
         fargs(cardId, ...rest) { return this.mode === 'contract' ? [cardId, ...rest] : rest; },
+        // The shared library's structure changes ask for a fresh one-time code, for each change (owner decision Q-03).
+        askCode() {
+            return new Promise(resolve => { this.cd = {open: true, code: '', resolve: resolve}; this.$nextTick(() => this.$refs.cdCode && this.$refs.cdCode.focus()); });
+        },
+        endCode(code) { const r = this.cd.resolve; this.cd = {open: false, code: '', resolve: null}; r && r(code); },
         async call(method, args) {
+            if (this.mode === 'library' && ['saveField', 'removeField', 'reorderFields', 'renameComponent'].includes(method)) {
+                const code = await this.askCode();
+                if (code === null) { return {ok: false, message: '', entry: null}; }
+                args = [...args, code];
+            }
             this.busy = true;
             let res;
             try { res = await this.$wire[method](...args); }

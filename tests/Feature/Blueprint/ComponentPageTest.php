@@ -23,6 +23,8 @@ beforeEach(function () {
 function componentCall(Testable $page, string $method, mixed ...$args): array
 {
     $result = [];
+    // Every change to the library's structure asks for a fresh one-time code (owner decision Q-03); the code is the last argument.
+    $args = $method === 'reload' ? $args : [...$args, structureCode()];
     $page->call($method, ...$args)->assertReturned(function (array $returned) use (&$result): bool {
         $result = $returned;
 
@@ -183,10 +185,10 @@ describe('who may change the library', function () {
 
         $this->flushSession();
         signedIn($this->editor);
-        Livewire::test(FieldGroupList::class)->callAction('create', ['name' => 'Fresh one'])->assertRedirect('/admin/contracts/field-groups/fresh-one');
+        Livewire::test(FieldGroupList::class)->callAction('create', ['name' => 'Fresh one', 'code' => structureCode()])->assertRedirect('/admin/contracts/field-groups/fresh-one');
         expect(LibraryBlock::query()->where('name', 'Fresh one')->exists())->toBeTrue();
 
-        Livewire::test(FieldGroupList::class)->callAction('create', ['name' => 'Fresh one']);
+        Livewire::test(FieldGroupList::class)->callAction('create', ['name' => 'Fresh one', 'code' => structureCode()]);
         expect(LibraryBlock::query()->where('name', 'Fresh one')->count())->toBe(1);
     });
 

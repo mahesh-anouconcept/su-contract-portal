@@ -28,19 +28,19 @@ final class NewContract
     /**
      * @throws ContractRulesRefused when a contract already has this name (names are unique, whatever the capitals)
      */
-    public function create(string $name, Staff $by): Contract
+    public function create(string $name, Staff $by, bool $blank = false): Contract
     {
         try {
-            return $this->make($name, $by);
+            return $this->make($name, $by, $blank);
         } catch (UniqueConstraintViolationException) {
             throw new ContractRulesRefused('A contract with this name already exists. Use a different name, for example with the year.');
         }
     }
 
-    private function make(string $name, Staff $by): Contract
+    private function make(string $name, Staff $by, bool $blank): Contract
     {
-        return DB::transaction(function () use ($name, $by): Contract {
-            $contract = new Contract(['name' => self::cleanName($name), 'status' => ContractStatus::Draft]);
+        return DB::transaction(function () use ($name, $by, $blank): Contract {
+            $contract = new Contract(['name' => self::cleanName($name), 'status' => ContractStatus::Draft, 'started_blank' => $blank]);
             $contract->save();
             // Every contract has a head office from the start: the first person invited belongs to it.
             app(AccountTree::class)->createHeadOffice($contract);
@@ -49,8 +49,9 @@ final class NewContract
                 app(StaffContractGrants::class)->grantToCreator($contract, $by);
             }
 
-            // Every contract starts with the required field groups (Client details, Contract period, Main admin, Who pays and the rest).
-            if ($by->can(ContractParts::UPDATE_PERMISSION)) {
+            // Every contract starts with the required field groups (Client details, Contract period, Main admin, Who pays and the rest),
+            // except one started blank: that one is built by hand in Structure, with nothing added for it.
+            if (! $blank && $by->can(ContractParts::UPDATE_PERMISSION)) {
                 app(ContractContext::class)->run($contract, fn () => app(RequiredFieldGroups::class)->ensure($by));
             }
 
