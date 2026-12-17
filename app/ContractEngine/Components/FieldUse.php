@@ -42,27 +42,6 @@ final class FieldUse
         self::LABEL => [FieldShowsOn::PackingSlip->value],
     ];
 
-    /**
-     * The type pills of the "Add a field" window (Structure and Details), as the person sees them: key => [name, its (i)]. "Your own choices" and
-     * "From a list" are the two kinds of pick list. The Type column and Details read the same names (typeName).
-     *
-     * @var array<string, array{0: string, 1: string}>
-     */
-    public const TYPE_PILLS = [
-        'text' => ['Text', 'A short line of text.'],
-        'number' => ['Number', 'A whole or decimal number.'],
-        'money' => ['Money', 'A dollar amount.'],
-        'date' => ['Date', 'A date.'],
-        'yes_no' => ['Yes or no', 'A tick box.'],
-        'choice' => [self::OWN_CHOICES, 'Type the choices yourself.'],
-        'from' => [self::FROM_LIST, 'Picks from departments, job titles, sites…'],
-        'file' => ['File', 'A document or an image.'],
-    ];
-
-    public const OWN_CHOICES = 'Your own choices';
-
-    public const FROM_LIST = 'From a list';
-
     /** @var array<string, array{0: string, 1: string}> "What is it about?": key => [name, its (i)] */
     public const ABOUT = [
         'person' => ['Each person', 'Asked for every person on the contract. It is kept in Staff details unless you pick another field group.'],

@@ -3,7 +3,6 @@
 use App\Auth\StaffRoles;
 use App\ContractEngine\AccountTree;
 use App\ContractEngine\Components\BranchFieldValues;
-use App\ContractEngine\Components\FieldUse;
 use App\ContractEngine\Components\RequiredFieldGroups;
 use App\Enums\ContractStatus;
 use App\Enums\FieldFilledBy;
@@ -194,8 +193,7 @@ describe('+ Add a field', function () {
         $html = dmPage($this->a, 'delivery')->html();
 
         expect($html)->toContain('Your own choices')->toContain('From a list')->not->toContain('Pick from a list')->not->toContain('>Pick list<')
-            ->and(FieldUse::TYPE_PILLS['choice'])->toBe(['Your own choices', 'Type the choices yourself.'])
-            ->and(FieldUse::TYPE_PILLS['from'])->toBe(['From a list', 'Picks from departments, job titles, sites…']);
+            ->and($html)->toContain('Type the choices yourself, or take them from a list this contract already has.');
     });
 
     it('is refused for a person who may not change contracts, and for another contract’s field group', function () {

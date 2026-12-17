@@ -279,7 +279,8 @@ final class FieldGroupControls
         }
 
         $audit = Audit::query()->where('auditable_type', $contract->getMorphClass())->where('auditable_id', $contract->getKey())->where('event', 'created')->orderBy('id')->first();
-        $staff = $audit?->user_id === null || $audit->user_type !== (new Staff)->getMorphClass() ? null : Staff::query()->find($audit->user_id);
+        $who = $audit?->getAttribute('user_id');
+        $staff = $audit === null || $who === null || $audit->getAttribute('user_type') !== (new Staff)->getMorphClass() ? null : Staff::query()->find($who);
 
         return $staff === null ? null : trim($staff->first_name.' '.$staff->last_name);
     }
