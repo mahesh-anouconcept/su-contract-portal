@@ -11,6 +11,7 @@ use App\ContractEngine\Components\ComponentCatalogue;
 use App\ContractEngine\Components\ComponentLibrary;
 use App\ContractEngine\Components\ContractBoards;
 use App\ContractEngine\Components\DecorationPayerMove;
+use App\ContractEngine\Components\FieldGroupControls;
 use App\ContractEngine\Components\GoLiveChecklist;
 use App\ContractEngine\Components\RequiredFieldGroups;
 use App\ContractEngine\Components\RetiredCustomFields;
@@ -21,6 +22,7 @@ use App\ContractEngine\Guided\NotesStaffOnly;
 use App\ContractEngine\SetupOverview;
 use App\Enums\ContractStatus;
 use App\Exceptions\Refusal;
+use App\Filament\Outcome;
 use App\Filament\Staff\Pages\Concerns\EditsContractBoard;
 use App\Filament\Staff\Pages\Concerns\EditsContractDetails;
 use App\Filament\Staff\Pages\Concerns\ManagesContractAccounts;
@@ -29,6 +31,7 @@ use App\Models\Audit;
 use App\Models\Contract;
 use App\Models\LibraryBlock;
 use App\Support\ContractContext;
+use Filament\Actions\Action;
 use Filament\Pages\Page;
 use Filament\Panel;
 use Filament\Schemas\Components\EmbeddedSchema;
@@ -70,9 +73,11 @@ class ContractBlueprint extends Page
 
     public const STRUCTURE = 'structure';
 
+    public const PREVIEW = 'preview';
+
     public const HISTORY = 'history';
 
-    public const TABS = [self::DETAILS, self::PEOPLE, self::STRUCTURE, self::HISTORY];
+    public const TABS = [self::DETAILS, self::PEOPLE, self::STRUCTURE, self::PREVIEW, self::HISTORY];
 
     /** Which tab is open. Fixed when the page opens: a tab is a separate address. */
     #[Locked]
@@ -412,7 +417,7 @@ class ContractBlueprint extends Page
     /** @return list<array{key: string, label: string, url: string}> */
     private function tabList(): array
     {
-        $labels = [self::DETAILS => 'Details', self::PEOPLE => 'People and sites', self::STRUCTURE => 'Structure', self::HISTORY => 'History'];
+        $labels = [self::DETAILS => 'Details', self::PEOPLE => 'People and sites', self::STRUCTURE => 'Structure', self::PREVIEW => 'Preview', self::HISTORY => 'History'];
         $out = [];
 
         foreach ($labels as $key => $label) {
@@ -433,7 +438,43 @@ class ContractBlueprint extends Page
      */
     public function board(): array
     {
-        return app(ContractBoards::class)->board(self::permits(ContractParts::UPDATE_PERMISSION), app(ComponentLibrary::class)->all());
+        $board = app(ContractBoards::class)->board(self::permits(ContractParts::UPDATE_PERMISSION), app(ComponentLibrary::class)->all());
+
+        return app(FieldGroupControls::class)->decorate($board, self::permits(FieldGroupControls::PERMISSION), $this->staff());
+    }
+
+    /**
+     * Lock, Disable and Required on or off for one field group (plan piece 10). Opened from the Structure tab with `group` and `control`
+     * (`lock`, `disable` or `required`) and `on`. It asks for a fresh one-time code; the service checks the permission, the lock and the code again.
+     */
+    public function controlGroupAction(): Action
+    {
+        return Action::make('controlGroup')
+            ->label('Change field group')
+            ->authorize(fn (): bool => self::permits(FieldGroupControls::PERMISSION))
+            ->modalHeading(fn (array $arguments): string => match ($arguments['control'] ?? '') {
+                'lock' => ($arguments['on'] ?? false) ? 'Lock this field group?' : 'Unlock this field group?',
+                'disable' => ($arguments['on'] ?? false) ? 'Disable this field group?' : 'Enable this field group?',
+                default => ($arguments['on'] ?? false) ? 'Make this field group required?' : 'Make this field group optional?',
+            })
+            ->modalDescription(fn (array $arguments): string => match ($arguments['control'] ?? '') {
+                'lock' => ($arguments['on'] ?? false) ? 'Nobody else can change it until you unlock it.' : 'Other staff can change it again.',
+                'disable' => ($arguments['on'] ?? false) ? 'It is shown as disabled. The contract keeps working as it is.' : 'It is shown as normal again.',
+                default => ($arguments['on'] ?? false) ? 'The contract needs this field group again.' : 'The contract no longer needs this field group.',
+            })
+            ->modalSubmitActionLabel('Confirm')
+            ->schema([Outcome::codeField(fn (): bool => true)])
+            ->action(function (array $data, array $arguments): void {
+                $this->enterContract();
+                $group = (string) ($arguments['group'] ?? '');
+
+                if (! Outcome::confirmCode(FieldGroupControls::STEP_UP, FieldGroupControls::target($this->contractId, $group), $data['code'] ?? null)) {
+                    return;
+                }
+
+                $done = Outcome::run(fn () => app(FieldGroupControls::class)->set($this->staff(), $group, (string) ($arguments['control'] ?? ''), (bool) ($arguments['on'] ?? false)), 'Saved');
+                $done && $this->dispatch('field-group-controls-changed');
+            });
     }
 
     // ---- changes: each one is worked out on a copy of the stored parts, then saved through saveMany ----
@@ -445,7 +486,11 @@ class ContractBlueprint extends Page
      */
     public function addComponent(string $ref): array
     {
-        return $this->change(function (CanvasEdits $edits) use ($ref): string {
+        $this->requireUpdate();
+        $this->enterContract();
+        $before = array_column($this->board()['cards'], 'id');
+
+        $answer = $this->change(function (CanvasEdits $edits) use ($ref): string {
             $library = app(ComponentLibrary::class);
 
             if (str_starts_with($ref, 'c:')) {
@@ -462,6 +507,51 @@ class ContractBlueprint extends Page
 
             return $edits->addEntry(app(BlockLibrary::class)->entry($block));
         }, fn (string $name): string => "Added “{$name}” to this contract");
+
+        if ($answer['ok']) {
+            $this->recordCreated($before, $answer['board']);
+            $answer['board'] = $this->board();
+        }
+
+        return $answer;
+    }
+
+    /**
+     * Notes who added each new field group and when. A failure never undoes the add: the page shows "Created with the contract" instead.
+     *
+     * @param  list<string>  $before
+     * @param  array<string, mixed>  $board
+     */
+    private function recordCreated(array $before, array $board): void
+    {
+        try {
+            foreach ($board['cards'] as $card) {
+                if (! in_array($card['id'], $before, true) && $card['derived'] !== true) {
+                    app(FieldGroupControls::class)->recordCreated($card['id'], $card['component'], $this->staff());
+                }
+            }
+        } catch (Refusal|AuthorizationException $e) {
+            report($e);
+        }
+    }
+
+    /**
+     * A locked field group refuses every change by anyone but the person who locked it.
+     *
+     * @return array{ok: bool, message: string, board: array<string, mixed>}|null the refusal, or null when the group may be changed
+     */
+    private function lockRefusal(string $card): ?array
+    {
+        $this->requireUpdate();
+        $this->enterContract();
+
+        try {
+            app(FieldGroupControls::class)->assertEditable($card, $this->staff());
+        } catch (Refusal $refused) {
+            return $this->answer(false, $refused->getMessage());
+        }
+
+        return null;
     }
 
     /**
@@ -469,7 +559,7 @@ class ContractBlueprint extends Page
      */
     public function renameCard(string $card, string $name): array
     {
-        return $this->change(fn (CanvasEdits $edits): string => $edits->renameCard($card, $name), fn (string $name): string => "Renamed to “{$name}”");
+        return $this->lockRefusal($card) ?? $this->change(fn (CanvasEdits $edits): string => $edits->renameCard($card, $name), fn (string $name): string => "Renamed to “{$name}”");
     }
 
     /**
@@ -482,7 +572,7 @@ class ContractBlueprint extends Page
     {
         $new = $field === null || $field === '';
 
-        return $this->change(fn (CanvasEdits $edits): string => $edits->saveField($card, $field, $input), fn (string $label): string => $new ? "Added “{$label}”, for this contract only" : "Saved “{$label}”");
+        return $this->lockRefusal($card) ?? $this->change(fn (CanvasEdits $edits): string => $edits->saveField($card, $field, $input), fn (string $label): string => $new ? "Added “{$label}”, for this contract only" : "Saved “{$label}”");
     }
 
     /**
@@ -490,7 +580,7 @@ class ContractBlueprint extends Page
      */
     public function removeField(string $card, string $field): array
     {
-        return $this->change(fn (CanvasEdits $edits): string => $edits->removeField($card, $field), fn (string $label): string => "Removed “{$label}”");
+        return $this->lockRefusal($card) ?? $this->change(fn (CanvasEdits $edits): string => $edits->removeField($card, $field), fn (string $label): string => "Removed “{$label}”");
     }
 
     /**
@@ -499,7 +589,7 @@ class ContractBlueprint extends Page
      */
     public function reorderFields(string $card, array $ids): array
     {
-        return $this->change(function (CanvasEdits $edits) use ($card, $ids): string {
+        return $this->lockRefusal($card) ?? $this->change(function (CanvasEdits $edits) use ($card, $ids): string {
             $edits->reorderFields($card, array_map('strval', $ids));
 
             return '';
@@ -511,7 +601,7 @@ class ContractBlueprint extends Page
      */
     public function removeCard(string $card): array
     {
-        return $this->change(fn (CanvasEdits $edits): string => $edits->removeCard($card), fn (string $name): string => "Removed “{$name}” from this contract");
+        return $this->lockRefusal($card) ?? $this->change(fn (CanvasEdits $edits): string => $edits->removeCard($card), fn (string $name): string => "Removed “{$name}” from this contract");
     }
 
     /**

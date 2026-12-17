@@ -7,6 +7,7 @@ use App\ContractEngine\CanvasLayout;
 use App\ContractEngine\Components\CanvasEdits;
 use App\ContractEngine\Components\ComponentLibrary;
 use App\ContractEngine\Components\ContractBoards;
+use App\ContractEngine\Components\FieldGroupControls;
 use App\ContractEngine\ContractParts;
 use App\Enums\ContractPartName;
 use App\Exceptions\Refusal;
@@ -56,13 +57,14 @@ trait EditsContractBoard
         $this->requireUpdate();
         $this->enterContract();
         $names = app(ComponentLibrary::class)->names();
+        $optional = app(FieldGroupControls::class)->optionalComponents();
         $stored = $this->storedParts();
         $derived = app(ContractBoards::class)->derived($stored);
         $positions = [...app(CanvasLayout::class)->read(), ...$derived['layout']];
         $work = ContractBoards::merge($stored, $derived['blocks']);
 
         try {
-            $make(new CanvasEdits($work, $positions, CanvasEdits::highestRef($work) + 1, [], $names));
+            $make(new CanvasEdits($work, $positions, CanvasEdits::highestRef($work) + 1, [], $names, $optional));
         } catch (Refusal $refused) {
             return $this->answer(false, $refused->getMessage());
         }
@@ -83,7 +85,7 @@ trait EditsContractBoard
             $work = $stored;
         }
 
-        $edits = new CanvasEdits($work, $positions, CanvasEdits::highestRef($work) + 1, $alias, $names);
+        $edits = new CanvasEdits($work, $positions, CanvasEdits::highestRef($work) + 1, $alias, $names, $optional);
 
         try {
             $name = $make($edits);

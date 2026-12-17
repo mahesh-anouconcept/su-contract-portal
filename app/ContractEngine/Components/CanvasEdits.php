@@ -34,8 +34,9 @@ final class CanvasEdits
      * @param  int  $next  the next free `tmp:<n>` number
      * @param  array<string, string>  $alias  reference => key, for the derived cards that were stored just before this change
      * @param  array<string, string>  $libraryNames  the library's component names, lower case => as written: what a relation or component field may point at
+     * @param  list<string>  $optional  ready-made components this contract has made optional (FieldGroupControls), so they can be removed
      */
-    public function __construct(private array $parts, private readonly array $positions, private int $next, private readonly array $alias = [], private readonly array $libraryNames = []) {}
+    public function __construct(private array $parts, private readonly array $positions, private int $next, private readonly array $alias = [], private readonly array $libraryNames = [], private readonly array $optional = []) {}
 
     /** @return array<string, Blocks> */
     public function parts(): array
@@ -275,7 +276,7 @@ final class CanvasEdits
         $component = $block['data']['component'] ?? null;
         $definition = ComponentCatalogue::find($component);
 
-        if ($definition !== null && $definition['required']) {
+        if ($definition !== null && $definition['required'] && ! in_array($component, $this->optional, true)) {
             throw new ContractRulesRefused("“{$definition['label']}” is needed by every contract, so it can’t be removed.");
         }
 

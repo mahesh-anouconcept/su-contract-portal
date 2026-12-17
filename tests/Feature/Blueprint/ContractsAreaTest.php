@@ -124,13 +124,13 @@ describe('the contract settings pages', function () {
 });
 
 describe('the contract page', function () {
-    it('shows the four tabs in order and opens on Details, with Structure one tab away', function () {
+    it('shows the five tabs in order and opens on Details, with Structure one tab away', function () {
         signedIn($this->admin);
 
-        $this->get(ContractBlueprint::urlFor($this->b->slug))->assertOk()->assertSeeInOrder(['Details', 'People and sites', 'Structure', 'History'])
-            ->assertDontSee('Coming later')->assertDontSee('Add a field group');
-        $this->get(ContractBlueprint::tabUrl($this->b->slug, 'structure'))->assertOk()->assertSee('Add a field group');
-        $this->get(ContractBlueprint::tabUrl($this->b->slug, 'details'))->assertOk()->assertDontSee('Coming later')->assertDontSee('Add a field group');
+        $this->get(ContractBlueprint::urlFor($this->b->slug))->assertOk()->assertSeeInOrder(['Details', 'People and sites', 'Structure', 'Preview', 'History'])
+            ->assertDontSee('Coming later')->assertDontSee('Create field group');
+        $this->get(ContractBlueprint::tabUrl($this->b->slug, 'structure'))->assertOk()->assertSee('Create field group');
+        $this->get(ContractBlueprint::tabUrl($this->b->slug, 'details'))->assertOk()->assertDontSee('Coming later')->assertDontSee('Create field group');
         $this->get(ContractBlueprint::tabUrl($this->b->slug, 'people'))->assertOk()->assertDontSee('Coming later')->assertSee('Accounts');
         expect(Livewire::test(ContractBlueprint::class, ['contract' => $this->b->slug])->get('tab'))->toBe('details');
     });
@@ -153,11 +153,11 @@ describe('the contract page', function () {
         $this->get(ContractBlueprint::tabUrl($this->a->slug, 'history'))->assertOk()->assertSee('Contract #'.$this->a->id);
     });
 
-    it('shows the Setup guide on a draft only, never ticks Details, and lists the real reasons when Go live is blocked', function () {
+    it('shows Go live in the header on a draft only, never ticks Details, and lists the real reasons when Go live is blocked', function () {
         signedIn($this->admin);
 
-        $this->get(ContractBlueprint::urlFor($this->a->slug))->assertDontSee('Setup guide');
-        $this->get(ContractBlueprint::urlFor($this->b->slug))->assertSee('Setup guide')->assertDontSee('Actions required');
+        $this->get(ContractBlueprint::urlFor($this->a->slug))->assertDontSee('wire:click="goLive"', false);
+        $this->get(ContractBlueprint::urlFor($this->b->slug))->assertSee('wire:click="goLive"', false)->assertDontSee('Actions required');
 
         $page = Livewire::test(ContractBlueprint::class, ['contract' => $this->b->slug])->call('goLive');
         $page->assertSee('Actions required before Go live')->assertSee('Client details')->assertSee('Main admin');

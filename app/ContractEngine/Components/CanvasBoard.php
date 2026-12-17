@@ -203,6 +203,7 @@ final class CanvasBoard
                 'unique' => ($field['unique'] ?? false) === true,
                 'private' => ($field['private'] ?? false) === true,
                 'filledBy' => (string) ($field['filled_by'] ?? ''),
+                'showsOn' => array_values((array) ($field['shows_on'] ?? [])),
                 'settings' => (object) ($field['settings'] ?? []),
             ];
         }
@@ -219,6 +220,7 @@ final class CanvasBoard
             'derived' => ($block['key'] ?? null) === null,
             'locked' => $definition !== null && $definition['required'],
             'renamable' => $component === null,
+            'about' => ComponentCatalogue::about($component),
             'fields' => $fields,
         ];
     }
