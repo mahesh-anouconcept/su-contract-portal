@@ -11,6 +11,7 @@ use App\ContractEngine\AccountAddresses as AccountAddressesEngine;
 use App\ContractEngine\AccountTree;
 use App\ContractEngine\ContractParts;
 use App\ContractEngine\StructureLimits;
+use App\Enums\AustralianState;
 use App\Enums\ContractPartName;
 use App\Filament\Outcome;
 use App\Filament\Staff\Pages\AccountAddresses;
@@ -74,6 +75,101 @@ trait ManagesContractAccounts
                     ? app(ClientInvitations::class)->inviteMainAdmin($contract, $name, $email, (int) $data['account_id'], $this->staff())
                     : app(ClientInvitations::class)->inviteNewByStaff($contract, $name, $email, (int) $data['account_id'], (int) $data['role'], $this->staff(), true),
                     $this->heldOrSent());
+            });
+    }
+
+    /**
+     * The Main admin step's "Invite by email": the same service, permission, limits and held-until-publish rule as "Invite people" with the
+     * main admin role, with the account asked as "Place them in" (the head office by default).
+     */
+    public function inviteMainAdminAction(): Action
+    {
+        return Action::make('inviteMainAdmin')
+            ->label('Invite by email')->icon('heroicon-m-envelope')->color('gray')
+            ->visible(fn (): bool => self::permits(ClientInvitations::STAFF_PERMISSION))
+            ->modalHeading('Invite the main admin')
+            ->modalDescription(fn (): string => app(ClientInvitations::class)->holdsInvitations() ? 'The contract is not live yet, so the invitation is held and no email is sent until it goes live.' : 'They get an email to set a password.')
+            ->fillForm(fn (): array => ['account_id' => app(AccountTree::class)->headOffice()?->getKey()])
+            ->schema([
+                TextInput::make('name')->label('Their name')->required()->maxLength(255),
+                TextInput::make('email')->label('Their email')->email()->required()->maxLength(255),
+                Select::make('account_id')->label('Place them in')->options(fn (): array => $this->signInAccounts())->required()->searchable()
+                    ->hintIcon('heroicon-o-information-circle', 'The main admin belongs to the head office unless you choose another account.'),
+            ])
+            ->action(function (array $data): void {
+                $name = trim((string) preg_replace('/\p{Cc}/u', '', (string) $data['name']));
+                $email = mb_strtolower(trim((string) $data['email']));
+
+                Outcome::run(fn () => app(ClientInvitations::class)->inviteMainAdmin($this->openContract(), $name, $email, (int) $data['account_id'], $this->staff()), $this->heldOrSent());
+            });
+    }
+
+    /** The Main admin step's "Choose a person": somebody already in this contract becomes its main admin (ClientInvitations::chooseMainAdmin). */
+    public function chooseMainAdminAction(): Action
+    {
+        return Action::make('chooseMainAdmin')
+            ->label('Choose a person already here')->icon('heroicon-m-user')->color('gray')
+            ->visible(fn (): bool => self::permits(ClientInvitations::STAFF_PERMISSION) && self::canSeePeople())
+            ->modalHeading('Choose the main admin')
+            ->fillForm(fn (): array => ['account_id' => app(AccountTree::class)->headOffice()?->getKey()])
+            ->schema([
+                Select::make('membership_id')->label('Person')->required()->searchable()
+                    ->getSearchResultsUsing(fn (string $search): array => $this->mainAdminCandidates($search))
+                    ->getOptionLabelUsing(fn (mixed $value): ?string => $this->mainAdminCandidates('', is_numeric($value) ? (int) $value : 0)[(int) $value] ?? null),
+                Select::make('account_id')->label('Place them in')->options(fn (): array => $this->signInAccounts())->required()->searchable()
+                    ->hintIcon('heroicon-o-information-circle', 'The main admin belongs to the head office unless you choose another account.'),
+            ])
+            ->action(fn (array $data) => Outcome::run(
+                fn () => app(ClientInvitations::class)->chooseMainAdmin($this->openContract(), (int) $data['membership_id'], (int) $data['account_id'], $this->staff()),
+                'Main admin chosen',
+            ));
+    }
+
+    /**
+     * Up to 50 people of this contract who could become main admin (active, signing in, not the main admin), by name or email. Only for a
+     * person who may see people at all; the contract scope keeps every other contract's people out.
+     *
+     * @return array<int, string> membership id => "Name (email)"
+     */
+    protected function mainAdminCandidates(string $search, ?int $only = null): array
+    {
+        abort_unless(self::permits(ClientInvitations::STAFF_PERMISSION) && self::canSeePeople(), 403);
+        $this->enterContract();
+
+        $like = '%'.addcslashes($search, '%_\\').'%';
+
+        return Membership::query()->with('user')->where('is_main_admin', false)->where('is_recipient', false)->whereNull('left_on')->whereNull('deactivated_at')
+            ->when($only !== null, fn ($query) => $query->whereKey($only))
+            ->when($search !== '', fn ($query) => $query->whereHas('user', fn ($user) => $user->where(fn ($match) => $match->whereLike('name', $like)->orWhereLike('email', $like))))
+            ->orderBy('id')->limit(50)->get()
+            ->mapWithKeys(fn (Membership $person): array => [$person->getKey() => (string) $person->user?->name.' ('.$person->user?->email.')'])->all();
+    }
+
+    /** The "Address" button of a site on the People and places step: the delivery address, through AccountAddresses::save (the same checks as the Addresses page). */
+    public function editSiteAddressAction(): Action
+    {
+        return Action::make('editSiteAddress')
+            ->label('Address')->icon('heroicon-m-map-pin')
+            ->authorize(fn (): bool => self::permits(AccountAddressesEngine::PERMISSION))
+            ->fillForm(fn (array $arguments): array => array_combine(Account::ADDRESS_FIELDS, array_map(
+                fn (string $field): mixed => $this->account($arguments)->getAttribute($field) instanceof AustralianState ? $this->account($arguments)->address_state?->value : $this->account($arguments)->getAttribute($field),
+                Account::ADDRESS_FIELDS,
+            )))
+            ->schema([
+                TextInput::make('address_recipient')->label('Recipient')->maxLength(100)->hintIcon('heroicon-o-information-circle', 'The person or team who receives the parcels.'),
+                TextInput::make('address_line_one')->label('Address line 1')->maxLength(100),
+                TextInput::make('address_line_two')->label('Address line 2')->maxLength(100),
+                TextInput::make('address_suburb')->label('Suburb')->maxLength(60),
+                Select::make('address_state')->label('State')->options(AustralianState::options()),
+                TextInput::make('address_postcode')->label('Postcode')->length(4),
+                TextInput::make('address_phone')->label('Phone')->tel()->maxLength(20),
+                TextInput::make('address_instructions')->label('Delivery instructions')->maxLength(200)->hintIcon('heroicon-o-information-circle', 'For the courier, for example “Leave at reception”.'),
+            ])
+            ->action(function (array $arguments, array $data): void {
+                $account = $this->account($arguments);
+
+                // The sub-agent switch is not asked here, so it is kept as it is.
+                Outcome::run(fn () => app(AccountAddressesEngine::class)->save($account, [...$data, 'is_sub_agent' => $account->is_sub_agent], $this->staff()), 'Address saved');
             });
     }
 

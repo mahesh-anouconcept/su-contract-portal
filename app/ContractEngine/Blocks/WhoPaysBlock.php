@@ -2,6 +2,7 @@
 
 namespace App\ContractEngine\Blocks;
 
+use App\ContractEngine\Components\DecorationPayerMove;
 use App\Enums\ContractPartName;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Toggle;
@@ -62,6 +63,8 @@ final class WhoPaysBlock extends Block
             'payer_model' => ['required', Rule::in(array_keys(self::MODELS))],
             // Card is the only way a person pays for everything, so that model needs no answer here.
             'card_extras_allowed' => ['required_unless:payer_model,person', 'boolean'],
+            // Moved here from Embroidery: the company pays for decoration whatever the choice above says.
+            'employer_pays_decoration' => ['sometimes', 'boolean'],
         ];
     }
 
@@ -83,6 +86,9 @@ final class WhoPaysBlock extends Block
             Toggle::make('card_extras_allowed')->label('People may pay by card for what the company doesn’t cover')->default(true)
                 ->visible(fn ($get): bool => $get('payer_model') !== 'person')
                 ->hintIcon('heroicon-o-information-circle', tooltip: 'Used only when the company pays an allowance. Off means an order past the allowance is refused.'),
+            Toggle::make('employer_pays_decoration')->label('The employer always pays for decoration')->default(false)
+                ->visible(fn (): bool => DecorationPayerMove::contractHasDecoration())
+                ->hintIcon('heroicon-o-information-circle', tooltip: 'Off means decoration follows the choice above. Decoration is not charged at checkout yet, so this is recorded for when it is.'),
         ];
     }
 }

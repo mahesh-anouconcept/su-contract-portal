@@ -144,7 +144,7 @@ describe('values of added fields on Details', function () {
         signedIn($this->admin);
 
         cfStep($this->a, 'staff_details')->assertSee('Badge number')->assertSee('a box appears here for each of them')
-            ->assertSee('Go to People and sites');
+            ->assertDontSee('Go to People and sites'); // no Details step sends you to another tab (piece 4)
     });
 
     it('lists each person on the Staff details step with a box per field, and Save and continue stores it on the person', function () {

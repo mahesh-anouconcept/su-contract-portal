@@ -10,6 +10,7 @@ use App\ContractEngine\Components\CanvasEdits;
 use App\ContractEngine\Components\ComponentCatalogue;
 use App\ContractEngine\Components\ComponentLibrary;
 use App\ContractEngine\Components\ContractBoards;
+use App\ContractEngine\Components\DecorationPayerMove;
 use App\ContractEngine\Components\GoLiveChecklist;
 use App\ContractEngine\Components\RequiredFieldGroups;
 use App\ContractEngine\Components\RetiredCustomFields;
@@ -149,7 +150,7 @@ class ContractBlueprint extends Page
     }
 
     /**
-     * A contract made before some field groups became required gets them (and the fields of the retired custom fields block move into field groups, RetiredCustomFields) when a staff member who may edit it opens it (never for someone
+     * A contract made before some field groups became required gets them (the fields of the retired custom fields block move into field groups, RetiredCustomFields, and the decoration payer answer moves to Who pays, DecorationPayerMove) when a staff member who may edit it opens it (never for someone
      * who may only look). It goes through the engine's normal save, so it takes the contract lock, goes into the draft side only (a live
      * contract's published version never changes until someone publishes), is audited as this person and does nothing the second time.
      * A refusal (an archived contract, someone else saving at the same moment) leaves the page as it was.
@@ -160,13 +161,19 @@ class ContractBlueprint extends Page
             return;
         }
 
-        foreach ([RequiredFieldGroups::class => 'ensure', RetiredCustomFields::class => 'move'] as $class => $method) {
+        foreach ([RequiredFieldGroups::class => 'ensure', RetiredCustomFields::class => 'move', DecorationPayerMove::class => 'move'] as $class => $method) {
             try {
                 app($class)->{$method}($this->staff());
             } catch (ContractRulesRefused|AuthorizationException|ValidationException $e) {
                 // Nothing is changed and the page still opens; it is tried again the next time. The failure is logged so it is not invisible.
                 report($e);
             }
+        }
+
+        try {
+            $this->ensureProductsBlock();
+        } catch (ContractRulesRefused|AuthorizationException|ValidationException $e) {
+            report($e);
         }
     }
 
@@ -242,10 +249,10 @@ class ContractBlueprint extends Page
         $urls = [
             'structure' => self::tabUrl($slug, self::STRUCTURE),
             'details' => self::tabUrl($slug, self::DETAILS),
-            'people' => self::tabUrl($slug, self::PEOPLE),
-            'catalogue' => ContractCatalogue::canAccess() ? ContractCatalogue::getUrl(['contract' => $slug]) : null,
+            'people' => static::getUrl(['contract' => $slug, 'tab' => self::DETAILS, 'step' => 'access_ceiling']),
+            'catalogue' => static::getUrl(['contract' => $slug, 'tab' => self::DETAILS, 'step' => 'products']),
         ];
-        $labels = ['structure' => 'Open Structure', 'details' => 'Open Details', 'people' => 'Open People and sites', 'catalogue' => 'Open catalogue'];
+        $labels = ['structure' => 'Open Structure', 'details' => 'Open Details', 'people' => 'Open Main admin', 'catalogue' => 'Open Products and prices'];
 
         return array_map(fn (array $item): array => ['group' => $item['group'], 'text' => $item['text'], 'where' => $item['where'], 'url' => $urls[$item['where']], 'link' => $labels[$item['where']]], app(GoLiveChecklist::class)->items());
     }
@@ -345,7 +352,7 @@ class ContractBlueprint extends Page
     }
 
     /**
-     * The Details step list and the Back and Next links.
+     * The Details step list and the Back and Next links. Every step, Main admin and Products and prices included, is finished inside its own step.
      *
      * @return array{steps: list<array{key: string, label: string, url: string|null, done: bool, reasons: list<string>}>, current: int}
      */
@@ -357,16 +364,7 @@ class ContractBlueprint extends Page
             'url' => static::getUrl(['contract' => $slug, 'tab' => self::DETAILS, 'step' => $step['key']]),
         ], $this->detailSteps());
 
-        // On a draft the same list carries on past Details, so it is the one guide to going live.
-        if ($this->contract()->status === ContractStatus::Draft) {
-            $items = app(GoLiveChecklist::class)->items();
-            $why = fn (string $where): array => array_map(fn (array $item): string => ucfirst($item['text']), array_values(array_filter($items, fn (array $item): bool => $item['where'] === $where)));
-            $steps[] = ['key' => 'people', 'label' => 'Main admin and sites', 'done' => $why('people') === [], 'reasons' => $why('people'), 'url' => self::tabUrl($slug, self::PEOPLE)];
-            in_array('products', array_column($steps, 'key'), true) || $steps[] = ['key' => 'catalogue', 'label' => 'Products and prices', 'done' => $why('catalogue') === [], 'reasons' => $why('catalogue'), 'url' => ContractCatalogue::canAccess() ? ContractCatalogue::getUrl(['contract' => $slug]) : null];
-        }
-
-        $at = $this->tab === self::PEOPLE ? 'people' : $this->step;
-        $current = array_search($at, array_column($steps, 'key'), true);
+        $current = array_search($this->step, array_column($steps, 'key'), true);
 
         return ['steps' => $steps, 'current' => $current === false ? 0 : $current];
     }

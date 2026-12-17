@@ -79,7 +79,7 @@ final class ComponentCatalogue
         return $component === null ? null : (self::all()[$component] ?? null);
     }
 
-    /** @return list<string> components a card may be (Embroidery is a disabled placeholder in BP2) */
+    /** @return list<string> components a card may be */
     public static function placeableKeys(): array
     {
         return array_keys(array_filter(self::all(), fn (array $component): bool => $component['placeable']));
@@ -482,8 +482,10 @@ final class ComponentCatalogue
                 'defaults' => null,
             ],
             'embroidery' => [
-                'stage' => 'products', 'label' => 'Embroidery', 'icon' => 'tag', 'part' => ContractPartName::ProductsPrices, 'block' => 'decoration', 'required' => false, 'placeable' => false,
-                'filled_by' => $su, 'shows_on' => $orderForm, 'fields' => [], 'defaults' => null,
+                'stage' => 'products', 'label' => 'Embroidery', 'icon' => 'tag', 'part' => ContractPartName::ProductsPrices, 'block' => 'decoration', 'required' => false, 'placeable' => true,
+                'filled_by' => $su, 'shows_on' => $orderForm, 'fields' => [],
+                // One logo to start with (the block needs at least one); its products, price and lead time are set up in its Details step.
+                'defaults' => ['decorations' => [['key' => null, 'name' => 'Company logo', 'position' => 'left_chest', 'method' => 'embroidery', 'artwork_ref' => null]], 'applies' => [], 'lead_time_days' => 0, 'no_change_of_mind_returns' => true],
             ],
             'cost_centre' => [
                 'stage' => 'ordering', 'label' => 'Cost centre', 'icon' => 'tag', 'part' => ContractPartName::Ordering, 'block' => null, 'required' => false, 'placeable' => true,

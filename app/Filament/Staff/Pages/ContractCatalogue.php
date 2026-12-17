@@ -203,17 +203,12 @@ class ContractCatalogue extends Page implements HasTable
                     ->getSearchResultsUsing(function (string $search): array {
                         $this->selectedContract('Update:ContractProduct');
 
-                        $pattern = '%'.addcslashes($search, '%_\\').'%';
-
-                        return Product::query()->where(fn (Builder $query): Builder => $query
-                            ->whereLike('attribute_data->name->value->'.app()->getLocale(), $pattern)
-                            ->orWhereHas('variants', fn (Builder $variants): Builder => $variants->whereLike('sku', $pattern)))
-                            ->orderBy('id')->limit(50)->get()->mapWithKeys(fn (Product $product): array => [$product->id => $this->productName($product, $product->id)])->all();
+                        return app(ContractCatalogueWrites::class)->productChoices($search);
                     })
                     ->getOptionLabelsUsing(function (array $values): array {
                         $this->selectedContract('Update:ContractProduct');
 
-                        return Product::query()->whereKey($values)->get()->mapWithKeys(fn (Product $product): array => [$product->id => $this->productName($product, $product->id)])->all();
+                        return app(ContractCatalogueWrites::class)->productChoices('', array_map('intval', $values));
                     }),
             ])
             ->action(function (array $data): void {

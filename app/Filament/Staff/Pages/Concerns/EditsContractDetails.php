@@ -2,7 +2,10 @@
 
 namespace App\Filament\Staff\Pages\Concerns;
 
+use App\Auth\ClientInvitations;
 use App\Auth\ClientPermissions;
+use App\ContractEngine\AccountAddresses as AccountAddressesEngine;
+use App\ContractEngine\AccountTree;
 use App\ContractEngine\Blocks\AccessCeilingBlock;
 use App\ContractEngine\Blocks\Block;
 use App\ContractEngine\Blocks\BlockRegistry;
@@ -18,25 +21,37 @@ use App\ContractEngine\Components\FieldSettings;
 use App\ContractEngine\Components\FieldValues;
 use App\ContractEngine\Components\GoLiveChecklist;
 use App\ContractEngine\ContractParts;
+use App\ContractEngine\StructureLimits;
 use App\Enums\ContractPartName;
+use App\Enums\ContractStatus;
 use App\Filament\Outcome;
 use App\Filament\Staff\BuiltInFieldInputs;
 use App\Filament\Staff\FieldValueInputs;
 use App\Filament\Staff\Pages\ContractBlueprint;
-use App\Filament\Staff\Pages\ContractCatalogue;
 use App\Filament\Staff\Pages\PeopleDirectory;
+use App\Lunar\Models\ContractProduct;
+use App\Lunar\Models\Product;
+use App\Lunar\Models\ProductVariant;
+use App\Lunar\Staff\Cents;
+use App\Lunar\Staff\ContractCatalogueWrites;
+use App\Lunar\Staff\ContractPriceGridInput;
+use App\Models\Account;
 use App\Models\ContractPart;
 use App\Models\ContractVersion;
 use App\Models\Membership;
+use App\Models\UserInvitation;
 use App\People\PersonFieldValues;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Icon;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Text;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Collection;
@@ -54,6 +69,12 @@ trait EditsContractDetails
     /** How many people the Staff details step lists for per-person fields. */
     private const PEOPLE_ROWS = 100;
 
+    /** The key of the Products and prices step. */
+    private const PRODUCTS_STEP = 'products';
+
+    /** How many of the contract's variants the Products and prices step lists with a price box. */
+    private const PRICE_ROWS = 200;
+
     /** @var array<string, mixed>|null the form state: one entry for each block type, its values */
     public ?array $data = [];
 
@@ -68,9 +89,19 @@ trait EditsContractDetails
 
         $builtIn = $step === null ? [] : BuiltInFields::forContract();
 
+        if ($step !== null) {
+            $sections = $this->stepOpening($step);
+        }
+
         foreach ($step === null ? [] : $step['entries'] as $entry) {
             $block = $entry['block'];
             $type = $entry['type'];
+
+            // Products and prices is drawn by its own section (stepOpening): the products are picked and priced right in the step.
+            if ($block instanceof ProductsBlock) {
+                continue;
+            }
+
             $fields = $block->fields();
             BuiltInFieldInputs::apply($fields, ComponentCatalogue::forBlockType($type), $builtIn);
 
@@ -82,7 +113,6 @@ trait EditsContractDetails
                     ...($block instanceof ContractDatesBlock ? [$this->startLine()] : []),
                     ...$fields,
                     ...($block instanceof AccessCeilingBlock ? [$this->orderingForOthersLine()] : []),
-                    ...($block instanceof ProductsBlock ? [$this->catalogueLink()] : []),
                 ])
                 ->disabled(! $canEdit);
         }
@@ -91,7 +121,45 @@ trait EditsContractDetails
             $sections[] = $this->addedFieldsSection($group, $canEdit);
         }
 
+        if ($step !== null) {
+            $sections = [...$sections, ...$this->stepClosing($step)];
+        }
+
         return $schema->statePath('data')->components($sections);
+    }
+
+    /**
+     * What a step shows before its cards, so it can be finished inside the step: Main admin (choose or invite the main admin) and
+     * Products and prices (pick the contract's products and set their prices).
+     *
+     * @param  array<string, mixed>  $step
+     * @return list<Component>
+     */
+    private function stepOpening(array $step): array
+    {
+        return match ($step['key']) {
+            'access_ceiling' => [Section::make('Choose the main admin')->id('details-main-admin')
+                ->afterHeader(Icon::make(Heroicon::OutlinedInformationCircle)->tooltip('Runs the contract for the client. They invite their own people, within what you tick below. Choose someone already in this contract or invite them by email, and place them in an account (the head office by default).'))
+                ->schema([View::make('filament.staff.contract-builder.step-main-admin')->viewData(fn (): array => $this->mainAdminView())])],
+            'products' => $this->productsSections(),
+            default => [],
+        };
+    }
+
+    /**
+     * What a step shows after its cards: People and places lists the contract's sites with add, edit and remove.
+     *
+     * @param  array<string, mixed>  $step
+     * @return list<Component>
+     */
+    private function stepClosing(array $step): array
+    {
+        return match ($step['key']) {
+            'structure_limits' => [Section::make('Sites and delivery addresses')->id('details-sites')
+                ->afterHeader(Icon::make(Heroicon::OutlinedInformationCircle)->tooltip('The head office and the places under it. Each site has a delivery address. A site that still has people, branches or an allowance rule can’t be removed until they are moved.'))
+                ->schema([View::make('filament.staff.contract-builder.step-sites')->viewData(fn (): array => $this->sitesView())])],
+            default => [],
+        };
     }
 
     /** Fills the form from what is stored now. */
@@ -114,6 +182,8 @@ trait EditsContractDetails
                 $state['values'][$group['card']] = $this->valueState($group);
             }
         }
+
+        $state['prices'] = $this->priceState();
 
         $this->getSchema('form')?->fill($state);
     }
@@ -155,6 +225,11 @@ trait EditsContractDetails
             foreach ($step['added'] as $group) {
                 $group['editable'] === [] || $this->storeValues($group);
                 $group['person'] === [] || $this->storePeople($group);
+            }
+
+            if ($step['key'] === self::PRODUCTS_STEP) {
+                $this->ensureProductsBlock();
+                self::permits('Update:ContractPrice') && $this->storePrices();
             }
         }, "{$step['label']} saved");
 
@@ -297,6 +372,14 @@ trait EditsContractDetails
             $entry === null || $steps[] = $this->stepOf($entry['type'], $entry['title'], [$entry], [], $missing, $stored);
         }
 
+        // Products and prices is always a step: the products are picked and priced in it, whether or not the contract stores the old
+        // product selection block.
+        if (! in_array(self::PRODUCTS_STEP, array_column($steps, 'key'), true)) {
+            $products = $this->stepOf(self::PRODUCTS_STEP, 'Products and prices', [], [], $missing, $stored);
+            $before = array_search('decoration', array_column($steps, 'key'), true); // Embroidery is set up on the products picked here
+            array_splice($steps, $before === false ? count($steps) : $before, 0, [$products]);
+        }
+
         return $steps;
     }
 
@@ -310,11 +393,16 @@ trait EditsContractDetails
      */
     private function stepOf(string $key, string $label, array $entries, array $added, array $missing, array $stored, array $names = []): array
     {
-        $names = array_filter([$label, ...array_column($entries, 'title'), ...$names, ...array_map(fn (array $entry): string => (string) $this->catalogueLabelOf($entry['type']), $entries)]);
+        // The product selection is the "Products" group of the Go live check, shown under Products and prices.
+        if ($key === self::PRODUCTS_STEP) {
+            $label = 'Products and prices';
+        }
+
+        $names = array_filter([$label, ...array_column($entries, 'title'), ...$names, ...array_map(fn (array $entry): string => (string) $this->catalogueLabelOf($entry['type']), $entries), ...($key === self::PRODUCTS_STEP ? ['Products'] : [])]);
         $reasons = [];
 
         foreach ($missing as $item) {
-            in_array($item['group'], $names, true) && $item['where'] !== 'people' && $reasons[] = ['group' => $item['group'], 'text' => ucfirst($item['text'])];
+            in_array($item['group'], $names, true) && $reasons[] = ['group' => $item['group'], 'text' => ucfirst($item['text'])];
         }
 
         foreach ($entries as $entry) {
@@ -434,7 +522,6 @@ trait EditsContractDetails
             return [
                 ...array_map(fn (array $field): Component => FieldValueInputs::make($field, false)->statePath('none.'.$field['key'])->dehydrated(false)
                     ->helperText('Filled in for each person. This contract has no people yet: add them on People and sites, and a box appears here for each of them.'), $group['person']),
-                Actions::make([Action::make('addPeople'.$group['card'])->label('Go to People and sites')->color('gray')->url(static::getUrl(['contract' => $this->contract()->slug, 'tab' => 'people']))]),
             ];
         }
 
@@ -625,11 +712,242 @@ trait EditsContractDetails
         return $out;
     }
 
-    private function catalogueLink(): Actions
+    /**
+     * The Main admin step's chooser: who the main admin is now (name and email only for a person who may see people) and the two ways to
+     * set one. Every button asks the engine again, which checks the permission, the contract and the one-main-admin rule.
+     *
+     * @return array<string, mixed>
+     */
+    private function mainAdminView(): array
     {
-        $url = ContractCatalogue::canAccess() ? ContractCatalogue::getUrl(['contract' => $this->contract()->slug]) : null;
+        $admin = Membership::query()->with(['user', 'account'])->where('is_main_admin', true)->whereNull('deactivated_at')->first();
+        $seePeople = ContractBlueprint::canSeePeople();
+        $held = $admin !== null && UserInvitation::query()->held()->where('membership_id', $admin->getKey())->exists();
 
-        return Actions::make([Action::make('openCatalogue')->label('Open the catalogue')->icon('heroicon-m-arrow-top-right-on-square')->color('gray')->url($url)])->visible($url !== null);
+        return [
+            'chosen' => $admin !== null,
+            'name' => $admin !== null && $seePeople ? (string) $admin->user?->name : null,
+            'email' => $admin !== null && $seePeople ? (string) $admin->user?->email : null,
+            'account' => $admin !== null && $seePeople ? (string) $admin->account?->name : null,
+            'held' => $held,
+            'membership' => $admin?->getKey(),
+            'canInvite' => self::permits(ClientInvitations::STAFF_PERMISSION) && $this->contract()->status !== ContractStatus::Archived,
+            'canChoose' => self::permits(ClientInvitations::STAFF_PERMISSION) && $seePeople && $this->contract()->status !== ContractStatus::Archived,
+            'usersFull' => app(StructureLimits::class)->usage()['users_full'],
+        ];
+    }
+
+    /**
+     * The Sites list of the People and places step: the contract's accounts as a tree with each delivery address. Add, rename and
+     * remove are the accounts actions the People and sites tab uses, and the address is saved through AccountAddresses.
+     *
+     * @return array<string, mixed>
+     */
+    private function sitesView(): array
+    {
+        $accounts = Account::query()->orderBy('name')->get();
+        $byParent = $accounts->groupBy(fn (Account $account): int => (int) $account->parent_id);
+        $people = Membership::query()->where('is_recipient', false)->whereNull('left_on')->whereNull('deactivated_at')->pluck('account_id')->countBy();
+        $rows = [];
+        $walk = function (int $parent, int $depth) use (&$walk, $byParent, $people, &$rows): void {
+            foreach ($byParent->get($parent, collect()) as $account) {
+                $rows[] = [
+                    'id' => $account->getKey(), 'name' => (string) $account->name, 'depth' => $depth, 'head' => $account->parent_id === null, 'subAgent' => (bool) $account->is_sub_agent,
+                    'address' => $account->hasAddress() ? collect([$account->address_recipient, $account->address_line_one, $account->address_line_two, $account->address_suburb, $account->address_state?->value, $account->address_postcode])->filter()->implode(', ') : null,
+                    'people' => (int) ($people[$account->getKey()] ?? 0),
+                ];
+                $walk($account->getKey(), $depth + 1);
+            }
+        };
+        $walk(0, 0);
+        $open = $this->contract()->status !== ContractStatus::Archived;
+
+        return [
+            'rows' => $rows,
+            'canAdd' => $open && self::permits(AccountTree::CREATE_PERMISSION),
+            'canEdit' => $open && self::permits(AccountTree::UPDATE_PERMISSION),
+            'canAddress' => $open && self::permits(AccountAddressesEngine::PERMISSION),
+            'branchesFull' => app(StructureLimits::class)->usage()['branches_full'],
+        ];
+    }
+
+    /**
+     * The Products and prices step: the products the contract sells with a price box for each variant (dollars on screen, integer cents
+     * in the store), and the button that picks more from the catalogue. Prices are read again from the database when saved.
+     *
+     * @return list<Component>
+     */
+    private function productsSections(): array
+    {
+        $see = self::permits('ViewAny:ContractCatalogue');
+        $open = $this->contract()->status !== ContractStatus::Archived;
+        $canPrice = $see && self::permits('Update:ContractPrice') && $open;
+        $canRemove = $see && self::permits('Update:ContractProduct') && $open;
+
+        // Drawn when the page is, so a product just added or removed shows at once (the form is built before the action runs).
+        $inputs = fn (): array => array_map(fn (array $row): TextInput => TextInput::make((string) $row['id'])
+            ->label($row['product'].' · '.$row['variant'])
+            ->prefix('$')->inputMode('decimal')->placeholder('0.00')
+            ->disabled(! $canPrice)
+            ->suffixAction(Action::make('stopSelling'.$row['id'])->icon('heroicon-m-trash')->color('danger')->tooltip('Stop selling this variant')->visible($canRemove)
+                ->requiresConfirmation()->modalDescription('Stop selling this variant in this contract? Its contract price is removed with it.')
+                ->action(fn () => $this->stopSellingVariant($row['id'])))
+            ->hintIcon('heroicon-o-information-circle', tooltip: ($row['base'] === null ? 'No base price.' : 'Base price '.$row['base'].'.').' Contract price in dollars, up to two decimals. A blank box leaves the price as it is.'), $see ? $this->soldVariants() : []);
+
+        return [
+            Section::make('Products and prices')->id('details-products')
+                ->afterHeader(Icon::make(Heroicon::OutlinedInformationCircle)->tooltip('The products this contract sells and their contract prices. Pick products from the catalogue, then set the price of each variant. A blank price box leaves the price as it is.'))
+                ->schema([
+                    View::make('filament.staff.contract-builder.step-products')->viewData(function () use ($see, $open): array {
+                        $count = $see ? count($this->soldVariants()) : 0;
+
+                        return [
+                            'see' => $see,
+                            'count' => $count,
+                            'canAdd' => $see && $open && self::permits('Update:ContractProduct'),
+                            'capped' => $count === self::PRICE_ROWS,
+                        ];
+                    }),
+                    Grid::make(['default' => 1, 'md' => 2])->statePath('prices')->schema($inputs),
+                ]),
+        ];
+    }
+
+    /**
+     * The contract's sold variants, at most PRICE_ROWS, by product. The ids come from the contract's own selection (contract scope), never
+     * from the browser.
+     *
+     * @return list<array{id: int, product: string, variant: string, base: string|null, price: int|null}>
+     */
+    private function soldVariants(): array
+    {
+        $overview = app(ContractCatalogueWrites::class)->overview($this->openContract());
+        $variants = ProductVariant::query()->whereHas('product')->with('product')->whereKey(array_keys($overview['variants']))->orderBy('product_id')->orderBy('id')->limit(self::PRICE_ROWS)->get();
+
+        return $variants->map(fn (ProductVariant $variant): array => [
+            'id' => (int) $variant->getKey(),
+            'product' => (string) (($variant->product instanceof Product ? $variant->product->translateAttribute('name') : null) ?: 'Product '.$variant->product_id),
+            'variant' => (string) ($variant->sku ?: 'No SKU').($variant->getOption() !== '' ? ' ('.$variant->getOption().')' : ''),
+            'base' => ($cents = $variant->basePriceCents()) === null ? null : Cents::format($cents),
+            'price' => $overview['prices'][$variant->getKey()] ?? null,
+        ])->all();
+    }
+
+    /**
+     * What the price boxes hold: each sold variant's stored price in dollars, or empty.
+     *
+     * @return array<string, string>
+     */
+    private function priceState(): array
+    {
+        $state = [];
+
+        foreach (self::permits('ViewAny:ContractCatalogue') ? $this->soldVariants() : [] as $row) {
+            $state[(string) $row['id']] = $row['price'] === null ? '' : Cents::decimal($row['price']);
+        }
+
+        return $state;
+    }
+
+    /**
+     * Saves the prices typed on the Products and prices step. The browser sends dollars as text for ids; only the ids the contract sells
+     * are read, each is parsed to integer cents here, and the change goes through the catalogue's own grid save (one transaction, each
+     * price audited with its before and after, refused if someone else changed the price meanwhile). A blank box changes nothing.
+     */
+    private function storePrices(): void
+    {
+        abort_unless(self::permits('ViewAny:ContractCatalogue') && self::permits('Update:ContractPrice'), 403);
+        $contract = $this->openContract();
+        $writes = app(ContractCatalogueWrites::class);
+        $overview = $writes->overview($contract);
+        $typed = (array) ($this->getSchema('form')?->getRawState()['prices'] ?? []);
+        $rows = [];
+
+        foreach (array_keys($overview['variants']) as $variantId) {
+            $text = trim((string) ($typed[(string) $variantId] ?? ''));
+
+            if ($text === '') {
+                continue;
+            }
+
+            try {
+                $cents = ContractPriceGridInput::price($text);
+            } catch (ValidationException $invalid) {
+                $this->addError("data.prices.{$variantId}", (string) collect($invalid->errors())->flatten()->first());
+
+                throw $invalid;
+            }
+
+            $before = $overview['prices'][$variantId] ?? null;
+            $cents === $before || $rows[$variantId] = ['wasSold' => true, 'before' => $before, 'sell' => true, 'price' => $cents];
+        }
+
+        $rows === [] || $writes->saveGrid($contract, $rows, 'Prices set in the contract builder');
+        $state = (array) $this->getSchema('form')?->getRawState();
+        $state['prices'] = $this->priceState();
+        $this->getSchema('form')?->fill($state);
+    }
+
+    /**
+     * A contract is not complete without its product selection block, and the block holds nothing: the products themselves are in the
+     * catalogue. So once the contract sells a product, the block is stored (through ContractParts::save: the lock, the permission check,
+     * the rules and the audit rows of a normal edit). Does nothing when the block is there already, or the contract sells nothing yet.
+     */
+    protected function ensureProductsBlock(): void
+    {
+        $part = ContractPartName::ProductsPrices;
+        $stored = $this->storedParts()[$part->value] ?? [];
+
+        if (! self::permits(ContractParts::UPDATE_PERMISSION) || in_array('products', array_column($stored, 'type'), true) || ! ContractProduct::query()->exists()) {
+            return;
+        }
+
+        $parts = app(ContractParts::class);
+        $parts->save($part, [...$stored, ['type' => 'products', 'key' => null, 'data' => []]], $this->staff(), $parts->token($part));
+        $this->loaded[$part->value] = $parts->token($part);
+    }
+
+    /** The "Add products" button of the Products and prices step: picks products from the catalogue (ContractCatalogueWrites::addProducts). */
+    public function addContractProductsAction(): Action
+    {
+        return Action::make('addContractProducts')
+            ->label('Add products')->icon('heroicon-m-plus')
+            ->authorize(fn (): bool => self::permits('ViewAny:ContractCatalogue') && self::permits('Update:ContractProduct'))
+            ->modalHeading('Add products to this contract')
+            ->modalSubmitActionLabel('Add products')
+            ->schema([
+                Select::make('products')->label('Products')->multiple()->searchable()->required()
+                    ->hintIcon('heroicon-o-information-circle', 'Every variant of a product you pick is added. Then set each price in the step. Products already in the contract stay as they are.')
+                    ->getSearchResultsUsing(fn (string $search): array => app(ContractCatalogueWrites::class)->productChoices($search))
+                    ->getOptionLabelsUsing(fn (array $values): array => app(ContractCatalogueWrites::class)->productChoices('', array_map('intval', $values))),
+            ])
+            ->action(function (array $data): void {
+                $this->enterContract();
+                $added = Outcome::run(function () use ($data): void {
+                    app(ContractCatalogueWrites::class)->addProducts($this->openContract(), (array) $data['products'], 'Added in the contract builder');
+                    $this->ensureProductsBlock();
+                }, 'Products added');
+
+                if ($added) {
+                    $state = (array) $this->getSchema('form')?->getRawState();
+                    $state['prices'] = $this->priceState();
+                    $this->getSchema('form')?->fill($state);
+                }
+            });
+    }
+
+    /** "Stop selling" on one variant of the Products and prices step: the catalogue's own change (its price goes with it, audited). */
+    public function stopSellingVariant(int $variantId): void
+    {
+        abort_unless(self::permits('ViewAny:ContractCatalogue') && self::permits('Update:ContractProduct'), 403);
+        $this->enterContract();
+        $variant = ProductVariant::query()->whereHas('product')->find($variantId) ?? abort(404);
+        abort_unless(array_key_exists($variantId, app(ContractCatalogueWrites::class)->overview($this->openContract())['variants']), 404);
+
+        Outcome::run(fn () => app(ContractCatalogueWrites::class)->changeVariant($this->openContract(), $variant, false), 'No longer sold in this contract');
+        $state = (array) $this->getSchema('form')?->getRawState();
+        $state['prices'] = $this->priceState();
+        $this->getSchema('form')?->fill($state);
     }
 
     /**

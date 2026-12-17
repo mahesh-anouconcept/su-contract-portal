@@ -75,7 +75,8 @@ final class DecorationBlock extends Block
             'applies.*.price_cents' => self::cents(),
             'lead_time_days' => ['required', 'integer', 'min:0', 'max:'.self::MAX_LEAD_DAYS],
             'no_change_of_mind_returns' => ['required', 'boolean'],
-            'employer_always_pays' => ['required', 'boolean'],
+            // Moved to Who pays (DecorationPayerMove). Still accepted so a contract that has not been opened since is not changed by a save.
+            'employer_always_pays' => ['sometimes', 'boolean'],
         ];
     }
 
@@ -132,7 +133,6 @@ final class DecorationBlock extends Block
             ])->columns(2)->defaultItems(0)->maxItems(self::MAX_APPLIES)->addActionLabel('Add a product')->collapsible(),
             TextInput::make('lead_time_days')->label('Extra lead time (business days)')->integer()->minValue(0)->maxValue(self::MAX_LEAD_DAYS)->default(0)->required()->hintIcon('heroicon-o-information-circle', tooltip: 'Added to the delivery time of decorated items. Counted on the Sydney calendar.'),
             Toggle::make('no_change_of_mind_returns')->label('Decorated items can’t be returned for a change of mind')->default(true)->hintIcon('heroicon-o-information-circle', tooltip: 'On by default, because decorated items can’t be resold. Faulty items can always be returned.'),
-            Toggle::make('employer_always_pays')->label('The employer always pays for decoration')->default(false)->hintIcon('heroicon-o-information-circle', tooltip: 'Off means decoration follows the “Who pays” block.'),
         ];
     }
 }

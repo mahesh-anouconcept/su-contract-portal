@@ -13,6 +13,7 @@ use App\Lunar\Models\Product;
 use App\Lunar\Models\ProductVariant;
 use App\Models\Contract;
 use App\Support\ContractContext;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -238,6 +239,54 @@ final class ContractCatalogueWrites
             'variants' => ContractProductVariant::query()->pluck('product_id', 'product_variant_id')->map(fn (mixed $id): int => (int) $id)->all(),
             'prices' => $this->catalogue->unitPricesByVariant(),
         ]);
+    }
+
+    /**
+     * The catalogue's products a person may pick from, by name or SKU (at most 50), or the named ones. Product id => name. The catalogue
+     * is shared by every contract, so nothing here is contract data; picking is what Update:ContractProduct allows.
+     *
+     * @param  list<int>  $only  when given, just these products' names
+     * @return array<int, string>
+     */
+    public function productChoices(string $search, array $only = []): array
+    {
+        $this->actor('Update:ContractProduct');
+        $pattern = '%'.addcslashes($search, '%_\\').'%';
+
+        return Product::query()
+            ->when($only !== [], fn (Builder $query): Builder => $query->whereKey(array_map('intval', $only)))
+            ->when($only === [], fn (Builder $query): Builder => $query->where(fn (Builder $match): Builder => $match
+                ->whereLike('attribute_data->name->value->'.app()->getLocale(), $pattern)
+                ->orWhereHas('variants', fn (Builder $variants): Builder => $variants->whereLike('sku', $pattern))))
+            ->orderBy('id')->limit(50)->get()
+            ->mapWithKeys(fn (Product $product): array => [$product->id => (string) ($product->translateAttribute('name') ?: 'Product '.$product->id)])->all();
+    }
+
+    /**
+     * Makes every variant of these products sold by the contract, with no price yet, through the same grid save (one transaction, audited,
+     * checked against what is stored). A variant already sold is left as it is.
+     *
+     * @param  list<int|string>  $productIds
+     */
+    public function addProducts(Contract $contract, array $productIds, string $reason): void
+    {
+        $this->actor('Update:ContractProduct');
+        $valid = $this->validated(['products' => $productIds], ['products' => ['required', 'array', 'max:50'], 'products.*' => ['required', 'integer', 'min:1', 'distinct']]);
+        $ids = array_map('intval', (array) $valid['products']);
+        $variants = ProductVariant::query()->whereIn('product_id', $ids)->whereHas('product')->get();
+
+        if ($variants->pluck('product_id')->unique()->count() !== count($ids)) {
+            throw ValidationException::withMessages(['products' => 'Each selected product must still exist and have at least one catalogue variant.']);
+        }
+
+        $sold = $this->overview($contract)['variants'];
+        $rows = [];
+
+        foreach ($variants as $variant) {
+            isset($sold[$variant->id]) || $rows[$variant->id] = ['wasSold' => false, 'before' => null, 'sell' => true, 'price' => null];
+        }
+
+        $rows === [] || $this->saveGrid($contract, $rows, $reason);
     }
 
     /**

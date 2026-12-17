@@ -412,7 +412,7 @@ describe('checkout', function () {
         'an answer that names a temporary reference' => [['name' => 'X', 'icon' => 'tag', 'fields' => [['label' => 'L', 'type' => 'choice', 'filled_by' => 'orderer', 'shows_on' => [], 'from' => ['block' => 'tmp:1', 'field' => 'b']]]]],
         'a set_in that is not allowance_setup' => [['name' => 'X', 'icon' => 'tag', 'fields' => [['label' => 'L', 'type' => 'number', 'filled_by' => 'orderer', 'shows_on' => [], 'vary_by' => ['set_in' => 'elsewhere']]]]],
         'an engine field on a card with no component' => [['name' => 'X', 'icon' => 'tag', 'fields' => [['label' => 'L', 'type' => 'text', 'filled_by' => 'orderer', 'shows_on' => [], 'engine' => 'items_per_year']]]],
-        'a component that cannot be placed' => [['name' => 'X', 'icon' => 'tag', 'component' => 'embroidery', 'fields' => []]],
+        'a component that is not in the catalogue' => [['name' => 'X', 'icon' => 'tag', 'component' => 'no_such_component', 'fields' => []]],
         'a bad source' => [['name' => 'X', 'icon' => 'tag', 'source' => ['library_block_id' => 'x', 'version' => 1], 'fields' => []]],
     ]);
 

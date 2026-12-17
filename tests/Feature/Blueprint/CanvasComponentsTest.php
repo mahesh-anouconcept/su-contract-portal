@@ -41,20 +41,17 @@ describe('the catalogue', function () {
             ->and(ComponentCatalogue::engineFields('allowance')['money_per_year']['reserved'])->toBeTrue()
             ->and(ComponentCatalogue::find('cost_centre')['block'])->toBeNull()
             ->and(ComponentCatalogue::forBlockType('invoice_schedule'))->toBe('invoices')
-            ->and(ComponentCatalogue::forBlockType('decoration'))->toBeNull();
+            ->and(ComponentCatalogue::forBlockType('decoration'))->toBe('embroidery');
     });
 
-    it('does not let Embroidery be placed, and never stores the reserved Money field', function () {
-        expect(fn () => ComponentCatalogue::card('embroidery'))->toThrow(InvalidArgumentException::class)
-            ->and(ComponentCatalogue::placeableKeys())->not->toContain('embroidery');
+    it('lets Embroidery be placed (piece 4), and never stores the reserved Money field', function () {
+        expect(ComponentCatalogue::card('embroidery')['data']['component'])->toBe('embroidery')
+            ->and(ComponentCatalogue::placeableKeys())->toContain('embroidery');
 
         $fields = ComponentCatalogue::card('allowance')['data']['fields'];
         expect(array_column($fields, 'label'))->toBe(['Items per year'])
             ->and($fields[0]['engine'])->toBe('items_per_year');
 
-        // A card that names it is stored as an ordinary card: the server drops the component.
-        $saved = saveBlueprintPart('products_prices', [[...bpBlock('Embroidery'), 'data' => [...bpBlock('Embroidery')['data'], 'component' => 'embroidery']]], $this->by);
-        expect($saved->blocks[0]['data'])->not->toHaveKey('component');
     });
 
     it('gives each engine block defaults that pass its own rules, except Invoices which needs a real recipient', function () {
@@ -62,7 +59,7 @@ describe('the catalogue', function () {
             $engine = ComponentCatalogue::engineBlock($key);
 
             if ($engine === null) {
-                expect(in_array($key, ['client_details', 'main_admin', 'invoices', 'embroidery', 'cost_centre'], true))->toBeTrue();
+                expect(in_array($key, ['client_details', 'main_admin', 'invoices', 'cost_centre'], true))->toBeTrue();
 
                 continue;
             }
