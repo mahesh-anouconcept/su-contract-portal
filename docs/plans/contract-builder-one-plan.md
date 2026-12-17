@@ -183,9 +183,7 @@ They are pieces 11–13 in the build order (section 5).
 |---|---|---|
 | Templates page says "Coming later" | Sidebar › Templates | 5 |
 | "Guided" start says "Coming later" | New contract | 5 |
-| Embroidery field group can't be added ("Coming later") | Structure › Add a field group | 4 (set up inside its step) |
 | Added fields "in a later step": file, relation, component, choices from another field | Details steps | 7 (relation, from-choices), 9 (file, component) |
-| Steps that send you to other tabs (Main admin and sites, Products and prices) | Details | 4 |
 
 ## 5c. Questions asked twice, in the wrong place, or meaningless (owner, 17/12/2026)
 
@@ -193,7 +191,7 @@ They are pieces 11–13 in the build order (section 5).
 |---|---|---|
 | "Order for other people" in Main admin's ticks repeats Who orders | Asked only in Ordering rules; the ticks follow it | 2 |
 | Invoice "Send to" repeats the client's main contact | "Send to: Main contact / Someone else" | Cleanup after 2 |
-| "Employer always pays for decoration" sits in Embroidery | Moves to Who pays | 4 |
+| "Employer always pays for decoration" sits in Embroidery | Moves to Who pays | 4 (done) |
 | "Decorated items can't be returned" sits in Embroidery | Moves to Returns | 11 |
 | Product things outside Products ("price includes shipping", "which products carry which decoration") | Moves to Products, linked to the contract | 13 |
 | "Who approves past the allowance" shown with no allowance | Shown only with an allowance | Cleanup after 2 |
@@ -202,6 +200,20 @@ They are pieces 11–13 in the build order (section 5).
 | Old "custom fields" block: a second field builder | Removed; its fields move into their field groups | Cleanup after 2 |
 | Explanations as text under titles and fields | Every one moves into an (i) tooltip | Cleanup after 2 |
 | Choices with no explanation (owner UI request, 17/12/2026) | Every option gets an (i) tooltip: what it means and what happens when it is picked (also in the guided assistant) | Cleanup after 2 |
+
+## 5d. Done means whole screens, not pieces (owner, 17/12/2026: "no stitching")
+
+The pieces in section 5 are the build order only. Nothing is reported as done until **a whole screen** below has every row built, works on Grace Care, and a screenshot of the real app matches the approved mock (artifact "Contract builder – agreed design mock"). No patching old screens to look finished.
+
+| Screen | Everything it must have (all of it, or it is not done) | Pieces |
+|---|---|---|
+| **New contract** | Three starts (questions, copy, blank); the assistant (1c): one question at a time, replies, Change, "Set up so far", end summary, Create builds the draft from the answers; per-option (i) | 5 |
+| **Structure** | One list of field groups like Strapi components; built-in sections with lock icon only; rename, reorder, extend; "+ Create field group" always visible; built-in fields: rename, hide, require, tip (no delete or type change); "+ Add another field" with types, "Pick one / several from…", "What does this field do?" menu, and the "where it is used" line; the three "Add anything" questions (1d); drag field types in; no "belongs to / has many" wording | 3, 7, 9 |
+| **Details** | One step per field group, same names and order as Structure; every field a box; per-person rows; (i) tooltips only, no text under titles or fields; (i) on each option; "To do" with its reason; Done only when true; main admin, sites, products and embroidery finished inside their steps; "Same for all / Per branch or site" on sections 3–9; questions hidden when meaningless; "+ Add a field" in each step; no "Coming later" left except the disabled behaviours listed in 1d | 1, 2, 4, 6, 7, 9 |
+| **Preview** | Preview as a staff member or branch manager, from the contract's real settings | 8 |
+| **Go live** | Start date; the same reasons as Details; button disabled until nothing is left | 1, 8 |
+| **People and sites tab** | Full people list and import; import lists unknown columns (Add it / Ignore it); staff lists picked from the contract's lists | 2 |
+| **Control** | Structure only with the permission and a one-time code; unlock; delete with restore; "created by" | 10 |
 
 ## 6. How each piece is accepted
 
