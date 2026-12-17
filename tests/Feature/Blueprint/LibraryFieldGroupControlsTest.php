@@ -125,14 +125,14 @@ describe('a disabled library group on a contract', function () {
             ->and(($this->offered)($this->other)['disabled'])->toBeTrue();
 
         $page = Livewire::test(ContractBlueprint::class, ['contract' => $this->contract->slug]);
-        $answer = $page->call('addComponent', $this->ref)->effects['returns'][0] ?? [];
+        $answer = $page->call('addComponent', $this->ref, structureCode())->effects['returns'][0] ?? [];
         expect($answer['ok'] ?? null)->toBeFalse()->and($answer['message'] ?? '')->toContain('disabled');
     });
 
     it('stays on a contract that already has it, shown as disabled', function () {
         signedIn($this->boss);
         $page = Livewire::test(ContractBlueprint::class, ['contract' => $this->contract->slug]);
-        expect($page->call('addComponent', $this->ref)->effects['returns'][0]['ok'] ?? null)->toBeTrue();
+        expect($page->call('addComponent', $this->ref, structureCode())->effects['returns'][0]['ok'] ?? null)->toBeTrue();
 
         $this->library->forceFill(['disabled' => true])->save();
         $page = Livewire::test(ContractBlueprint::class, ['contract' => $this->contract->slug]);
@@ -154,7 +154,7 @@ it('gives a greyed Rename, Hide and Require on the Structure tab the reason from
     $card = collect($cards)->firstWhere('id', $ready['key']);
     $field = collect($card['fields'])->first(fn (array $f): bool => $f['engine'] && ! $f['optional']);
 
-    expect($card['renameWhy'])->toBe(ComponentLibrary::KEEPS_NAME)
+    expect($card['renamable'])->toBeTrue()
         ->and($field['requireWhy'])->toBe(BuiltInFields::ALWAYS_REQUIRED);
-    $this->get(ContractBlueprint::tabUrl($contract->slug, 'structure'))->assertOk()->assertSee('Why this is greyed out');
+    $this->get(ContractBlueprint::tabUrl($contract->slug, 'structure'))->assertOk()->assertSee('can’t be changed');
 });

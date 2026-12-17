@@ -64,7 +64,7 @@ function dmAdd(Testable $page, string $step, string $label, array $extra = []): 
 {
     $card = dmStep($page, $step)['card'];
 
-    return $page->call('addStepField', $card, ['type' => 'text', 'label' => $label, 'required' => false, 'filled_by' => 'southern_uniforms', 'shows_on' => [], 'mode' => 'keep', 'choices' => '', 'source' => null, 'settings' => [], ...$extra]);
+    return $page->call('addStepField', $card, ['type' => 'text', 'label' => $label, 'required' => false, 'filled_by' => 'southern_uniforms', 'shows_on' => [], 'mode' => 'keep', 'choices' => '', 'source' => null, 'settings' => [], ...$extra], structureCode());
 }
 
 function dmStoredField(Contract $contract, string $label): ?array
@@ -131,7 +131,7 @@ describe('+ Add a field', function () {
         signedIn($this->admin);
         $page = dmPage($this->a, 'delivery');
         $staffCard = dmStep(dmPage($this->a, 'staff_details'), 'staff_details')['card'];
-        $page->call('saveField', $staffCard, null, ['type' => 'choice', 'label' => 'Site code', 'mode' => 'type', 'choices' => "A\nB", 'filled_by' => 'southern_uniforms', 'shows_on' => []]);
+        $page->call('saveField', $staffCard, null, ['type' => 'choice', 'label' => 'Site code', 'mode' => 'type', 'choices' => "A\nB", 'filled_by' => 'southern_uniforms', 'shows_on' => []], structureCode());
         $source = collect(dmPage($this->a, 'delivery')->instance()->board()['cards'])->firstWhere('id', $staffCard)['fields'];
         $pick = collect($source)->firstWhere('label', 'Site code');
 
@@ -175,17 +175,18 @@ describe('+ Add a field', function () {
         }
 
         expect(array_keys(FieldFilledBy::options()))->toBe(['southern_uniforms', 'client_admin', 'orderer'])
-            ->and(FieldFilledBy::options()['client_admin'])->toBe('The main admin')
+            ->and(FieldFilledBy::options()['client_admin'])->toBe('The client admin')
             ->and(FieldFilledBy::tips())->each->not->toBe('');
     });
 
-    it('refuses "the person ordering" on a field that is not asked on the order form', function () {
+    it('takes "the person ordering" for any field and asks it on the order form automatically (never greyed)', function () {
         signedIn($this->admin);
 
-        $page = dmAdd(dmPage($this->a, 'delivery'), 'delivery', 'Sneaky order field', ['filled_by' => 'orderer', 'shows_on' => []]);
+        dmAdd(dmPage($this->a, 'delivery'), 'delivery', 'Order note', ['filled_by' => 'orderer', 'shows_on' => []]);
 
-        expect(dmStoredField($this->a, 'Sneaky order field'))->toBeNull()
-            ->and(dmPage($this->a, 'delivery')->html())->toContain('Only for fields asked on the order form');
+        expect(dmStoredField($this->a, 'Order note')['filled_by'])->toBe('orderer')
+            ->and(dmStoredField($this->a, 'Order note')['shows_on'])->toBe(['order_form'])
+            ->and(dmPage($this->a, 'delivery')->html())->not->toContain('Only for fields asked on the order form');
     });
 
     it('names the two kinds of pick list plainly, with an (i) for each', function () {
@@ -200,13 +201,13 @@ describe('+ Add a field', function () {
     it('is refused for a person who may not change contracts, and for another contract’s field group', function () {
         signedIn($this->admin);
         $theirs = dmStep(dmPage($this->b, 'delivery'), 'delivery')['card'];
-        dmPage($this->a, 'delivery')->call('addStepField', $theirs, ['type' => 'text', 'label' => 'Sneaky'])->assertNotFound();
+        dmPage($this->a, 'delivery')->call('addStepField', $theirs, ['type' => 'text', 'label' => 'Sneaky'], structureCode())->assertNotFound();
         expect(dmStoredField($this->b, 'Sneaky'))->toBeNull()->and(dmStoredField($this->a, 'Sneaky'))->toBeNull();
 
         $mine = dmStep(dmPage($this->a, 'delivery'), 'delivery')['card'];
         signedIn($this->viewer);
         $page = dmPage($this->a, 'delivery')->assertDontSee('Add a field');
-        $page->call('addStepField', $mine, ['type' => 'text', 'label' => 'Nope'])->assertForbidden();
+        $page->call('addStepField', $mine, ['type' => 'text', 'label' => 'Nope'], structureCode())->assertForbidden();
         expect(dmStoredField($this->a, 'Nope'))->toBeNull();
     });
 });
