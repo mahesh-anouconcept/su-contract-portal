@@ -424,10 +424,12 @@ describe('add a field', function () {
         [, $list] = ($this->add)(['type' => 'choice', 'label' => 'Level', 'mode' => 'type', 'choices' => "A\nB"]);
         $site = collect($sites['fields'])->firstWhere('label', 'Reasons');
 
-        [, $from] = ($this->add)(['type' => 'choice', 'label' => 'Place', 'mode' => 'from', 'source' => ['card' => $sites['id'], 'field' => $site['id']]]);
+        $staff = boardCardNamed(builderCall($this->page, 'addComponent', 'c:staff_details')['board'], 'Staff details');
+        $department = collect($staff['fields'])->firstWhere('label', 'Department');
+        [, $from] = ($this->add)(['type' => 'choice', 'label' => 'Place', 'mode' => 'from', 'source' => ['card' => $staff['id'], 'field' => $department['id']]]);
         [, $vary] = ($this->add)(['type' => 'number', 'label' => 'Budget', 'mode' => 'vary', 'source' => ['card' => $sites['id'], 'field' => $site['id']]]);
 
-        expect($from['from'])->toBe(['card' => $sites['id'], 'field' => $site['id']])->and($vary['vary'])->toBe(['card' => $sites['id'], 'field' => $site['id']]);
+        expect($from['from'])->toBe(['card' => $staff['id'], 'field' => $department['id']])->and($vary['vary'])->toBe(['card' => $sites['id'], 'field' => $site['id']]);
     });
 
     it('refuses an answer that points at a component of another contract', function () {

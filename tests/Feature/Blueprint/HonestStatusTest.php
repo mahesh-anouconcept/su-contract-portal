@@ -49,7 +49,7 @@ describe('honest status', function () {
 
         $page = Livewire::test(ContractBlueprint::class, ['contract' => $this->draft->slug])
             ->assertSee('Enter the client name')
-            ->assertSee('Choose what they can do')
+            ->assertSee('Choose who it is')
             ->assertSee('Add at least one product to this contract’s catalogue')
             ->assertDontSee('Not saved yet');
 

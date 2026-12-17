@@ -87,10 +87,10 @@ function stepPriceOf(Contract $contract, ProductVariant $variant): ?int
 describe('Main admin', function () {
     it('is chosen by inviting someone inside the step, placed in the head office, held on a draft, and the step flips to Done after the ticks are saved', function () {
         signedIn($this->admin);
-        $page = stepPage($this->a, 'access_ceiling')->assertSee('Choose the main admin')->assertSee('Invite by email');
+        $page = stepPage($this->a, 'access_ceiling')->assertSee('Choose who it is')->assertSee('Invite by email');
 
         expect(stepNamed($page, 'access_ceiling')['done'])->toBeFalse()
-            ->and(collect(stepNamed($page, 'access_ceiling')['reasons'])->pluck('text')->join(' | '))->toContain('Choose the main admin');
+            ->and(collect(stepNamed($page, 'access_ceiling')['reasons'])->pluck('text')->join(' | '))->toContain('Choose who it is');
 
         $page->callAction('inviteMainAdmin', ['name' => 'Ada Admin', 'email' => 'ada@example.test', 'account_id' => $this->headA->id])
             ->assertHasNoActionErrors()->assertNotified('Invitation saved. It is held until you publish.');
