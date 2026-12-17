@@ -2,6 +2,7 @@
 
 namespace App\ContractEngine\Guided;
 
+use App\Allowances\AllowanceRules;
 use App\ContractEngine\Blocks\BlockRegistry;
 use App\ContractEngine\Blocks\BlueprintBlock;
 use App\ContractEngine\CanvasLayout;
@@ -15,6 +16,7 @@ use App\ContractEngine\ContractRulesRefused;
 use App\ContractEngine\NewContract;
 use App\ContractEngine\StaffActor;
 use App\Enums\ContractPartName;
+use App\Models\AllowanceGroup;
 use App\Models\Contract;
 use App\Support\ContractContext;
 use Illuminate\Support\Facades\DB;
@@ -26,13 +28,18 @@ use Lunar\Admin\Models\Staff;
  * its Structure and values through the engine's own save paths (ContractParts::save and saveMany, CanvasEdits), so every rule, the
  * contract lock and the audit rows of a normal edit apply. All of it is one transaction: a refusal leaves no contract behind.
  *
- * What the engine can't do yet is not faked: it is written as a line in a Notes field group, in plain words (see gaps()).
+ * Every answer is a real setting the engine acts on. A choice the engine can't do yet is not a choice (GuidedTree refuses it), so nothing is
+ * written as a note in place of a setting. A limit counted in money makes the contract's money limit group; its amounts, like the items
+ * amounts, are set in Allowance set-up.
  */
 final class GuidedContract
 {
+    /** The name of the staff-only Notes field group that older guided contracts hold (NotesStaffOnly keeps it staff-only). Nothing writes it now. */
     public const NOTES = 'Notes';
 
-    public function __construct(private readonly ContractParts $parts, private readonly BlockRegistry $registry, private readonly CanvasLayout $layout, private readonly ContractBoards $boards, private readonly ComponentLibrary $library, private readonly NewContract $new) {}
+    public const MONEY_LIMIT = 'Spending limit';
+
+    public function __construct(private readonly ContractParts $parts, private readonly BlockRegistry $registry, private readonly CanvasLayout $layout, private readonly ContractBoards $boards, private readonly ComponentLibrary $library, private readonly NewContract $new, private readonly AllowanceRules $allowances) {}
 
     /**
      * @param  array<string, mixed>  $answers  as sent from the screen; checked here (GuidedTree::validate)
@@ -50,6 +57,7 @@ final class GuidedContract
             app(ContractContext::class)->run($contract, function () use ($answers, $by): void {
                 $this->setValues($answers, $by);
                 $this->setStructure($answers, $by);
+                in_array('money', (array) ($answers['unit'] ?? []), true) && $this->allowances->saveGroup(null, self::MONEY_LIMIT, [], $by, AllowanceGroup::MONEY);
             });
 
             return $contract;
@@ -94,8 +102,8 @@ final class GuidedContract
     }
 
     /**
-     * The delivery places the engine has among those ticked, with the one offered first at checkout first. A choice the engine can't do yet
-     * (set dates, head office) is not a place: it goes to Notes (gaps()), and the first engine place stands in.
+     * The delivery places ticked, with the one offered first at checkout first. Every one is a place the engine has: GuidedTree refuses the
+     * ones it can't do yet (set dates, head office).
      *
      * @param  array<string, mixed>  $a
      * @return array{list<string>, string}
@@ -110,7 +118,7 @@ final class GuidedContract
     }
 
     /**
-     * The field groups the answers add and the built-in fields they hide, in one all-or-nothing save, then the Notes values.
+     * The field groups the answers add and the built-in fields they hide, in one all-or-nothing save.
      *
      * @param  array<string, mixed>  $a
      */
@@ -128,7 +136,6 @@ final class GuidedContract
         $edits = new CanvasEdits($work, [...$this->layout->read(), ...$derived['layout']], CanvasEdits::highestRef($work) + 1, [], $this->library->names());
         $limit = $a['pays'] === 'allowance';
         $diff = (string) ($a['diff'] ?? 'same');
-        $units = (array) ($a['unit'] ?? []);
 
         if ($limit) {
             $edits->addComponent('allowance');
@@ -136,24 +143,16 @@ final class GuidedContract
 
         $staff = $edits->idOfComponent(FieldValues::PEOPLE_COMPONENT) ?? throw new ContractRulesRefused('This contract has no Staff details field group.');
 
-        if ($diff === 'other') {
-            $edits->saveField($staff, null, ['type' => 'text', 'label' => (string) $a['diff_name']]);
-        }
-
         // Only the staff list the limit differs by is asked; the other built-in lists are hidden (they can be shown again in Structure).
         foreach (['department', 'job_title', 'employment_type'] as $engine) {
             $edits->saveField($staff, $this->fieldIdOf($edits, FieldValues::PEOPLE_COMPONENT, $engine), $engine === $diff ? [] : ['hidden' => true]);
         }
 
-        if ($limit && in_array($diff, ['department', 'job_title', 'employment_type'], true) && in_array('items', $units, true)) {
+        // The card's "different for each" answer is one answer for the limit, whether it is counted in items, money or both.
+        if ($limit && in_array($diff, ['department', 'job_title', 'employment_type'], true)) {
             $card = (string) $edits->idOfComponent('allowance');
             $edits->saveField($card, $this->fieldIdOf($edits, 'allowance', 'items_per_year'), ['mode' => 'vary', 'source' => ['card' => $staff, 'field' => $this->fieldIdOf($edits, FieldValues::PEOPLE_COMPONENT, $diff)]]);
         }
-
-        $notes = self::gaps($a);
-        $notes === [] || $edits->addEntry(['type' => BlueprintBlock::TYPE, 'key' => null, 'data' => ['name' => self::NOTES, 'icon' => 'tag', 'fields' => [
-            ['key' => null, 'label' => self::NOTES, 'type' => 'long_text', 'required' => false, 'filled_by' => 'southern_uniforms', 'shows_on' => [], 'choices' => []],
-        ]]]);
 
         $changes = [];
 
@@ -162,64 +161,6 @@ final class GuidedContract
         }
 
         $this->parts->saveMany($changes, $edits->layout(), $by);
-
-        if ($notes !== []) {
-            $this->writeNotes($notes, $by);
-        }
-    }
-
-    /**
-     * What the answers ask for that the engine can't do yet, in plain words. Each line is kept as a note on the contract, not as a setting.
-     *
-     * @param  array<string, mixed>  $a
-     * @return list<string>
-     */
-    public static function gaps(array $a): array
-    {
-        $lines = [];
-
-        if (in_array('money', (array) ($a['unit'] ?? []), true)) {
-            $lines[] = 'The limit is counted in money. Dollar limits are not set up in the portal yet, so this is for the team to follow up.';
-        }
-
-        if (($a['diff'] ?? null) === 'other') {
-            $lines[] = 'The limit differs by '.mb_strtolower((string) ($a['diff_name'] ?? 'something else')).'. The limit can’t be set for each of these yet.';
-        }
-
-        if (($a['inv'] ?? null) === 'branch') {
-            $lines[] = 'Each branch is invoiced on its own, itemised by site. Separate branch invoices are not set up in the portal yet.';
-        }
-
-        if (in_array('dates', (array) ($a['goes'] ?? []), true)) {
-            $lines[] = 'Orders go to each site on set dates. Set delivery dates are not set up in the portal yet.';
-        }
-
-        if (in_array('head', (array) ($a['goes'] ?? []), true)) {
-            $lines[] = 'Every order goes to head office. A separate head office delivery is not set up in the portal yet.';
-        }
-
-        if (isset($a['first']) && isset(SetupChoices::DELIVERY_NOTES[$a['first']])) {
-            $lines[] = SetupChoices::DELIVERY_NOTES[$a['first']].' is offered first at checkout. That is not set up in the portal yet.';
-        }
-
-        return $lines;
-    }
-
-    /** @param  list<string>  $lines */
-    private function writeNotes(array $lines, Staff $by): void
-    {
-        foreach ($this->parts->all() as $name => $part) {
-            foreach ($part->blocks as $block) {
-                if ($block['type'] === BlueprintBlock::TYPE && ($block['data']['name'] ?? null) === self::NOTES && ! isset($block['data']['component'])) {
-                    $part = ContractPartName::from($name);
-                    $this->parts->saveValues($part, (string) $block['key'], [(string) $block['data']['fields'][0]['key'] => implode("\n", $lines)], $by, $this->parts->token($part));
-
-                    return;
-                }
-            }
-        }
-
-        throw new ContractRulesRefused('The Notes field group was not saved.');
     }
 
     private function fieldIdOf(CanvasEdits $edits, string $component, string $engine): string

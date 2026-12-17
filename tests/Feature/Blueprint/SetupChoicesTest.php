@@ -2,6 +2,7 @@
 
 use App\Auth\StaffRoles;
 use App\ContractEngine\Blocks\ApprovalBlock;
+use App\ContractEngine\Blocks\BlueprintBlock;
 use App\ContractEngine\Blocks\DeliveryBlock;
 use App\ContractEngine\Blocks\StructureLimitsBlock;
 use App\ContractEngine\Blocks\WhoPaysBlock;
@@ -154,13 +155,15 @@ describe('where orders go', function () {
         expect($delivery['destinations'])->toBe(['person', 'branch'])->and($delivery['default_destination'])->toBe('person');
     });
 
-    it('keeps the honest Notes line for a place the engine does not have, and never offers it as an engine place', function () {
+    it('refuses a place the engine does not have, instead of writing it in Notes, and builds no contract', function () {
         $by = setupBy();
-        $contract = app(GuidedContract::class)->build(['name' => 'Hotel', 'org' => 'sites', 'who' => 'both', 'pays' => 'person', 'goes' => ['branch', 'dates'], 'first' => 'dates'], $by);
-        $data = inContract($contract, fn (): array => SetupChoices::storedData());
+        $before = Contract::query()->count();
 
-        expect($data['delivery']['destinations'])->toBe(['branch'])
-            ->and(GuidedContract::gaps(['goes' => ['branch', 'dates'], 'first' => 'dates']))->toHaveCount(2);
+        foreach ([['branch', 'dates'], ['branch', 'head']] as $goes) {
+            expect(fn () => app(GuidedContract::class)->build(['name' => 'Hotel', 'org' => 'sites', 'who' => 'both', 'pays' => 'person', 'goes' => $goes, 'first' => 'branch'], $by))->toThrow(ValidationException::class);
+        }
+
+        expect(Contract::query()->count())->toBe($before);
     });
 
     it('does not offer home delivery when only managers sign in', function () {
@@ -180,7 +183,7 @@ describe('one source of choices', function () {
             ->and($labels('appr', ['pays' => 'employer']))->toBe(SetupChoices::APPROVAL)
             ->and(ApprovalBlock::MODES)->toMatchArray(SetupChoices::APPROVAL)
             ->and(ApprovalBlock::APPROVER_TIPS)->toBe(SetupChoices::OVER_APPROVER_TIPS)
-            ->and($labels('inv', ['org' => 'branches']))->toBe(SetupChoices::INV)
+            ->and(array_diff_key($labels('inv', ['org' => 'branches']), SetupChoices::INV_SOON))->toBe(SetupChoices::INV)
             ->and(DeliveryDestination::options())->toBe(SetupChoices::DELIVERY)->and(DeliveryBlock::TIPS)->toBe(SetupChoices::DELIVERY_TIPS)
             ->and(array_intersect_key($labels('goes'), SetupChoices::DELIVERY))->toBe(SetupChoices::DELIVERY);
 
@@ -279,23 +282,32 @@ describe('settings that are not a current choice', function () {
     });
 });
 
+/** A contract an earlier version of the assistant made: a Notes field group that shows on the order form. The assistant no longer makes one. */
+function contractWithOldNotes(Staff $by, string $name): Contract
+{
+    $contract = app(GuidedContract::class)->build([...employerAnswers(), 'name' => $name], $by);
+
+    inContract($contract, function () use ($by): void {
+        $parts = app(ContractParts::class);
+        $blocks = $parts->all()['ordering']->blocks;
+        $blocks[] = ['type' => BlueprintBlock::TYPE, 'key' => null, 'data' => ['name' => GuidedContract::NOTES, 'icon' => 'tag', 'fields' => [
+            ['key' => null, 'label' => GuidedContract::NOTES, 'type' => 'long_text', 'required' => false, 'filled_by' => 'southern_uniforms', 'shows_on' => ['order_form'], 'choices' => []],
+        ]]];
+        asStaff($by, fn () => $parts->save(ContractPartName::Ordering, $blocks, $by, $parts->token(ContractPartName::Ordering), blueprint: true));
+    });
+
+    return $contract;
+}
+
 describe('the Notes field group', function () {
-    it('is for staff only when the assistant makes it, and an older one is fixed once when opened, audited', function () {
+    it('is no longer made by the assistant, and an older one that shows on the order form is fixed once when opened, audited', function () {
         $by = setupBy();
-        $contract = app(GuidedContract::class)->build(['name' => 'Oscar', 'org' => 'branches', 'who' => 'others', 'pays' => 'employer', 'appr' => 'none', 'inv' => 'branch', 'goes' => ['dates']], $by);
+        $fresh = app(GuidedContract::class)->build([...employerAnswers(), 'name' => 'Oscar'], $by);
+        expect(inContract($fresh, fn (): bool => collect(ContractPart::query()->get()->flatMap(fn (ContractPart $part): array => $part->blocks))->contains('data.name', GuidedContract::NOTES)))->toBeFalse();
+
+        $contract = contractWithOldNotes($by, 'Oscar Two');
         $notes = fn (): array => inContract($contract, fn (): array => collect(ContractPart::query()->get()->flatMap(fn (ContractPart $part): array => $part->blocks))->firstWhere('data.name', GuidedContract::NOTES));
-
-        expect($notes()['data']['fields'][0]['shows_on'])->toBe([]);
-
-        // A contract made by the first version showed it on the order form.
-        inContract($contract, function () use ($by, $notes): void {
-            $parts = app(ContractParts::class);
-            $blocks = $parts->all()['ordering']->blocks;
-            $at = array_search(GuidedContract::NOTES, array_map(fn (array $block): mixed => $block['data']['name'] ?? null, $blocks), true);
-            $blocks[$at]['data']['fields'][0]['shows_on'] = ['order_form'];
-            asStaff($by, fn () => $parts->save(ContractPartName::Ordering, $blocks, $by, $parts->token(ContractPartName::Ordering), blueprint: true));
-            expect($notes()['data']['fields'][0]['shows_on'])->toBe(['order_form']);
-        });
+        expect($notes()['data']['fields'][0]['shows_on'])->toBe(['order_form']);
 
         $before = DB::table('audits')->where('contract_id', $contract->id)->count();
         expect(inContract($contract, fn (): bool => asStaff($by, fn (): bool => app(NotesStaffOnly::class)->move($by))))->toBeTrue()
@@ -309,21 +321,12 @@ describe('the Notes field group', function () {
 
     it('is fixed by opening the contract as an editor, and left alone for someone who may only look', function () {
         $by = setupBy();
-        $contract = app(GuidedContract::class)->build(['name' => 'Papa', 'org' => 'branches', 'who' => 'others', 'pays' => 'employer', 'appr' => 'none', 'inv' => 'branch', 'goes' => ['dates']], $by);
+        $contract = contractWithOldNotes($by, 'Papa');
         $shown = function () use ($contract): array {
             return inContract($contract, fn (): array => collect(ContractPart::query()->get()->flatMap(fn (ContractPart $part): array => $part->blocks))->firstWhere('data.name', GuidedContract::NOTES)['data']['fields'][0]['shows_on']);
         };
-        $show = function () use ($contract, $by): void {
-            inContract($contract, function () use ($by): void {
-                $parts = app(ContractParts::class);
-                $blocks = $parts->all()['ordering']->blocks;
-                $at = array_search(GuidedContract::NOTES, array_map(fn (array $block): mixed => $block['data']['name'] ?? null, $blocks), true);
-                $blocks[$at]['data']['fields'][0]['shows_on'] = ['order_form'];
-                asStaff($by, fn () => $parts->save(ContractPartName::Ordering, $blocks, $by, $parts->token(ContractPartName::Ordering), blueprint: true));
-            });
-        };
 
-        $show();
+        expect($shown())->toBe(['order_form']);
         $this->flushSession();
         signedIn(staffWith(['ViewAny:Contract']));
         Livewire::test(ContractBlueprint::class, ['contract' => $contract->slug]);

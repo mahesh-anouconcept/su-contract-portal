@@ -11,26 +11,22 @@ use Illuminate\Validation\ValidationException;
  * The choices and their words come from SetupChoices, the one source the Details cards and the client screens read too.
  *
  * Answers are keyed by question: name (text), org, who, pays (employer, allowance or person), unit (list of items/money), above (card,
- * client_admin, su or refuse), diff (+ diff_name for "something else"), appr (only when the company pays for everything), inv, goes (a
- * list of places) and first (which is offered first, when two or more are ticked). The server accepts an answer only for the question being asked next, with one of that question's choices.
+ * client_admin, su or refuse), diff, appr (only when the company pays for everything), inv, goes (a list of places) and first (which is
+ * offered first, when two or more are ticked). The server accepts an answer only for the question being asked next, with one of that
+ * question's choices. A choice the engine can't do yet is listed with `soon` set: the screen shows it disabled with a "Coming later" tip
+ * (plan 5b), and the server refuses it. It is never accepted and recorded as if it worked.
  */
 final class GuidedTree
 {
     public const MAX_NAME = 120;
 
-    public const MAX_OWN = 60;
-
-    /** The built-in Staff details names a "something else" field may not repeat. */
-    public const TAKEN_NAMES = ['department', 'job title', 'employment type'];
-
-    private const DIFF = ['same' => 'Same for everyone', 'job_title' => 'Differs by job title', 'department' => 'Differs by department', 'employment_type' => 'Differs by employment type', 'other' => 'Differs by something else'];
+    private const DIFF = ['same' => 'Same for everyone', 'job_title' => 'Differs by job title', 'department' => 'Differs by department', 'employment_type' => 'Differs by employment type'];
 
     private const DIFF_TIPS = [
         'same' => 'One limit for everyone. No staff lists are needed.',
         'job_title' => 'Adds Job title to each person, and the limit can be set for each job title.',
         'department' => 'Adds Department to each person, and the limit can be set for each department.',
         'employment_type' => 'Adds Employment type to each person, and the limit can be set for each type.',
-        'other' => 'Adds a detail you name to each person. The limit can’t yet be set by it, so this is recorded in Notes.',
     ];
 
     /**
@@ -87,7 +83,7 @@ final class GuidedTree
      * The question as the screen draws it.
      *
      * @param  array<string, mixed>  $answers
-     * @return array{key: string, text: string, kind: string, choices: array<string, array{label: string, tip: string}>}
+     * @return array{key: string, text: string, kind: string, choices: array<string, array{label: string, tip: string, soon?: true}>}
      */
     public static function question(string $key, array $answers): array
     {
@@ -100,9 +96,9 @@ final class GuidedTree
             'pays' => ['key' => $key, 'text' => 'Who pays for orders?', 'kind' => 'one', 'choices' => self::choicesOf('pays', $answers)],
             'unit' => ['key' => $key, 'text' => 'What is the limit counted in?', 'kind' => 'many', 'choices' => self::lines(SetupChoices::UNIT, SetupChoices::UNIT_TIPS)],
             'above' => ['key' => $key, 'text' => 'What happens when someone goes over the limit?', 'kind' => 'one', 'choices' => self::choicesOf('above', $answers)],
-            'diff' => ['key' => $key, 'text' => 'Is the limit the same for everyone?', 'kind' => 'one', 'choices' => self::lines(self::DIFF, self::DIFF_TIPS)],
+            'diff' => ['key' => $key, 'text' => 'Is the limit the same for everyone?', 'kind' => 'one', 'choices' => [...self::lines(self::DIFF, self::DIFF_TIPS), ...self::soon(SetupChoices::DIFF_SOON, SetupChoices::DIFF_SOON_TIPS)]],
             'appr' => ['key' => $key, 'text' => 'Do orders need approval?', 'kind' => 'one', 'choices' => self::lines(SetupChoices::APPROVAL, SetupChoices::APPROVAL_TIPS)],
-            'inv' => ['key' => $key, 'text' => 'Who gets the invoice?', 'kind' => 'one', 'choices' => self::lines(SetupChoices::INV, SetupChoices::INV_TIPS)],
+            'inv' => ['key' => $key, 'text' => 'Who gets the invoice?', 'kind' => 'one', 'choices' => [...self::lines(SetupChoices::INV, SetupChoices::INV_TIPS), ...self::soon(SetupChoices::INV_SOON, SetupChoices::INV_SOON_TIPS)]],
             'first' => ['key' => $key, 'text' => 'Which is offered first at checkout?', 'kind' => 'one', 'choices' => array_intersect_key(self::choicesOf('goes', $answers), array_flip((array) ($answers['goes'] ?? [])))],
             default => ['key' => $key, 'text' => 'Where do orders go?', 'kind' => 'many', 'choices' => self::choicesOf('goes', $answers)],
         };
@@ -110,7 +106,7 @@ final class GuidedTree
 
     /**
      * @param  array<string, mixed>  $answers
-     * @return array<string, array{label: string, tip: string}>
+     * @return array<string, array{label: string, tip: string, soon?: true}>
      */
     private static function choicesOf(string $key, array $answers): array
     {
@@ -123,8 +119,26 @@ final class GuidedTree
                 ...self::lines(SetupChoices::OVER_APPROVER, SetupChoices::OVER_APPROVER_TIPS),
                 'refuse' => ['label' => SetupChoices::REFUSE, 'tip' => SetupChoices::REFUSE_TIP],
             ],
-            default => self::lines([...SetupChoices::DELIVERY, ...SetupChoices::DELIVERY_NOTES], [...SetupChoices::DELIVERY_TIPS, ...SetupChoices::DELIVERY_NOTES_TIPS], $only ? ['person'] : []),
+            default => [...self::lines(SetupChoices::DELIVERY, SetupChoices::DELIVERY_TIPS, $only ? ['person'] : []), ...self::soon(SetupChoices::DELIVERY_SOON, SetupChoices::DELIVERY_SOON_TIPS)],
         };
+    }
+
+    /**
+     * Choices the engine can't do yet, marked `soon`: shown disabled and refused by accept().
+     *
+     * @param  array<string, string>  $labels
+     * @param  array<string, string>  $tips
+     * @return array<string, array{label: string, tip: string, soon: true}>
+     */
+    private static function soon(array $labels, array $tips): array
+    {
+        $out = [];
+
+        foreach ($labels as $key => $label) {
+            $out[$key] = ['label' => $label, 'tip' => $tips[$key], 'soon' => true];
+        }
+
+        return $out;
     }
 
     /**
@@ -153,7 +167,7 @@ final class GuidedTree
      *
      * @throws ValidationException
      */
-    public static function accept(array $answers, string $key, mixed $value, ?string $own = null): array
+    public static function accept(array $answers, string $key, mixed $value): array
     {
         if (self::next($answers) !== $key) {
             throw ValidationException::withMessages(['answer' => 'That question isn’t being asked.']);
@@ -172,7 +186,13 @@ final class GuidedTree
             return [...$answers, $key => $text];
         }
 
-        $allowed = array_keys($question['choices']);
+        $allowed = array_keys(array_filter($question['choices'], fn (array $choice): bool => ! isset($choice['soon'])));
+        $soon = array_keys(array_filter($question['choices'], fn (array $choice): bool => isset($choice['soon'])));
+        $asked = is_array($value) ? $value : [$value];
+
+        if (array_intersect($soon, array_filter($asked, 'is_string')) !== []) {
+            throw ValidationException::withMessages([$field => 'That choice is coming later. Pick one of the others.']);
+        }
 
         if ($question['kind'] === 'many') {
             $given = is_array($value) ? array_values(array_unique($value)) : [];
@@ -189,23 +209,7 @@ final class GuidedTree
             throw ValidationException::withMessages([$field => 'Pick one of the choices.']);
         }
 
-        $next = [...$answers, $key => $value];
-
-        if ($key === 'diff' && $value === 'other') {
-            $name = trim((string) preg_replace('/\p{Cc}/u', '', (string) $own));
-
-            if ($name === '' || mb_strlen($name) > self::MAX_OWN) {
-                throw ValidationException::withMessages(['own' => 'Name the detail, up to '.self::MAX_OWN.' characters.']);
-            }
-
-            if (in_array(mb_strtolower($name), self::TAKEN_NAMES, true)) {
-                throw ValidationException::withMessages(['own' => "“{$name}” is already a choice above. Pick it there."]);
-            }
-
-            $next['diff_name'] = $name;
-        }
-
-        return $next;
+        return [...$answers, $key => $value];
     }
 
     /**
@@ -227,13 +231,13 @@ final class GuidedTree
                 throw ValidationException::withMessages(['answer' => 'Answer every question first.']);
             }
 
-            $clean = self::accept($clean, $key, $answers[$key], is_string($answers['diff_name'] ?? null) ? $answers['diff_name'] : null);
+            $clean = self::accept($clean, $key, $answers[$key]);
         }
 
-        $known = [...self::order($clean), 'diff_name'];
+        $known = self::order($clean);
 
         foreach (array_keys($answers) as $key) {
-            if (! in_array($key, $known, true) || ($key === 'diff_name' && ($clean['diff'] ?? null) !== 'other')) {
+            if (! in_array($key, $known, true)) {
                 throw ValidationException::withMessages(['answer' => 'An answer was given for a question that is not asked.']);
             }
         }
@@ -259,7 +263,6 @@ final class GuidedTree
 
             if (array_key_exists($asked, $answers)) {
                 $kept[$asked] = $answers[$asked];
-                $asked === 'diff' && isset($answers['diff_name']) && $kept['diff_name'] = $answers['diff_name'];
             }
         }
 
@@ -277,10 +280,6 @@ final class GuidedTree
 
         if ($key === 'name') {
             return (string) $value;
-        }
-
-        if ($key === 'diff' && $value === 'other') {
-            return 'Differs by '.mb_strtolower((string) ($answers['diff_name'] ?? 'something else'));
         }
 
         $question = self::question($key, $answers);
@@ -320,7 +319,7 @@ final class GuidedTree
                 'su' => 'Every order waits for Southern Uniforms to approve it.',
                 default => 'No approval, so orders go straight through.',
             },
-            'unit' => 'Counted in '.mb_strtolower(self::label('unit', $answers)).'. The amounts go in Details.',
+            'unit' => 'Counted in '.mb_strtolower(self::label('unit', $answers)).'.'.(count((array) $v) > 1 ? ' Both limits apply.' : '').' The amounts are set in Allowance set-up.',
             'above' => match ($v) {
                 'card' => 'The company is invoiced up to the limit; the person pays the rest.',
                 'refuse' => 'Orders over the limit will be stopped.',
@@ -329,10 +328,9 @@ final class GuidedTree
             },
             'diff' => match ($v) {
                 'same' => 'One limit for everyone.',
-                'other' => 'I’ve added '.($answers['diff_name'] ?? 'your own detail').' to each person.',
                 default => 'I’ve added '.str_replace('_', ' ', (string) $v).' to each person, and the limit can be set for each.',
             },
-            'inv' => $v === 'head' ? 'One invoice to head office.' : 'Each branch gets its own invoice, itemised by site.',
+            'inv' => 'One invoice to head office.',
             'first' => self::label('first', $answers).' is offered first; people can still choose another.',
             default => count((array) $v) >= 2 ? 'Orders can go to '.mb_strtolower(self::label('goes', $answers)).'. I’ll ask which is offered first.' : 'Orders go to '.mb_strtolower(self::label('goes', $answers)).'.',
         };

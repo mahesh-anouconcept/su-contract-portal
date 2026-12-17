@@ -184,7 +184,7 @@ class PeopleAllowances extends Page implements HasTable
 
             foreach ($accounts as $account) {
                 $balance = $balances[$account->getKey()];
-                $this->summaries[$account->membership_id][] = "{$account->group->name}: {$balance->available} / {$balance->reserved} / {$balance->used}";
+                $this->summaries[$account->membership_id][] = "{$account->group->name}: {$account->group->show($balance->available)} / {$account->group->show($balance->reserved)} / {$account->group->show($balance->used)}";
             }
         }
 

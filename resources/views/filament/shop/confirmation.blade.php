@@ -137,7 +137,7 @@
                     <div class="pt-meter pt-meter--small">
                         <div class="pt-meter__row"><span>{{ $meter['label'] }}</span><span class="pt-spacer"></span><span>{{ $meter['left'] }} left of {{ $meter['total'] }}</span></div>
                         <div class="pt-meter__bar"><div class="pt-meter__fill" style="width: {{ $meter['percent'] }}%"></div></div>
-                        <span class="pt-meter__note">Resets on {{ $meter['resets'] }}</span>
+                        <span class="pt-meter__note">{{ $meter['resets'] }}</span>
                     </div>
                 @endif
             </section>

@@ -26,6 +26,9 @@ use Lunar\Admin\Models\Staff;
  */
 final class AllowanceRules
 {
+    /** The most a money rule gives: $1,000,000.00. */
+    public const MAX_CENTS = 100_000_000;
+
     /** @var array<string, string> */
     private const DIMENSION_LABELS = [
         'department' => 'department',
@@ -35,22 +38,39 @@ final class AllowanceRules
     ];
 
     /**
-     * Creates or renames a group and sets the contract products that count against it.
+     * Creates or renames a group and sets the contract products that count against it. A money group (one a contract, counted in
+     * dollars) has no products: its limit covers every product. The unit is chosen when the group is made and never changes.
      *
      * @param  list<int>  $productIds
      */
-    public function saveGroup(?AllowanceGroup $group, string $name, array $productIds, Staff $by): AllowanceGroup
+    public function saveGroup(?AllowanceGroup $group, string $name, array $productIds, Staff $by, string $unit = AllowanceGroup::ITEMS): AllowanceGroup
     {
-        return DB::transaction(function () use ($group, $name, $productIds, $by): AllowanceGroup {
+        return DB::transaction(function () use ($group, $name, $productIds, $by, $unit): AllowanceGroup {
             StaffActor::assert($by, StaffActor::SET_UP);
             $name = trim($name);
             $productIds = array_values(array_unique(array_map('intval', $productIds)));
+
+            if (! in_array($unit, [AllowanceGroup::ITEMS, AllowanceGroup::MONEY], true)) {
+                throw new AllowanceRefused('A group is counted in items or in money.');
+            }
 
             if ($name === '' || mb_strlen($name) > 60) {
                 throw new AllowanceRefused('Give the group a name of up to 60 characters.');
             }
 
             $locked = $group === null ? new AllowanceGroup : AllowanceGroup::query()->whereKey($group->getKey())->lockForWrite()->firstOrFail();
+
+            if ($locked->exists && $locked->unit !== $unit) {
+                throw new AllowanceRefused('What a group counts in can’t change after it is made.');
+            }
+
+            if ($unit === AllowanceGroup::MONEY && $productIds !== []) {
+                throw new AllowanceRefused('A money limit covers every product, so it has none of its own.');
+            }
+
+            if ($unit === AllowanceGroup::MONEY && ! $locked->exists && AllowanceGroup::query()->where('unit', AllowanceGroup::MONEY)->exists()) {
+                throw new AllowanceRefused('This contract already has a money limit.');
+            }
 
             $taken = AllowanceGroup::query()->when($locked->exists, fn ($query) => $query->whereKeyNot($locked->getKey()))->pluck('name');
 
@@ -66,7 +86,7 @@ final class AllowanceRules
                 throw new AllowanceRefused('A product can count against one group only. Remove it from its other group first.');
             }
 
-            $locked->forceFill(['name' => $name])->save();
+            $locked->forceFill(['name' => $name, 'unit' => $unit])->save();
 
             foreach (AllowanceGroupProduct::query()->where('allowance_group_id', $locked->getKey())->get() as $link) {
                 if (! in_array($link->product_id, $productIds, true)) {
@@ -105,7 +125,7 @@ final class AllowanceRules
     /**
      * Publishes a group's rules: replaces them all with $rules, refused if any two could tie.
      *
-     * @param  list<array<string, mixed>>  $rules  each: kind, quantity, and optional department, employment_type, job_role, account_id
+     * @param  list<array<string, mixed>>  $rules  each: kind, quantity (items) or amount_cents (money, GST included), and optional department, employment_type, job_role, account_id
      */
     public function saveRules(AllowanceGroup $group, array $rules, Staff $by): void
     {
@@ -183,10 +203,18 @@ final class AllowanceRules
             $best = $this->best($rules->where('kind', AllowanceRule::REPLACEMENT), $person);
         }
 
-        return $best === null ? 0 : $best->quantity;
+        return $best === null ? 0 : $best->amount();
     }
 
-    /** The group a product counts against, or null. */
+    /** The contract's money limit group, or null. */
+    public function moneyGroup(): ?int
+    {
+        $group = AllowanceGroup::query()->where('unit', AllowanceGroup::MONEY)->value('id');
+
+        return $group === null ? null : (int) $group;
+    }
+
+    /** The items group a product counts against, or null. */
     public function groupOfProduct(int $productId): ?int
     {
         $group = AllowanceGroupProduct::query()->where('product_id', $productId)->value('allowance_group_id');
@@ -206,14 +234,16 @@ final class AllowanceRules
     private function ruleFrom(AllowanceGroup $group, array $data): AllowanceRule
     {
         $kind = $data['kind'] ?? null;
-        $quantity = $data['quantity'] ?? null;
+        $money = $group->isMoney();
+        $quantity = $money ? ($data['amount_cents'] ?? null) : ($data['quantity'] ?? null);
+        $limit = $money ? self::MAX_CENTS : 999;
 
         if (! in_array($kind, [AllowanceRule::STARTER, AllowanceRule::REPLACEMENT], true)) {
             throw new AllowanceRefused('Each rule is a starter or a replacement rule.');
         }
 
-        if (! is_numeric($quantity) || (int) $quantity != $quantity || (int) $quantity < 0 || (int) $quantity > 999) {
-            throw new AllowanceRefused('Each rule gives between 0 and 999 items.');
+        if (! is_numeric($quantity) || (int) $quantity != $quantity || (int) $quantity < 0 || (int) $quantity > $limit) {
+            throw new AllowanceRefused($money ? 'Each rule gives an amount of money from $0.00 to $1,000,000.00.' : 'Each rule gives between 0 and 999 items.');
         }
 
         $values = [];
@@ -238,7 +268,8 @@ final class AllowanceRules
         $rule->forceFill([
             'allowance_group_id' => $group->getKey(),
             'kind' => $kind,
-            'quantity' => (int) $quantity,
+            'quantity' => $money ? 0 : (int) $quantity,
+            'amount_cents' => $money ? (int) $quantity : null,
             'account_id' => filled($account) ? (int) $account : null,
             ...$values,
         ]);

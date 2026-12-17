@@ -83,7 +83,7 @@ final class StaffReportReader
      * Allowance use per contract and group: people, units left, reserved and used. Each contract is
      * read inside its own context, so the ledger's scope is never lifted.
      *
-     * @return list<array{contract_id: int, contract: string, group: string, people: int, available: int, reserved: int, used: int}>
+     * @return list<array{contract_id: int, contract: string, group: string, money: bool, people: int, available: int, reserved: int, used: int}> a money group's amounts are in cents
      */
     public function allowanceUse(?Staff $staff, mixed $contractId): array
     {
@@ -100,7 +100,7 @@ final class StaffReportReader
 
                 foreach ($accounts as $account) {
                     $name = $account->group->name;
-                    $groups[$name] ??= ['contract_id' => (int) $contract->id, 'contract' => $contract->name, 'group' => $name, 'people' => 0, 'available' => 0, 'reserved' => 0, 'used' => 0];
+                    $groups[$name] ??= ['contract_id' => (int) $contract->id, 'contract' => $contract->name, 'group' => $name, 'money' => $account->group->isMoney(), 'people' => 0, 'available' => 0, 'reserved' => 0, 'used' => 0];
                     $groups[$name]['people']++;
                     $groups[$name]['available'] += $balances[$account->getKey()]->available;
                     $groups[$name]['reserved'] += $balances[$account->getKey()]->reserved;

@@ -4,6 +4,7 @@ namespace App\Lunar\Models;
 
 use App\Exceptions\ContractMismatch;
 use App\Models\Contracts\ContractOwned;
+use Illuminate\Support\Carbon;
 use LogicException;
 use Lunar\Models\OrderLine as LunarOrderLine;
 use OwenIt\Auditing\Auditable;
@@ -32,6 +33,8 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property int $returned
  * @property int $stock_held units still held out of tracked stock (taken at checkout; given back on cancel or return; 0 when the warehouse holds the stock)
  * @property int $employer_units
+ * @property bool $over_limit went past the limit and is paid by the company once the named approver approves it
+ * @property Carbon|null $over_limit_approved_at
  */
 final class OrderLine extends LunarOrderLine implements AuditableContract, ContractOwned
 {
@@ -55,6 +58,8 @@ final class OrderLine extends LunarOrderLine implements AuditableContract, Contr
         'stock_held' => 'integer',
         'returned' => 'integer',
         'employer_units' => 'integer',
+        'over_limit' => 'boolean',
+        'over_limit_approved_at' => 'datetime',
     ];
 
     /** @var list<string> */
@@ -73,7 +78,7 @@ final class OrderLine extends LunarOrderLine implements AuditableContract, Contr
 
     protected function validateCatalogueWrite(): void
     {
-        if ($this->exists && $this->isDirty(['order_id', 'membership_id', 'line_type', 'product_id', 'contract_version_id', 'payer', 'allowance_group_id', 'unit_price', 'purchasable_id', 'purchasable_type'])) {
+        if ($this->exists && $this->isDirty(['order_id', 'membership_id', 'line_type', 'product_id', 'contract_version_id', 'payer', 'allowance_group_id', 'over_limit', 'unit_price', 'purchasable_id', 'purchasable_type'])) {
             throw new ContractMismatch('An order line keeps its item, price and payer.');
         }
 

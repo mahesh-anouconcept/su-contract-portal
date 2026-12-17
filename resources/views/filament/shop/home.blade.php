@@ -20,7 +20,7 @@
                 <section class="pt-meter" aria-label="Allowance" title="{{ $meter['groups'] }}" data-test="allowance-meter">
                     <div class="pt-meter__row"><span>{{ $meter['label'] }}</span><span class="pt-spacer"></span><span data-test="meter-left">{{ $meter['left'] }} left of {{ $meter['total'] }}</span></div>
                     <div class="pt-meter__bar" role="progressbar" aria-valuemin="0" aria-valuemax="{{ $meter['total'] }}" aria-valuenow="{{ $meter['left'] }}"><div class="pt-meter__fill" style="width: {{ $meter['percent'] }}%"></div></div>
-                    <span class="pt-meter__note">Resets on {{ $meter['resets'] }} · used {{ $meter['used'] }} this year</span>
+                    <span class="pt-meter__note">{{ $meter['resets'] }} · used {{ $meter['used'] }} this year</span>
                 </section>
             @endif
         </div>

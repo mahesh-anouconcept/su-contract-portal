@@ -48,12 +48,8 @@ class NewContractAssistant extends Page
 
     public string $client = '';
 
-    public string $ownName = '';
-
     /** @var list<string> */
     public array $ticks = [];
-
-    public bool $pendingOther = false;
 
     public string $blankName = '';
 
@@ -119,7 +115,6 @@ class NewContractAssistant extends Page
         return [
             'backUrl' => ContractList::getUrl(),
             'start' => $this->start,
-            'pendingOther' => $this->pendingOther,
             'ticks' => $this->ticks,
             'done' => $done,
             'ask' => $next === null ? null : GuidedTree::question($next, $this->answers),
@@ -156,24 +151,14 @@ class NewContractAssistant extends Page
         $this->resetErrorBag();
 
         try {
-            $own = $key === 'diff' && $value === 'other' ? $this->ownName : null;
-            $this->answers = GuidedTree::accept($this->answers, $key, $key === 'name' ? $this->client : $value, $own);
+            $this->answers = GuidedTree::accept($this->answers, $key, $key === 'name' ? $this->client : $value);
         } catch (ValidationException $invalid) {
             $this->setErrorBag($invalid->validator->errors());
 
             return;
         }
 
-        $this->pendingOther = false;
         $this->ticks = [];
-    }
-
-    /** Opens the "what is it called?" box for "Differs by something else". */
-    public function askOwnName(): void
-    {
-        $this->guard();
-        abort_unless(GuidedTree::next($this->answers) === 'diff', 422);
-        $this->pendingOther = true;
     }
 
     public function toggleTick(string $choice): void
@@ -194,7 +179,6 @@ class NewContractAssistant extends Page
         abort_unless(array_key_exists($key, $this->answers), 422);
         $this->answers = GuidedTree::clearFrom($this->answers, $key);
         $this->client = (string) ($this->answers['name'] ?? $this->client);
-        $this->pendingOther = false;
         $this->ticks = [];
         $this->resetErrorBag();
     }

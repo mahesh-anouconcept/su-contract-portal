@@ -7,7 +7,6 @@ use App\ContractEngine\ContractParts;
 use App\ContractEngine\ContractPublisher;
 use App\ContractEngine\ContractRulesRefused;
 use App\ContractEngine\ContractSnapshot;
-use App\Enums\AllowanceMode;
 use App\Enums\ContractPartName;
 use App\Enums\ContractStatus;
 use App\Filament\Staff\Pages\ContractBuilder;
@@ -519,7 +518,7 @@ describe('publish and rollback', function () {
     {
         ensurePublishable();
 
-        return asStaff($by, fn () => app(ContractPublisher::class)->publish(now('Australia/Sydney')->toDateString(), AllowanceMode::NextReset, $by, app(ContractParts::class)->stateToken()));
+        return publishStoredParts($by);
     }
 
     it('saves, publishes and rolls back a contract that holds a blueprint block', function () {

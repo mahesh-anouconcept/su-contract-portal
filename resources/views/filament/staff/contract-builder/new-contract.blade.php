@@ -64,28 +64,25 @@
                             @elseif ($ask['kind'] === 'many')
                                 <div class="na-opts">
                                     @foreach ($ask['choices'] as $value => $choice)
-                                        <button type="button" class="na-pill {{ in_array($value, $ticks, true) ? 'on' : '' }}" role="checkbox" aria-checked="{{ in_array($value, $ticks, true) ? 'true' : 'false' }}" wire:click="toggleTick('{{ $value }}')">{{ in_array($value, $ticks, true) ? '✓ ' : '' }}{{ $choice['label'] }} <span class="tip" title="{{ $choice['tip'] }}">{!! $tipIcon !!}</span></button>
+                                        @if ($choice['soon'] ?? false)
+                                            <button type="button" class="na-pill" disabled>{{ $choice['label'] }} <span class="tip" title="{{ $choice['tip'] }}">{!! $tipIcon !!}</span></button>
+                                        @else
+                                            <button type="button" class="na-pill {{ in_array($value, $ticks, true) ? 'on' : '' }}" role="checkbox" aria-checked="{{ in_array($value, $ticks, true) ? 'true' : 'false' }}" wire:click="toggleTick('{{ $value }}')">{{ in_array($value, $ticks, true) ? '✓ ' : '' }}{{ $choice['label'] }} <span class="tip" title="{{ $choice['tip'] }}">{!! $tipIcon !!}</span></button>
+                                        @endif
                                     @endforeach
                                 </div>
-                                @error('answers.unit')<p class="err" role="alert">{{ $message }}</p>@enderror
+                                @error('answers.'.$ask['key'])<p class="err" role="alert">{{ $message }}</p>@enderror
                                 <button type="button" class="na-go" style="align-self:flex-start" wire:click="confirmTicks" @disabled($ticks === [])>Continue</button>
                             @else
                                 <div class="na-opts">
                                     @foreach ($ask['choices'] as $value => $choice)
-                                        @if ($ask['key'] === 'diff' && $value === 'other')
-                                            <button type="button" class="na-pill {{ $pendingOther ? 'on' : '' }}" wire:click="askOwnName">{{ $choice['label'] }} <span class="tip" title="{{ $choice['tip'] }}">{!! $tipIcon !!}</span></button>
+                                        @if ($choice['soon'] ?? false)
+                                            <button type="button" class="na-pill" disabled>{{ $choice['label'] }} <span class="tip" title="{{ $choice['tip'] }}">{!! $tipIcon !!}</span></button>
                                         @else
                                             <button type="button" class="na-pill" wire:click="answer('{{ $ask['key'] }}', '{{ $value }}')">{{ $choice['label'] }} <span class="tip" title="{{ $choice['tip'] }}">{!! $tipIcon !!}</span></button>
                                         @endif
                                     @endforeach
                                 </div>
-                                @if ($pendingOther)
-                                    <form style="display:flex;flex-direction:column;gap:10px" wire:submit="answer('diff', 'other')">
-                                        <input type="text" class="na-in" wire:model="ownName" aria-label="What is it called?" placeholder="What is it called? For example Shift" maxlength="60" autocomplete="off">
-                                        @error('own')<p class="err" role="alert">{{ $message }}</p>@enderror
-                                        <button type="submit" class="na-go" style="align-self:flex-start">Continue</button>
-                                    </form>
-                                @endif
                                 @error('answers.'.$ask['key'])<p class="err" role="alert">{{ $message }}</p>@enderror
                             @endif
                             @error('answer')<p class="err" role="alert">{{ $message }}</p>@enderror

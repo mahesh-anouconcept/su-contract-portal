@@ -99,6 +99,7 @@ final class StubOrderLines implements OrderLines
             (int) $line->id, (int) $line->order_id, (int) $line->membership_id, (int) $line->product_id,
             (int) $line->quantity, (int) $line->shipped, (int) $line->returned, $line->payer === 'employer', $line->payer === 'employee',
             $line->delivered_on === null ? null : CarbonImmutable::parse($line->delivered_on, 'Australia/Sydney'),
+            (int) $line->unit_price,
         );
     }
 

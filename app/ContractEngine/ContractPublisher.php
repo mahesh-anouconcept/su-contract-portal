@@ -2,6 +2,7 @@
 
 namespace App\ContractEngine;
 
+use App\Allowances\AllowanceLimits;
 use App\Auth\ClientInvitations;
 use App\ContractEngine\Blocks\AccessCeilingBlock;
 use App\ContractEngine\Blocks\ApprovalBlock;
@@ -9,6 +10,7 @@ use App\ContractEngine\Blocks\BlockRegistry;
 use App\ContractEngine\Blocks\InvoiceScheduleBlock;
 use App\ContractEngine\Blocks\StructureLimitsBlock;
 use App\ContractEngine\Components\AllowanceDrift;
+use App\ContractEngine\Components\ComponentCatalogue;
 use App\ContractEngine\Guided\SetupChoices;
 use App\Enums\AllowanceMode;
 use App\Enums\ContractPartName;
@@ -328,6 +330,14 @@ final class ContractPublisher
 
         if (($data['who_pays']['payer_model'] ?? null) === 'person' && ($data['approval']['mode'] ?? null) === 'over_allocation_only') {
             throw new ContractRulesRefused('When each person pays for everything, “'.SetupChoices::APPROVAL_OVER.'” has no meaning. In Approval, '.SetupChoices::chooseOne(collect(ApprovalBlock::MODES)->except('over_allocation_only')->all()).'.');
+        }
+
+        // A new version holds only current choices (SetupChoices), the same ones the go-live checklist names. A frozen version being
+        // rolled back is not re-judged here: it was valid when it was published.
+        if (! $frozen) {
+            foreach (SetupChoices::problems($data, AllowanceLimits::isSet()) as $problem) {
+                throw new ContractRulesRefused(ComponentCatalogue::all()[$problem['component']]['label'].': '.$problem['text'].'.');
+            }
         }
     }
 

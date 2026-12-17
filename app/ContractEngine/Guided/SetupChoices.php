@@ -45,7 +45,7 @@ final class SetupChoices
 
     public const UNIT_TIPS = [
         'items' => 'The limit is a number of items for each person. You enter the number in Details.',
-        'money' => 'The limit is a dollar amount for each person. Dollar limits are not available yet, so this is recorded in Notes.',
+        'money' => 'The limit is a dollar amount for each person, GST included. You enter the amount in Allowance set-up. Tick both and both limits apply.',
     ];
 
     /** The "card for extras" switch, in the words of the over-the-limit question. */
@@ -83,11 +83,17 @@ final class SetupChoices
     /** Older engine modes that are no longer offered. They still work, so a contract that has one keeps running, but it is not a choice. */
     public const APPROVAL_RETIRED = ['both' => 'The main admin approves first, then Southern Uniforms'];
 
-    public const INV = ['head' => 'Head office, one invoice', 'branch' => 'Each branch, itemised by site'];
+    public const INV = ['head' => 'Head office, one invoice'];
 
     public const INV_TIPS = [
         'head' => 'One invoice goes to head office for everything.',
-        'branch' => 'Each branch gets its own invoice, itemised by site. Separate branch invoices are not available yet, so this is recorded in Notes.',
+    ];
+
+    /** Invoice choices the engine can’t do yet: shown disabled, and refused on the server (plan 5b: piece 6). */
+    public const INV_SOON = ['branch' => 'Each branch, itemised by site'];
+
+    public const INV_SOON_TIPS = [
+        'branch' => 'Coming later: each branch will get its own invoice, itemised by site.',
     ];
 
     /** Where orders go (the delivery destination values the engine has). */
@@ -99,12 +105,19 @@ final class SetupChoices
         'person' => 'Orders go to the person’s own address (home delivery). It is offered only when you tick it.',
     ];
 
-    /** Delivery choices the engine can’t do yet: they are asked, and recorded in Notes. */
-    public const DELIVERY_NOTES = ['dates' => 'Each site on set dates', 'head' => 'Head office'];
+    /** Delivery choices the engine can’t do yet: shown disabled, and refused on the server (plan 5b: piece 13). */
+    public const DELIVERY_SOON = ['dates' => 'Each site on set dates', 'head' => 'Head office'];
 
-    public const DELIVERY_NOTES_TIPS = [
-        'dates' => 'Orders are grouped and sent to each site on set dates. Set dates are not available yet, so they are recorded in Notes.',
-        'head' => 'Every order goes to head office. A separate head office delivery is not available yet, so it is recorded in Notes.',
+    public const DELIVERY_SOON_TIPS = [
+        'dates' => 'Coming later: orders will be grouped and sent to each site on set dates.',
+        'head' => 'Coming later: every order will go to head office, whatever the person’s site.',
+    ];
+
+    /** "Is the limit the same for everyone?" choices the engine can’t do yet: the limit can only differ by a built-in staff list (piece 7). */
+    public const DIFF_SOON = ['other' => 'Differs by something else'];
+
+    public const DIFF_SOON_TIPS = [
+        'other' => 'Coming later: the limit will be set for each value of a detail you name. For now it can differ by department, job title or employment type.',
     ];
 
     /**

@@ -58,7 +58,7 @@ final class Allowances
             }
 
             $terms = AllowanceTerms::live();
-            [$start, $end] = Periods::containing(Periods::anchor($terms, $locked), $terms->periodMonths, Periods::today());
+            [$start, $end] = Periods::window($terms, Periods::anchor($terms, $locked), Periods::today());
             $existing = AllowanceAccount::query()->where('membership_id', $locked->getKey())->pluck('allowance_group_id')->all();
 
             foreach (AllowanceGroup::query()->whereNotIn('id', $existing)->orderBy('id')->get() as $group) {
@@ -95,7 +95,11 @@ final class Allowances
      * up front, in ascending id, so two orders touching the same groups can't deadlock. All or
      * nothing. A line already reserved for the same quantity returns its entries unchanged.
      *
-     * @param  list<array{line: int, group: int, quantity: int, membership?: int}>  $requests
+     * A line is reserved against its items group, and also against the contract's money limit when `money` is true. A request whose
+     * group is the money group itself reserves money only (a product with no items group). Money is one entry per unit, each for the
+     * line's unit price in cents (GST included), so release and return give back unit by unit exactly as items do.
+     *
+     * @param  list<array{line: int, group: int, quantity: int, membership?: int, money?: bool}>  $requests
      * @return Collection<int, AllowanceEntry>
      */
     public function reserveLines(array $requests): Collection
@@ -119,7 +123,8 @@ final class Allowances
                 throw new AllowanceRefused('Reserve one order at a time.');
             }
 
-            $accounts = [];
+            $moneyGroup = $this->rules->moneyGroup();
+            $legs = [];
             $existing = [];
 
             foreach ($requests as $request) {
@@ -140,15 +145,40 @@ final class Allowances
                     throw new AllowanceRefused('Reserve every unit of the line: a line is funded by the allowance in full or not at all.');
                 }
 
-                if ($this->rules->groupOfProduct($line->productId) !== $request['group']) {
+                $itemsGroup = $this->rules->groupOfProduct($line->productId);
+                $moneyOnly = $moneyGroup !== null && $request['group'] === $moneyGroup;
+
+                if ($moneyOnly ? $itemsGroup !== null : $itemsGroup !== $request['group']) {
                     throw new AllowanceRefused('This item doesn’t count against that allowance.');
                 }
 
-                $accounts[$line->id] = $this->accountFor($line->membershipId, $request['group']);
+                if (($request['money'] ?? false) && $moneyGroup === null) {
+                    throw new AllowanceRefused('This contract has no money limit.');
+                }
+
+                $legs[$line->id] = [];
+
+                if (! $moneyOnly) {
+                    $legs[$line->id][] = ['account' => $this->accountFor($line->membershipId, $request['group']), 'per' => 1];
+                }
+
+                // A free item takes no money, so it has no money entries to release later.
+                if (($moneyOnly || ($request['money'] ?? false)) && $line->unitCents > 0) {
+                    $legs[$line->id][] = ['account' => $this->accountFor($line->membershipId, (int) $moneyGroup), 'per' => $line->unitCents];
+                }
+
                 $existing[$line->id] = AllowanceEntry::query()->where('order_line_id', $line->id)->where('type', AllowanceEntry::RESERVE)->orderBy('id')->get();
             }
 
-            $locked = $this->lockCurrent(array_values(array_map(fn (AllowanceAccount $account): int => $account->getKey(), $accounts)));
+            $accountIds = [];
+
+            foreach ($legs as $lineLegs) {
+                foreach ($lineLegs as $leg) {
+                    $accountIds[] = $leg['account']->getKey();
+                }
+            }
+
+            $locked = $this->lockCurrent($accountIds);
             $needed = [];
 
             foreach ($requests as $request) {
@@ -157,25 +187,35 @@ final class Allowances
                 if ($existing[$line]->isNotEmpty()) {
                     // A retry of the same reservation returns it; anything else, including a line
                     // whose units were since released or returned, is refused.
-                    if ($existing[$line]->count() !== $request['quantity'] || $this->reversedIds($line) !== []
-                        || $existing[$line]->contains(fn (AllowanceEntry $entry): bool => $entry->allowance_account_id !== $accounts[$line]->getKey())) {
+                    $same = $this->reversedIds($line) === [] && $existing[$line]->count() === $request['quantity'] * count($legs[$line]);
+
+                    foreach ($legs[$line] as $leg) {
+                        $mine = $existing[$line]->where('allowance_account_id', $leg['account']->getKey());
+                        $same = $same && $mine->count() === $request['quantity'] && $mine->every(fn (AllowanceEntry $entry): bool => $entry->quantity === -$leg['per']);
+                    }
+
+                    if (! $same) {
                         throw new AllowanceRefused('This order line is already reserved.');
                     }
 
                     continue;
                 }
 
-                $id = $accounts[$line]->getKey();
-                $needed[$id] = ($needed[$id] ?? 0) + $request['quantity'];
+                foreach ($legs[$line] as $leg) {
+                    $id = $leg['account']->getKey();
+                    $needed[$id] = ($needed[$id] ?? 0) + $request['quantity'] * $leg['per'];
+                }
             }
 
-            foreach ($needed as $id => $quantity) {
+            foreach ($needed as $id => $amount) {
                 $available = $this->available($id);
 
-                if ($available < $quantity) {
+                if ($available < $amount) {
                     $group = AllowanceGroup::query()->find($locked[$id]->allowance_group_id);
 
-                    throw new AllowanceRefused("Not enough {$group?->name} allowance left: {$available} available, {$quantity} needed.");
+                    throw new AllowanceRefused($group?->isMoney()
+                        ? "Not enough of the {$group->name} limit left: {$group->show($available)} available, {$group->show($amount)} needed."
+                        : "Not enough {$group?->name} allowance left: {$available} available, {$amount} needed.");
                 }
             }
 
@@ -190,8 +230,10 @@ final class Allowances
                     continue;
                 }
 
-                for ($unit = 0; $unit < $request['quantity']; $unit++) {
-                    $posted->push($this->post($locked[$accounts[$line]->getKey()], AllowanceEntry::RESERVE, -1, ['order_line_id' => $line]));
+                foreach ($legs[$line] as $leg) {
+                    for ($unit = 0; $unit < $request['quantity']; $unit++) {
+                        $posted->push($this->post($locked[$leg['account']->getKey()], AllowanceEntry::RESERVE, -$leg['per'], ['order_line_id' => $line]));
+                    }
                 }
             }
 
@@ -221,23 +263,27 @@ final class Allowances
 
             $accounts = $this->lockAccounts($reserves->pluck('allowance_account_id')->unique()->values()->all());
             $reversed = $this->reversedIds($line->id);
-            $open = $reserves->reject(fn (AllowanceEntry $entry): bool => in_array($entry->getKey(), $reversed, true))
-                ->when($reserveEntryIds !== null, fn (Collection $open) => $open->whereIn('id', $reserveEntryIds))
-                ->sortByDesc('id')->values();
-            // Units still out with the person (shipped, not returned) are among the open reserves
-            // and can never be released.
-            $returned = AllowanceEntry::query()->where('order_line_id', $line->id)->where('type', AllowanceEntry::RETURN)->count();
-            $openCount = $reserves->count() - count($reversed);
-            $releasable = max(0, $openCount - max(0, $line->shipped - $returned));
-
-            if ($reserveEntryIds !== null && $open->count() > $releasable) {
-                throw new AllowanceRefused("Only {$releasable} of these units can still be released; the rest have shipped.");
-            }
-
             $posted = new Collection;
 
-            foreach ($open->take($releasable) as $reserve) {
-                $posted->push($this->reverse($accounts[$reserve->allowance_account_id], $reserve, AllowanceEntry::RELEASE, $line->id, $reason));
+            // Each account (the items group, and the money limit when the line used both) is released on its own: units that
+            // shipped and have not come back stay with the person in each of them.
+            foreach ($reserves->groupBy('allowance_account_id') as $accountId => $accountReserves) {
+                $open = $accountReserves->reject(fn (AllowanceEntry $entry): bool => in_array($entry->getKey(), $reversed, true))
+                    ->when($reserveEntryIds !== null, fn (Collection $open) => $open->whereIn('id', $reserveEntryIds))
+                    ->sortByDesc('id')->values();
+                // Units still out with the person (shipped, not returned) are among the open reserves
+                // and can never be released.
+                $returned = AllowanceEntry::query()->where('order_line_id', $line->id)->where('allowance_account_id', $accountId)->where('type', AllowanceEntry::RETURN)->count();
+                $openCount = $accountReserves->count() - $accountReserves->filter(fn (AllowanceEntry $entry): bool => in_array($entry->getKey(), $reversed, true))->count();
+                $releasable = max(0, $openCount - max(0, $line->shipped - $returned));
+
+                if ($reserveEntryIds !== null && $open->count() > $releasable) {
+                    throw new AllowanceRefused("Only {$releasable} of these units can still be released; the rest have shipped.");
+                }
+
+                foreach ($open->take($releasable) as $reserve) {
+                    $posted->push($this->reverse($accounts[$reserve->allowance_account_id], $reserve, AllowanceEntry::RELEASE, $line->id, $reason));
+                }
             }
 
             return $posted;
@@ -262,15 +308,29 @@ final class Allowances
             }
 
             $accounts = $this->lockAccounts($units->pluck('allowance_account_id')->unique()->values()->all());
-            $returned = AllowanceEntry::query()->where('order_line_id', $line->id)->where('type', AllowanceEntry::RETURN)->count();
             $reversed = $this->reversedIds($line->id);
-            $unit = $units->first(fn (AllowanceEntry $entry): bool => ! in_array($entry->getKey(), $reversed, true));
+            $plans = [];
 
-            if ($returned >= $line->shipped || $unit === null) {
-                throw new AllowanceRefused('Every shipped unit of this item has already been returned.');
+            // One unit comes back to each account the line used (the items group and the money limit move together).
+            foreach ($units->groupBy('allowance_account_id') as $accountId => $accountUnits) {
+                $returned = AllowanceEntry::query()->where('order_line_id', $line->id)->where('allowance_account_id', $accountId)->where('type', AllowanceEntry::RETURN)->count();
+                $unit = $accountUnits->first(fn (AllowanceEntry $entry): bool => ! in_array($entry->getKey(), $reversed, true));
+
+                if ($returned >= $line->shipped || $unit === null) {
+                    throw new AllowanceRefused('Every shipped unit of this item has already been returned.');
+                }
+
+                $plans[] = [$accounts[$accountId], $unit];
             }
 
-            return $this->reverse($accounts[$unit->allowance_account_id], $unit, AllowanceEntry::RETURN, $line->id, null);
+            $first = null;
+
+            foreach ($plans as [$account, $unit]) {
+                $entry = $this->reverse($account, $unit, AllowanceEntry::RETURN, $line->id, null);
+                $first ??= $entry;
+            }
+
+            return $first;
         });
     }
 
@@ -307,6 +367,10 @@ final class Allowances
 
             if ($until !== null && ($quantity < 0 || ! $until->greaterThan(Periods::today()))) {
                 throw new AllowanceRefused('Only an increase can have an end date, and it must be after today.');
+            }
+
+            if (AllowanceGroup::query()->whereKey($groupId)->value('unit') === AllowanceGroup::MONEY) {
+                throw new AllowanceRefused('A money limit can’t be adjusted by hand yet. Change its rules instead.');
             }
 
             $target = Membership::query()->whereKey($person->getKey())->firstOrFail();
@@ -482,10 +546,12 @@ final class Allowances
 
             foreach ($entries->whereNotNull('order_line_id')->groupBy('order_line_id') as $lineId => $lineEntries) {
                 $count = fn (string $type): int => $lineEntries->where('type', $type)->count();
+                // One unit is 1 in an items account and its price in cents in a money account.
+                $per = abs((int) ($lineEntries->first(fn (object $entry): bool => in_array($entry->type, [AllowanceEntry::RESERVE, AllowanceEntry::COVER], true))->quantity ?? 1)) ?: 1;
                 $open = $count(AllowanceEntry::RESERVE) - $count(AllowanceEntry::RELEASE);
                 $dispatched = $count(AllowanceEntry::RESERVE) > 0 ? min($shipped[(int) $lineId] ?? 0, $open) : $count(AllowanceEntry::COVER);
-                $reserved += max(0, $open - $dispatched);
-                $used += $dispatched - $count(AllowanceEntry::RETURN);
+                $reserved += max(0, $open - $dispatched) * $per;
+                $used += ($dispatched - $count(AllowanceEntry::RETURN)) * $per;
             }
 
             $balances[$id] = new Balance((int) $entries->sum('quantity'), $reserved, $used);
@@ -554,7 +620,7 @@ final class Allowances
             }
 
             $start = Periods::date($account->period_end);
-            [, $end] = Periods::containing(Periods::anchor($terms, $person), $terms->periodMonths, $start);
+            [, $end] = Periods::window($terms, Periods::anchor($terms, $person), $start);
             $account->forceFill(['period_start' => $start->toDateString(), 'period_end' => $end->toDateString()])->save();
             $account->refresh(); // the stored date strings, so the next step's stale check compares like with like
             $quantity = $person->isActive() ? $this->rules->quantityFor($person, $account->allowance_group_id, AllowanceRule::REPLACEMENT) : 0;
@@ -608,13 +674,13 @@ final class Allowances
         return $entry;
     }
 
-    /** Posts a release or return of one unit, and its expiry if the unit's period has ended. */
+    /** Posts a release or return of one unit (what it took, back: one item, or its price), and its expiry if the unit's period has ended. */
     private function reverse(AllowanceAccount $account, AllowanceEntry $unit, string $type, int $lineId, ?string $reason): AllowanceEntry
     {
-        $reversal = $this->post($account, $type, 1, ['reverses_entry_id' => $unit->getKey(), 'order_line_id' => $lineId, 'reason' => $reason]);
+        $reversal = $this->post($account, $type, -$unit->quantity, ['reverses_entry_id' => $unit->getKey(), 'order_line_id' => $lineId, 'reason' => $reason]);
 
         if ($unit->period_start->lessThan($account->period_start)) {
-            $this->post($account, AllowanceEntry::EXPIRE, -1, ['source' => AllowanceEntry::SOURCE_RELEASE_AFTER_RESET, 'reverses_entry_id' => $reversal->getKey()]);
+            $this->post($account, AllowanceEntry::EXPIRE, -$reversal->quantity, ['source' => AllowanceEntry::SOURCE_RELEASE_AFTER_RESET, 'reverses_entry_id' => $reversal->getKey()]);
         }
 
         return $reversal;

@@ -8,6 +8,7 @@ use App\Auth\ClientPermissions;
 use App\Enums\OrderState;
 use App\Filament\Client\Pages\OrderApprovalsInbox;
 use App\Models\AllowanceAccount;
+use App\Models\AllowanceGroup;
 use App\Models\Membership;
 use App\Models\OrderDetail;
 use App\Orders\OrderSummary;
@@ -85,9 +86,9 @@ final class ClientFigures
 
         return $accounts->map(fn (AllowanceAccount $account): array => [
             $account->group->name,
-            (string) $balances[$account->getKey()]->available,
-            (string) $balances[$account->getKey()]->reserved,
-            (string) $balances[$account->getKey()]->used,
+            $account->group->show($balances[$account->getKey()]->available),
+            $account->group->show($balances[$account->getKey()]->reserved),
+            $account->group->show($balances[$account->getKey()]->used),
         ])->all();
     }
 
@@ -95,7 +96,8 @@ final class ClientFigures
     private function teamAllowance(Membership $me): array
     {
         $ids = $this->access->visibleTo($me)->pluck('id')->all();
-        $accounts = AllowanceAccount::query()->whereIn('membership_id', $ids)
+        // Units of items only: a money limit is in dollars and is not added to them.
+        $accounts = AllowanceAccount::query()->whereIn('membership_id', $ids)->whereHas('group', fn ($group) => $group->where('unit', AllowanceGroup::ITEMS))
             ->whereHas('membership', fn ($member) => $member->whereNull('deactivated_at'))->get();
         $balances = $this->allowances->balances($accounts->modelKeys());
 

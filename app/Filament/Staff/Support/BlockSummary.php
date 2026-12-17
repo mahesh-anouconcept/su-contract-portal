@@ -41,9 +41,10 @@ final class BlockSummary
         }
 
         if ($block instanceof AllowanceBlock) {
-            $period = AllowanceBlock::PERIODS[(int) ($data['period_months'] ?? 0)] ?? null;
+            $months = (int) ($data['period_months'] ?? -1);
+            $period = $months > 0 ? (AllowanceBlock::PERIODS[$months] ?? null) : null;
 
-            return trim(($period === null ? '' : "Resets every {$period}. ").(isset($data['cover_days']) ? 'Card items can be covered up to '.(int) $data['cover_days'].' days after delivery.' : ''));
+            return trim(($months === 0 ? 'Never resets: one allowance for the whole contract. ' : ($period === null ? '' : "Resets every {$period}. ")).(isset($data['cover_days']) ? 'Card items can be covered up to '.(int) $data['cover_days'].' days after delivery.' : ''));
         }
 
         return self::generic($data);

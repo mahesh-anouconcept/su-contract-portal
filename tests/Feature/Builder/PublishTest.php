@@ -88,6 +88,7 @@ it('refuses to publish without an approval block: the ordering part lists it as 
 
 it('publishes once every part is complete: a 12C version, the contract goes live', function () {
     completeContract($this->by, [
+        'payments' => [['type' => 'who_pays', 'data' => ['payer_model' => 'employer', 'card_extras_allowed' => false]]], // a client admin approves every order only when the company pays everything
         'ordering' => [
             ['type' => 'who_can_order', 'data' => ['who_orders' => 'both', 'order_edit_hours' => 48]],
             ['type' => 'approval', 'data' => ['mode' => 'client_admin', 'expiry_days' => 7]],

@@ -42,6 +42,7 @@ final class SavedOrderLines implements OrderLines, PlacedLines
             $line->id, $line->order_id, $line->membership_id, $line->product_id, $line->quantity, $line->shipped, $line->returned,
             $line->payer === Payer::Employer->value, $line->payer === Payer::Employee->value,
             $line->getRawOriginal('delivered_on') === null ? null : CarbonImmutable::parse((string) $line->getRawOriginal('delivered_on'), 'Australia/Sydney'),
+            $line->unit_price,
         );
     }
 
@@ -68,7 +69,7 @@ final class SavedOrderLines implements OrderLines, PlacedLines
     {
         return new PlacedLine(
             $line->id, $line->membership_id, (int) $line->product_id, (string) $line->description, $line->quantity, $line->shipped,
-            Payer::from($line->payer), $line->allowance_group_id, $line->unit_price, $line->total, $line->tax_total, $line->line_type, $line->cancelled,
+            Payer::from($line->payer), $line->allowance_group_id, $line->unit_price, $line->total, $line->tax_total, $line->line_type, $line->cancelled, $line->over_limit,
         );
     }
 

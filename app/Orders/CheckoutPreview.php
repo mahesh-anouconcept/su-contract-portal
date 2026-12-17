@@ -44,7 +44,7 @@ final readonly class CheckoutPreview
     {
         $rows = array_map(fn (PlannedLine $line): array => [
             $line->type, $line->productId, $line->variantId, $line->quantity, $line->payer->value,
-            $line->allowanceGroupId, $line->unitCents, $line->unitGstCents,
+            $line->allowanceGroupId, $line->unitCents, $line->unitGstCents, $line->overLimit,
         ], $lines);
 
         return hash_hmac('sha256', json_encode([$totals, $rows], JSON_THROW_ON_ERROR), (string) config('app.key'));

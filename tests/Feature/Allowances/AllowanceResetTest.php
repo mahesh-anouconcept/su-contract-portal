@@ -1,8 +1,10 @@
 <?php
 
+use App\Allowances\AllowanceRefused;
 use App\Allowances\Allowances;
 use App\Allowances\Periods;
 use App\Auth\ClientAccess;
+use App\ContractEngine\Blocks\AllowanceBlock;
 use App\Exceptions\MissingContractContext;
 use App\Jobs\ResetAllowances;
 use App\Models\AllowanceEntry;
@@ -287,5 +289,52 @@ describe('the reset job', function () {
         $this->allowances->runResets();
 
         expect(figures($this->person, $pants))->toBe([2, 0, 0]);
+    });
+});
+
+describe('an allowance with no period', function () {
+    it('holds one money limit for the whole contract: reserved across what would be two periods, and never reset', function () {
+        allowanceSettings(['period_months' => 0]);
+        $money = moneyLimit(5000);
+        $person = $this->w['westUser'];
+        $other = contractProduct(); // in no items group, so only the money limit counts it
+        $person->forceFill(['started_on' => '2026-03-15'])->save();
+        $this->allowances->start($person);
+
+        // The account counts from the person's start date and has no end.
+        expect(periodOf($person, $money))->toBe(['2026-03-15', '9999-12-31']);
+
+        $first = StubOrderLines::line($this->w['contract']->id, $person->id, $other, 2, ['unit_cents' => 1100]);
+        $this->allowances->reserveLines([['line' => $first, 'group' => $money->id, 'quantity' => 2, 'membership' => $person->id]]);
+        expect(figures($person, $money))->toBe([2800, 2200, 0]);
+
+        // A year and a half later (what would be two 12-month periods): nothing expired, nothing granted, the same period.
+        sydney('2028-06-01 03:30');
+        $this->allowances->runResets();
+        $this->allowances->runResets();
+        expect(figures($person, $money))->toBe([2800, 2200, 0])
+            ->and(periodOf($person, $money))->toBe(['2026-03-15', '9999-12-31'])
+            ->and(AllowanceEntry::query()->where('allowance_account_id', allowanceAccount($person, $money)->id)->where('source', 'reset')->count())->toBe(0);
+
+        // It still spends and gives back across that time, unit by unit, and a spent unit stays spent.
+        $second = StubOrderLines::line($this->w['contract']->id, $person->id, $other, 1, ['unit_cents' => 2800]);
+        $this->allowances->reserveLines([['line' => $second, 'group' => $money->id, 'quantity' => 1, 'membership' => $person->id]]);
+        expect(figures($person, $money))->toBe([0, 5000, 0]);
+
+        $this->allowances->release($first, 'Cancelled');
+        expect(figures($person, $money))->toBe([2200, 2800, 0]);
+        expect(fn () => $this->allowances->reserveLines([['line' => $first, 'group' => $money->id, 'quantity' => 3, 'membership' => $person->id]]))->toThrow(AllowanceRefused::class);
+    });
+
+    it('holds an items limit with no period the same way, and the Details choice explains it', function () {
+        allowanceSettings(['period_months' => 0]);
+        $person = $this->w['westUser'];
+        $this->allowances->start($person);
+        expect(periodOf($person, $this->tops)[1])->toBe('9999-12-31');
+
+        sydney('2030-01-10 03:30');
+        $this->allowances->runResets();
+        expect(figures($person, $this->tops))->toBe([3, 0, 0])
+            ->and(AllowanceBlock::PERIODS[0])->toBe('No reset (once, for the whole contract)');
     });
 });

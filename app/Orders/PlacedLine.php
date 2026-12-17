@@ -26,6 +26,7 @@ final readonly class PlacedLine
         public int $gstCents,
         public string $type = 'product',
         public int $cancelled = 0,
+        public bool $overLimit = false,
     ) {}
 
     /** The units neither shipped nor cancelled yet. */

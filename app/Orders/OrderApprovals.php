@@ -300,7 +300,14 @@ final class OrderApprovals
                 return;
             }
 
-            $this->states->apply($locked, OrderState::Approved, $actor, $text);
+            // The approver said yes to the whole order, including what went past the limit: that part is recorded as approved.
+            $overLimit = OrderLine::query()->where('order_id', $locked->order_id)->where('over_limit', true)->whereNull('over_limit_approved_at')->orderBy('id')->get();
+
+            foreach ($overLimit as $line) {
+                $line->forceFill(['over_limit_approved_at' => now()])->save();
+            }
+
+            $this->states->apply($locked, OrderState::Approved, $actor, $text ?? ($overLimit->isEmpty() ? null : 'Approved, including what went over the limit'));
             // Only the final decision: a first step of two sends nothing to the buyer.
             $this->emails->approvalResult($locked, true);
         });

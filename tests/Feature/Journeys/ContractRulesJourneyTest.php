@@ -327,11 +327,7 @@ describe('what the builder and the engine refuse', function () {
         $this->contract = Contract::factory()->create(['status' => ContractStatus::Draft]);
         app(ContractContext::class)->set($this->contract);
         $this->by = builderStaff();
-        $this->saveAll = function (array $overrides = []) {
-            foreach (builderBlocks($overrides) as $part => $blocks) {
-                saveBuilderPart($part, $blocks, $this->by);
-            }
-        };
+        $this->saveAll = fn (array $overrides = []) => completeContract($this->by, $overrides);
         $this->publish = function () {
             ensurePublishable(); // the first publish needs a product and a main admin (G2)
 
@@ -378,18 +374,23 @@ describe('what the builder and the engine refuse', function () {
     ]);
 
     it('refuses to publish a person-pays contract with the over-allowance approval mode', function () {
-        ($this->saveAll)(['payments' => [['type' => 'who_pays', 'data' => ['payer_model' => 'person', 'card_extras_allowed' => true]]]]);
+        ($this->saveAll)([
+            'payments' => [['type' => 'who_pays', 'data' => ['payer_model' => 'person', 'card_extras_allowed' => true]]],
+            'ordering' => [['type' => 'who_can_order', 'data' => ['who_orders' => 'both', 'order_edit_hours' => 24]], ['type' => 'approval', 'data' => ['mode' => 'over_allocation_only', 'over_allocation_approver' => 'su', 'expiry_days' => 14]]],
+        ]);
 
         expect($this->publish)->toThrow(ContractRulesRefused::class, 'The main admin approves first, then Southern Uniforms')
             ->and(ContractVersion::query()->count())->toBe(0);
     });
 
-    it('publishes a person-pays contract when a client admin approves', function () {
-        ($this->saveAll)([
-            'payments' => [['type' => 'who_pays', 'data' => ['payer_model' => 'person', 'card_extras_allowed' => true]]],
-            'ordering' => [['type' => 'who_can_order', 'data' => ['who_orders' => 'both', 'order_edit_hours' => 24]], ['type' => 'approval', 'data' => ['mode' => 'client_admin', 'expiry_days' => 14]]],
-        ]);
+    it('publishes a person-pays contract with no approval, and refuses one where a client admin approves (a person who pays needs none)', function () {
+        $ordering = fn (string $mode) => [['type' => 'who_can_order', 'data' => ['who_orders' => 'both', 'order_edit_hours' => 24]], ['type' => 'approval', 'data' => ['mode' => $mode, 'expiry_days' => 14]]];
+        $pays = [['type' => 'who_pays', 'data' => ['payer_model' => 'person', 'card_extras_allowed' => true]]];
 
+        ($this->saveAll)(['payments' => $pays, 'ordering' => $ordering('client_admin')]);
+        expect($this->publish)->toThrow(ContractRulesRefused::class, 'Approval: choose one of');
+
+        ($this->saveAll)(['payments' => $pays, 'ordering' => $ordering('none')]);
         expect(($this->publish)()->number)->toBe(1);
     });
 

@@ -120,7 +120,7 @@ class TeamAllowances extends Page implements HasTable
             $this->summaries = [];
 
             foreach ($accounts as $account) {
-                $this->summaries[$account->membership_id][] = $account->group->name.': '.$balances[$account->getKey()]->available;
+                $this->summaries[$account->membership_id][] = $account->group->name.': '.$account->group->show($balances[$account->getKey()]->available);
             }
         }
 

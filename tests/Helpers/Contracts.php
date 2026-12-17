@@ -2,20 +2,26 @@
 
 use App\Auth\ClientPermissions as P;
 use App\ContractEngine\Blocks\BlockRegistry;
+use App\ContractEngine\ContractLifecycle;
 use App\ContractEngine\ContractParts;
 use App\ContractEngine\ContractPublisher;
+use App\ContractEngine\ContractRulesRefused;
 use App\ContractEngine\ContractSnapshot;
 use App\ContractEngine\ContractVersions;
+use App\ContractEngine\Guided\SetupChoices;
 use App\Enums\AllowanceMode;
 use App\Enums\ContractPartName;
+use App\Enums\ContractStatus;
 use App\Filament\Staff\Pages\NewContractAssistant;
 use App\Lunar\Models\ContractProduct;
 use App\Models\Account;
+use App\Models\AllowanceRule;
 use App\Models\Contract;
 use App\Models\ContractPart;
 use App\Models\ContractVersion;
 use App\Models\Membership;
 use App\Support\ContractContext;
+use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Lunar\Admin\Models\Staff;
@@ -38,7 +44,7 @@ function contractParts(array $destinations = ['branch'], array $fields = []): ar
     if ($fields !== []) {
         $parts['ordering'] = [
             ['type' => 'who_can_order', 'data' => ['who_orders' => 'both', 'order_edit_hours' => 24]],
-            ['type' => 'approval', 'data' => ['mode' => 'over_allocation_only', 'over_allocation_approver' => 'su', 'expiry_days' => 14]],
+            ['type' => 'approval', 'data' => ['mode' => 'none', 'expiry_days' => 14]],
             ['type' => 'custom_fields', 'data' => ['fields' => $fields]],
         ];
     }
@@ -124,6 +130,21 @@ function publishContractVersion(?array $parts = null, array $windows = [], ?stri
         $blocksByPart['ordering'][] = ['type' => 'allowance', 'data' => ['period_months' => 12, 'reset_basis' => 'anniversary', 'retroactive_policy' => 'forward_only', 'cover_days' => $windows['cover_days']]];
     }
 
+    // "The company pays up to a limit" is only publishable with a limit set (go live refuses it otherwise). A test that is not about the
+    // limit gets one for the moment of publishing: the Allowance block, and a one-item rule in a group that is removed as soon as the
+    // version is frozen. A contract that already has a limit keeps it.
+    $limitFor = null;
+
+    if ((collect($blocksByPart['payments'] ?? [])->firstWhere('type', 'who_pays')['data']['payer_model'] ?? null) === 'allowance') {
+        if (! collect($blocksByPart['ordering'])->contains('type', 'allowance')) {
+            $blocksByPart['ordering'][] = ['type' => 'allowance', 'data' => ['period_months' => 12, 'reset_basis' => 'anniversary', 'fixed_reset_date' => null, 'cover_days' => $windows['cover_days'] ?? 60]];
+        }
+
+        if (! AllowanceRule::query()->where(fn ($rule) => $rule->where('quantity', '>', 0)->orWhere('amount_cents', '>', 0))->exists()) {
+            $limitFor = allowanceGroup('Limit while publishing', [], [['kind' => 'replacement', 'quantity' => 1]]);
+        }
+    }
+
     foreach ($blocksByPart as $part => $blocks) {
         $blocksByPart[$part] = array_map(function (array $block): array {
             if ($block['type'] === 'custom_fields') {
@@ -140,9 +161,99 @@ function publishContractVersion(?array $parts = null, array $windows = [], ?stri
         saveBuilderPart($part, $blocksByPart[$part], $by);
     }
 
-    return asStaff($by, fn () => app(ContractPublisher::class)->publish(
-        $on ?? now('Australia/Sydney')->toDateString(), $mode, $by, app(ContractParts::class)->stateToken(),
-    ));
+    // A combination the publisher now refuses (SetupChoices::problems, the same list it uses) can still be a frozen version: contracts published
+    // before the refusal exist, and the engine must run them. Those, and only those, are frozen below the publisher, like setCeiling() does for a
+    // ceiling the builder refuses. Every current combination goes through the real publisher.
+    $legacy = [];
+
+    foreach ($blocksByPart as $blocks) {
+        foreach ($blocks as $block) {
+            $legacy[$block['type']] ??= $block['data'];
+        }
+    }
+
+    if (SetupChoices::problems($legacy, true) !== []) {
+        // The publisher's own readiness checks run first, as in a real publish.
+        $publisher = app(ContractPublisher::class);
+
+        if ($publisher->missing() !== []) {
+            throw new ContractRulesRefused('The contract isn’t ready: finish every part first.');
+        }
+
+        if (($blockers = $publisher->blockers()) !== []) {
+            throw new ContractRulesRefused('The contract can’t go live yet. '.implode(' ', $blockers));
+        }
+
+        // The same per-block validation the publisher runs first (a setting a block does not allow is refused whatever the combination).
+        foreach ($blocksByPart as $name => $blocks) {
+            foreach ($blocks as $index => $block) {
+                $definition = $registry->find(ContractPartName::from($name), $block['type']);
+
+                try {
+                    $blocksByPart[$name][$index]['data'] = $definition->validate($block['data']);
+                } catch (ValidationException $e) {
+                    throw new ContractRulesRefused("The “{$definition->label()}” block has a setting that isn’t allowed: ".(collect($e->errors())->flatten()->first() ?? 'check it again.'));
+                }
+            }
+        }
+
+        $contract = Contract::query()->findOrFail(app(ContractContext::class)->id());
+        $version = asStaff($by, fn () => app(ContractVersions::class)->publish(ContractPublisher::withWhoOrdersFromPeopleAndPlaces($blocksByPart), array_filter([
+            'order_edit_hours' => $legacy['who_can_order']['order_edit_hours'] ?? null,
+            'return_days' => $legacy['returns']['return_days'] ?? null,
+            'approval_expiry_days' => $legacy['approval']['expiry_days'] ?? null,
+            'cover_days' => $legacy['allowance']['cover_days'] ?? null,
+        ], fn (?int $days): bool => $days !== null), $on ?? now('Australia/Sydney')->toDateString(), $mode, $by));
+        $contract->status === ContractStatus::Draft && $contract->forceFill(['status' => ContractStatus::Live]);
+        app(ContractLifecycle::class)->apply($contract);
+        $contract->save();
+        $limitFor?->rules()->get()->each(fn (AllowanceRule $rule) => $rule->delete());
+        $limitFor?->delete();
+
+        return $version;
+    }
+
+    try {
+        return asStaff($by, fn () => app(ContractPublisher::class)->publish(
+            $on ?? now('Australia/Sydney')->toDateString(), $mode, $by, app(ContractParts::class)->stateToken(),
+        ));
+    } finally {
+        if ($limitFor !== null) {
+            $limitFor->rules()->get()->each(fn (AllowanceRule $rule) => $rule->delete());
+            $limitFor->delete();
+        }
+    }
+}
+
+/**
+ * Publishes what the contract's parts hold now, through the real publisher, for a test that saved its parts itself. "The company pays up to
+ * a limit" needs a limit to go live, so a test that is not about the limit gets one for the moment of publishing (see publishContractVersion()).
+ */
+function publishStoredParts(Staff $by, ?string $on = null, AllowanceMode $mode = AllowanceMode::NextReset): ContractVersion
+{
+    $parts = app(ContractParts::class);
+    $payer = collect($parts->all()['payments']->blocks ?? [])->firstWhere('type', 'who_pays')['data']['payer_model'] ?? null;
+    $limitFor = null;
+
+    if ($payer === 'allowance') {
+        $ordering = $parts->all()['ordering']->blocks ?? [];
+
+        if (! collect($ordering)->contains('type', 'allowance')) {
+            $ordering[] = ['type' => 'allowance', 'data' => ['period_months' => 12, 'reset_basis' => 'anniversary', 'fixed_reset_date' => null, 'cover_days' => 60]];
+            saveBuilderPart('ordering', $ordering, $by);
+        }
+
+        if (! AllowanceRule::query()->where(fn ($rule) => $rule->where('quantity', '>', 0)->orWhere('amount_cents', '>', 0))->exists()) {
+            $limitFor = allowanceGroup('Limit while publishing', [], [['kind' => 'replacement', 'quantity' => 1]]);
+        }
+    }
+
+    try {
+        return asStaff($by, fn () => app(ContractPublisher::class)->publish($on ?? now('Australia/Sydney')->toDateString(), $mode, $by, $parts->stateToken()));
+    } finally {
+        $limitFor?->rules()->get()->each(fn (AllowanceRule $rule) => $rule->delete());
+        $limitFor?->delete();
+    }
 }
 
 /**
@@ -224,7 +335,7 @@ function builderBlocks(array $overrides = []): array
         'products_prices' => [['type' => 'products', 'data' => ['price_display' => 'show']]],
         'ordering' => [
             ['type' => 'who_can_order', 'data' => ['who_orders' => 'both', 'order_edit_hours' => 24]],
-            ['type' => 'approval', 'data' => ['mode' => 'over_allocation_only', 'over_allocation_approver' => 'su', 'expiry_days' => 14]],
+            ['type' => 'approval', 'data' => ['mode' => 'none', 'expiry_days' => 14]],
         ],
         'payments' => [['type' => 'who_pays', 'data' => ['payer_model' => 'allowance', 'card_extras_allowed' => true]]],
         'delivery' => [['type' => 'delivery', 'data' => ['destinations' => ['branch'], 'default_destination' => 'branch']]],
@@ -252,11 +363,19 @@ function saveBuilderPart(string $part, array $blocks, Staff $by, ?string $loaded
     ));
 }
 
-/** Fills every part of the current contract, as the given staff member. */
-function completeContract(Staff $by, array $overrides = []): void
+/** Fills every part of the current contract, as the given staff member. A test about the limit itself passes $withLimit false. */
+function completeContract(Staff $by, array $overrides = [], bool $withLimit = true): void
 {
-    foreach (builderBlocks($overrides) as $part => $blocks) {
-        saveBuilderPart($part, $blocks, $by);
+    $blocks = builderBlocks($overrides);
+
+    foreach ($blocks as $part => $partBlocks) {
+        saveBuilderPart($part, $partBlocks, $by);
+    }
+
+    // "The company pays up to a limit" needs a limit to go live, so a contract filled in for a test that is not about the limit gets a small one.
+    if ($withLimit && (collect($blocks['payments'])->firstWhere('type', 'who_pays')['data']['payer_model'] ?? null) === 'allowance'
+        && ! AllowanceRule::query()->where(fn ($rule) => $rule->where('quantity', '>', 0)->orWhere('amount_cents', '>', 0))->exists()) {
+        allowanceGroup('Tops', [], [['kind' => 'replacement', 'quantity' => 2]]);
     }
 }
 

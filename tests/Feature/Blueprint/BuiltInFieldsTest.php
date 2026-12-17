@@ -4,10 +4,7 @@ use App\Auth\PeopleCsvImport;
 use App\Auth\StaffRoles;
 use App\ContractEngine\Components\BuiltInFields;
 use App\ContractEngine\Components\GoLiveChecklist;
-use App\ContractEngine\ContractParts;
-use App\ContractEngine\ContractPublisher;
 use App\ContractEngine\ContractRulesRefused;
-use App\Enums\AllowanceMode;
 use App\Enums\ContractStatus;
 use App\Filament\Staff\Pages\ContractBlueprint;
 use App\Filament\Staff\Pages\PersonRecord;
@@ -347,7 +344,7 @@ describe('who may change them, and where', function () {
             ->and($version->fresh()->snapshot)->toEqual($before)
             ->and(DB::table('audits')->where('auditable_type', ContractPart::class)->where('event', 'updated')->exists())->toBeTrue();
 
-        $next = inContract($this->a, fn () => asStaff($this->admin, fn () => app(ContractPublisher::class)->publish(now('Australia/Sydney')->addDay()->toDateString(), AllowanceMode::NextReset, $this->admin, app(ContractParts::class)->stateToken())));
+        $next = inContract($this->a, fn () => publishStoredParts($this->admin, now('Australia/Sydney')->addDay()->toDateString()));
         $held = collect($next->snapshot['parts']['people_accounts'])->first(fn (array $block): bool => ($block['data']['component'] ?? null) === 'staff_details');
         $field = collect($held['data']['fields'])->firstWhere('engine', 'department');
 

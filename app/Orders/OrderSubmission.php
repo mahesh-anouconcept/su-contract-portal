@@ -50,7 +50,8 @@ final class OrderSubmission
 
             $placed = $this->lines->ofOrder($orderId);
             $pays = OrderRules::whoPays($locked->version);
-            $this->assertLines($placed, $wearer, $pays['employer_pays_all'], $pays['person_pays_all']);
+            $overLimitApprover = OrderRules::overLimitApprover($locked->version);
+            $this->assertLines($placed, $wearer, $pays['employer_pays_all'], $pays['person_pays_all'], $overLimitApprover !== null);
             $totals = PayerSplit::totals($placed);
 
             if ($totals['card_cents'] > 0 && ! $pays['card_extras']) {
@@ -60,8 +61,10 @@ final class OrderSubmission
             $funded = array_values(array_filter($placed, fn (PlacedLine $line): bool => $line->allowanceGroupId !== null));
 
             if ($funded !== []) {
+                // Where the company pays up to a limit, a funded line also spends the contract's money limit (when it has one).
+                $money = ! $pays['employer_pays_all'] && ! $pays['person_pays_all'] && $this->rules->moneyGroup() !== null;
                 $this->allowances->reserveLines(array_map(fn (PlacedLine $line): array => [
-                    'line' => $line->id, 'group' => (int) $line->allowanceGroupId, 'quantity' => $line->quantity, 'membership' => $wearer->getKey(),
+                    'line' => $line->id, 'group' => (int) $line->allowanceGroupId, 'quantity' => $line->quantity, 'membership' => $wearer->getKey(), 'money' => $money,
                 ], $funded));
             }
 
@@ -105,7 +108,7 @@ final class OrderSubmission
     }
 
     /** @param  list<PlacedLine>  $placed */
-    private function assertLines(array $placed, Membership $wearer, bool $employerPaysAll, bool $personPaysAll): void
+    private function assertLines(array $placed, Membership $wearer, bool $employerPaysAll, bool $personPaysAll, bool $overLimitAllowed): void
     {
         if ($placed === []) {
             throw new OrderRefused('There is nothing in this order.');
@@ -119,14 +122,16 @@ final class OrderSubmission
 
         foreach ($placed as $line) {
             // A line paid by the employer must come out of the allowance, unless the contract says the employer pays everything.
-            $employerOk = $line->payer !== Payer::Employer || (! $personPaysAll && ($line->allowanceGroupId !== null || $employerPaysAll));
-            $groupOk = $line->allowanceGroupId === null || $line->allowanceGroupId === $this->rules->groupOfProduct($line->productId);
+            // An over-the-limit line is the company's, with no allowance, and only where the contract names an approver for it.
+            $employerOk = $line->payer !== Payer::Employer || (! $personPaysAll && ($line->allowanceGroupId !== null || $employerPaysAll || ($line->overLimit && $overLimitAllowed)));
+            $groupOk = $line->allowanceGroupId === null || $line->allowanceGroupId === ($this->rules->groupOfProduct($line->productId) ?? $this->rules->moneyGroup());
+            $overLimitOk = ! $line->overLimit || ($line->payer === Payer::Employer && $line->allowanceGroupId === null && $overLimitAllowed);
             $consistent = $line->membershipId === $wearer->getKey()
                 && $line->quantity >= 1 && $line->unitCents >= 0
                 && $line->lineTotalCents === $line->unitCents * $line->quantity
                 && $line->gstCents >= 0 && $line->gstCents <= $line->lineTotalCents
                 && ($line->allowanceGroupId === null || $line->payer === Payer::Employer)
-                && $employerOk && $groupOk;
+                && $employerOk && $groupOk && $overLimitOk;
 
             if (! $consistent) {
                 throw new OrderRefused('An order line doesn’t add up, so the order can’t be submitted.');

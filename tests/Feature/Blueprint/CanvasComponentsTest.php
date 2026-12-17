@@ -3,11 +3,9 @@
 use App\ContractEngine\CheckoutFields;
 use App\ContractEngine\Components\ComponentCatalogue;
 use App\ContractEngine\Components\DerivedCards;
-use App\ContractEngine\ContractParts;
 use App\ContractEngine\ContractPublisher;
 use App\ContractEngine\ContractRulesRefused;
 use App\ContractEngine\ContractSnapshot;
-use App\Enums\AllowanceMode;
 use App\Enums\ContractPartName;
 use App\Enums\ContractStatus;
 use App\Models\AllowanceRule;
@@ -28,7 +26,7 @@ beforeEach(function () {
     $this->publish = function (): ContractVersion {
         ensurePublishable();
 
-        return asStaff($this->by, fn () => app(ContractPublisher::class)->publish(now('Australia/Sydney')->toDateString(), AllowanceMode::NextReset, $this->by, app(ContractParts::class)->stateToken()));
+        return publishStoredParts($this->by);
     };
 });
 
@@ -588,7 +586,7 @@ describe('allowance drift', function () {
         $rule = new AllowanceRule;
         $rule->forceFill(['allowance_group_id' => $group->id, 'kind' => 'starter', 'quantity' => 1, 'employment_type' => 'Casual'])->save();
 
-        expect(AllowanceRule::query()->count())->toBe(2)->and(($this->drift)())->not->toBe([]);
+        expect(AllowanceRule::query()->where('allowance_group_id', $group->id)->count())->toBe(2)->and(($this->drift)())->not->toBe([]);
     });
 });
 

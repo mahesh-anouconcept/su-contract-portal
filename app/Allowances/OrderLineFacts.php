@@ -20,5 +20,6 @@ final readonly class OrderLineFacts
         public bool $employerFunded,
         public bool $paidByCard,
         public ?CarbonImmutable $deliveredOn,
+        public int $unitCents = 0,
     ) {}
 }

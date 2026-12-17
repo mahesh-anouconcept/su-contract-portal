@@ -130,7 +130,7 @@ describe('questions asked only when they mean something', function () {
         ($this->in)(fn () => completeContract($this->admin, ['ordering' => [
             ['type' => 'who_can_order', 'data' => ['who_orders' => 'both', 'order_edit_hours' => 24]],
             ['type' => 'approval', 'data' => ['mode' => 'su', 'expiry_days' => 14]],
-        ]]));
+        ]], withLimit: false));
         signedIn($this->admin);
 
         expect(($this->in)(fn () => AllowanceBlock::contractHasAllowance()))->toBeFalse();
@@ -150,7 +150,22 @@ describe('questions asked only when they mean something', function () {
                 ['type' => 'approval', 'data' => ['mode' => 'over_allocation_only', 'over_allocation_approver' => 'su', 'expiry_days' => 14]],
                 ['type' => 'allowance', 'data' => ['period_months' => 12, 'reset_basis' => 'anniversary', 'cover_days' => 60]],
             ],
-        ]));
+        ], withLimit: false));
+
+        // A saved Allowance block is not an allowance: the limit is. Without rules the question is still not asked.
+        expect(($this->in)(fn () => AllowanceBlock::contractHasAllowance()))->toBeFalse();
+        ($this->in)(fn () => allowanceGroup('Tops', [], [['kind' => 'replacement', 'quantity' => 2]]));
+        expect(($this->in)(fn () => AllowanceBlock::contractHasAllowance()))->toBeTrue();
+        details($this->contract, 'approval')->assertSee('Who approves an order over the limit?');
+    });
+
+    it('asks who approves past the limit when there is a limit but no period, because an allowance may never reset', function () {
+        ($this->in)(fn () => completeContract($this->admin, ['ordering' => [
+            ['type' => 'who_can_order', 'data' => ['who_orders' => 'both', 'order_edit_hours' => 24]],
+            ['type' => 'approval', 'data' => ['mode' => 'over_allocation_only', 'over_allocation_approver' => 'su', 'expiry_days' => 14]],
+        ]], withLimit: false));
+        ($this->in)(fn () => allowanceGroup('Tops', [], [['kind' => 'replacement', 'quantity' => 2]]));
+        signedIn($this->admin);
 
         expect(($this->in)(fn () => AllowanceBlock::contractHasAllowance()))->toBeTrue();
         details($this->contract, 'approval')->assertSee('Who approves an order over the limit?');

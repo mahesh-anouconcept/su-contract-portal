@@ -73,6 +73,10 @@ final class OverviewCards
         $total = 0;
 
         foreach ($this->reports->allowanceUse($staff, $contractId) as $row) {
+            if ($row['money']) {
+                continue; // the meter counts items; a money limit is in dollars
+            }
+
             $used += $row['used'];
             $total += $row['available'] + $row['reserved'] + $row['used'];
         }
@@ -143,7 +147,7 @@ final class OverviewCards
             $when = ($allowance['reset_basis'] ?? null) === AllowanceTerms::FIXED_DATE && is_string($allowance['fixed_reset_date'] ?? null)
                 ? 'on '.CarbonImmutable::parse($allowance['fixed_reset_date'])->format('d/m').' each period'
                 : 'on each person’s start-date anniversary';
-            $lines[] = 'Allowances last '.$allowance['period_months'].' months and reset '.$when.'.';
+            $lines[] = $allowance['period_months'] === 0 ? 'Allowances never reset: one for the whole contract.' : 'Allowances last '.$allowance['period_months'].' months and reset '.$when.'.';
         }
 
         $approval = $this->block('approval');

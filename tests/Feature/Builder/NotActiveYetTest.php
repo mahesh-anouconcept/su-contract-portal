@@ -1,10 +1,7 @@
 <?php
 
 use App\ContractEngine\Blocks\BlockRegistry;
-use App\ContractEngine\ContractParts;
-use App\ContractEngine\ContractPublisher;
 use App\ContractEngine\ContractRulesRefused;
-use App\Enums\AllowanceMode;
 use App\Enums\ContractPartName;
 use App\Enums\ContractStatus;
 use App\Models\Contract;
@@ -23,7 +20,7 @@ beforeEach(function () {
     $this->by = builderStaff();
     $this->product = builderProduct('Chef jacket');
     ensurePublishable();
-    $this->publish = fn () => asStaff($this->by, fn () => app(ContractPublisher::class)->publish(now('Australia/Sydney')->toDateString(), AllowanceMode::NextReset, $this->by, app(ContractParts::class)->stateToken()));
+    $this->publish = fn () => publishStoredParts($this->by);
     $this->decoration = fn (int $price) => ['type' => 'decoration', 'data' => ['decorations' => [['name' => 'Logo', 'position' => 'back', 'method' => 'print']],
         'applies' => [['product_id' => $this->product, 'decoration' => 'Logo', 'mandatory' => true, 'price_cents' => $price]], 'lead_time_days' => 0, 'no_change_of_mind_returns' => true, 'employer_always_pays' => false]];
 });

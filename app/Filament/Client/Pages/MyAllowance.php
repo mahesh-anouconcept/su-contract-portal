@@ -37,7 +37,7 @@ class MyAllowance extends Page
         return $schema->components([View::make('filament.allowances.balances')->viewData(['rows' => $this->rows()])]);
     }
 
-    /** @return list<array{group: string, available: int, reserved: int, used: int, until: string}> */
+    /** @return list<array{group: string, available: string, reserved: string, used: string, until: string}> amounts as a person reads them: items, or dollars for a money limit */
     private function rows(): array
     {
         $person = app(ClientAccess::class)->current();
@@ -51,10 +51,10 @@ class MyAllowance extends Page
 
         return $accounts->map(fn (AllowanceAccount $account): array => [
             'group' => $account->group->name,
-            'available' => $balances[$account->getKey()]->available,
-            'reserved' => $balances[$account->getKey()]->reserved,
-            'used' => $balances[$account->getKey()]->used,
-            'until' => $account->period_end->format('j F Y'),
+            'available' => $account->group->show($balances[$account->getKey()]->available),
+            'reserved' => $account->group->show($balances[$account->getKey()]->reserved),
+            'used' => $account->group->show($balances[$account->getKey()]->used),
+            'until' => $account->neverResets() ? 'No reset' : $account->period_end->format('j F Y'),
         ])->all();
     }
 }

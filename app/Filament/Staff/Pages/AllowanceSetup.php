@@ -6,6 +6,7 @@ use App\Allowances\AllowanceRules;
 use App\Allowances\StaffActor;
 use App\Filament\Outcome;
 use App\Lunar\Models\ContractProduct;
+use App\Lunar\Staff\Cents;
 use App\Models\Account;
 use App\Models\AllowanceGroup;
 use App\Models\AllowanceRule;
@@ -17,6 +18,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\EmbeddedTable;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Filament\Tables\Columns\TextColumn;
@@ -105,15 +107,22 @@ class AllowanceSetup extends Page implements HasTable
             ->label($name === null ? 'New group' : 'Edit')
             ->icon($name === null ? 'heroicon-m-plus' : 'heroicon-m-pencil-square')
             ->modalWidth(Width::Large)
-            ->fillForm(fn (?AllowanceGroup $record): array => $record === null ? [] : ['name' => $record->name, 'products' => $record->products->pluck('product_id')->all()])
+            ->fillForm(fn (?AllowanceGroup $record): array => $record === null ? ['unit' => AllowanceGroup::ITEMS] : ['unit' => $record->unit, 'name' => $record->name, 'products' => $record->products->pluck('product_id')->all()])
             ->schema([
-                TextInput::make('name')->label('Name')->helperText('What is counted, for example “Tops”.')->required()->maxLength(60),
+                Select::make('unit')->label('Counted in')->options(['items' => 'Items', 'money' => 'Money (dollars, GST included)'])->required()->live()
+                    ->disabled(fn (?AllowanceGroup $record): bool => $record !== null)->dehydrated(fn (?AllowanceGroup $record): bool => $record === null)
+                    ->helperText('A contract has one money limit. It covers every product.'),
+                TextInput::make('name')->label('Name')->helperText('What is counted, for example “Tops”, or “Spending limit”.')->required()->maxLength(60),
                 Select::make('products')->label('Products that count against it')->multiple()->searchable()
+                    ->visible(fn (Get $get, ?AllowanceGroup $record): bool => ($record->unit ?? $get('unit')) !== AllowanceGroup::MONEY)
                     ->options(fn (): array => self::productOptions())
                     ->in(fn (): array => array_keys(self::productOptions())),
             ])
             ->action(fn (?AllowanceGroup $record, array $data) => Outcome::run(
-                fn () => app(AllowanceRules::class)->saveGroup($record, (string) $data['name'], array_map('intval', $data['products'] ?? []), self::actor()),
+                fn () => app(AllowanceRules::class)->saveGroup(
+                    $record, (string) $data['name'], array_map('intval', $data['products'] ?? []), self::actor(),
+                    $record->unit ?? (string) ($data['unit'] ?? AllowanceGroup::ITEMS),
+                ),
                 'Group saved',
             ));
     }
@@ -128,11 +137,13 @@ class AllowanceSetup extends Page implements HasTable
             ->modalSubmitActionLabel('Publish rules')
             ->modalWidth(Width::FiveExtraLarge)
             ->fillForm(fn (AllowanceGroup $record): array => ['rules' => $record->rules->sortBy('id')
-                ->map(fn (AllowanceRule $rule): array => $rule->only(['kind', 'quantity', ...AllowanceRule::DIMENSIONS]))->values()->all()])
-            ->schema([
+                ->map(fn (AllowanceRule $rule): array => [...$rule->only(['kind', 'quantity', ...AllowanceRule::DIMENSIONS]), 'amount' => $rule->amount_cents === null ? null : Cents::decimal($rule->amount_cents)])->values()->all()])
+            ->schema(fn (AllowanceGroup $record): array => [
                 Repeater::make('rules')->label('Rules')->columns(6)->defaultItems(0)->schema([
                     Select::make('kind')->label('Kind')->required()->options([AllowanceRule::STARTER => 'Starter', AllowanceRule::REPLACEMENT => 'Each period']),
-                    TextInput::make('quantity')->label('Items')->required()->integer()->minValue(0)->maxValue(999),
+                    $record->isMoney()
+                        ? TextInput::make('amount')->label('Dollars (GST included)')->required()->regex('/^\d{1,7}(\.\d{1,2})?$/')->placeholder('250.00')
+                        : TextInput::make('quantity')->label('Items')->required()->integer()->minValue(0)->maxValue(999),
                     TextInput::make('department')->label('Department')->maxLength(60),
                     TextInput::make('employment_type')->label('Employment type')->maxLength(60),
                     TextInput::make('job_role')->label('Job role')->maxLength(60),
@@ -140,7 +151,11 @@ class AllowanceSetup extends Page implements HasTable
                 ]),
             ])
             ->action(fn (AllowanceGroup $record, array $data) => Outcome::run(
-                fn () => app(AllowanceRules::class)->saveRules($record, array_values($data['rules'] ?? []), self::actor()),
+                fn () => app(AllowanceRules::class)->saveRules($record, array_map(
+                    // Dollars typed on the screen become integer cents here, on the server, by string arithmetic.
+                    fn (array $rule): array => $record->isMoney() ? [...array_diff_key($rule, ['amount' => 1]), 'amount_cents' => Cents::fromDollars((string) ($rule['amount'] ?? ''))] : $rule,
+                    array_values($data['rules'] ?? []),
+                ), self::actor()),
                 'Rules published',
             ));
     }
@@ -159,6 +174,6 @@ class AllowanceSetup extends Page implements HasTable
         $who = collect(['department', 'employment_type', 'job_role'])->map(fn (string $dimension) => $rule->getAttribute($dimension))
             ->push($rule->account?->name)->filter()->implode(', ');
 
-        return ($rule->kind === AllowanceRule::STARTER ? 'Starter: ' : 'Each period: ').$rule->quantity.' for '.($who === '' ? 'everyone' : $who);
+        return ($rule->kind === AllowanceRule::STARTER ? 'Starter: ' : 'Each period: ').($rule->amount_cents === null ? $rule->quantity : Cents::format($rule->amount_cents)).' for '.($who === '' ? 'everyone' : $who);
     }
 }

@@ -304,7 +304,7 @@ final class Storefront
     /**
      * The signed-in person's allowance units left, per group, for the shop home.
      *
-     * @return list<array{group: string, left: int, until: string}>
+     * @return list<array{group: string, left: string, until: string}>
      */
     public function allowanceSummary(?Membership $person): array
     {
@@ -320,8 +320,8 @@ final class Storefront
 
         return $accounts->map(fn (AllowanceAccount $account): array => [
             'group' => $account->group->name,
-            'left' => $balances[$account->getKey()]->available,
-            'until' => $account->period_end->format('j F Y'),
+            'left' => $account->group->show($balances[$account->getKey()]->available),
+            'until' => $account->neverResets() ? 'No reset' : $account->period_end->format('j F Y'),
         ])->all();
     }
 

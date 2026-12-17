@@ -8,6 +8,7 @@ use App\Enums\ContractPartName;
 use App\Filament\Staff\Pages\ContractBlueprint;
 use App\Filament\Staff\Pages\ContractList;
 use App\Filament\Staff\Pages\NewContractAssistant;
+use App\Models\AllowanceGroup;
 use App\Models\Contract;
 use App\Models\ContractPart;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -32,10 +33,10 @@ function profileA(): array
     return ['name' => 'Alpha Care', 'org' => 'one', 'who' => 'people', 'pays' => 'allowance', 'unit' => ['money'], 'above' => 'card', 'diff' => 'job_title'];
 }
 
-/** Profile B (real contract): head office with branches, only managers sign in, company pays everything, each branch itemised, each site on set dates. */
+/** Profile B (real contract): head office with branches, only managers sign in, company pays everything, Southern Uniforms approves, one invoice to head office, each person's site. */
 function profileB(): array
 {
-    return ['name' => 'Bravo Group', 'org' => 'branches', 'who' => 'others', 'pays' => 'employer', 'appr' => 'none', 'inv' => 'branch', 'goes' => ['dates']];
+    return ['name' => 'Bravo Group', 'org' => 'branches', 'who' => 'others', 'pays' => 'employer', 'appr' => 'su', 'inv' => 'head', 'goes' => ['branch']];
 }
 
 /** The stored blocks of every part of a contract, keyed by part. */
@@ -130,18 +131,28 @@ describe('the server refuses what was not asked', function () {
         $forged = [...profileA(), 'goes' => ['branch']];
         $missing = array_diff_key(profileA(), ['diff' => 0]);
         $managersCard = [...profileB(), 'pays' => 'person'];
-        $otherWithoutName = [...profileA(), 'diff' => 'other'];
         $stray = [...profileA(), 'diff_name' => 'Shift'];
 
-        foreach ([$forged, $missing, $managersCard, $otherWithoutName, $stray] as $set) {
+        foreach ([$forged, $missing, $managersCard, $stray] as $set) {
             expect(fn () => GuidedTree::validate($set))->toThrow(ValidationException::class);
         }
 
         expect(GuidedTree::validate(profileA()))->toBe(profileA());
     });
 
-    it('refuses a name that repeats a built-in staff detail', function () {
-        expect(fn () => GuidedTree::accept([...profileA(), 'diff' => null], 'diff', 'other', 'Job title'))->toThrow(ValidationException::class);
+    it('refuses a choice marked coming later, by the answer and in a whole set, and shows it disabled with its tooltip', function () {
+        $soon = ['diff' => ['other', profileA()], 'inv' => ['branch', profileB()], 'goes' => [['dates'], profileB()]];
+
+        foreach ($soon as $key => [$value, $answers]) {
+            $question = GuidedTree::question($key, $answers);
+            $choice = $question['choices'][is_array($value) ? $value[0] : $value];
+
+            expect($choice['soon'])->toBeTrue()->and($choice['tip'])->toStartWith('Coming later: ')
+                ->and(fn () => GuidedTree::accept(GuidedTree::clearFrom($answers, $key), $key, $value))->toThrow(ValidationException::class, 'coming later')
+                ->and(fn () => GuidedTree::validate([...$answers, $key => $value]))->toThrow(ValidationException::class);
+        }
+
+        expect(fn () => GuidedTree::accept(GuidedTree::clearFrom(profileB(), 'goes'), 'goes', ['head']))->toThrow(ValidationException::class, 'coming later');
     });
 
     it('builds nothing from forged answers', function () {
@@ -252,11 +263,13 @@ describe('the draft it builds', function () {
         $hidden = fn (string $engine): bool => collect(guidedCard($parts, 'staff_details')['data']['fields'])->firstWhere('engine', $engine)['hidden'] ?? false;
         expect($hidden('job_title'))->toBeFalse()->and($hidden('department'))->toBeTrue()->and($hidden('employment_type'))->toBeTrue();
 
-        $notes = collect($parts['ordering'])->firstWhere('data.name', 'Notes');
-        expect($notes['data']['values'][$notes['data']['fields'][0]['key']])->toContain('counted in money');
+        // The money limit is real: one money group with no products, and nothing is parked in Notes.
+        $money = inContract($contract, fn (): array => AllowanceGroup::query()->where('unit', 'money')->pluck('name')->all());
+        expect($money)->toBe([GuidedContract::MONEY_LIMIT])
+            ->and(collect($parts['ordering'])->firstWhere('data.name', 'Notes'))->toBeNull();
     });
 
-    it('builds profile B: head office with branches, managers only, company pays everything, each branch itemised, set dates', function () {
+    it('builds profile B: head office with branches, managers only, company pays everything, Southern Uniforms approves, one invoice', function () {
         $by = signedIn(staffWith(['ViewAny:Contract', 'Create:Contract', 'Update:Contract']));
         $contract = app(GuidedContract::class)->build(profileB(), $by);
         $parts = guidedParts($contract);
@@ -264,25 +277,20 @@ describe('the draft it builds', function () {
         expect(guidedBlock($parts, 'structure_limits'))->toMatchArray(['levels' => 2, 'clients_add_branches' => true, 'who_orders' => 'others', 'level_names' => ['Head office', 'Branch']])
             ->and(guidedBlock($parts, 'branches')['label'])->toBe('Branch')
             ->and(guidedBlock($parts, 'who_pays'))->toMatchArray(['payer_model' => 'employer', 'card_extras_allowed' => false])
-            ->and(guidedBlock($parts, 'approval')['mode'])->toBe('none')
-            ->and(guidedCard($parts, 'allowance'))->toBeNull();
+            ->and(guidedBlock($parts, 'approval')['mode'])->toBe('su')
+            ->and(guidedBlock($parts, 'delivery')['destinations'])->toBe(['branch'])
+            ->and(guidedCard($parts, 'allowance'))->toBeNull()
+            ->and(inContract($contract, fn (): int => AllowanceGroup::query()->count()))->toBe(0);
 
         foreach (['department', 'job_title', 'employment_type'] as $engine) {
             expect(collect(guidedCard($parts, 'staff_details')['data']['fields'])->firstWhere('engine', $engine)['hidden'])->toBeTrue();
         }
 
-        $notes = collect($parts['ordering'])->firstWhere('data.name', 'Notes');
-        $text = $notes['data']['values'][$notes['data']['fields'][0]['key']];
-        expect($text)->toContain('itemised by site')->toContain('set dates');
+        expect(collect($parts['ordering'])->firstWhere('data.name', 'Notes'))->toBeNull();
     });
 
-    it('adds a detail of its own, and an allowance that varies by the chosen staff list', function () {
+    it('makes an allowance that varies by the chosen staff list, for items and for money', function () {
         $by = signedIn(staffWith(['ViewAny:Contract', 'Create:Contract', 'Update:Contract']));
-        $other = app(GuidedContract::class)->build([...profileA(), 'unit' => ['items'], 'diff' => 'other', 'diff_name' => 'Shift'], $by);
-        $parts = guidedParts($other);
-
-        expect(collect(guidedCard($parts, 'staff_details')['data']['fields'])->pluck('label'))->toContain('Shift');
-
         $dept = app(GuidedContract::class)->build([...profileA(), 'name' => 'Delta', 'unit' => ['items', 'money'], 'diff' => 'department'], $by);
         $card = guidedCard(guidedParts($dept), 'allowance');
 
