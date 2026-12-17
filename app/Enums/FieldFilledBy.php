@@ -13,7 +13,7 @@ enum FieldFilledBy: string
     {
         return match ($this) {
             self::SouthernUniforms => 'Southern Uniforms',
-            self::ClientAdmin => 'The main admin',
+            self::ClientAdmin => 'The client admin',
             self::Orderer => 'The person ordering',
         };
     }
@@ -23,7 +23,7 @@ enum FieldFilledBy: string
     {
         return match ($this) {
             self::SouthernUniforms => 'Southern Uniforms staff fill this in. The client does not see it.',
-            self::ClientAdmin => 'The main admin fills this in when they set up the account.',
+            self::ClientAdmin => 'The client admin fills this in when they set up the account.',
             self::Orderer => 'The person ordering fills this in at checkout, on every order.',
         };
     }

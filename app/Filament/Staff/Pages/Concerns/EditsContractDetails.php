@@ -15,6 +15,7 @@ use App\ContractEngine\Blocks\CustomFieldsBlock;
 use App\ContractEngine\Blocks\InvoiceScheduleBlock;
 use App\ContractEngine\Blocks\ProductsBlock;
 use App\ContractEngine\Blocks\StructureLimitsBlock;
+use App\ContractEngine\Components\AddFieldWindow;
 use App\ContractEngine\Components\BranchFieldValues;
 use App\ContractEngine\Components\BuiltInFields;
 use App\ContractEngine\Components\ComponentCatalogue;
@@ -887,26 +888,12 @@ trait EditsContractDetails
     {
         $step = $this->currentDetailStep();
         $card = $step['card'] ?? null;
-        $sources = [];
-
-        foreach ($card === null ? [] : $this->board()['cards'] as $other) {
-            foreach ($other['fields'] as $field) {
-                $field['pickable'] && $other['id'] !== $card && $sources[] = ['card' => (string) $other['id'], 'field' => (string) $field['id'], 'label' => (string) (($field['list'] && ($other['listWord'] ?? null) !== null) ? $other['listWord'] : $field['label'])];
-            }
-        }
 
         return [
+            'afw' => AddFieldWindow::config($card === null ? ['cards' => [], 'types' => []] : $this->board(), $card),
             'card' => $card,
             'step' => (string) ($step['label'] ?? ''),
             'can' => $card !== null && self::permits(ContractParts::UPDATE_PERMISSION) && $this->contract()->status !== ContractStatus::Archived,
-            'sources' => $sources,
-            'uses' => FieldUse::LINES,
-            'names' => FieldUse::NAMES,
-            'showsOn' => FieldUse::SHOWS_ON,
-            'later' => FieldUse::LATER,
-            'provides' => FieldFilledBy::options(),
-            'providesTips' => FieldFilledBy::tips(),
-            'typePills' => FieldUse::TYPE_PILLS,
         ];
     }
 
@@ -918,12 +905,12 @@ trait EditsContractDetails
      * @param  array<string, mixed>  $input  type, label, mode, choices, source, settings, filled_by, shows_on
      * @return array{ok: bool, message: string, board: array<string, mixed>}
      */
-    public function addStepField(string $card, array $input): array
+    public function addStepField(string $card, array $input, ?string $code = null): array
     {
-        $step = $this->currentDetailStep();
-        abort_if($step === null || ($step['card'] ?? null) !== $card, 404);
+        // Any field group of this contract may take the field (the window offers them all); one of another contract is a 404.
+        abort_if($this->currentDetailStep() === null || ! in_array($card, array_column($this->board()['cards'], 'id'), true), 404);
 
-        return $this->saveField($card, null, $input);
+        return $this->saveField($card, null, $input, $code);
     }
 
     /** How many products the contract sells that have no contract price yet (a product counts once, whichever variant lacks the price). */

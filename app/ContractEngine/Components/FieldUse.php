@@ -63,6 +63,17 @@ final class FieldUse
 
     public const FROM_LIST = 'From a list';
 
+    /** @var array<string, array{0: string, 1: string}> "What is it about?": key => [name, its (i)] */
+    public const ABOUT = [
+        'person' => ['Each person', 'Asked for every person on the contract. It is kept in Staff details unless you pick another field group.'],
+        'site' => ['Each branch or site', 'Asked for every branch or site. It is kept in Sites unless you pick another field group.'],
+        'order' => ['Each order', 'Asked on every order, so the person ordering fills it in at checkout.'],
+        'contract' => ['The contract', 'Asked once for the whole contract, in the field group you pick.'],
+    ];
+
+    /** @var array{0: string, 1: string} not built yet: shown disabled with its (i) */
+    public const ABOUT_LATER = ['Each product', 'Coming later: a field asked for each product.'];
+
     /** The behaviours the engine cannot do yet: shown as disabled "Coming later" pills. */
     public const LATER = ['Only for certain products', 'Needs approval above a value'];
 

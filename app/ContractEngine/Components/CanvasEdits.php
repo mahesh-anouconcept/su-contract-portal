@@ -144,7 +144,8 @@ final class CanvasEdits
     }
 
     /**
-     * Renames a component that belongs to this contract's library copy. A ready-made component keeps its name.
+     * Renames a field group of this contract, ready-made or its own. Only this contract's copy is renamed (the engine finds a ready-made
+     * group by its component, never by its name).
      *
      * @throws ContractRulesRefused
      */
@@ -152,10 +153,6 @@ final class CanvasEdits
     {
         [$part, $at] = $this->locateCard($cardId);
         $name = trim($name);
-
-        if ($this->parts[$part][$at]['data']['component'] ?? null) {
-            throw new ContractRulesRefused(ComponentLibrary::KEEPS_NAME);
-        }
 
         if ($name === '' || mb_strlen($name) > 60) {
             throw new ContractRulesRefused('Give the component a name of up to 60 characters.');
@@ -549,7 +546,7 @@ final class CanvasEdits
             $target = $this->parts[$part][$at]['data']['fields'][$row];
 
             if (! $held && ! ComponentCatalogue::isPickSource($this->parts[$part][$at]['data']['component'] ?? null, $target['engine'] ?? null, CanvasBoard::typeOf($target))) {
-                throw new ContractRulesRefused('A field can only take its choices from a list of people or places, or from a pick list of this contract.');
+                throw new ContractRulesRefused('A field can only take its choices from a list of this contract.');
             }
         }
 

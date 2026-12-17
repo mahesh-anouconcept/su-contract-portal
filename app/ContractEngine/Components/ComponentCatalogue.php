@@ -187,12 +187,12 @@ final class ComponentCatalogue
     }
 
     /**
-     * May a field take its choices from this field? Only a list of people or places: a field of the contract's own that is a pick list, or a
-     * built-in field that stands for an Allowance dimension (department, job title, employment type, sites). Engine settings are never offered.
+     * May a field take its choices from this field? Any list the contract has: a field of the contract's own that is a pick list, or a
+     * built-in field that is a list (sites, levels, departments, job titles, employment types, reasons, cost centres). Engine settings are never offered.
      */
     public static function isPickSource(?string $component, ?string $engine, string $type): bool
     {
-        return $engine === null ? $type === 'choice' : self::dimensionOf($component, $engine) !== null;
+        return $engine === null ? $type === 'choice' : (self::dimensionOf($component, $engine) !== null || self::isList($component, $engine));
     }
 
     /** The rule dimension a pick list stands for in Allowance rules, or null. */
@@ -422,7 +422,7 @@ final class ComponentCatalogue
                 'stage' => 'people', 'label' => 'People and places', 'former' => ['Account structure'], 'icon' => 'users', 'part' => ContractPartName::PeopleAccounts, 'block' => 'structure_limits', 'required' => true, 'placeable' => true,
                 'filled_by' => $su, 'shows_on' => $orderForm,
                 'fields' => [
-                    ['key' => 'levels', 'label' => 'Levels', 'type' => 'number', 'links' => [['how' => 'limits how many levels deep', 'to' => ['component' => 'sites', 'field' => 'site_name']]]],
+                    ['key' => 'levels', 'label' => 'Levels', 'type' => 'number', 'list' => true, 'links' => [['how' => 'limits how many levels deep', 'to' => ['component' => 'sites', 'field' => 'site_name']]]],
                     ['key' => 'clients_add_branches', 'label' => 'Clients can add branches', 'type' => 'yes_no'],
                     ['key' => 'max_branches', 'label' => 'Most branches', 'type' => 'number', 'optional' => true, 'links' => [['how' => 'limits how many', 'to' => ['component' => 'sites', 'field' => 'site_name']]]],
                     ['key' => 'max_users', 'label' => 'Most users', 'type' => 'number', 'optional' => true],

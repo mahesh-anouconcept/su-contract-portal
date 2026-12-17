@@ -35,6 +35,12 @@ final class RequiredFieldGroups
         return $this->lacking(ContractBoards::merge($this->boards->stored(), $this->boards->derived($this->boards->stored())['blocks']));
     }
 
+    /** Has this contract no field group at all yet (a contract started blank)? Reads only. */
+    public function isBlank(): bool
+    {
+        return array_filter($this->boards->stored()) === [];
+    }
+
     /**
      * The stored cards that are behind the catalogue (an old name, or a built-in field added later), by component key. Reads only.
      *
