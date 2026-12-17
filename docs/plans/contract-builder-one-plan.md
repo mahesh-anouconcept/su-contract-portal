@@ -201,6 +201,7 @@ They are pieces 11–13 in the build order (section 5).
 | Contract start only in the Go live dialog | Shown read-only in Client and term ("Chosen when you press Go live") | Cleanup after 2 |
 | Old "custom fields" block: a second field builder | Removed; its fields move into their field groups | Cleanup after 2 |
 | Explanations as text under titles and fields | Every one moves into an (i) tooltip | Cleanup after 2 |
+| Choices with no explanation (owner UI request, 17/12/2026) | Every option gets an (i) tooltip: what it means and what happens when it is picked (also in the guided assistant) | Cleanup after 2 |
 
 ## 6. How each piece is accepted
 
