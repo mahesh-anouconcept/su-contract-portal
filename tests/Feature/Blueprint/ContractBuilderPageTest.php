@@ -202,7 +202,7 @@ describe('add a component', function () {
             ->and($twice['ok'])->toBeFalse()->and($twice['message'])->toContain('already on this contract');
     });
 
-    it('refuses what the library does not hold, and a component that needs set-up first', function (string $ref, string $message) {
+    it('refuses what the library does not hold', function (string $ref, string $message) {
         $result = builderCall($this->page, 'addComponent', $ref);
 
         expect($result['ok'])->toBeFalse()->and($result['message'])->toContain($message)->and(ContractPart::query()->count())->toBe(0);
@@ -210,7 +210,6 @@ describe('add a component', function () {
         'a ref that is neither ready-made nor library' => ['x:nothing', 'isn’t in the library'],
         'a ready-made key that does not exist' => ['c:nothing', 'isn’t one the portal knows'],
         'a library slug that does not exist' => ['l:no-such-component', 'isn’t in the library'],
-        'Client details, which needs its set-up first' => ['c:client_details', 'set-up first'],
     ]);
 
     it('is refused for staff who cannot change contracts, and saves nothing', function () {

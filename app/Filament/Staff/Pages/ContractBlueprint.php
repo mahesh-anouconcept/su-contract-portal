@@ -11,6 +11,7 @@ use App\ContractEngine\Components\CanvasEdits;
 use App\ContractEngine\Components\ComponentCatalogue;
 use App\ContractEngine\Components\ComponentLibrary;
 use App\ContractEngine\Components\ContractBoards;
+use App\ContractEngine\Components\ContractFieldChanges;
 use App\ContractEngine\Components\DecorationPayerMove;
 use App\ContractEngine\Components\FieldGroupControls;
 use App\ContractEngine\Components\GoLiveChecklist;
@@ -325,7 +326,7 @@ class ContractBlueprint extends Page
         return app(ActivityLog::class)->forStaff()->where('audits.contract_id', $this->contractId)->limit(50)->get()->map(fn (Audit $audit): array => [
             'when' => $audit->created_at->timezone('Australia/Sydney')->format('d/m/Y H:i'),
             'who' => ActivityLog::actorName($audit),
-            'what' => ActivityLog::eventLabel($audit).' · '.ActivityLog::recordLabel($audit),
+            'what' => ($fields = ContractFieldChanges::describe($audit)) !== [] ? implode('. ', $fields) : ActivityLog::eventLabel($audit).' · '.ActivityLog::recordLabel($audit),
         ])->all();
     }
 
@@ -567,7 +568,7 @@ class ContractBlueprint extends Page
             if (str_starts_with($ref, 'c:')) {
                 $key = substr($ref, 2);
 
-                return $edits->addComponent($key, $library->extras($key));
+                return $edits->addComponent($key, $library->extras($key), in_array($key, RequiredFieldGroups::keys(), true));
             }
 
             $block = str_starts_with($ref, 'l:') ? LibraryBlock::query()->where('slug', substr($ref, 2))->whereNull('component')->first() : null;

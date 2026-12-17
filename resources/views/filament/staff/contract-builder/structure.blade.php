@@ -24,6 +24,10 @@
     .st-right{flex:999 1 480px;min-width:0;background:#fff;border:1px solid #e5e7eb;border-radius:12px}
     .st-head{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-bottom:1px solid #e5e7eb;gap:10px;flex-wrap:wrap}
     .st-title{font-size:18px;font-weight:600;display:flex;align-items:center;gap:4px}
+    .st-chips{display:inline-flex;align-items:center;gap:6px;margin-left:10px;font-weight:400}
+    .st-chip{display:inline-flex;align-items:center;gap:4px;border:1px solid #e5e7eb;background:#fff;color:#9ca3af;border-radius:999px;padding:3px 9px;font-size:12px;line-height:1.2;position:relative}
+    .st-chip.on{color:#262056;border-color:#cfd0e6}
+    button.st-chip:disabled{opacity:.5;cursor:not-allowed}
     .st-pill{font-size:12px;font-weight:400;border:1px solid #d1d5db;border-radius:6px;padding:2px 7px;color:#4b5563;margin-left:6px}
     .st-btns{display:flex;gap:8px;align-items:center}
     .st-btn{border:1px solid #d1d5db;background:#fff;border-radius:8px;padding:8px 12px;font-size:13px;color:#111827}
@@ -43,7 +47,6 @@
     .st-tbl tr.drag{opacity:.4}
     .st-tbl td.name{font-weight:500;color:#111827}
     .st-tbl td.act{text-align:right;white-space:nowrap}
-    .st-meta th{border-bottom:1px solid #e5e7eb}
     .st-empty{padding:48px 20px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:14px;color:#374151}
     .st-pill-btn{background:#fff;color:#111827;border:1px solid #d1d5db;border-radius:8px;padding:7px 12px;font-size:13px}
     .st-ov{position:fixed;inset:0;background:rgba(17,24,39,.45);display:flex;align-items:center;justify-content:center;z-index:60;padding:16px}
@@ -78,7 +81,8 @@
             <div class="st-h">LIBRARY</div>
             <template x-for="item in shownLibrary" :key="item.ref">
                 <div class="st-g">
-                    <span class="st-gn" style="cursor:default"><span x-text="item.name"></span><small x-show="item.hint" x-text="item.hint"></small></span>
+                    <span class="st-gn" style="cursor:default"><span x-text="item.name"></span><small x-show="item.hint" x-text="item.hint"></small>
+                        <span x-show="item.required" class="st-tip" role="img" aria-label="Needed to go live" style="margin-left:6px"><x-filament::icon icon="heroicon-s-lock-closed" style="width:13px;height:13px" /><span class="bubble">Needed to go live. A contract cannot go live without this field group.</span></span></span>
                     <button type="button" class="st-ib" :disabled="!canEdit || item.disabled" :aria-label="'Add ' + item.name + ' to this contract'" @click="openAddGroup(item)"><x-filament::icon icon="heroicon-o-plus" style="width:15px;height:15px" /></button>
                 </div>
             </template>
@@ -99,39 +103,26 @@
                             <button type="button" class="st-ib" :disabled="!canEdit" aria-label="Rename field group" @click="openRenameGroup(cur)"><x-filament::icon icon="heroicon-o-pencil-square" style="width:16px;height:16px" /></button>
                             <button type="button" class="st-tip" aria-label="About this field group"><x-filament::icon icon="heroicon-o-information-circle" style="width:18px;height:18px" /><span class="bubble" x-text="cur.about"></span></button>
                             <span class="st-pill" x-show="cur.control.disabled || cur.control.libraryDisabled">Disabled</span>
+                            <span class="st-chips">
+                                <span class="st-tip st-chip" tabindex="0" role="img" aria-label="Created by"><x-filament::icon icon="heroicon-o-user-circle" style="width:15px;height:15px" /><span x-text="madeText()"></span><span class="bubble">Who made this field group, and when.</span></span>
+                                <span class="st-tip st-chip on" tabindex="0" role="img" :aria-label="lockTip(cur)"><x-filament::icon icon="heroicon-s-lock-closed" style="width:15px;height:15px" /><span class="bubble" x-text="lockTip(cur)"></span></span>
+                                <button type="button" class="st-chip st-tip" :class="{on: !cur.control.disabled}" :disabled="!cur.control.can" :aria-pressed="!cur.control.disabled" :aria-label="cur.control.disabled ? 'Enable this field group' : 'Disable this field group'" @click="control('disable', !cur.control.disabled)">
+                                    <x-filament::icon x-show="!cur.control.disabled" icon="heroicon-s-check-circle" style="width:15px;height:15px" /><x-filament::icon x-show="cur.control.disabled" icon="heroicon-o-check-circle" style="width:15px;height:15px" />
+                                    <span class="bubble" x-text="cur.control.disabled ? 'Disabled: not offered to new contracts. Select to enable it.' : 'Enabled. Select to disable it, so new contracts are not offered it.'"></span>
+                                </button>
+                                <template x-if="cur.control.required !== null">
+                                    <button type="button" class="st-chip st-tip" :class="{on: cur.control.required}" :disabled="!cur.control.can || !!cur.control.requiredWhy" :aria-pressed="cur.control.required" :aria-label="cur.control.required ? 'Make this field group optional' : 'Make this field group required'" @click="control('required', !cur.control.required)">
+                                        <x-filament::icon x-show="cur.control.required" icon="heroicon-s-flag" style="width:15px;height:15px" /><x-filament::icon x-show="!cur.control.required" icon="heroicon-o-flag" style="width:15px;height:15px" />
+                                        <span class="bubble" x-text="cur.control.requiredWhy || (cur.control.required ? 'Required in every contract. Select to make it optional.' : 'Optional. Select to make it required in every contract.')"></span>
+                                    </button>
+                                </template>
+                            </span>
                         </div>
                         <div class="st-btns">
                             <a style="font-weight:600;text-decoration:none;color:#262056;font-size:13px" x-show="fillUrl" :href="fillUrl">Fill in</a>
                             <button type="button" class="st-btn" :disabled="!canEdit || locked" @click="openAdd()">+ Add another field</button>
                             <button type="button" class="st-btn p" :disabled="!canEdit || !dirty" @click="saveOrder()">Save</button>
                         </div>
-                    </div>
-
-                    <div style="overflow-x:auto">
-                        <table class="st-tbl st-meta" aria-label="Field group settings">
-                            <thead><tr>
-                                <th>Created by</th>
-                                <th class="c">Locked <span class="st-tip" tabindex="0" role="img" aria-label="About Locked"><x-filament::icon icon="heroicon-o-information-circle" style="width:16px;height:16px" /><span class="bubble">Every field group is locked. Each change to it asks for a fresh code from your authenticator app, for that change only.</span></span></th>
-                                <th class="c">Enabled <span class="st-tip" tabindex="0" role="img" aria-label="About Enabled"><x-filament::icon icon="heroicon-o-information-circle" style="width:16px;height:16px" /><span class="bubble">A disabled field group is not offered to new contracts. Contracts that already use it keep working.</span></span></th>
-                                <th class="c">Required <span class="st-tip l" tabindex="0" role="img" aria-label="About Required"><x-filament::icon icon="heroicon-o-information-circle" style="width:16px;height:16px" /><span class="bubble">A required field group must be in every contract. Switch it off only where the portal has a safe default without it.</span></span></th>
-                            </tr></thead>
-                            <tbody><tr>
-                                <td x-text="madeText()"></td>
-                                <td class="c"><span class="st-ib on" role="img" :aria-label="lockTip(cur)"><x-filament::icon icon="heroicon-o-lock-closed" style="width:16px;height:16px" /></span></td>
-                                <td class="c">
-                                    <button type="button" class="st-ib" :class="{on: !cur.control.disabled}" :disabled="!cur.control.can" :aria-pressed="!cur.control.disabled" :aria-label="cur.control.disabled ? 'Enable this field group' : 'Disable this field group'" @click="control('disable', !cur.control.disabled)"><x-filament::icon icon="heroicon-o-check-circle" style="width:18px;height:18px" /></button>
-                                </td>
-                                <td class="c">
-                                    <template x-if="cur.control.required !== null">
-                                        <span style="display:inline-flex;align-items:center;gap:2px">
-                                            <button type="button" class="st-ib" :class="{on: cur.control.required}" :disabled="!cur.control.can || !!cur.control.requiredWhy" :aria-pressed="cur.control.required" :aria-label="cur.control.required ? 'Make this field group optional' : 'Make this field group required'" @click="control('required', !cur.control.required)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M5 8l14 8M19 8L5 16"/></svg></button>
-                                            <button type="button" class="st-tip l" x-show="cur.control.requiredWhy" aria-label="Why this can’t be changed"><x-filament::icon icon="heroicon-o-information-circle" style="width:16px;height:16px" /><span class="bubble" x-text="cur.control.requiredWhy"></span></button>
-                                        </span>
-                                    </template>
-                                    <span x-show="cur.control.required === null" style="color:#9ca3af">–</span>
-                                </td>
-                            </tr></tbody>
-                        </table>
                     </div>
 
                     <div class="st-empty" x-show="!fields.length">
@@ -147,7 +138,7 @@
                                 <th>Type</th>
                                 <th class="c">Required <span class="st-tip" tabindex="0" role="img" aria-label="About Required"><x-filament::icon icon="heroicon-o-information-circle" style="width:16px;height:16px" /><span class="bubble">A required field must be filled in. Some built-in fields are always required.</span></span></th>
                                 <th class="c">Shown <span class="st-tip" tabindex="0" role="img" aria-label="About Shown"><x-filament::icon icon="heroicon-o-information-circle" style="width:16px;height:16px" /><span class="bubble">A hidden built-in field is not asked, not checked and not shown. Fields you added are removed, not hidden.</span></span></th>
-                                <th class="act">Edit</th>
+                                <th class="act">Actions</th>
                             </tr></thead>
                             <tbody>
                                 <template x-for="f in fields" :key="f.id">
@@ -158,14 +149,14 @@
                                         </td>
                                         <td x-text="typeText(f)"></td>
                                         <td class="c">
-                                            <button type="button" class="st-ib" :class="{on: f.required}" :disabled="!!offWhy('require', f)" :aria-pressed="f.required" :aria-label="(f.required ? 'Make ' : 'Make ') + f.label + (f.required ? ' optional' : ' required')" @click="toggle(f, 'required')"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M5 8l14 8M19 8L5 16"/></svg></button>
+                                            <button type="button" class="st-ib" :class="{on: f.required}" :disabled="!!offWhy('require', f)" :aria-pressed="f.required" :aria-label="(f.required ? 'Make ' : 'Make ') + f.label + (f.required ? ' optional' : ' required')" @click="toggle(f, 'required')"><x-filament::icon x-show="f.required" icon="heroicon-s-check-circle" style="width:18px;height:18px" /><x-filament::icon x-show="!f.required" icon="heroicon-o-check-circle" style="width:18px;height:18px;color:#c4c7d0" /></button>
                                             <button type="button" class="st-tip l" x-show="offWhy('require', f) && f.engine" :aria-label="'Why ' + f.label + ' can’t be changed'"><x-filament::icon icon="heroicon-o-information-circle" style="width:16px;height:16px" /><span class="bubble" x-text="offWhy('require', f)"></span></button>
                                         </td>
                                         <td class="c">
                                             <template x-if="f.engine">
                                                 <span style="display:inline-flex;align-items:center;gap:2px">
                                                     <button type="button" class="st-ib" :class="{on: !f.hidden}" :disabled="!!offWhy('hide', f)" :aria-pressed="!f.hidden" :aria-label="(f.hidden ? 'Show ' : 'Hide ') + f.label" @click="toggle(f, 'hidden')">
-                                                        <x-filament::icon x-show="!f.hidden" icon="heroicon-o-eye" style="width:16px;height:16px" /><x-filament::icon x-show="f.hidden" icon="heroicon-o-eye-slash" style="width:16px;height:16px" />
+                                                        <x-filament::icon x-show="!f.hidden" icon="heroicon-s-eye" style="width:18px;height:18px" /><x-filament::icon x-show="f.hidden" icon="heroicon-o-eye-slash" style="width:18px;height:18px;color:#c4c7d0" />
                                                     </button>
                                                     <button type="button" class="st-tip l" x-show="offWhy('hide', f)" :aria-label="'Why ' + f.label + ' can’t be hidden'"><x-filament::icon icon="heroicon-o-information-circle" style="width:16px;height:16px" /><span class="bubble" x-text="offWhy('hide', f)"></span></button>
                                                 </span>
@@ -235,7 +226,7 @@ window.structurePage = function (cfg) {
         // The cards in the order on screen: a drag that is not saved yet shows at once.
         get shownAll() { return this.groupOrder ? this.groupOrder.map(id => this.cards.find(c => c.id === id)).filter(Boolean) : this.cards; },
         get shownCards() { const q = this.search.trim().toLowerCase(); return q === '' ? this.shownAll : this.shownAll.filter(c => c.name.toLowerCase().includes(q)); },
-        get shownLibrary() { const q = this.search.trim().toLowerCase(); return this.library.filter(l => !l.used && !l.required && (q === '' || l.name.toLowerCase().includes(q))); },
+        get shownLibrary() { const q = this.search.trim().toLowerCase(); return this.library.filter(l => !l.used && (q === '' || l.name.toLowerCase().includes(q))); },
         get fields() {
             if (!this.cur) { return []; }
             return this.fieldOrder && this.fieldOrder.card === this.cur.id ? this.fieldOrder.ids.map(id => this.cur.fields.find(f => f.id === id)).filter(Boolean) : this.cur.fields;

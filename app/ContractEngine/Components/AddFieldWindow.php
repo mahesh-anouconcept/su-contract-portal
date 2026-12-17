@@ -10,6 +10,12 @@ use App\Enums\FieldFilledBy;
  */
 final class AddFieldWindow
 {
+    /** The card name a field's choices carry when they come from something the engine reads itself, not from a field. */
+    public const ENGINE = 'engine';
+
+    /** @var array<string, string> the lists the engine can read for any contract, by key */
+    public const ENGINE_LISTS = ['products' => 'Products', 'sites' => 'Sites', 'cost_centres' => 'Cost centres'];
+
     /**
      * @param  array<string, mixed>  $board  the contract's board (ContractBoards::board)
      * @return array<string, mixed>
@@ -27,6 +33,17 @@ final class AddFieldWindow
                     $lists[] = ['card' => (string) $each['id'], 'field' => (string) $field['id'], 'label' => (string) (($field['list'] && ($each['listWord'] ?? null) !== null) ? $each['listWord'] : $field['label'])];
                 }
             }
+        }
+
+        $has = array_filter(array_column($board['cards'], 'component'));
+        $sitesListed = array_filter($board['cards'], fn (array $each): bool => $each['component'] === 'sites');
+
+        foreach (array_keys(self::ENGINE_LISTS) as $key) {
+            if (($key === 'cost_centres' && ! in_array('cost_centre', $has, true)) || ($key === 'sites' && $sitesListed !== [])) {
+                continue;
+            }
+
+            $lists[] = ['card' => self::ENGINE, 'field' => $key, 'label' => self::ENGINE_LISTS[$key]];
         }
 
         return [

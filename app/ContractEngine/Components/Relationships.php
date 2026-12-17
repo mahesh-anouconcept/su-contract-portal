@@ -82,7 +82,7 @@ final class Relationships
 
                 foreach ([self::FROM => $field['from'], self::VARY => $field['vary']] as $how => $target) {
                     if ($target !== null) {
-                        $relationships[] = ['card' => $card['id'], 'field' => $field['id'], 'this' => $here, 'how' => $how, 'sentence' => self::HOWS[$how], 'that' => $names[$target['card'].'|'.$target['field']] ?? 'a field that is no longer here', 'targetCard' => $target['card'], 'targetField' => $target['field']];
+                        $relationships[] = ['card' => $card['id'], 'field' => $field['id'], 'this' => $here, 'how' => $how, 'sentence' => self::HOWS[$how], 'that' => $names[$target['card'].'|'.$target['field']] ?? ($target['card'] === AddFieldWindow::ENGINE ? (AddFieldWindow::ENGINE_LISTS[$target['field']] ?? null) : null) ?? 'a field that is no longer here', 'targetCard' => $target['card'], 'targetField' => $target['field']];
                     }
                 }
 

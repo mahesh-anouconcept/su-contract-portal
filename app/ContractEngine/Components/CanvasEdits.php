@@ -538,6 +538,18 @@ final class CanvasEdits
         $card = $this->alias[$card] ?? $card;
         $field = $this->alias[$field] ?? $field;
         $ownCard = $this->alias[$ownCard] ?? $ownCard;
+
+        // A list the engine reads itself (the contract's products, sites or cost centres) is not a field of any card.
+        if ($card === AddFieldWindow::ENGINE) {
+            $hasCostCentres = collect($this->cards())->contains(fn (array $each): bool => ($each['data']['component'] ?? null) === 'cost_centre');
+
+            if (! $pickOnly || ! isset(AddFieldWindow::ENGINE_LISTS[$field]) || ($field === 'cost_centres' && ! $hasCostCentres)) {
+                throw new ContractRulesRefused('A field can only take its choices from a list of this contract.');
+            }
+
+            return ['block' => $card, 'field' => $field];
+        }
+
         [$part, $at] = $this->locateCard($card);
         $row = $this->locateField($this->parts[$part][$at], $field);
 

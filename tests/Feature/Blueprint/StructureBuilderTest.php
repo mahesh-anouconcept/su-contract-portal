@@ -5,6 +5,7 @@ use App\ContractEngine\Components\AddFieldWindow;
 use App\ContractEngine\Components\ComponentLibrary;
 use App\ContractEngine\Components\ContractBoards;
 use App\ContractEngine\Components\FieldSettings;
+use App\ContractEngine\Components\GoLiveChecklist;
 use App\ContractEngine\Components\StructureCode;
 use App\ContractEngine\NewContract;
 use App\Enums\ContractStatus;
@@ -351,6 +352,61 @@ describe('Start blank', function () {
         expect(array_column($first['board']['cards'], 'name'))->toBe(['Returns', 'Uniform sizes']);
 
         expect(array_column(sbBoard($blank)['cards'], 'name'))->toBe(['Returns', 'Uniform sizes']);
+    });
+});
+
+describe('the library of a blank contract, the extra lists, one fields table and the history', function () {
+    it('offers every built-in group on a blank contract, marks the ones needed to go live, and asks a code to add one', function () {
+        $boss = signedIn(superAdmin());
+        $blank = app(NewContract::class)->create('Blank lib', $boss, blank: true);
+        $library = collect(sbBoard($blank)['library']);
+        $names = $library->pluck('name')->all();
+
+        expect($names)->toContain('Client details', 'Contract period', 'Main admin', 'People and places', 'Sites', 'Who pays', 'Approval', 'Who can order', 'Delivery', 'Returns', 'Invoices', 'Staff details', 'Embroidery', 'Allowance', 'Cost centre')
+            ->and($library->firstWhere('name', 'Client details')['required'])->toBeTrue()->and($library->firstWhere('name', 'Client details')['disabled'])->toBeFalse()
+            ->and($library->firstWhere('name', 'Embroidery')['required'])->toBeFalse();
+
+        $page = sbPage($blank);
+        expect(sbCall($page, 'addComponent', 'c:client_details')['ok'])->toBeFalse();
+        $added = sbCall($page, 'addComponent', 'c:client_details', structureCode());
+        expect($added['ok'])->toBeTrue(json_encode($added['message']))->and(array_column($added['board']['cards'], 'name'))->toBe(['Client details']);
+
+        // Go live names the required groups still missing.
+        $items = inContract($blank, fn () => app(GoLiveChecklist::class)->items());
+        expect(collect($items)->pluck('group')->all())->toContain('Who pays', 'Approval')->and(collect($items)->where('group', 'Client details')->pluck('text')->implode(' '))->not->toContain('add this field group');
+    });
+
+    it('offers the lists of products, sites and cost centres to pick from, and stores them', function () {
+        signedIn($this->editor);
+        $page = sbPage($this->a);
+        $labels = fn () => array_column(AddFieldWindow::config(sbBoard($this->a), null)['lists'], 'label');
+
+        expect($labels())->toContain('Products', 'Sites')->not->toContain('Cost centres');
+
+        $pick = fn (string $name, string $list) => sbCall($page, 'saveField', $this->card['id'], null, sbInput($name, ['type' => 'choice', 'mode' => 'from', 'source' => ['card' => 'engine', 'field' => $list]]), structureCode());
+        expect($pick('Which product', 'products')['ok'])->toBeTrue()->and($pick('Which cost centre', 'cost_centres')['ok'])->toBeFalse()
+            ->and($pick('Bad list', 'secrets')['ok'])->toBeFalse();
+
+        sbCall($page, 'addComponent', 'c:cost_centre', structureCode());
+        expect($labels())->toContain('Cost centres')->and($pick('Which cost centre', 'cost_centres')['ok'])->toBeTrue();
+        $field = collect(sbCard(sbBoard($this->a), 'Badges')['fields'])->firstWhere('label', 'Which product');
+        expect($field['from'])->toBe(['card' => 'engine', 'field' => 'products']);
+    });
+
+    it('draws one fields table with Actions, the group state as chips in the header, and on and off icons', function () {
+        signedIn($this->editor);
+        $html = $this->get(ContractBlueprint::tabUrl($this->a->slug, 'structure'))->assertOk()->getContent();
+
+        expect($html)->toContain('<th class="act">Actions</th>')->toContain('st-chips')->not->toContain('st-meta')->not->toContain('<th>Created by')
+            ->and($html)->toContain('x-show="f.required"')->toContain('x-show="!f.required"')->toContain('Needed to go live');
+    });
+
+    it('lists on History who added each field and when', function () {
+        signedIn($this->editor);
+        sbCall(sbPage($this->a), 'saveField', $this->card['id'], null, sbInput('History probe'), structureCode());
+
+        $this->get(ContractBlueprint::tabUrl($this->a->slug, 'history'))->assertOk()->assertSee('History probe')
+            ->assertSee(trim($this->editor->first_name.' '.$this->editor->last_name));
     });
 });
 
