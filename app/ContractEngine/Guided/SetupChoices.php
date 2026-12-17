@@ -195,7 +195,7 @@ final class SetupChoices
             } elseif ($payer === 'allowance' && ! $hasLimit) {
                 $out[] = ['component' => 'who_pays', 'text' => 'set the limit, or change who pays'];
             } elseif ($payer === 'allowance' && $approval !== [] && in_array($approval['mode'] ?? null, self::approvalFor('allowance'), true) && self::overTheLimit($pays, $approval, $who) === null) {
-                $out[] = ['component' => 'who_pays', 'text' => 'choose one of: '.implode('; ', self::overLabels($who))];
+                $out[] = ['component' => 'who_pays', 'text' => self::chooseOne(self::overLabels($who))];
             }
         }
 
@@ -244,10 +244,13 @@ final class SetupChoices
         };
     }
 
-    /** @param  array<string, string>  $labels */
+    /** @param  array<array-key, string>  $labels */
     public static function chooseOne(array $labels): string
     {
-        return 'choose one of: '.implode('; ', array_values($labels));
+        $labels = array_values($labels);
+        $last = array_pop($labels);
+
+        return 'choose '.($labels === [] ? '' : implode(', ', $labels).', or ').$last;
     }
 
     /**

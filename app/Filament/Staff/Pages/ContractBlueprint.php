@@ -291,7 +291,7 @@ class ContractBlueprint extends Page
         ];
         $labels = ['structure' => 'Open Structure', 'details' => 'Open Details', 'people' => 'Open Main admin', 'catalogue' => 'Open Products and prices'];
 
-        return array_map(fn (array $item): array => ['group' => $item['group'], 'text' => $item['text'], 'where' => $item['where'], 'url' => $urls[$item['where']], 'link' => $labels[$item['where']]], app(GoLiveChecklist::class)->items());
+        return array_map(fn (array $item): array => ['group' => $item['group'], 'text' => $item['text'], 'where' => $item['where'], 'url' => $urls[$item['where']], 'link' => $labels[$item['where']]], GoLiveChecklist::grouped(app(GoLiveChecklist::class)->items()));
     }
 
     /**
@@ -363,7 +363,7 @@ class ContractBlueprint extends Page
      */
     private function tabBody(): array
     {
-        $frame = ['style' => 'width:100%;max-width:1180px;margin:0 auto'];
+        $frame = ['class' => 'cb-frame', 'style' => 'width:100%;max-width:1180px;margin:0 auto'];
 
         return match ($this->tab) {
             self::DETAILS => [Group::make([
@@ -401,7 +401,7 @@ class ContractBlueprint extends Page
     {
         $slug = (string) $this->contract()->slug;
         $steps = array_map(fn (array $step): array => [
-            'key' => $step['key'], 'label' => $step['label'], 'done' => $step['done'], 'reasons' => array_column($step['reasons'], 'text'),
+            'key' => $step['key'], 'label' => $step['label'], 'done' => $step['done'], 'reasons' => self::firstReason($step['reasons']),
             'url' => static::getUrl(['contract' => $slug, 'tab' => self::DETAILS, 'step' => $step['key']]),
         ], $this->detailSteps());
 
@@ -411,7 +411,20 @@ class ContractBlueprint extends Page
     }
 
     /**
-     * What the Go live check still misses in the open Details step, in plain words, such as "Client details: enter Client name".
+     * The one short reason the step list shows: the first thing missing, one sentence ("Not saved yet" stays in the yellow box).
+     *
+     * @param  list<array{group: string|null, text: string}>  $reasons
+     * @return list<string>
+     */
+    private static function firstReason(array $reasons): array
+    {
+        $first = collect($reasons)->first(fn (array $reason): bool => $reason['text'] !== 'Not saved yet');
+
+        return $first === null ? [] : [rtrim(explode('. ', $first['text'])[0], '.')];
+    }
+
+    /**
+     * What the Go live check still misses in the open Details step, in plain words, such as "Client details: enter the client name".
      *
      * @return list<string>
      */
@@ -419,7 +432,13 @@ class ContractBlueprint extends Page
     {
         $step = $this->currentDetailStep();
 
-        return $step === null ? [] : array_map(fn (array $reason): string => $reason['group'] === null ? $reason['text'] : $reason['group'].': '.lcfirst($reason['text']), $step['reasons']);
+        if ($step === null) {
+            return [];
+        }
+
+        $named = GoLiveChecklist::grouped(array_values(array_filter(array_map(fn (array $reason): array => ['group' => (string) $reason['group'], 'text' => lcfirst($reason['text'])], $step['reasons']), fn (array $reason): bool => $reason['group'] !== '')));
+
+        return [...array_map(fn (array $reason): string => $reason['group'].': '.$reason['text'], $named), ...array_map(fn (array $reason): string => $reason['text'], array_filter($step['reasons'], fn (array $reason): bool => $reason['group'] === null))];
     }
 
     /**

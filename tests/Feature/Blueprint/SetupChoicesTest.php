@@ -24,7 +24,7 @@ use Lunar\Admin\Models\Staff;
 
 /*
  * One source of choices: the questionnaire (GuidedTree), the Details cards, Structure and the summaries read SetupChoices. Settings kept from
- * before that are not a current choice are never changed silently: Details says "Choose one of", and Go live is blocked.
+ * before that are not a current choice are never changed silently: Details says "Choose No, or …", and Go live is blocked.
  */
 
 beforeEach(function () {
@@ -213,14 +213,14 @@ describe('settings that are not a current choice', function () {
         holdBlock($contract, 'approval', ['mode' => 'su', 'over_allocation_approver' => null, 'expiry_days' => 14], $by);
         $items = collect(checklistOf($contract))->where('group', 'Approval');
 
-        expect($items->pluck('text')->all())->toBe(['choose one of: No; Only orders over the limit need approval']);
+        expect($items->pluck('text')->all())->toBe(['choose No, or Only orders over the limit need approval']);
 
         $page = Livewire::withQueryParams(['step' => 'approval'])->test(ContractBlueprint::class, ['contract' => $contract->slug]);
         $steps = collect((new ReflectionMethod($page->instance(), 'detailSteps'))->invoke($page->instance()));
 
         expect($steps->firstWhere('key', 'approval')['done'])->toBeFalse()
-            ->and(collect($steps->firstWhere('key', 'approval')['reasons'])->pluck('text')->all())->toContain('Choose one of: No; Only orders over the limit need approval');
-        $page->assertSee('Choose one of: No; Only orders over the limit need approval')->assertSee('Southern Uniforms approves every order (not a current choice)');
+            ->and(collect($steps->firstWhere('key', 'approval')['reasons'])->pluck('text')->all())->toContain('Choose No, or Only orders over the limit need approval');
+        $page->assertSee('Choose No, or Only orders over the limit need approval')->assertSee('Southern Uniforms approves every order (not a current choice)');
 
         $stored = inContract($contract, fn (): array => SetupChoices::storedData()['approval']);
         expect($stored['mode'])->toBe('su');
@@ -231,14 +231,14 @@ describe('settings that are not a current choice', function () {
         $contract = app(GuidedContract::class)->build(employerAnswers(['name' => 'Juliet']), $by);
         holdBlock($contract, 'approval', ['mode' => 'both', 'over_allocation_approver' => null, 'expiry_days' => 14], $by);
 
-        expect(collect(checklistOf($contract))->where('group', 'Approval')->pluck('text')->all())->toBe(['choose one of: No; The main admin approves every order; Southern Uniforms approves every order']);
+        expect(collect(checklistOf($contract))->where('group', 'Approval')->pluck('text')->all())->toBe(['choose No, The main admin approves every order, or Southern Uniforms approves every order']);
 
         $limit = app(GuidedContract::class)->build(['name' => 'Kilo', 'org' => 'one', 'who' => 'both', 'pays' => 'allowance', 'unit' => ['items'], 'above' => 'card', 'diff' => 'same'], $by);
         holdBlock($limit, 'allowance', ['period_months' => 12, 'reset_basis' => 'anniversary', 'fixed_reset_date' => null, 'cover_days' => 60], $by);
         inContract($limit, fn () => allowanceGroup('Shirts'));
         holdBlock($limit, 'approval', ['mode' => 'over_allocation_only', 'over_allocation_approver' => 'su', 'expiry_days' => 14], $by);
 
-        expect(collect(checklistOf($limit))->where('group', 'Who pays')->pluck('text')->all())->toBe(['choose one of: They pay the extra by card; The main admin approves it; Southern Uniforms approves it; It isn’t allowed']);
+        expect(collect(checklistOf($limit))->where('group', 'Who pays')->pluck('text')->all())->toBe(['choose They pay the extra by card, The main admin approves it, Southern Uniforms approves it, or It isn’t allowed']);
     });
 
     it('stop go-live from the Go live button until a choice is made', function () {
@@ -248,7 +248,7 @@ describe('settings that are not a current choice', function () {
 
         $page = Livewire::test(ContractBlueprint::class, ['contract' => $contract->slug])->call('goLive');
 
-        expect($page->get('requiredOpen'))->toBeTrue()->and(collect(checklistOf($contract))->pluck('text')->implode(' '))->toContain('choose one of: No; The main admin approves every order');
+        expect($page->get('requiredOpen'))->toBeTrue()->and(collect(checklistOf($contract))->pluck('text')->implode(' '))->toContain('choose No, The main admin approves every order');
 
         holdBlock($contract, 'approval', ['mode' => 'none', 'over_allocation_approver' => null, 'expiry_days' => 14], $by);
         expect(collect(checklistOf($contract))->where('group', 'Approval')->all())->toBe([]);
@@ -278,7 +278,7 @@ describe('settings that are not a current choice', function () {
     it('name home delivery when only managers sign in', function () {
         $problems = SetupChoices::problems(['structure_limits' => ['who_orders' => 'others'], 'delivery' => ['destinations' => ['branch', 'person']]], true);
 
-        expect($problems)->toBe([['component' => 'delivery', 'text' => 'choose one of: Each person’s site; The sub-agent’s own address']]);
+        expect($problems)->toBe([['component' => 'delivery', 'text' => 'choose Each person’s site, or The sub-agent’s own address']]);
     });
 });
 

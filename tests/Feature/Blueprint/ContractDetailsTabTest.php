@@ -65,10 +65,10 @@ describe('the Details tab', function () {
         app(ContractContext::class)->run($blank, fn () => asStaff($this->admin, fn () => app(RequiredFieldGroups::class)->ensure($this->admin)));
         signedIn($this->admin);
 
-        $page = detailsPage($blank)->assertSee('Client details')->assertSee('Enter Client name')->assertSet('data.client_details.client_name', null);
+        $page = detailsPage($blank)->assertSee('Client details')->assertSee('Enter the client name')->assertSet('data.client_details.client_name', null);
 
         $page->set('data.client_details.client_name', 'Charlie Foods Pty Ltd')->call('saveDetails', 'client_details')->assertNotified('Client details saved')
-            ->assertDontSee('Enter Client name');
+            ->assertDontSee('Enter the client name');
 
         expect(storedData($blank, 'basic_info', 'client_details')['client_name'])->toBe('Charlie Foods Pty Ltd')
             ->and($blank->fresh()->client_name)->toBe('Charlie Foods Pty Ltd');

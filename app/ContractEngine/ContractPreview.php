@@ -150,10 +150,10 @@ final class ContractPreview
             return 'Delivery is not set yet';
         }
 
-        $site = $this->firstSite();
+        $site = Account::query()->whereNotNull('parent_id')->orderBy('id')->first();
 
         return 'Deliver to: '.match ($first) {
-            DeliveryDestination::Branch->value => $site === null ? 'your site' : $site->name.' (your site)',
+            DeliveryDestination::Branch->value => $site === null ? 'their site' : $site->name.' (your site)',
             DeliveryDestination::Person->value => 'your home address',
             default => mb_strtolower(DeliveryDestination::options()[$first] ?? $first),
         };

@@ -48,15 +48,15 @@ describe('honest status', function () {
         signedIn($this->admin);
 
         $page = Livewire::test(ContractBlueprint::class, ['contract' => $this->draft->slug])
-            ->assertSee('Enter Client name')
-            ->assertSee('Choose the main admin: invite them or add them to a head office')
+            ->assertSee('Enter the client name')
+            ->assertSee('Choose what they can do')
             ->assertSee('Add at least one product to this contract’s catalogue')
-            ->assertSee('Not saved yet');
+            ->assertDontSee('Not saved yet');
 
         $before = substr_count($page->html(), 'data-test="step-reason"');
 
         $page->set('data.client_details.client_name', 'Delta Aged Care Pty Ltd')->call('saveDetails', 'client_details')->assertNotified('Client details saved')
-            ->assertDontSee('Enter Client name');
+            ->assertDontSee('Enter the client name');
 
         expect(substr_count($page->html(), 'data-test="step-reason"'))->toBe($before - 1);
         $steps = honestStepsOf($page);

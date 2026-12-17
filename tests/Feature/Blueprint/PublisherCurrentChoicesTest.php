@@ -40,7 +40,7 @@ it('refuses the old combination: the company pays up to a limit, card allowed, a
     ]], withLimit: false);
     allowanceGroup('Tops', [], [['kind' => 'replacement', 'quantity' => 2]]);
 
-    expect($this->publishRaw)->toThrow(ContractRulesRefused::class, 'Who pays: choose one of')
+    expect($this->publishRaw)->toThrow(ContractRulesRefused::class, 'Who pays: choose They pay the extra by card')
         ->and(ContractPublisherVersionCount())->toBe(0);
 });
 
@@ -60,7 +60,7 @@ it('refuses an approval mode the payer does not allow, and home delivery when on
         'ordering' => [['type' => 'who_can_order', 'data' => ['who_orders' => 'both', 'order_edit_hours' => 24]], ['type' => 'approval', 'data' => ['mode' => 'su', 'expiry_days' => 14]]],
     ]);
 
-    expect($this->publishRaw)->toThrow(ContractRulesRefused::class, 'Approval: choose one of');
+    expect($this->publishRaw)->toThrow(ContractRulesRefused::class, 'Approval: choose No');
 });
 
 it('publishes a current combination, and a version frozen before the refusal can still be rolled back to', function () {

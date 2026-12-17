@@ -36,7 +36,6 @@
     .cb-trunc{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
     .cb-btn .cb-spin{display:none}
     .cb-btn[disabled] .cb-spin{display:inline-block}
-    @media (max-width:1280px){.cb{padding:0 8px}}
 </style>
 
 <x-contract-builder.sprite />

@@ -156,8 +156,8 @@ describe('the contract page', function () {
     it('shows Go live in the header on a draft only, never ticks Details, and lists the real reasons when Go live is blocked', function () {
         signedIn($this->admin);
 
-        $this->get(ContractBlueprint::urlFor($this->a->slug))->assertDontSee('wire:click="goLive"', false);
-        $this->get(ContractBlueprint::urlFor($this->b->slug))->assertSee('wire:click="goLive"', false)->assertDontSee('Actions required');
+        $this->get(ContractBlueprint::urlFor($this->a->slug))->assertDontSee('tab=golive', false);
+        $this->get(ContractBlueprint::urlFor($this->b->slug))->assertSee('class="cb-golive"', false)->assertSee('tab=golive', false)->assertDontSee('wire:click="goLive"', false)->assertDontSee('Actions required');
 
         $page = Livewire::test(ContractBlueprint::class, ['contract' => $this->b->slug])->call('goLive');
         $page->assertSee('Actions required before Go live')->assertSee('Client details')->assertSee('Main admin');

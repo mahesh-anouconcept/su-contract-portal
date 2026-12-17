@@ -388,7 +388,7 @@ describe('what the builder and the engine refuse', function () {
         $pays = [['type' => 'who_pays', 'data' => ['payer_model' => 'person', 'card_extras_allowed' => true]]];
 
         ($this->saveAll)(['payments' => $pays, 'ordering' => $ordering('client_admin')]);
-        expect($this->publish)->toThrow(ContractRulesRefused::class, 'Approval: choose one of');
+        expect($this->publish)->toThrow(ContractRulesRefused::class, 'Approval: choose No');
 
         ($this->saveAll)(['payments' => $pays, 'ordering' => $ordering('none')]);
         expect(($this->publish)()->number)->toBe(1);

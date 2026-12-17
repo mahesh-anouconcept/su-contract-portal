@@ -21,7 +21,7 @@ final class GoLiveChecklist
 {
     /** What a person must give for a field group whose block holds values only they can provide (the labels of its built-in fields that are required). */
     private const NEEDS = [
-        'client_details' => 'enter Client name',
+        'client_details' => 'enter the client name',
         'access_ceiling' => 'choose what they can do',
         'structure_limits' => 'choose who signs in and orders',
     ];
@@ -117,11 +117,38 @@ final class GoLiveChecklist
                     $items[] = ['group' => 'Products', 'text' => 'add at least one product to this contract’s catalogue', 'where' => 'catalogue'];
                 }
             } else {
-                $items[] = ['group' => 'Main admin', 'text' => 'choose the main admin: invite them or add them to a head office', 'where' => 'people'];
+                $items[] = ['group' => 'Main admin', 'text' => 'choose the main admin', 'where' => 'people'];
             }
         }
 
         return $items;
+    }
+
+    /**
+     * One entry per field group, so a group named twice reads as one line: "choose what they can do and the main admin". The other keys of
+     * the group's first entry are kept.
+     *
+     * @template T of array{group: string, text: string}
+     *
+     * @param  list<T>  $items
+     * @return list<T>
+     */
+    public static function grouped(array $items): array
+    {
+        $by = [];
+
+        foreach ($items as $item) {
+            $by[$item['group']][] = $item;
+        }
+
+        return array_values(array_map(function (array $same): array {
+            $texts = array_column($same, 'text');
+            $choices = count($texts) > 1 && count(array_filter($texts, fn (string $text): bool => str_starts_with($text, 'choose ') && ! str_contains($text, ', or '))) === count($texts);
+
+            return [...$same[0], 'text' => $choices
+                ? 'choose '.implode(' and ', array_map(fn (string $text): string => substr($text, 7), $texts))
+                : implode('; ', $texts)];
+        }, $by));
     }
 
     /** True when every required field group is on the contract (the Setup guide's Structure tick). */

@@ -7,8 +7,8 @@
     .cbd-steps{flex:1 1 240px;max-width:280px;background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:2px;box-sizing:border-box}
     .cbd-step{display:flex;justify-content:space-between;align-items:center;gap:8px;border-radius:8px;padding:10px;font-size:14px;color:#111827;text-decoration:none;background:none}
     .cbd-step.on{background:#f3f4f6;font-weight:600}
-    .cbd-st{display:flex;flex-direction:column;gap:2px;text-align:left}
-    .cbd-why{font-size:12px;color:#4b5563;font-weight:400}
+    .cbd-st{display:flex;flex-direction:column;gap:2px;text-align:left;min-width:0;flex:1}
+    .cbd-why{font-size:12px;color:#4b5563;font-weight:400;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .cbd-badge{font-size:12px;font-weight:400;border:1px solid #d1d5db;border-radius:6px;padding:2px 7px;color:#374151;white-space:nowrap}
     .cbd-badge.done{border-color:#a7f3d0;background:#ecfdf5;color:#047857}
     .cbd-main > .fi-sc{display:flex !important;flex-direction:column;gap:14px}

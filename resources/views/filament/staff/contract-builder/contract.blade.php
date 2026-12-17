@@ -17,8 +17,9 @@
         .cb-tab{background:none;border:0;border-radius:8px;padding:8px 14px;font-size:14px;color:#374151;text-decoration:none}
         .cb-tab:hover{background:#f9fafb}
         .cb-tab.on{background:#f3f4f6;font-weight:600;color:#111827}
-        .cb-golive{background:#262056;color:#fff;border:0;border-radius:8px;padding:9px 16px;font-size:14px;font-weight:600;cursor:pointer}
+        .cb-golive{display:inline-block;text-decoration:none;background:#262056;color:#fff;border:0;border-radius:8px;padding:9px 16px;font-size:14px;font-weight:600;cursor:pointer}
         .cb-golive:hover{background:#1a1540}
+        .fi-sc.fi-sc-has-gap:has(> .fi-grid-col > .fi-sc-component > .cb),.cb-frame > .fi-sc.fi-sc-has-gap{row-gap:0}
         .cb-fill{font-size:13px;font-weight:600;color:var(--p);text-decoration:none;margin-right:6px;white-space:nowrap}
         .cb-fill:hover{text-decoration:underline}
     </style>
@@ -64,14 +65,13 @@
             @endforeach
         </nav>
         @if ($setup !== null && $canGoLive)
-            <button type="button" class="cb-golive" wire:click="goLive" wire:loading.attr="disabled" wire:target="goLive">Go live</button>
+            <a href="{{ $goLiveUrl }}" class="cb-golive">Go live</a>
         @endif
     </div>
     @if ($setup !== null && $required !== [])
         <div class="cb-req" role="alert">
             <b>Actions required before Go live</b>
             <ul>@foreach ($required as $item)<li><strong>{{ $item['group'] }}:</strong> {{ $item['text'] }}@if ($item['url']) <x-filament::link :href="$item['url']" size="sm" style="margin-left:6px">{{ $item['link'] }}</x-filament::link>@endif</li>@endforeach</ul>
-        @if ($canGoLive)<a class="cb-link" href="{{ $goLiveUrl }}" style="display:inline-block;margin-top:6px;font-size:13px;font-weight:600">Open the Go live screen</a>@endif
         </div>
     @endif
 
