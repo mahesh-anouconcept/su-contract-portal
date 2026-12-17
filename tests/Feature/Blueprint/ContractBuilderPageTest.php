@@ -17,6 +17,7 @@ use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
 beforeEach(function () {
+    config(['ops.add_required_groups_on_open' => false]); // these tests start from a blank board; HonestStatusTest covers the automatic add
     app(StaffRoles::class)->seedRoles();
     Filament::setCurrentPanel(Filament::getPanel('lunar'));
     $this->a = Contract::factory()->create(['name' => 'Alpha', 'status' => ContractStatus::Draft]);

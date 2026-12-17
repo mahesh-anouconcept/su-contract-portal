@@ -19,7 +19,6 @@ final class GoLiveChecklist
     private const NEEDS = [
         'client_details' => 'enter Client name',
         'access_ceiling' => 'choose what they can do',
-        'staff_details' => 'add at least one department, job title or employment type',
     ];
 
     public function __construct(private readonly BlockRegistry $registry, private readonly ContractBoards $boards, private readonly ContractPublisher $publisher) {}

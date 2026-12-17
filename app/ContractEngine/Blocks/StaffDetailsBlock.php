@@ -47,11 +47,6 @@ final class StaffDetailsBlock extends Block
         return $rules;
     }
 
-    public function isComplete(array $data): bool
-    {
-        return array_filter(array_intersect_key($data, self::LISTS)) !== [];
-    }
-
     public function fields(): array
     {
         $help = ['departments' => 'For example Kitchen, Front of house.', 'job_titles' => 'For example Chef, Supervisor.', 'employment_types' => 'For example Full time, Casual.'];

@@ -31,4 +31,10 @@ return [
     | Exported files (CSV of people's names) are deleted, with their records, after this many hours.
     */
     'export_retention_hours' => (int) env('OPS_EXPORT_RETENTION_HOURS', 24),
+
+    /*
+    | Opening an older contract as staff who may edit it adds the required field groups it lacks. Turn off once every contract has them
+    | (the command contracts:ensure-required-groups does the same for all contracts at once).
+    */
+    'add_required_groups_on_open' => (bool) env('OPS_ADD_REQUIRED_GROUPS_ON_OPEN', true),
 ];

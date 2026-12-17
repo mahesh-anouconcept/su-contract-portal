@@ -6,7 +6,7 @@
             <li>
                 <a @if ($item['url']) href="{{ $item['url'] }}" @endif @if ($on) aria-current="step" @endif
                    style="display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:6px;text-decoration:none;font-size:14px;border-left:3px solid {{ $on ? '#4b48a0' : 'transparent' }};{{ $on ? 'background:#f4f4fb;color:#32324d;font-weight:600' : 'color:#32324d' }}">
-                    <span style="flex:1">{{ $item['label'] }}</span>
+                    <span style="flex:1">{{ $item['label'] }}@if (! $item['done'] && ($item['reasons'] ?? []) !== [])<span data-test="step-reason" style="display:block;margin-top:2px;font-size:12px;font-weight:400;color:#8e8ea9">{{ implode('. ', $item['reasons']) }}</span>@endif</span>
                     <x-filament::badge size="sm" :color="$item['done'] ? 'success' : 'gray'">{{ $item['done'] ? 'Done' : 'To do' }}</x-filament::badge>
                 </a>
             </li>

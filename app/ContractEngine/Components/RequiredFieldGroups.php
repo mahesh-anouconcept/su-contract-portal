@@ -23,26 +23,34 @@ final class RequiredFieldGroups
     }
 
     /**
+     * The required field groups this contract lacks, by key. Reads only; writes nothing.
+     *
+     * @return list<string>
+     */
+    public function missing(): array
+    {
+        return $this->lacking(ContractBoards::merge($this->boards->stored(), $this->boards->derived($this->boards->stored())['blocks']));
+    }
+
+    /**
      * @return list<string> the names of the field groups that were added
      */
     public function ensure(Staff $by): array
     {
+        // The tokens are read before the parts, so a change made by someone else in between makes the save refuse (stale) rather than be overwritten.
+        $tokens = [];
+
+        foreach (ContractPartName::cases() as $name) {
+            $tokens[$name->value] = $this->parts->token($name);
+        }
+
         $stored = $this->boards->stored();
         $derived = $this->boards->derived($stored);
         $work = ContractBoards::merge($stored, $derived['blocks']);
-        $present = [];
-
-        foreach ($work as $blocks) {
-            foreach ($blocks as $block) {
-                if (isset($block['data']['component'])) {
-                    $present[] = $block['data']['component'];
-                }
-            }
-        }
 
         // A group with no default block (Client details, Contract period, Main admin, Invoices) is added as structure only: the card is there,
         // its values come later and the publisher lists them as missing. Nothing is made up.
-        $missing = array_values(array_diff(self::keys(), $present));
+        $missing = $this->lacking($work);
 
         if ($missing === []) {
             return [];
@@ -55,12 +63,31 @@ final class RequiredFieldGroups
 
         foreach (ContractPartName::cases() as $name) {
             if (in_array($name->value, $edits->touched(), true)) {
-                $changes[$name->value] = [$edits->parts()[$name->value] ?? [], $this->parts->token($name)];
+                $changes[$name->value] = [$edits->parts()[$name->value] ?? [], $tokens[$name->value]];
             }
         }
 
         $this->parts->saveMany($changes, $edits->layout(), $by);
 
         return $added;
+    }
+
+    /**
+     * @param  array<string, list<array<string, mixed>>>  $work
+     * @return list<string>
+     */
+    private function lacking(array $work): array
+    {
+        $present = [];
+
+        foreach ($work as $blocks) {
+            foreach ($blocks as $block) {
+                if (isset($block['data']['component'])) {
+                    $present[] = $block['data']['component'];
+                }
+            }
+        }
+
+        return array_values(array_diff(self::keys(), $present));
     }
 }

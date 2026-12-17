@@ -11,6 +11,7 @@ use App\ContractEngine\Components\ComponentCatalogue;
 use App\ContractEngine\Components\ComponentLibrary;
 use App\ContractEngine\Components\ContractBoards;
 use App\ContractEngine\Components\GoLiveChecklist;
+use App\ContractEngine\Components\RequiredFieldGroups;
 use App\ContractEngine\ContractParts;
 use App\ContractEngine\ContractRulesRefused;
 use App\ContractEngine\ContractVersions;
@@ -134,6 +135,7 @@ class ContractBlueprint extends Page
 
         $this->contractId = $found->id;
         $this->enterContract();
+        $this->addRequiredFieldGroups();
         $this->loaded = $this->tokens();
         $tab = (string) request()->query('tab', self::DETAILS);
         $this->tab = in_array($tab, self::TABS, true) && ($tab !== self::HISTORY || self::canSeeHistory()) ? $tab : self::DETAILS;
@@ -141,6 +143,25 @@ class ContractBlueprint extends Page
         if ($this->tab === self::DETAILS) {
             $this->step = (string) ($this->currentDetailStep()['key'] ?? '');
             $this->fillDetails();
+        }
+    }
+
+    /**
+     * A contract made before some field groups became required gets them when a staff member who may edit it opens it (never for someone
+     * who may only look). It goes through the engine's normal save, so it takes the contract lock, goes into the draft side only (a live
+     * contract's published version never changes until someone publishes), is audited as this person and does nothing the second time.
+     * A refusal (an archived contract, someone else saving at the same moment) leaves the page as it was.
+     */
+    private function addRequiredFieldGroups(): void
+    {
+        if (! config('ops.add_required_groups_on_open') || ! self::permits(ContractParts::UPDATE_PERMISSION) || $this->contract()->status === ContractStatus::Archived) {
+            return;
+        }
+
+        try {
+            app(RequiredFieldGroups::class)->ensure($this->staff());
+        } catch (ContractRulesRefused|AuthorizationException) {
+            // Nothing is changed; the groups are added the next time the page opens.
         }
     }
 
@@ -321,21 +342,22 @@ class ContractBlueprint extends Page
     /**
      * The Details step list and the Back and Next links.
      *
-     * @return array{steps: list<array{key: string, label: string, url: string|null, done: bool}>, current: int}
+     * @return array{steps: list<array{key: string, label: string, url: string|null, done: bool, reasons: list<string>}>, current: int}
      */
     private function stepsView(): array
     {
         $slug = (string) $this->contract()->slug;
         $steps = array_map(fn (array $step): array => [
-            'key' => $step['key'], 'label' => $step['label'], 'done' => $step['done'],
+            'key' => $step['key'], 'label' => $step['label'], 'done' => $step['done'], 'reasons' => array_column($step['reasons'], 'text'),
             'url' => static::getUrl(['contract' => $slug, 'tab' => self::DETAILS, 'step' => $step['key']]),
         ], $this->detailSteps());
 
         // On a draft the same list carries on past Details, so it is the one guide to going live.
         if ($this->contract()->status === ContractStatus::Draft) {
-            $open = collect(app(GoLiveChecklist::class)->items())->pluck('where')->all();
-            $steps[] = ['key' => 'people', 'label' => 'Main admin and sites', 'done' => ! in_array('people', $open, true), 'url' => self::tabUrl($slug, self::PEOPLE)];
-            in_array('products', array_column($steps, 'key'), true) || $steps[] = ['key' => 'catalogue', 'label' => 'Products and prices', 'done' => ! in_array('catalogue', $open, true), 'url' => ContractCatalogue::canAccess() ? ContractCatalogue::getUrl(['contract' => $slug]) : null];
+            $items = app(GoLiveChecklist::class)->items();
+            $why = fn (string $where): array => array_map(fn (array $item): string => ucfirst($item['text']), array_values(array_filter($items, fn (array $item): bool => $item['where'] === $where)));
+            $steps[] = ['key' => 'people', 'label' => 'Main admin and sites', 'done' => $why('people') === [], 'reasons' => $why('people'), 'url' => self::tabUrl($slug, self::PEOPLE)];
+            in_array('products', array_column($steps, 'key'), true) || $steps[] = ['key' => 'catalogue', 'label' => 'Products and prices', 'done' => $why('catalogue') === [], 'reasons' => $why('catalogue'), 'url' => ContractCatalogue::canAccess() ? ContractCatalogue::getUrl(['contract' => $slug]) : null];
         }
 
         $at = $this->tab === self::PEOPLE ? 'people' : $this->step;
@@ -352,10 +374,8 @@ class ContractBlueprint extends Page
     private function stillNeeded(): array
     {
         $step = $this->currentDetailStep();
-        $titles = $step === null ? [] : [$step['label'], ...array_column($step['entries'], 'title')];
 
-        return collect(app(GoLiveChecklist::class)->items())->filter(fn (array $item): bool => in_array($item['group'], $titles, true))
-            ->map(fn (array $item): string => $item['group'].': '.$item['text'])->values()->all();
+        return $step === null ? [] : array_map(fn (array $reason): string => $reason['group'] === null ? $reason['text'] : $reason['group'].': '.lcfirst($reason['text']), $step['reasons']);
     }
 
     /**

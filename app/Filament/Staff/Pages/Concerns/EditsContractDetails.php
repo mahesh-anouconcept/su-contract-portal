@@ -236,11 +236,11 @@ trait EditsContractDetails
      * to it (`added`); a field group with only added fields is a step too. A step is done when the Go live check finds nothing missing
      * in any of its field groups, each of its cards has been saved at least once, and no required added field is empty.
      *
-     * @return list<array{key: string, label: string, entries: list<array{type: string, part: ContractPartName, title: string, block: Block, stage: string}>, added: list<array<string, mixed>>, done: bool}>
+     * @return list<array{key: string, label: string, entries: list<array{type: string, part: ContractPartName, title: string, block: Block, stage: string}>, added: list<array<string, mixed>>, done: bool, reasons: list<array{group: string|null, text: string}>}>
      */
     protected function detailSteps(): array
     {
-        $missing = collect(app(GoLiveChecklist::class)->items())->pluck('group')->all();
+        $missing = app(GoLiveChecklist::class)->items();
         $stored = $this->storedBlocks();
         $entries = array_column($this->detailEntries(), null, 'type');
         $steps = [];
@@ -255,7 +255,7 @@ trait EditsContractDetails
             }
 
             $type !== null && $entry !== null && $entries[$type] = null;
-            $steps[] = $this->stepOf($entry === null ? (string) $card['id'] : $entry['type'], (string) $card['name'], $entry === null ? [] : [$entry], $group === null ? [] : [$group], $missing, $stored);
+            $steps[] = $this->stepOf($entry === null ? (string) $card['id'] : $entry['type'], (string) $card['name'], $entry === null ? [] : [$entry], $group === null ? [] : [$group], $missing, $stored, [(string) (ComponentCatalogue::find($card['component'])['label'] ?? '')]);
         }
 
         foreach ($entries as $entry) {
@@ -268,16 +268,42 @@ trait EditsContractDetails
     /**
      * @param  list<array<string, mixed>>  $entries
      * @param  list<array<string, mixed>>  $added
-     * @param  list<string>  $missing
+     * @param  list<array{group: string, text: string, where: string}>  $missing  the Go live checklist, the one source of the reasons
      * @param  array<string, array<string, mixed>>  $stored
-     * @return array{key: string, label: string, entries: list<array<string, mixed>>, added: list<array<string, mixed>>, done: bool}
+     * @param  list<string>  $names  other names the checklist may use for this step's field group (its catalogue name)
+     * @return array{key: string, label: string, entries: list<array<string, mixed>>, added: list<array<string, mixed>>, done: bool, reasons: list<array{group: string|null, text: string}>}
      */
-    private function stepOf(string $key, string $label, array $entries, array $added, array $missing, array $stored): array
+    private function stepOf(string $key, string $label, array $entries, array $added, array $missing, array $stored, array $names = []): array
     {
-        $unsaved = array_filter($entries, fn (array $entry): bool => $entry['block']->rules() !== [] && ! isset($stored[$entry['type']]));
-        $empty = array_filter($added, fn (array $group): bool => array_filter($group['editable'], fn (array $field): bool => ($field['required'] ?? false) === true && $field['type'] !== 'yes_no' && ! isset($group['values'][$field['key']])) !== []);
+        $names = array_filter([$label, ...array_column($entries, 'title'), ...$names, ...array_map(fn (array $entry): string => (string) $this->catalogueLabelOf($entry['type']), $entries)]);
+        $reasons = [];
 
-        return ['key' => $key, 'label' => $label, 'entries' => $entries, 'added' => $added, 'done' => ! in_array($label, $missing, true) && $unsaved === [] && $empty === []];
+        foreach ($missing as $item) {
+            in_array($item['group'], $names, true) && $reasons[] = ['group' => $item['group'], 'text' => ucfirst($item['text'])];
+        }
+
+        foreach ($entries as $entry) {
+            $entry['block']->rules() !== [] && ! isset($stored[$entry['type']]) && $reasons[] = ['group' => null, 'text' => 'Not saved yet'];
+        }
+
+        foreach ($added as $group) {
+            foreach ($group['editable'] as $field) {
+                ($field['required'] ?? false) === true && $field['type'] !== 'yes_no' && ! isset($group['values'][$field['key']]) && $reasons[] = ['group' => null, 'text' => 'Fill in '.$field['label']];
+            }
+        }
+
+        return ['key' => $key, 'label' => $label, 'entries' => $entries, 'added' => $added, 'done' => $reasons === [], 'reasons' => $reasons];
+    }
+
+    private function catalogueLabelOf(string $blockType): ?string
+    {
+        foreach (ComponentCatalogue::all() as $component) {
+            if ($component['block'] === $blockType && $component['placeable']) {
+                return (string) $component['label'];
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -496,7 +522,7 @@ trait EditsContractDetails
      * The open step: the one in the address (`?step=`), or the first. Filament builds the form before mount, so the address is read
      * here too.
      *
-     * @return array{key: string, label: string, entries: list<array{type: string, part: ContractPartName, title: string, block: Block, stage: string}>, added: list<array<string, mixed>>, done: bool}|null
+     * @return array{key: string, label: string, entries: list<array{type: string, part: ContractPartName, title: string, block: Block, stage: string}>, added: list<array<string, mixed>>, done: bool, reasons: list<array{group: string|null, text: string}>}|null
      */
     protected function currentDetailStep(): ?array
     {
