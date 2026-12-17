@@ -674,10 +674,10 @@ Slide-in notifications are rule UI-21.
 | Q-11 | **Leavers' personal data is removed when the person leaves**, by Southern Uniforms staff or the super admin. It is not a period set at the start. |
 | Q-12 | **Keep data for 7 years for now.** No change to the current behaviour yet. |
 | Q-13 | **Contract expiry alerts at 60, 30 and 7 days.** |
-| Q-14 | Asked what this means. Explained 18/12; awaiting answer. |
-| Q-15 | **Expired invitations can be resent.** Further handling is proposed below, awaiting the owner's OK. |
+| Q-14 | **Old data:** live for 2 years, then archived to compressed storage from year 3. **Nothing is ever deleted** (this replaces the 7-year idea in Q-12). |
+| Q-15 | **Expired invitations:** an old link shows "This invitation has expired. Ask your admin to send a new one." The admin sees "Invitation expired" with **Resend**. Resending cancels the old link. |
 | Q-16 | **"Order again" and a size-grid order form are in scope for launch.** |
-| Q-17 | Asked what this means. Explained 18/12; awaiting answer. |
+| Q-17 | **"Where it is used"** (which screens use the field, for example "Order form, Invoice") sits inside the field's (i) tooltip, not as a visible line. |
 
 ### 5.2 Open questions (not decided; builders must not decide them)
 
