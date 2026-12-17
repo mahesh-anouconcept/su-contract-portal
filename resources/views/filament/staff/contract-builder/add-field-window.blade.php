@@ -159,7 +159,7 @@
                             <p class="afw-err" x-show="error" x-text="error" role="alert"></p>
                         </div>
                         <div class="afw-ft">
-                            <button type="button" class="afw-btn" x-show="!editId" @click="step = 'types'; error = ''" style="margin-right:auto">Back</button>
+                            <button type="button" class="afw-btn" x-show="!editId" @click="step = 'types'; error = ''" style="margin-right:auto">Back to field types</button>
                             <label class="afw-lbl" style="flex-direction:row;align-items:center;gap:8px;font-weight:500">Code from your authenticator app<input type="text" class="afw-code" x-model="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="Code from your authenticator app"></label>
                             <button type="button" class="afw-btn" @click="open = false">Cancel</button>
                             <button type="submit" class="afw-btn p" :disabled="busy" x-text="editId ? 'Save field' : 'Add field'"></button>

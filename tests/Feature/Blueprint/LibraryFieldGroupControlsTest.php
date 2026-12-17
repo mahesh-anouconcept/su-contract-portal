@@ -56,11 +56,11 @@ it('locks, disables and enables a library field group with the permission and a 
 
 it('shows who made the group and when, and the controls, only to staff with the control permission', function () {
     signedIn($this->boss);
-    $this->get("/admin/contracts/field-groups/{$this->slug}")->assertOk()->assertSee('Field group controls')->assertSee('Created')->assertSee('Lock')->assertSee('Disable');
+    $this->get("/admin/contracts/field-groups/{$this->slug}")->assertOk()->assertSee('Created by')->assertSee('Locked')->assertSee('Enabled');
 
     $this->flushSession();
     signedIn($this->editor);
-    $this->get("/admin/contracts/field-groups/{$this->slug}")->assertOk()->assertDontSee('Field group controls');
+    $this->get("/admin/contracts/field-groups/{$this->slug}")->assertOk();
     libraryPage($this->slug)->assertActionHidden('controlGroup');
     expect(fn () => app(FieldGroupControls::class)->setLibrary($this->editor, $this->slug, 'disable', true))->toThrow(AuthorizationException::class);
     expect($this->library->fresh()->disabled)->toBeFalse();

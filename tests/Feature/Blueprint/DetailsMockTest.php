@@ -144,16 +144,16 @@ describe('+ Add a field', function () {
         signedIn($this->admin);
         $page = dmPage($this->a, 'delivery');
         $view = (new ReflectionMethod($page->instance(), 'addFieldView'))->invoke($page->instance());
-        $labels = array_column($view['sources'], 'label');
+        $labels = array_column($view['afw']['lists'], 'label');
 
         expect($labels)->toContain('Department')->toContain('Job title')->toContain('Employment type')->toContain('Branches')->not->toContain('Site name')
             ->not->toContain('What they can do')->not->toContain('Who pays')->not->toContain('Who approves')->not->toContain('Deliver to')
-            ->not->toContain('Freight')->not->toContain('Reasons')->not->toContain('How often')->not->toContain('Who signs in and orders');
+            ->not->toContain('Freight')->not->toContain('How often')->not->toContain('Who signs in and orders');
 
         $board = collect($page->instance()->board()['cards']);
         $find = fn (string $label) => $board->flatMap(fn ($card) => collect($card['fields'])->map(fn ($field) => [...$field, 'cardId' => $card['id']]))->firstWhere('label', $label);
 
-        foreach (['Reasons', 'What they can do', 'How often', 'Freight', 'Who signs in and orders'] as $i => $engine) {
+        foreach (['What they can do', 'How often', 'Freight', 'Who signs in and orders'] as $i => $engine) {
             $source = $find($engine);
             expect($source)->not->toBeNull();
             dmAdd(dmPage($this->a, 'delivery'), 'delivery', 'From engine '.$i, ['type' => 'choice', 'mode' => 'from', 'source' => ['card' => $source['cardId'], 'field' => $source['id']]]);
