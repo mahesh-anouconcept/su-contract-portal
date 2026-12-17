@@ -126,6 +126,7 @@ class FieldGroupList extends Page implements HasTable
                         },
                         'fields' => array_map(fn (array $field): string => (string) $field['label'], $entry['fields']),
                         'used' => count($used[$entry['ref']] ?? []),
+                        'disabled' => $entry['disabled'],
                     ])
                     ->filter(fn (array $row): bool => $needle === '' || str_contains(mb_strtolower($row['name'].' '.implode(' ', $row['fields'])), $needle))
                     ->keyBy('slug');
@@ -133,7 +134,7 @@ class FieldGroupList extends Page implements HasTable
             ->searchPlaceholder('Search field groups')
             ->paginated(false)
             ->columns([
-                TextColumn::make('name')->label('Field group')->weight('medium')->limit(40)->tooltip(fn (array $record): string => $record['name'])->searchable(),
+                TextColumn::make('name')->label('Field group')->weight('medium')->description(fn (array $record): ?string => $record['disabled'] ? 'Disabled' : null)->limit(40)->tooltip(fn (array $record): string => $record['name'])->searchable(),
                 TextColumn::make('kind')->label('Kind')->badge()
                     ->color(fn (string $state): string => match ($state) {
                         'Required' => 'gray',

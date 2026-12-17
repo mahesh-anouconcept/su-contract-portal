@@ -22,11 +22,13 @@ use Lunar\Admin\Models\Staff;
  * given its choices on the contract. A field's answers (`from`, `vary_by`) are kept by component and field NAME, as BlockLibrary does.
  * A change to the library never touches a contract: adding a component to a contract copies it (BlockLibrary::entry()).
  *
- * @phpstan-type Entry array{ref: string, kind: string, key: string, id: int|null, slug: string, name: string, stage: string, stageName: string, placeable: bool, count: int, version: int, renamable: bool, fields: list<array<string, mixed>>}
+ * @phpstan-type Entry array{ref: string, kind: string, key: string, id: int|null, slug: string, name: string, stage: string, stageName: string, placeable: bool, count: int, version: int, renamable: bool, disabled: bool, fields: list<array<string, mixed>>}
  */
 final class ComponentLibrary
 {
     public const PERMISSION = 'Manage:BlockLibrary';
+
+    public const KEEPS_NAME = 'Built-in field groups keep their name so every contract reads the same.';
 
     public const MAX_COMPONENTS = 200;
 
@@ -139,9 +141,10 @@ final class ComponentLibrary
         StaffActor::require($by, self::PERMISSION);
         $name = $this->cleanName($name);
 
-        DB::transaction(function () use ($slug, $name): void {
+        DB::transaction(function () use ($slug, $name, $by): void {
             $block = LibraryBlock::query()->where('slug', $slug)->whereNull('retired_at')->whereNull('component')->lockForWrite()->first()
-                ?? throw new ContractRulesRefused('A ready-made component keeps its name.');
+                ?? throw new ContractRulesRefused(self::KEEPS_NAME);
+            FieldGroupControls::assertLibraryEditable($block, $by);
             $this->assertNameFree($name, $block->getKey());
             $block->fill(['name' => $name])->save();
         });
@@ -241,6 +244,7 @@ final class ComponentLibrary
                 $block->save();
             }
 
+            FieldGroupControls::assertLibraryEditable($block, $by);
             $current = LibraryBlockVersion::query()->where('library_block_id', $block->getKey())->orderByDesc('number')->first();
 
             if ((int) ($current->number ?? 0) !== $loaded) {
@@ -253,6 +257,27 @@ final class ComponentLibrary
 
             return $touched;
         });
+    }
+
+    /**
+     * The library row of a component by its address, locked for writing. A ready-made component gets its row the first time.
+     *
+     * @throws ContractRulesRefused
+     */
+    public function blockFor(string $slug): LibraryBlock
+    {
+        $key = $this->readyKey($slug);
+        $block = $key === null
+            ? LibraryBlock::query()->where('slug', $slug)->whereNull('retired_at')->whereNull('component')->lockForWrite()->first()
+            : LibraryBlock::query()->where('component', $key)->whereNull('retired_at')->lockForWrite()->first();
+
+        if ($block === null && $key !== null) {
+            $definition = ComponentCatalogue::find($key) ?? throw new ContractRulesRefused('That component isn’t in the library.');
+            $block = new LibraryBlock(['name' => $definition['label'], 'icon' => $definition['icon'], 'component' => $key]);
+            $block->save();
+        }
+
+        return $block ?? throw new ContractRulesRefused('That component isn’t in the library.');
     }
 
     /**
@@ -456,7 +481,7 @@ final class ComponentLibrary
         return [
             'ref' => 'c:'.$key, 'kind' => 'ready', 'key' => $key, 'id' => null, 'slug' => str_replace('_', '-', $key), 'name' => $definition['label'],
             'stage' => $definition['stage'], 'stageName' => ComponentCatalogue::STAGES[$definition['stage']], 'placeable' => $definition['placeable'],
-            'count' => count($fields), 'version' => (int) ($version->number ?? 0), 'renamable' => false, 'fields' => $fields,
+            'count' => count($fields), 'version' => (int) ($version->number ?? 0), 'renamable' => false, 'disabled' => $extra !== null && $extra->disabled, 'fields' => $fields,
         ];
     }
 
@@ -474,7 +499,7 @@ final class ComponentLibrary
         return [
             'ref' => 'l:'.$block->slug, 'kind' => 'library', 'key' => $block->slug, 'id' => $block->getKey(), 'slug' => $block->slug, 'name' => $block->name,
             'stage' => ComponentCatalogue::SHARED, 'stageName' => ComponentCatalogue::STAGES[ComponentCatalogue::SHARED], 'placeable' => true,
-            'count' => count($fields), 'version' => (int) ($version->number ?? 0), 'renamable' => true, 'fields' => $fields,
+            'count' => count($fields), 'version' => (int) ($version->number ?? 0), 'renamable' => true, 'disabled' => $block->disabled, 'fields' => $fields,
         ];
     }
 

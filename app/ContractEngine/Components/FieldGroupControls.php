@@ -8,6 +8,8 @@ use App\ContractEngine\ContractRulesRefused;
 use App\ContractEngine\StaffActor;
 use App\Models\Contract;
 use App\Models\FieldGroupControl;
+use App\Models\LibraryBlock;
+use App\Models\LibraryBlockVersion;
 use App\Support\ContractContext;
 use Illuminate\Support\Facades\DB;
 use Lunar\Admin\Models\Staff;
@@ -48,10 +50,13 @@ final class FieldGroupControls
         return FieldGroupControl::query()->get()->keyBy('group_key')->all();
     }
 
-    /** @return list<string> the ready-made groups this contract has made optional */
+    /** @return list<string> the ready-made groups this contract, or the library, has made optional */
     public function optionalComponents(): array
     {
-        return FieldGroupControl::query()->where('optional', true)->whereNotNull('component')->pluck('component')->values()->all();
+        $own = FieldGroupControl::query()->where('optional', true)->whereNotNull('component')->pluck('component')->all();
+        $library = LibraryBlock::query()->where('optional', true)->whereNull('retired_at')->whereNotNull('component')->pluck('component')->all();
+
+        return array_values(array_unique([...$own, ...$library]));
     }
 
     /** Why a group's Required switch is greyed, or null when it can be changed (or does not apply). */
@@ -93,37 +98,10 @@ final class FieldGroupControls
             $contract = Contract::query()->whereKey($this->context->id())->lockForWrite()->firstOrFail();
             $card = $this->card($group);
 
-            if (! in_array($control, self::CONTROLS, true)) {
-                throw new ContractRulesRefused('That control doesn’t exist.');
-            }
-
             $row = FieldGroupControl::query()->where('group_key', $group)->first() ?? new FieldGroupControl;
             $row->exists || $this->fresh($row, $group, $card['component']);
 
-            if ($control === 'lock') {
-                // Only the person who locked a group takes the lock off.
-                if (! $on && $row->locked && $row->locked_by !== null && $row->locked_by !== (int) $staff->getKey()) {
-                    throw new ContractRulesRefused('Only the person who locked this field group can unlock it.');
-                }
-
-                $row->locked = $on;
-                $row->locked_by = $on ? $staff->getKey() : null;
-            } elseif ($control === 'disable') {
-                $row->disabled = $on;
-            } else {
-                if (! self::canBeRequired($card['component'])) {
-                    throw new ContractRulesRefused('Only a field group every contract needs can be made optional.');
-                }
-
-                $why = self::optionalWhy($card['component']);
-
-                if ($why !== null) {
-                    throw new ContractRulesRefused($why);
-                }
-
-                // "Required on" is the normal state: the control is "optional" when Required is off.
-                $row->optional = ! $on;
-            }
+            self::applyControl($row, $control, $on, $card['component'], $staff);
 
             // The code is spent last, so a refusal above does not use it up.
             if (! $this->stepUp->consume(StaffRoles::GUARD, self::STEP_UP, self::target((int) $contract->getKey(), $group))) {
@@ -133,6 +111,116 @@ final class FieldGroupControls
             $row->created_by ??= $staff->getKey();
             $row->save();
         });
+    }
+
+    /** The step-up target for one group of the shared library. */
+    public static function libraryTarget(string $slug): string
+    {
+        return "library-field-group:{$slug}";
+    }
+
+    /**
+     * Turns one control on or off for a field group of the shared library (the same controls, rules, permission and one-time code as a
+     * contract's). A ready-made group gets its library row the first time. A disabled group is not offered to any contract; a contract that
+     * already has it keeps it. The screen has confirmed a fresh code for this group (libraryTarget()).
+     *
+     * @throws ContractRulesRefused
+     */
+    public function setLibrary(Staff $by, string $slug, string $control, bool $on): void
+    {
+        DB::transaction(function () use ($by, $slug, $control, $on): void {
+            $staff = StaffActor::require($by, self::PERMISSION);
+            $block = app(ComponentLibrary::class)->blockFor($slug);
+
+            self::applyControl($block, $control, $on, $block->component, $staff);
+
+            if (! $this->stepUp->consume(StaffRoles::GUARD, self::STEP_UP, self::libraryTarget($slug))) {
+                throw new ContractRulesRefused('Enter a fresh code from your authenticator app. A code works once, for one field group.');
+            }
+
+            $block->save();
+        });
+    }
+
+    /**
+     * A locked library group refuses changes by anyone but the person who locked it.
+     *
+     * @throws ContractRulesRefused
+     */
+    public static function assertLibraryEditable(LibraryBlock $block, Staff $by): void
+    {
+        if ($block->locked && $block->locked_by !== (int) $by->getKey()) {
+            throw new ContractRulesRefused('This field group is locked. Only the person who locked it can change it.');
+        }
+    }
+
+    /**
+     * What the Field groups screen shows for one library entry: who made it and when, and its controls. `can` is whether the person
+     * holds the control permission; every change checks it again.
+     *
+     * @param  array<string, mixed>  $entry
+     * @return array<string, mixed>
+     */
+    public function libraryControls(array $entry, bool $canControl, Staff $by): array
+    {
+        $block = $entry['kind'] === 'ready'
+            ? LibraryBlock::query()->where('component', $entry['key'])->whereNull('retired_at')->first()
+            : LibraryBlock::query()->whereKey($entry['id'])->first();
+        $first = $entry['kind'] === 'library' && $block !== null ? LibraryBlockVersion::query()->where('library_block_id', $block->getKey())->orderBy('number')->first() : null;
+        $ids = array_values(array_filter([$block?->locked_by, $first?->created_by]));
+        $names = $ids === [] ? [] : Staff::query()->whereIn('id', $ids)->get()->mapWithKeys(fn (Staff $staff): array => [$staff->getKey() => trim($staff->first_name.' '.$staff->last_name)])->all();
+        $component = $entry['kind'] === 'ready' ? $entry['key'] : null;
+        $optional = $block !== null && $block->optional;
+
+        return [
+            'can' => $canControl,
+            'builtIn' => $entry['kind'] === 'ready',
+            'createdBy' => $first?->created_by === null ? null : ($names[$first->created_by] ?? null),
+            'createdOn' => $block?->created_at?->timezone('Australia/Sydney')->format('d/m/Y'),
+            'groupLocked' => $block !== null && $block->locked,
+            'lockedByMe' => $block !== null && $block->locked && $block->locked_by === (int) $by->getKey(),
+            'lockedBy' => $block?->locked_by === null ? null : ($names[$block->locked_by] ?? null),
+            'disabled' => $block !== null && $block->disabled,
+            'required' => self::canBeRequired($component) ? ! $optional : null,
+            'requiredWhy' => self::optionalWhy($component),
+        ];
+    }
+
+    /**
+     * Applies one control to a row that holds locked, locked_by, disabled and optional: a contract's FieldGroupControl or a LibraryBlock.
+     *
+     * @throws ContractRulesRefused
+     */
+    private static function applyControl(FieldGroupControl|LibraryBlock $row, string $control, bool $on, ?string $component, Staff $staff): void
+    {
+        if (! in_array($control, self::CONTROLS, true)) {
+            throw new ContractRulesRefused('That control doesn’t exist.');
+        }
+
+        if ($control === 'lock') {
+            // Only the person who locked a group takes the lock off.
+            if (! $on && $row->locked && $row->locked_by !== null && $row->locked_by !== (int) $staff->getKey()) {
+                throw new ContractRulesRefused('Only the person who locked this field group can unlock it.');
+            }
+
+            $row->locked = $on;
+            $row->locked_by = $on ? $staff->getKey() : null;
+        } elseif ($control === 'disable') {
+            $row->disabled = $on;
+        } else {
+            if (! self::canBeRequired($component)) {
+                throw new ContractRulesRefused('Only a field group every contract needs can be made optional.');
+            }
+
+            $why = self::optionalWhy($component);
+
+            if ($why !== null) {
+                throw new ContractRulesRefused($why);
+            }
+
+            // "Required on" is the normal state: the control is "optional" when Required is off.
+            $row->optional = ! $on;
+        }
     }
 
     /**
@@ -149,6 +237,10 @@ final class FieldGroupControls
         $ids = array_values(array_filter(array_unique(array_merge(...array_map(fn (FieldGroupControl $row): array => [$row->created_by, $row->locked_by], array_values($rows))) ?: [])));
         $names = $ids === [] ? [] : Staff::query()->whereIn('id', $ids)->get()->mapWithKeys(fn (Staff $staff): array => [$staff->getKey() => trim($staff->first_name.' '.$staff->last_name)])->all();
 
+        $off = LibraryBlock::query()->where('disabled', true)->whereNull('retired_at')->get();
+        $offComponents = $off->pluck('component')->filter()->all();
+        $offIds = $off->pluck('id')->all();
+
         foreach ($board['cards'] as $at => $card) {
             $row = $rows[$card['id']] ?? null;
             $optional = $row !== null && $row->optional;
@@ -164,6 +256,7 @@ final class FieldGroupControls
                 'lockedByMe' => $row !== null && $row->locked && $row->locked_by === (int) $by->getKey(),
                 'lockedBy' => $row?->locked_by === null ? null : ($names[$row->locked_by] ?? null),
                 'disabled' => $row !== null && $row->disabled,
+                'libraryDisabled' => in_array($card['component'], $offComponents, true) || in_array((int) $card['source'], $offIds, true),
                 'required' => self::canBeRequired($card['component']) ? ! $optional : null,
                 'requiredWhy' => $why,
                 'createdBy' => $made,

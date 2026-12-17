@@ -22,6 +22,7 @@
     .st-ctl .made{margin-right:auto}
     .st-tip{position:relative;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border:0;background:none;padding:0;color:#6b7280;vertical-align:middle}
     .st-tip .bubble{display:none;position:absolute;left:24px;top:-4px;z-index:20;width:260px;background:#111827;color:#fff;font-size:12px;line-height:1.45;font-weight:400;padding:8px 10px;border-radius:6px;text-align:left}
+    .st-tip.l .bubble{left:auto;right:24px;white-space:normal;text-align:left}
     .st-tip:hover .bubble,.st-tip:focus .bubble{display:block}
     .st-tbl{width:100%;border-collapse:collapse;font-size:14px}
     .st-tbl th{text-align:left;color:#4b5563;font-size:12px;padding:10px;font-weight:600}
@@ -54,7 +55,7 @@
             <div class="st-h">FIELD GROUPS</div>
             <template x-for="c in cards" :key="c.id">
                 <button type="button" class="st-g" :class="{on: c.id === sel}" @click="pick(c.id)">
-                    <span><span x-text="c.name"></span><small x-show="c.control.disabled">Disabled</small></span>
+                    <span><span x-text="c.name"></span><small x-show="c.control.disabled || c.control.libraryDisabled">Disabled</small></span>
                     <svg x-show="c.component !== null || c.control.groupLocked" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6b7280" stroke-width="2" role="img" :aria-label="c.control.groupLocked ? 'Locked' : 'Built in'"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>
                 </button>
             </template>
@@ -67,11 +68,12 @@
                     <div class="st-head">
                         <div class="st-title"><span x-text="cur.name"></span>
                             <button type="button" class="st-tip" aria-label="About this field group"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg><span class="bubble" x-text="cur.about"></span></button>
-                            <span class="st-pill" x-show="cur.control.disabled">Disabled</span>
+                            <span class="st-pill" x-show="cur.control.disabled || cur.control.libraryDisabled">Disabled</span>
                         </div>
                         <div class="st-btns" style="align-items:center">
                             <a class="st-a" style="font-weight:600;text-decoration:none;margin-right:4px" x-show="fillUrl" :href="fillUrl">Fill in</a>
-                            <button type="button" class="st-btn" :disabled="!canEdit || locked || !cur.renamable" :title="cur.renamable ? '' : 'A built-in field group keeps its name.'" @click="openRenameGroup()">Rename</button>
+                            <button type="button" class="st-btn" :disabled="!!offWhy('renameGroup')" @click="openRenameGroup()">Rename</button>
+                            <button type="button" class="st-tip" x-show="offWhy('renameGroup')" aria-label="Why this is greyed out"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg><span class="bubble" x-text="offWhy('renameGroup')"></span></button>
                             <button type="button" class="st-btn p" :disabled="!canEdit || locked" @click="openAdd()">+ Add another field</button>
                         </div>
                     </div>
@@ -102,7 +104,7 @@
                                                 <span><button type="button" class="st-a" :disabled="!canEdit || locked" @click="openEdit(f)">Edit</button> · <button type="button" class="st-a" :disabled="!canEdit || locked" @click="openDelete(f)">Delete</button></span>
                                             </template>
                                             <template x-if="!f.own">
-                                                <span><button type="button" class="st-a" :disabled="!canEdit || locked" @click="openRename(f)">Rename</button> · <button type="button" class="st-a" :disabled="!canEdit || locked || !!f.hideWhy" :title="f.hideWhy || ''" @click="toggle(f, 'hidden')" x-text="f.hidden ? 'Show' : 'Hide'"></button> · <button type="button" class="st-a" :disabled="!canEdit || locked || !f.optional || f.hidden" :title="f.optional ? '' : 'The portal always needs a value here.'" @click="toggle(f, 'required')" x-text="f.required ? 'Optional' : 'Require'"></button></span>
+                                                <span><button type="button" class="st-a" :disabled="!!offWhy('rename', f)" @click="openRename(f)">Rename</button><button type="button" class="st-tip l" x-show="offWhy('rename', f)" aria-label="Why this is greyed out"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg><span class="bubble" x-text="offWhy('rename', f)"></span></button> · <button type="button" class="st-a" :disabled="!!offWhy('hide', f)" @click="toggle(f, 'hidden')" x-text="f.hidden ? 'Show' : 'Hide'"></button><button type="button" class="st-tip l" x-show="offWhy('hide', f)" aria-label="Why this is greyed out"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg><span class="bubble" x-text="offWhy('hide', f)"></span></button> · <button type="button" class="st-a" :disabled="!!offWhy('require', f)" @click="toggle(f, 'required')" x-text="f.required ? 'Optional' : 'Require'"></button><button type="button" class="st-tip l" x-show="offWhy('require', f)" aria-label="Why this is greyed out"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg><span class="bubble" x-text="offWhy('require', f)"></span></button></span>
                                             </template>
                                         </td>
                                     </tr>
@@ -219,6 +221,14 @@ window.structurePage = function (cfg) {
         },
         card(id) { return this.cards.find(c => c.id === id); },
         pick(id) { this.sel = id; const u = new URL(window.location.href); u.searchParams.set('group', id); window.history.replaceState({}, '', u); },
+        offWhy(action, f) {
+            if (!this.canEdit) { return 'You can’t change this contract.'; }
+            if (this.locked) { const by = this.cur.control.lockedBy; return 'This field group is locked' + (by ? ' by ' + by : '') + '. Only the person who locked it can change it.'; }
+            if (action === 'renameGroup') { return this.cur.renamable ? '' : this.cur.renameWhy; }
+            if (action === 'hide') { return f.hideWhy || ''; }
+            if (action === 'require') { return f.requireWhy || (f.hidden ? 'Show the field first. A hidden field can’t be required.' : ''); }
+            return '';
+        },
         madeText() {
             const k = this.cur.control; const who = k.withContract ? 'Created with the contract' : 'Created' + (k.createdBy ? ' by ' + k.createdBy : '');
             return who + (k.createdOn ? ' on ' + k.createdOn : '') + (k.groupLocked ? (k.lockedBy ? ' · Locked by ' + k.lockedBy : ' · Locked') : '');

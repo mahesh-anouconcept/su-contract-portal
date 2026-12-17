@@ -23,6 +23,8 @@ final class BuiltInFields
 {
     public const TIP_MAX = 300;
 
+    public const ALWAYS_REQUIRED = 'The portal always needs a value in this field, so it is always required.';
+
     public const ESSENTIAL = 'The portal needs this field to run the contract, so it can’t be hidden.';
 
     /**
@@ -91,6 +93,12 @@ final class BuiltInFields
     public static function optional(?string $component, ?string $engine): bool
     {
         return $component !== null && $engine !== null && (ComponentCatalogue::engineFields($component)[$engine]['optional'] ?? false) === true;
+    }
+
+    /** Why a built-in field cannot be switched between required and optional, or null when it can. */
+    public static function requireReason(?string $component, ?string $engine): ?string
+    {
+        return self::optional($component, $engine) ? null : self::ALWAYS_REQUIRED;
     }
 
     /** The name of the Details input that holds this field's value. */

@@ -8,9 +8,9 @@ use Database\Factories\LibraryBlockFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Illuminate\Support\Carbon;
 use LogicException;
 use OwenIt\Auditing\Auditable;
 use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
@@ -26,12 +26,17 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property string $icon
  * @property string|null $component
  * @property Carbon|null $retired_at
+ * @property bool $locked
+ * @property int|null $locked_by
+ * @property bool $disabled
+ * @property bool $optional
+ * @property Carbon|null $created_at
  */
 class LibraryBlock extends Model implements AuditableContract
 {
     use Auditable;
-
     use AuditedWrites;
+
     /** @use HasFactory<LibraryBlockFactory> */
     use HasFactory;
 
@@ -64,7 +69,7 @@ class LibraryBlock extends Model implements AuditableContract
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['retired_at' => 'datetime'];
+        return ['retired_at' => 'datetime', 'locked' => 'boolean', 'disabled' => 'boolean', 'optional' => 'boolean'];
     }
 
     /** @return HasMany<LibraryBlockVersion, $this> */

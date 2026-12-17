@@ -5,9 +5,12 @@ namespace App\Filament\Staff\Pages;
 use App\Auth\PanelAccess;
 use App\ContractEngine\Components\CanvasBoard;
 use App\ContractEngine\Components\ComponentLibrary;
+use App\ContractEngine\Components\FieldGroupControls;
 use App\ContractEngine\Components\FieldGroupHistory;
 use App\ContractEngine\Components\FieldGroupUsage;
 use App\Exceptions\Refusal;
+use App\Filament\Outcome;
+use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Pages\Page;
 use Filament\Panel;
@@ -114,6 +117,7 @@ class ComponentPage extends Page
                 'usedIn' => app(FieldGroupUsage::class)->all()[(string) ($this->entry()['ref'] ?? '')] ?? [],
                 'history' => app(FieldGroupHistory::class)->for($this->entry()),
                 'entry' => $this->entry(),
+                'controls' => $this->controls(),
                 'canEdit' => ContractBlueprint::permits(ComponentLibrary::PERMISSION),
                 'componentNames' => array_values(app(ComponentLibrary::class)->names()),
                 'sources' => $this->sources(),
@@ -121,6 +125,50 @@ class ComponentPage extends Page
                 'stale' => self::STALE,
             ]),
         ]);
+    }
+
+    // ---- controls ----
+
+    /** @return array<string, mixed> */
+    private function controls(): array
+    {
+        $by = Filament::auth()->user();
+        abort_unless($by instanceof Staff, 403);
+
+        return app(FieldGroupControls::class)->libraryControls($this->entry(), ContractBlueprint::permits(FieldGroupControls::PERMISSION), $by);
+    }
+
+    /**
+     * Lock, Disable and Required on or off for this library field group. Opened with `control` and `on`. It asks for a fresh one-time code;
+     * the service checks the permission, the lock and the code again.
+     */
+    public function controlGroupAction(): Action
+    {
+        return Action::make('controlGroup')
+            ->label('Change field group')
+            ->authorize(fn (): bool => ContractBlueprint::permits(FieldGroupControls::PERMISSION))
+            ->modalHeading(fn (array $arguments): string => match ($arguments['control'] ?? '') {
+                'lock' => ($arguments['on'] ?? false) ? 'Lock this field group?' : 'Unlock this field group?',
+                'disable' => ($arguments['on'] ?? false) ? 'Disable this field group?' : 'Enable this field group?',
+                default => ($arguments['on'] ?? false) ? 'Make this field group required?' : 'Make this field group optional?',
+            })
+            ->modalDescription(fn (array $arguments): string => match ($arguments['control'] ?? '') {
+                'lock' => ($arguments['on'] ?? false) ? 'Nobody else can change it until you unlock it.' : 'Other staff can change it again.',
+                'disable' => ($arguments['on'] ?? false) ? 'No contract can add it. Contracts that already have it keep it.' : 'Contracts can add it again.',
+                default => ($arguments['on'] ?? false) ? 'Contracts need this field group again.' : 'Contracts no longer need this field group.',
+            })
+            ->modalSubmitActionLabel('Confirm')
+            ->schema([Outcome::codeField(fn (): bool => true)])
+            ->action(function (array $data, array $arguments): void {
+                $by = Filament::auth()->user();
+                abort_unless($by instanceof Staff && ContractBlueprint::permits(FieldGroupControls::PERMISSION), 403);
+
+                if (! Outcome::confirmCode(FieldGroupControls::STEP_UP, FieldGroupControls::libraryTarget($this->componentSlug), $data['code'] ?? null)) {
+                    return;
+                }
+
+                Outcome::run(fn () => app(FieldGroupControls::class)->setLibrary($by, $this->componentSlug, (string) ($arguments['control'] ?? ''), (bool) ($arguments['on'] ?? false)), 'Saved');
+            });
     }
 
     // ---- changes ----

@@ -199,6 +199,7 @@ final class CanvasBoard
                 'tip' => (string) ($field['tip'] ?? ''),
                 'original' => (string) ($setting['label'] ?? $field['label']),
                 'optional' => BuiltInFields::optional($component, $engine),
+                'requireWhy' => $engine === null ? null : BuiltInFields::requireReason($component, $engine),
                 'hideWhy' => $engine === null ? null : BuiltInFields::hideReason($component, $engine),
                 'unique' => ($field['unique'] ?? false) === true,
                 'private' => ($field['private'] ?? false) === true,
@@ -220,6 +221,7 @@ final class CanvasBoard
             'derived' => ($block['key'] ?? null) === null,
             'locked' => $definition !== null && $definition['required'],
             'renamable' => $component === null,
+            'renameWhy' => $component === null ? null : ComponentLibrary::KEEPS_NAME,
             'about' => ComponentCatalogue::about($component),
             'fields' => $fields,
         ];
@@ -256,8 +258,8 @@ final class CanvasBoard
 
             $items[] = [
                 'ref' => $entry['ref'], 'name' => $entry['name'], 'stage' => $entry['stageName'], 'count' => $entry['count'], 'used' => $used, 'required' => $entry['kind'] === 'ready' && in_array($entry['key'], RequiredFieldGroups::keys(), true),
-                'disabled' => ! $entry['placeable'] || $needsSetup,
-                'hint' => ! $entry['placeable'] ? 'Coming later' : ($needsSetup ? 'Needs set-up first' : ''),
+                'disabled' => ! $entry['placeable'] || $needsSetup || ($entry['disabled'] && ! $used),
+                'hint' => ! $entry['placeable'] ? 'Coming later' : ($entry['disabled'] ? 'Disabled' : ($needsSetup ? 'Needs set-up first' : '')),
             ];
         }
 

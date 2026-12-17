@@ -301,7 +301,7 @@ describe('edit the name', function () {
         $card = boardCardNamed(builderCall($this->page, 'addComponent', 'c:returns')['board'], 'Returns')['id'];
         $sizes = addedCard($this->page);
 
-        expect(builderCall($this->page, 'renameCard', $card, 'Giveaways')['message'])->toContain('keeps its name')
+        expect(builderCall($this->page, 'renameCard', $card, 'Giveaways')['message'])->toContain('keep their name')
             ->and(builderCall($this->page, 'renameCard', $sizes, '   ')['ok'])->toBeFalse()
             ->and(builderCall($this->page, 'renameCard', $sizes, str_repeat('x', 61))['ok'])->toBeFalse();
     });

@@ -154,7 +154,7 @@ final class CanvasEdits
         $name = trim($name);
 
         if ($this->parts[$part][$at]['data']['component'] ?? null) {
-            throw new ContractRulesRefused('A ready-made component keeps its name.');
+            throw new ContractRulesRefused(ComponentLibrary::KEEPS_NAME);
         }
 
         if ($name === '' || mb_strlen($name) > 60) {

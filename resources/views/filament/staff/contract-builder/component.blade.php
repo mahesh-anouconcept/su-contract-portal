@@ -26,6 +26,20 @@
         @include('filament.staff.contract-builder.editor')
     </div>
 
+    @if ($controls['can'])
+        @php $off = $controls['groupLocked'] && ! $controls['lockedByMe']; @endphp
+        <div class="cb-list" role="group" aria-label="Field group controls" style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 16px;margin-top:16px;border-radius:8px">
+            <span style="color:var(--mute);font-size:13px;flex:1 1 auto">{{ $controls['builtIn'] ? 'Built in' : 'Created'.($controls['createdBy'] ? ' by '.$controls['createdBy'] : '') }}{{ $controls['createdOn'] ? ' on '.$controls['createdOn'] : '' }}{{ $controls['groupLocked'] ? ($controls['lockedBy'] ? ' · Locked by '.$controls['lockedBy'] : ' · Locked') : '' }}{{ $controls['disabled'] ? ' · Disabled' : '' }}</span>
+            <button type="button" class="cb-btn" wire:click="mountAction('controlGroup', {control: 'lock', on: {{ $controls['groupLocked'] ? 'false' : 'true' }}})" @disabled($off)>{{ $controls['groupLocked'] ? 'Unlock' : 'Lock' }}</button>
+            <button type="button" class="cb-btn" wire:click="mountAction('controlGroup', {control: 'disable', on: {{ $controls['disabled'] ? 'false' : 'true' }}})">{{ $controls['disabled'] ? 'Enable' : 'Disable' }}</button>
+            @if ($controls['required'] !== null)
+                <button type="button" class="cb-btn" wire:click="mountAction('controlGroup', {control: 'required', on: {{ $controls['required'] ? 'false' : 'true' }}})" @disabled((bool) $controls['requiredWhy'])>{{ $controls['required'] ? 'Required: on' : 'Required: off' }}</button>
+                @if ($controls['requiredWhy'])
+                    <span title="{{ $controls['requiredWhy'] }}" tabindex="0" aria-label="{{ $controls['requiredWhy'] }}" style="color:var(--mute);display:inline-flex"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg></span>
+                @endif
+            @endif
+        </div>
+    @endif
     <h2 style="font-size:16px;font-weight:700;margin:28px 0 10px">Used in ({{ count($usedIn) }})</h2>
     @if ($usedIn === [])
         <div class="cb-list" style="padding:32px;text-align:center;color:var(--mute);border-radius:8px">No contract uses this field group yet.</div>

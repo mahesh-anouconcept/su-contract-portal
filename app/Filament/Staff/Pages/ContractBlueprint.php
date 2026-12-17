@@ -520,6 +520,12 @@ class ContractBlueprint extends Page
         $answer = $this->change(function (CanvasEdits $edits) use ($ref): string {
             $library = app(ComponentLibrary::class);
 
+            foreach ($library->all() as $entry) {
+                if ($entry['ref'] === $ref && $entry['disabled']) {
+                    throw new ContractRulesRefused('This field group is disabled, so it can’t be added to a contract.');
+                }
+            }
+
             if (str_starts_with($ref, 'c:')) {
                 $key = substr($ref, 2);
 
