@@ -138,11 +138,19 @@ describe('questions asked only when they mean something', function () {
             ->call('saveDetails', 'approval')->assertNotified('Approval saved');
         expect(collect(partBlocks($this->contract, 'ordering'))->firstWhere('type', 'approval')['data'])->toMatchArray(['mode' => 'over_allocation_only', 'over_allocation_approver' => 'su']);
 
-        ($this->in)(fn () => completeContract($this->admin, ['ordering' => [
-            ['type' => 'who_can_order', 'data' => ['who_orders' => 'both', 'order_edit_hours' => 24]],
-            ['type' => 'approval', 'data' => ['mode' => 'over_allocation_only', 'over_allocation_approver' => 'su', 'expiry_days' => 14]],
-            ['type' => 'allowance', 'data' => ['period_months' => 12, 'reset_basis' => 'anniversary', 'cover_days' => 60]],
-        ]]));
+        // Opening the Approval step above stored the required cards (People and places among them, with its settings), so this rewrite keeps them.
+        ($this->in)(fn () => completeContract($this->admin, [
+            'people_accounts' => [
+                ['type' => 'staff_details', 'data' => ['departments' => ['Kitchen'], 'job_titles' => [], 'employment_types' => []]],
+                ['type' => 'branches', 'data' => ['label' => 'Branch']],
+                ['type' => 'structure_limits', 'data' => ['levels' => 5, 'level_names' => [], 'clients_add_branches' => true, 'max_branches' => null, 'max_users' => null, 'max_users_per_branch' => null]],
+            ],
+            'ordering' => [
+                ['type' => 'who_can_order', 'data' => ['who_orders' => 'both', 'order_edit_hours' => 24]],
+                ['type' => 'approval', 'data' => ['mode' => 'over_allocation_only', 'over_allocation_approver' => 'su', 'expiry_days' => 14]],
+                ['type' => 'allowance', 'data' => ['period_months' => 12, 'reset_basis' => 'anniversary', 'cover_days' => 60]],
+            ],
+        ]));
 
         expect(($this->in)(fn () => AllowanceBlock::contractHasAllowance()))->toBeTrue();
         details($this->contract, 'approval')->assertSee('Who approves an order past the allowance?');

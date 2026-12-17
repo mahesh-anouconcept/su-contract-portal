@@ -10,6 +10,7 @@ use App\Filament\Staff\Pages\ContractList;
 use App\Models\Contract;
 use App\Support\ContractContext;
 use Livewire\Livewire;
+use OwenIt\Auditing\Models\Audit;
 
 describe('required field groups', function () {
     it('are exactly the ones the owner named', function () {
@@ -63,6 +64,22 @@ describe('required field groups', function () {
         $first = $run();
         expect($first)->not->toBeEmpty();
         expect($run())->toBe([]);
+    });
+
+    it('are added to an older contract whose engine blocks have no cards yet (cards derived in other parts), audited, and a second run adds nothing', function () {
+        $admin = builderStaff();
+        signedIn($admin);
+        $draft = Contract::factory()->create(['status' => ContractStatus::Draft]);
+
+        app(ContractContext::class)->run($draft, function () use ($admin, &$first, &$second, &$audits) {
+            completeContract($admin);
+            $before = Audit::query()->count();
+            $first = app(RequiredFieldGroups::class)->ensure($admin);
+            $audits = Audit::query()->count() - $before;
+            $second = app(RequiredFieldGroups::class)->ensure($admin);
+        });
+
+        expect($first)->not->toBeEmpty()->and($audits)->toBeGreaterThan(0)->and($second)->toBe([]);
     });
 
     it('show as structure on a new contract, and Go live lists the values they still lack', function () {

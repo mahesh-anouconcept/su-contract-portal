@@ -163,8 +163,9 @@ class ContractBlueprint extends Page
         foreach ([RequiredFieldGroups::class => 'ensure', RetiredCustomFields::class => 'move'] as $class => $method) {
             try {
                 app($class)->{$method}($this->staff());
-            } catch (ContractRulesRefused|AuthorizationException|ValidationException) {
-                // Nothing is changed; it is done the next time the page opens.
+            } catch (ContractRulesRefused|AuthorizationException|ValidationException $e) {
+                // Nothing is changed and the page still opens; it is tried again the next time. The failure is logged so it is not invisible.
+                report($e);
             }
         }
     }

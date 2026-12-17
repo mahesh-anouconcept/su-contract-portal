@@ -97,8 +97,12 @@ final class RequiredFieldGroups
 
         $changes = [];
 
+        // A card derived for an older contract carries a temporary reference, and the layout above names every card by it. Its part is
+        // saved too, so the reference is defined in this call (the first change stores the derived cards, as when an editor saves).
+        $saving = [...$edits->touched(), ...array_keys(array_filter($derived['blocks']))];
+
         foreach (ContractPartName::cases() as $name) {
-            if (in_array($name->value, $edits->touched(), true)) {
+            if (in_array($name->value, $saving, true)) {
                 $changes[$name->value] = [$edits->parts()[$name->value] ?? [], $tokens[$name->value]];
             }
         }
