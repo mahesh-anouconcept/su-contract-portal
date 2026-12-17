@@ -290,7 +290,7 @@ final class GuidedTree
      *
      * @throws ValidationException
      */
-    private static function contact(mixed $value): array
+    public static function contact(mixed $value): array
     {
         $given = is_array($value) ? $value : [];
         $name = trim((string) preg_replace('/\p{Cc}/u', '', is_string($given['name'] ?? null) ? $given['name'] : ''));

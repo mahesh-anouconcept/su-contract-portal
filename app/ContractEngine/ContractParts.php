@@ -260,6 +260,49 @@ final class ContractParts
     }
 
     /**
+     * Fills a new draft with the parts of a starting point (Copy another contract, Start from a template), all or nothing, in one
+     * transaction under the contract lock. The blocks come from the server's own copy of a contract's setup, never from the browser, so
+     * their keys are kept as they are: the registry is told those keys are issued, and still checks every block, the required blocks and
+     * the answers between field groups. Refused when the contract is not a draft. The card positions are written last.
+     *
+     * @param  array<string, list<array<string, mixed>>>  $parts  part name => blocks
+     * @param  array<string, array{x: int, y: int}>  $layout  card key => position
+     *
+     * @throws ContractRulesRefused
+     */
+    public function startFrom(array $parts, array $layout, Staff $by): void
+    {
+        DB::transaction(function () use ($parts, $layout, $by): void {
+            $contract = $this->lockContract($by);
+
+            if ($contract->status !== ContractStatus::Draft) {
+                throw new ContractRulesRefused('A starting point only fills a draft contract.');
+            }
+
+            foreach (ContractPartName::cases() as $name) {
+                if (! array_key_exists($name->value, $parts)) {
+                    continue;
+                }
+
+                $part = ContractPart::query()->where('part', $name->value)->lockForWrite()->first() ?? new ContractPart;
+                $keys = [];
+                array_walk_recursive($parts[$name->value], function (mixed $value, mixed $key) use (&$keys): void {
+                    $key === 'key' && is_string($value) && $value !== '' && $keys[] = $value;
+                });
+                $part->issuedKeys = $keys;
+                $part->forceFill(['part' => $name, 'blocks' => ComponentCatalogue::sync($parts[$name->value])])->save();
+
+                if ($name === ContractPartName::BasicInfo) {
+                    $this->syncContract($contract, $part->blocks);
+                }
+            }
+
+            BlueprintConnections::check(array_map(fn (ContractPart $part): array => $part->blocks, $this->all()));
+            $this->layout->merge($layout, CanvasLayout::cardKeys());
+        });
+    }
+
+    /**
      * The permission re-read, then the contract row locked. Every write of a part starts here.
      *
      * @throws ContractRulesRefused

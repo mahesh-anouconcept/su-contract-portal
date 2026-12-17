@@ -56,8 +56,9 @@ return [
                 'ViewAny:ContractBranding' => 'See each contract’s brand',
                 'Update:ContractBranding' => 'Change a contract’s logo, colours, name and help contact',
                 'Manage:BlockLibrary' => 'Keep blocks in the block library, and edit them there (blocks are shared by every contract)',
+                'Manage:ContractTemplate' => 'Save a contract as a template, and rename, delete and restore templates',
             ],
         ],
     ],
-    'action_only' => ['ViewAny:Contract', 'Create:Contract', 'Update:Contract', 'ViewAny:ContractVersion', 'Publish:Contract', 'RollBack:Contract', 'Suspend:Contract', 'End:Contract', 'ViewAny:Account', 'Create:Account', 'Update:Account', 'ViewAny:ContractBranding', 'Update:ContractBranding', 'Manage:BlockLibrary'],
+    'action_only' => ['ViewAny:Contract', 'Create:Contract', 'Update:Contract', 'ViewAny:ContractVersion', 'Publish:Contract', 'RollBack:Contract', 'Suspend:Contract', 'End:Contract', 'ViewAny:Account', 'Create:Account', 'Update:Account', 'ViewAny:ContractBranding', 'Update:ContractBranding', 'Manage:BlockLibrary', 'Manage:ContractTemplate'],
 ];

@@ -24,7 +24,7 @@ beforeEach(function () {
     $this->b = Contract::factory()->create(['name' => 'Bravo Hospital', 'status' => ContractStatus::Draft]);
     $this->c = Contract::factory()->create(['name' => 'Charlie Foods', 'status' => ContractStatus::Draft]);
     $this->viewer = staffWith(['ViewAny:Contract']);
-    $this->admin = staffWith(['ViewAny:Contract', 'Update:Contract', 'Create:Contract', 'Publish:Contract', 'Manage:BlockLibrary', 'ViewAny:Audit']);
+    $this->admin = staffWith(['ViewAny:Contract', 'Update:Contract', 'Create:Contract', 'Publish:Contract', 'Manage:BlockLibrary', 'Manage:ContractTemplate', 'ViewAny:Audit']);
 });
 
 describe('the Contracts list', function () {
@@ -99,10 +99,10 @@ describe('the contract settings pages', function () {
         $this->get($path)->assertOk();
     })->with(['/admin/contracts/templates', '/admin/contracts/field-groups', '/admin/contracts/relationships']);
 
-    it('shows Templates as a placeholder', function () {
+    it('shows Templates as a real list (piece 5), empty until a contract is saved as a template', function () {
         signedIn($this->admin);
 
-        $this->get('/admin/contracts/templates')->assertOk()->assertSee('Coming later');
+        $this->get('/admin/contracts/templates')->assertOk()->assertDontSee('Coming later')->assertSee('No templates yet');
     });
 
     it('counts the contracts that use a field group, only among the contracts the person may see', function () {

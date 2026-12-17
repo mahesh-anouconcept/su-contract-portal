@@ -196,8 +196,8 @@ They are pieces 11–13 in the build order (section 5).
 
 | Item | Where today | Removed by piece |
 |---|---|---|
-| Templates page says "Coming later" | Sidebar › Templates | 5 |
-| "Guided" start says "Coming later" | New contract | 5 |
+| Templates page says "Coming later" | Sidebar › Templates | 5 (done 17/12/2026: Templates is a real list) |
+| "Copy another contract" start says "Coming later" | New contract | 5 (done 17/12/2026: Copy another contract and Start from a template) |
 | Added fields "in a later step": file, relation, component, choices from another field | Details steps | 7 (relation, from-choices), 9 (file, component) |
 | "Each branch, itemised by site" invoices | New contract questions (disabled, "Coming later") | 6 |
 | "Each site on set dates" delivery | New contract questions (disabled, "Coming later") | 13 |

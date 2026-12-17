@@ -25,8 +25,12 @@
             @if ($canRename)
                 <button type="button" class="cb-ibtn" style="font-size:18px" title="Rename contract" aria-label="Rename contract" @click="open = true"><svg class="cb-i"><use href="#cb-pencil"/></svg></button>
             @endif
-            @if ($related !== [])
-                <div class="acts">
+            @if ($related !== [] || $canSaveTemplate)
+                <div class="acts" style="align-items:center">
+                    @if ($canSaveTemplate)
+                        <x-filament::button type="button" color="gray" size="sm" icon="heroicon-m-rectangle-group" wire:click="mountAction('saveTemplate')">Save as template</x-filament::button>
+                        <span title="Saves this contract’s setup (field groups, settings, products with their prices, and allowance rules) as a template for new contracts. Templates are for staff only, so prices are kept. It never includes people, orders, invoices, addresses or the client contact." style="color:#8e8ea9;display:inline-grid"><svg class="cb-i"><use href="#cb-info"/></svg></span>
+                    @endif
                     @foreach ($related as $link)
                         <x-filament::button tag="a" :href="$link['url']" color="gray" size="sm" icon="heroicon-m-arrow-top-right-on-square" icon-position="after">{{ $link['label'] }}</x-filament::button>
                     @endforeach

@@ -19,8 +19,10 @@ use App\ContractEngine\ContractRulesRefused;
 use App\ContractEngine\ContractVersions;
 use App\ContractEngine\Guided\NotesStaffOnly;
 use App\ContractEngine\SetupOverview;
+use App\ContractEngine\Starts\ContractTemplates;
 use App\Enums\ContractStatus;
 use App\Exceptions\Refusal;
+use App\Filament\Outcome;
 use App\Filament\Staff\Pages\Concerns\EditsContractBoard;
 use App\Filament\Staff\Pages\Concerns\EditsContractDetails;
 use App\Filament\Staff\Pages\Concerns\ManagesContractAccounts;
@@ -29,6 +31,9 @@ use App\Models\Audit;
 use App\Models\Contract;
 use App\Models\LibraryBlock;
 use App\Support\ContractContext;
+use Filament\Actions\Action;
+use Filament\Facades\Filament;
+use Filament\Forms\Components\TextInput;
 use Filament\Pages\Page;
 use Filament\Panel;
 use Filament\Schemas\Components\EmbeddedSchema;
@@ -41,6 +46,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\View\View as ViewContract;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
+use Lunar\Admin\Models\Staff;
 
 /**
  * The contract page of the Contract builder (`/admin/contract-builder/{slug}`), in the owner-approved Strapi layout: the contract's
@@ -83,6 +89,28 @@ class ContractBlueprint extends Page
 
     /** The account whose switches the People and sites tab shows (read inside this contract on every use). */
     public int $selected = 0;
+
+    /**
+     * "Save as template": a copy of this contract's setup (never its client) kept for starting new contracts. The service re-reads the
+     * permission and that the person may see this contract.
+     */
+    public function saveTemplateAction(): Action
+    {
+        return Action::make('saveTemplate')
+            ->label('Save as template')
+            ->visible(fn (): bool => self::permits(ContractTemplates::MANAGE))
+            ->authorize(fn (): bool => self::permits(ContractTemplates::MANAGE))
+            ->modalHeading('Save as template')
+            ->modalSubmitActionLabel('Save')
+            ->fillForm(fn (): array => ['name' => $this->contract()->name])
+            ->schema([TextInput::make('name')->label('Template name')->required()->maxLength(100)])
+            ->action(function (array $data): void {
+                $by = Filament::auth()->user();
+                abort_unless($by instanceof Staff, 403);
+                $this->enterContract();
+                Outcome::run(fn () => app(ContractTemplates::class)->save($this->contract(), (string) $data['name'], $by), 'Template saved');
+            });
+    }
 
     /** Set by Go live when the publisher refuses: the "Actions required" panel is open. */
     public bool $requiredOpen = false;
@@ -305,6 +333,7 @@ class ContractBlueprint extends Page
                 'fillUrls' => $this->tab === self::STRUCTURE ? $this->fillUrls() : [],
                 'contractName' => $this->contract()->name,
                 'canRename' => self::permits(ContractParts::UPDATE_PERMISSION),
+                'canSaveTemplate' => self::permits(ContractTemplates::MANAGE),
                 'related' => $this->contract()->status === ContractStatus::Draft ? [] : array_values(array_filter([
                     OrdersDesk::canAccess() ? ['label' => 'Orders', 'url' => OrdersDesk::getUrl(['contract' => $this->contract()->slug])] : null,
                     PeopleDirectory::canAccess() ? ['label' => 'People', 'url' => PeopleDirectory::getUrl(['contract' => $this->contract()->slug])] : null,
