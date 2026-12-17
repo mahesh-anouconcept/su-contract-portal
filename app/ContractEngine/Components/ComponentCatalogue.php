@@ -2,11 +2,11 @@
 
 namespace App\ContractEngine\Components;
 
-use App\Auth\ClientPermissions;
+use App\ContractEngine\Blocks\AccessCeilingBlock;
 use App\ContractEngine\Blocks\ApprovalBlock;
 use App\ContractEngine\Blocks\BlueprintBlock;
 use App\ContractEngine\Blocks\InvoiceScheduleBlock;
-use App\ContractEngine\Blocks\WhoCanOrderBlock;
+use App\ContractEngine\Blocks\StructureLimitsBlock;
 use App\ContractEngine\Blocks\WhoPaysBlock;
 use App\Enums\ContractPartName;
 use App\Enums\DeliveryDestination;
@@ -20,8 +20,8 @@ use App\Enums\DeliveryDestination;
  * It also holds the one guard that decides what the browser may set: a card's `component` and a
  * field's `engine` are set here and never taken from the browser (seal()).
  *
- * @phpstan-type EngineField array{key: string, label: string, type: string, unit?: string, choices?: list<string>, sync?: string, list?: bool, reserved?: bool, varies_by?: list<string>, links?: list<array{how: string, to: array{component: string, field: string}}>}
- * @phpstan-type Component array{label: string, stage: string, icon: string, part: ContractPartName, block: string|null, required: bool, placeable: bool, filled_by: string, shows_on: list<string>, fields: list<EngineField>, starter?: list<array{label: string, type: string}>, defaults: array<string, mixed>|null}
+ * @phpstan-type EngineField array{key: string, label: string, type: string, unit?: string, choices?: list<string>, sync?: string, list?: bool, reserved?: bool, added_later?: bool, varies_by?: list<string>, links?: list<array{how: string, to: array{component: string, field: string}}>}
+ * @phpstan-type Component array{label: string, former?: list<string>, within?: string, retired?: list<string>, stage: string, icon: string, part: ContractPartName, block: string|null, required: bool, placeable: bool, filled_by: string, shows_on: list<string>, fields: list<EngineField>, starter?: list<array{label: string, type: string}>, defaults: array<string, mixed>|null}
  * @phpstan-type Blocks list<array{type: string, key: string|null, data: array<string, mixed>}>
  */
 final class ComponentCatalogue
@@ -83,6 +83,12 @@ final class ComponentCatalogue
     public static function placeableKeys(): array
     {
         return array_keys(array_filter(self::all(), fn (array $component): bool => $component['placeable']));
+    }
+
+    /** The component a card sits inside (Sites sits inside People and places), or null. */
+    public static function within(?string $component): ?string
+    {
+        return self::find($component)['within'] ?? null;
     }
 
     /** The component an engine block type belongs to, or null (the block has no card). */
@@ -244,7 +250,9 @@ final class ComponentCatalogue
             $before = $key !== null ? ($storedBlocks[$key] ?? null) : null;
             $component = $before !== null ? ($before['data']['component'] ?? null) : self::placeableOrNull($block['data']['component'] ?? null);
             $storedFields = $before === null ? [] : array_column($before['data']['fields'] ?? [], null, 'key');
-            $builtIn = $before === null ? self::engineFields($component) : [];
+            // A new card may carry its component's built-in fields. A stored card may only gain one it lacks, which is how a built-in field
+            // added to the catalogue later (`added_later`) reaches a card stored before it (RequiredFieldGroups::ensure).
+            $builtIn = array_diff_key(self::engineFields($component), array_flip(array_filter(array_column($storedFields, 'engine'), 'is_string')));
             $taken = [];
             $fields = is_array($block['data']['fields'] ?? null) ? $block['data']['fields'] : [];
 
@@ -370,12 +378,14 @@ final class ComponentCatalogue
             'main_admin' => [
                 'stage' => 'admin', 'label' => 'Main admin', 'icon' => 'shield', 'part' => ContractPartName::ClientAccess, 'block' => 'access_ceiling', 'required' => true, 'placeable' => true,
                 'filled_by' => $su, 'shows_on' => $orderForm,
-                'fields' => [['key' => 'permissions', 'label' => 'What they can do', 'type' => 'choice', 'choices' => array_values(ClientPermissions::LABELS)]],
+                'fields' => [['key' => 'permissions', 'label' => 'What they can do', 'type' => 'choice', 'choices' => array_values(AccessCeilingBlock::tickable())]],
                 // No safe default: the ceiling decides what a client admin can do, so a person ticks it.
                 'defaults' => null,
             ],
+            // People and places (piece 2): the organisation's shape and who signs in and orders (asked only here). Its Sites card sits inside it (`within`), so the two show
+            // as one section on Structure and one step on Details, while each keeps its own stored card and engine block.
             'account_structure' => [
-                'stage' => 'admin', 'label' => 'Account structure', 'icon' => 'users', 'part' => ContractPartName::PeopleAccounts, 'block' => 'structure_limits', 'required' => false, 'placeable' => true,
+                'stage' => 'people', 'label' => 'People and places', 'former' => ['Account structure'], 'icon' => 'users', 'part' => ContractPartName::PeopleAccounts, 'block' => 'structure_limits', 'required' => true, 'placeable' => true,
                 'filled_by' => $su, 'shows_on' => $orderForm,
                 'fields' => [
                     ['key' => 'levels', 'label' => 'Levels', 'type' => 'number', 'links' => [['how' => 'limits how many levels deep', 'to' => ['component' => 'sites', 'field' => 'site_name']]]],
@@ -383,7 +393,10 @@ final class ComponentCatalogue
                     ['key' => 'max_branches', 'label' => 'Most branches', 'type' => 'number', 'links' => [['how' => 'limits how many', 'to' => ['component' => 'sites', 'field' => 'site_name']]]],
                     ['key' => 'max_users', 'label' => 'Most users', 'type' => 'number'],
                     ['key' => 'max_users_per_branch', 'label' => 'Most users per branch', 'type' => 'number'],
+                    ['key' => 'who_orders', 'label' => 'Who signs in and orders', 'type' => 'choice', 'choices' => $fixed(StructureLimitsBlock::WHO_SIGNS_IN), 'added_later' => true],
                 ],
+                // "Who logs in" was an interim field (17/12/2026, opened on Grace Care) replaced by "Who signs in and orders".
+                'retired' => ['who_logs_in'],
                 'defaults' => ['levels' => 5, 'level_names' => [], 'clients_add_branches' => true, 'max_branches' => null, 'max_users' => null, 'max_users_per_branch' => null],
             ],
             'staff_details' => [
@@ -397,7 +410,7 @@ final class ComponentCatalogue
                 'defaults' => ['departments' => [], 'job_titles' => [], 'employment_types' => []],
             ],
             'sites' => [
-                'stage' => 'people', 'label' => 'Sites', 'icon' => 'building', 'part' => ContractPartName::PeopleAccounts, 'block' => 'branches', 'required' => false, 'placeable' => true,
+                'stage' => 'people', 'label' => 'Sites', 'within' => 'account_structure', 'icon' => 'building', 'part' => ContractPartName::PeopleAccounts, 'block' => 'branches', 'required' => true, 'placeable' => true,
                 'filled_by' => $su, 'shows_on' => $orderForm,
                 'fields' => [
                     ['key' => 'site_name', 'label' => 'Site name', 'type' => 'text', 'list' => true],
@@ -434,8 +447,10 @@ final class ComponentCatalogue
             'who_can_order' => [
                 'stage' => 'ordering', 'label' => 'Who can order', 'icon' => 'user', 'part' => ContractPartName::Ordering, 'block' => 'who_can_order', 'required' => true, 'placeable' => true,
                 'filled_by' => $su, 'shows_on' => $orderForm,
-                'fields' => [['key' => 'who_orders', 'label' => 'Who places orders', 'type' => 'choice', 'choices' => $fixed(WhoCanOrderBlock::OPTIONS)]],
-                'defaults' => ['who_orders' => 'both', 'order_edit_hours' => 24],
+                // Who orders moved to People and places (piece 2): a stored card's old built-in field is taken off when the contract is opened.
+                'fields' => [['key' => 'order_edit_hours', 'label' => 'Hours an order can be changed', 'type' => 'number', 'added_later' => true]],
+                'retired' => ['who_orders'],
+                'defaults' => ['order_edit_hours' => 24],
             ],
             'delivery' => [
                 'stage' => 'delivery', 'label' => 'Delivery', 'icon' => 'truck', 'part' => ContractPartName::Delivery, 'block' => 'delivery', 'required' => true, 'placeable' => true,

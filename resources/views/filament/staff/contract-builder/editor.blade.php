@@ -306,7 +306,9 @@ window.cbBuilder = function (cfg) {
         rowDrop(e, i) { e.preventDefault(); const from = this.dragRow; this.rowEnd(); if (from !== null && from !== i) { this.moveRow(from, i); } },
         async moveRow(from, to) {
             if (!this.canEdit || to < 0 || to >= this.cards.length) { return; }
-            const cards = [...this.cards]; const [x] = cards.splice(from, 1); cards.splice(to, 0, x);
+            let cards = [...this.cards]; const [x] = cards.splice(from, 1); cards.splice(to, 0, x);
+            // A card inside another (Sites inside People and places) always moves with it, straight after it.
+            const inner = cards.filter(c => c.within); cards = cards.filter(c => !c.within).flatMap(c => [c, ...inner.filter(n => n.within === c.id)]);
             this.cards = cards;
             const res = await this.call('reorder', [cards.map(c => c.id)]);
             this.toast(res.message, !res.ok);

@@ -86,7 +86,7 @@ final class PersonFieldValues
         }
 
         return DB::transaction(function () use ($person, $clean): Membership {
-            $fresh = Membership::query()->whereKey($person->getKey())->lockForUpdate()->first() ?? throw new AuthorizationException('You don’t have permission to do that.');
+            $fresh = Membership::query()->whereKey($person->getKey())->lockForWrite()->first() ?? throw new AuthorizationException('You don’t have permission to do that.');
             $keep = array_diff_key((array) $fresh->field_values, array_flip(array_column($this->fields(), 'key')));
             $fresh->fill(['field_values' => $clean + $keep])->save();
 

@@ -15,7 +15,8 @@ describe('required field groups', function () {
     it('are exactly the ones the owner named', function () {
         $labels = array_map(fn (string $key): string => ComponentCatalogue::find($key)['label'], RequiredFieldGroups::keys());
 
-        expect($labels)->toEqualCanonicalizing(['Client details', 'Contract period', 'Main admin', 'Who pays', 'Delivery', 'Returns', 'Invoices', 'Approval', 'Who can order', 'Staff details']);
+        // People and places (with its Sites) is a built-in section since piece 2 (plan 1b, owner OK 17/12/2026).
+        expect($labels)->toEqualCanonicalizing(['Client details', 'Contract period', 'Main admin', 'People and places', 'Sites', 'Who pays', 'Delivery', 'Returns', 'Invoices', 'Approval', 'Who can order', 'Staff details']);
     });
 
     it('start every new Custom contract', function () {

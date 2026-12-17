@@ -218,6 +218,7 @@ describe('temporary uploads', function () {
         expect(Validator::make(['file' => UploadedFile::fake()->createWithContent('x.svg', '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>')], ['file' => $rules])->fails())->toBeTrue()
             ->and(Validator::make(['file' => UploadedFile::fake()->image('big.png', 10, 10)->size(1025)], ['file' => $rules])->fails())->toBeTrue()
             ->and(Validator::make(['file' => UploadedFile::fake()->image('ok.png', 10, 10)], ['file' => $rules])->passes())->toBeTrue()
+            ->and(Validator::make(['file' => UploadedFile::fake()->createWithContent('people.csv', "name,email,account\nAna Lee,ana@example.com,Head office\n")], ['file' => $rules])->passes())->toBeTrue()
             ->and(config('livewire.temporary_file_upload.preview_mimes'))->not->toContain('svg');
     });
 

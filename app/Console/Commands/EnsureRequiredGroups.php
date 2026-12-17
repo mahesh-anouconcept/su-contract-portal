@@ -15,7 +15,7 @@ use Lunar\Admin\Models\Staff;
 use Throwable;
 
 #[Signature('contracts:ensure-required-groups {--apply : Write the change (without it, only report what would be added)} {--as= : Email of the staff member the change is saved and audited as (needs Update:Contract and MFA; required with --apply)} {--contract= : Only this contract (slug)}')]
-#[Description('Add the required field groups that a contract lacks. Reports only, unless --apply is given. Safe to run again.')]
+#[Description('Add the required field groups that a contract lacks, and bring older built-in field groups up to date. Reports only, unless --apply is given. Safe to run again.')]
 class EnsureRequiredGroups extends Command
 {
     public function handle(ContractContext $context, RequiredFieldGroups $required): int
@@ -41,9 +41,18 @@ class EnsureRequiredGroups extends Command
         foreach ($contracts as $contract) {
             try {
                 $names = fn (array $keys): string => implode(', ', array_map(fn (string $key): string => (string) ComponentCatalogue::find($key)['label'], $keys));
-                $line = $context->run($contract, fn (): string => $apply
-                    ? ($added = $required->ensure($by)) === [] ? 'nothing to add' : 'added '.implode(', ', $added)
-                    : (($missing = $required->missing()) === [] ? 'nothing to add' : 'would add '.$names($missing)));
+                $line = $context->run($contract, function () use ($apply, $required, $by, $names): string {
+                    if ($apply) {
+                        return ($added = $required->ensure($by)) === [] ? 'nothing to add' : 'added or updated '.implode(', ', $added);
+                    }
+
+                    $will = array_filter([
+                        ($missing = $required->missing()) === [] ? null : 'would add '.$names($missing),
+                        ($outdated = $required->outdated()) === [] ? null : 'would bring up to date '.$names($outdated),
+                    ]);
+
+                    return $will === [] ? 'nothing to add' : implode('; ', $will);
+                });
                 $this->line($contract->slug.': '.$line);
             } catch (Throwable $refused) {
                 $failed++;

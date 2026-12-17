@@ -5,6 +5,7 @@ namespace App\ContractEngine;
 use App\Auth\ClientAccessRefused;
 use App\ContractEngine\Blocks\StructureLimitsBlock;
 use App\Enums\ContractPartName;
+use App\Enums\WhoOrders;
 use App\Models\Account;
 use App\Models\Contract;
 use App\Models\ContractPart;
@@ -26,7 +27,10 @@ use Illuminate\Database\Eloquent\Builder;
  * - The "client admins may add branches" switch is stored and shown; no client-side add-branch
  *   path exists yet, so only staff add branches today (L2 enforces the switch there).
  *
- * @phpstan-type Settings array{levels: int|null, level_names: list<string>, clients_add_branches: bool, max_branches: int|null, max_users: int|null, max_users_per_branch: int|null}
+ * - Who signs in and orders: "Only managers, for their staff" (who_orders = others; managers_only) means staff are added without a
+ *   sign-in and ordered for (Recipients). A block saved before the question existed, and no block, are not managers only.
+ *
+ * @phpstan-type Settings array{levels: int|null, level_names: list<string>, clients_add_branches: bool, max_branches: int|null, max_users: int|null, max_users_per_branch: int|null, managers_only: bool}
  */
 final class StructureLimits
 {
@@ -79,7 +83,14 @@ final class StructureLimits
             'max_branches' => $number('max_branches'),
             'max_users' => $number('max_users'),
             'max_users_per_branch' => $number('max_users_per_branch'),
+            'managers_only' => ($data[StructureLimitsBlock::WHO_ORDERS] ?? null) === WhoOrders::Others->value,
         ];
+    }
+
+    /** Only managers sign in: staff are added without a sign-in and ordered for. Read from the version in force, or the draft before the first one. */
+    public function managersOnly(): bool
+    {
+        return $this->settings()['managers_only'];
     }
 
     /**

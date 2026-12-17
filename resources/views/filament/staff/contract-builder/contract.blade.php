@@ -101,15 +101,15 @@
         </div>
         <div class="cb-list" role="list">
             <template x-for="(c, i) in cards" :key="c.id">
-                <div class="cb-row" role="listitem" draggable="true" :data-row="c.id" :class="{drag: dragRow === i, over: overRow === i}"
-                     @dragstart="rowStart($event, i)" @dragend="rowEnd()" @dragover="rowOver($event, i)" @dragleave="overRow = null" @drop="rowDrop($event, i)">
-                    <button type="button" class="cb-h" :disabled="!canEdit" :aria-label="'Move ' + c.name + ' (drag, or use the up and down arrow keys)'" @pointerdown="handleDown = true" @pointerup="handleDown = false"
+                <div class="cb-row" role="listitem" :draggable="!c.within" :data-row="c.id" :data-within="c.within || null" :class="{drag: dragRow === i, over: overRow === i}" :style="c.within ? 'padding-left:56px;background:#fafafc' : ''"
+                     @dragstart="c.within ? $event.preventDefault() : rowStart($event, i)" @dragend="rowEnd()" @dragover="rowOver($event, i)" @dragleave="overRow = null" @drop="rowDrop($event, i)">
+                    <button type="button" class="cb-h" x-show="!c.within" :disabled="!canEdit" :aria-label="'Move ' + c.name + ' (drag, or use the up and down arrow keys)'" @pointerdown="handleDown = true" @pointerup="handleDown = false"
                             @keydown.arrow-up.prevent="moveRow(i, i - 1)" @keydown.arrow-down.prevent="moveRow(i, i + 1)">
                         <svg width="12" height="16" viewBox="0 0 12 16" fill="currentColor" aria-hidden="true"><circle cx="3" cy="3" r="1.4"/><circle cx="9" cy="3" r="1.4"/><circle cx="3" cy="8" r="1.4"/><circle cx="9" cy="8" r="1.4"/><circle cx="3" cy="13" r="1.4"/><circle cx="9" cy="13" r="1.4"/></svg>
                     </button>
                     <span class="cb-tb" style="color:#666687;border-color:#dcdce4;background:#fff"><svg class="cb-i"><use href="#cb-component"/></svg></span>
                     <div style="flex:1;min-width:0">
-                        <div class="cb-nm" style="min-width:0;display:flex;align-items:center;gap:8px"><span class="cb-trunc" x-text="c.name" :title="c.name"></span> <span x-show="c.locked" title="Every contract needs this, so it can’t be removed. You can rename it, move it and add your own fields." style="flex:none"><x-filament::badge color="gray" size="sm" icon="heroicon-m-lock-closed">Required</x-filament::badge></span> <span class="cb-ty" style="font-weight:400;font-size:12px;flex:none" x-text="'· ' + c.stage"></span></div>
+                        <div class="cb-nm" style="min-width:0;display:flex;align-items:center;gap:8px"><span class="cb-trunc" x-text="c.name" :title="c.name"></span> <span x-show="c.locked" title="Every contract needs this, so it can’t be removed. You can rename it, move it and add your own fields." style="flex:none"><x-filament::badge color="gray" size="sm" icon="heroicon-m-lock-closed">Required</x-filament::badge></span> <span class="cb-ty" style="font-weight:400;font-size:12px;flex:none" x-text="c.within ? '· part of ' + (card(c.within) || {}).name : '· ' + c.stage"></span></div>
                         <div class="cb-chips"><template x-for="f in c.fields" :key="f.id"><span x-text="f.label"></span></template><em x-show="!c.fields.length">No fields yet</em></div>
                     </div>
                     <span class="cb-r">

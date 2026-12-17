@@ -98,6 +98,8 @@ it('takes a new client from a staff-created contract to a signed-up employee', f
     // The employer pays for what people order, and the client's admin approves it. Invoices go out 14 days after delivery.
     $setup = [
         'basic_info' => [['type' => 'client_details', 'data' => ['client_name' => 'Harbour Hotels 2027']], ['type' => 'contract_dates', 'data' => ['ends_on' => null]]],
+        // People and places is a required section (piece 2): the new contract starts with its settings, and a save cannot drop them.
+        'people_accounts' => [...builderBlocks()['people_accounts'], ['type' => 'structure_limits', 'data' => limitsBlock()]],
         'client_access' => [['type' => 'access_ceiling', 'data' => ['permissions' => P::all()]]],
         'payments' => [['type' => 'who_pays', 'data' => ['payer_model' => 'employer', 'card_extras_allowed' => false]]],
         'ordering' => [['type' => 'who_can_order', 'data' => ['who_orders' => 'both', 'order_edit_hours' => 24]], ['type' => 'approval', 'data' => ['mode' => 'client_admin', 'expiry_days' => 14]]],

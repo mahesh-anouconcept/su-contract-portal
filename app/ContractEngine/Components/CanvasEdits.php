@@ -355,6 +355,102 @@ final class CanvasEdits
         $this->reorder($list);
     }
 
+    /**
+     * Brings a stored ready-made card up to date with the catalogue: a name the catalogue used before (`former`) becomes today's name, and
+     * a built-in field the catalogue gained later (`added_later`) is added. A name a person chose, and every field already there, stay.
+     *
+     * @return bool true if the card changed
+     */
+    public function bringUpToDate(string $component): bool
+    {
+        $definition = ComponentCatalogue::find($component);
+
+        foreach ($this->parts as $part => $blocks) {
+            foreach ($blocks as $at => $block) {
+                if ($block['type'] !== BlueprintBlock::TYPE || ($block['data']['component'] ?? null) !== $component || $definition === null) {
+                    continue;
+                }
+
+                $changed = false;
+
+                if (in_array($block['data']['name'] ?? null, $definition['former'] ?? [], true)) {
+                    $this->parts[$part][$at]['data']['name'] = $definition['label'];
+                    $changed = true;
+                }
+
+                // A built-in field the catalogue moved elsewhere (`retired`) comes off the card; its value is carried over separately (carryOver).
+                $kept = array_values(array_filter($block['data']['fields'], fn (array $field): bool => ! in_array($field['engine'] ?? null, $definition['retired'] ?? [], true)));
+
+                if (count($kept) !== count($block['data']['fields'])) {
+                    $this->parts[$part][$at]['data']['fields'] = $kept;
+                    $changed = true;
+                }
+
+                $has = array_column($kept, 'engine');
+
+                foreach (ComponentCatalogue::card($component)['data']['fields'] as $field) {
+                    if (isset($field['engine']) && (ComponentCatalogue::engineFields($component)[$field['engine']]['added_later'] ?? false) && ! in_array($field['engine'], $has, true)) {
+                        $this->parts[$part][$at]['data']['fields'][] = [...$field, 'ref' => $this->ref()];
+                        $changed = true;
+                    }
+                }
+
+                $changed && $this->touched[] = $part;
+
+                return $changed;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Carries a value from one engine block to another when the catalogue moved its question (piece 2: who_orders from Who can order to
+     * People and places). Only fills a target that has no allowed value yet, so a second run changes nothing; a source with no allowed
+     * value is left alone, and the person answers it.
+     *
+     * @param  list<string>  $allowed
+     */
+    public function carryOver(string $fromType, string $toType, string $key, array $allowed): bool
+    {
+        $value = null;
+
+        foreach ($this->parts as $blocks) {
+            foreach ($blocks as $block) {
+                if ($block['type'] === $fromType && in_array($block['data'][$key] ?? null, $allowed, true)) {
+                    $value = $block['data'][$key];
+                }
+            }
+        }
+
+        foreach ($this->parts as $part => $blocks) {
+            foreach ($blocks as $at => $block) {
+                if ($block['type'] !== $toType || in_array($block['data'][$key] ?? null, $allowed, true) || $value === null) {
+                    continue;
+                }
+
+                $this->parts[$part][$at]['data'][$key] = $value;
+                $this->touched[] = $part;
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** The id (key, or `tmp:<n>` reference) of the card of a ready-made component, or null. */
+    public function idOfComponent(string $component): ?string
+    {
+        foreach ($this->cards() as $card) {
+            if (($card['data']['component'] ?? null) === $component) {
+                return CanvasBoard::idOf($card);
+            }
+        }
+
+        return null;
+    }
+
     /** A new component goes to the end: one past the highest order on the list. */
     private function append(string $ref): void
     {

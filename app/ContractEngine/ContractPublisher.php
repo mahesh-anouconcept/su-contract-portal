@@ -3,12 +3,15 @@
 namespace App\ContractEngine;
 
 use App\Auth\ClientInvitations;
+use App\ContractEngine\Blocks\AccessCeilingBlock;
 use App\ContractEngine\Blocks\ApprovalBlock;
 use App\ContractEngine\Blocks\BlockRegistry;
+use App\ContractEngine\Blocks\StructureLimitsBlock;
 use App\ContractEngine\Components\AllowanceDrift;
 use App\Enums\AllowanceMode;
 use App\Enums\ContractPartName;
 use App\Enums\ContractStatus;
+use App\Enums\WhoOrders;
 use App\Lunar\Models\ContractProduct;
 use App\Models\Contract;
 use App\Models\ContractPart;
@@ -221,8 +224,64 @@ final class ContractPublisher
             }
         }
 
+        $parts = self::withWhoOrdersFromPeopleAndPlaces($parts);
         $this->recheckAcrossBlocks($parts);
         $this->refuseDrift($parts);
+
+        return $parts;
+    }
+
+    /**
+     * "Who signs in and orders?" is asked only in People and places (plan 1b and 3, piece 2). At publish its answer is copied into the
+     * version's Who can order block (who_orders, which OrderRules reads), and the version's ceiling allows ordering for other people
+     * exactly when admins order for others (others or both). Main admin never ticks it.
+     *
+     * A contract whose People and places has no answer yet keeps the value in its Who can order block (tests and contracts saved before
+     * the question moved); with no value in either, the publish is refused. Only a publish sets these, so a version already published
+     * keeps what it was frozen with.
+     *
+     * @param  array<string, Blocks>  $parts
+     * @return array<string, Blocks>
+     *
+     * @throws ContractRulesRefused
+     */
+    public static function withWhoOrdersFromPeopleAndPlaces(array $parts): array
+    {
+        $valid = fn (mixed $value): ?string => is_string($value) && WhoOrders::tryFrom($value) !== null ? $value : null;
+        $asked = null;
+        $stored = null;
+        $hasWhoCanOrder = false;
+
+        foreach ($parts as $blocks) {
+            foreach ($blocks as $block) {
+                if ($block['type'] === StructureLimitsBlock::TYPE) {
+                    $asked ??= $valid($block['data'][StructureLimitsBlock::WHO_ORDERS] ?? null);
+                }
+
+                if ($block['type'] === 'who_can_order') {
+                    $hasWhoCanOrder = true;
+                    $stored ??= $valid($block['data']['who_orders'] ?? null);
+                }
+            }
+        }
+
+        $whoOrders = $asked ?? $stored;
+
+        if ($hasWhoCanOrder && $whoOrders === null) {
+            throw new ContractRulesRefused('In People and places, choose who signs in and orders.');
+        }
+
+        foreach ($parts as $name => $blocks) {
+            foreach ($blocks as $index => $block) {
+                if ($block['type'] === 'who_can_order') {
+                    $parts[$name][$index]['data']['who_orders'] = $whoOrders;
+                }
+
+                if ($block['type'] === 'access_ceiling') {
+                    $parts[$name][$index]['data']['permissions'] = AccessCeilingBlock::withOrderingFrom(array_values(array_filter((array) ($block['data']['permissions'] ?? []), 'is_string')), $whoOrders);
+                }
+            }
+        }
 
         return $parts;
     }

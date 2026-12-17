@@ -32,7 +32,7 @@ function lacking(Contract $contract): array
     return inContract($contract, fn () => app(RequiredFieldGroups::class)->missing());
 }
 
-function stepsOf(object $page): array
+function honestStepsOf(object $page): array
 {
     return (new ReflectionMethod($page->instance(), 'detailSteps'))->invoke($page->instance());
 }
@@ -59,7 +59,7 @@ describe('honest status', function () {
             ->assertDontSee('Enter Client name');
 
         expect(substr_count($page->html(), 'data-test="step-reason"'))->toBe($before - 1);
-        $steps = stepsOf($page);
+        $steps = honestStepsOf($page);
         $client = collect($steps)->firstWhere('key', 'client_details');
 
         expect($client['done'])->toBeTrue()->and($client['reasons'])->toBe([]);
@@ -75,7 +75,7 @@ describe('honest status', function () {
         $page = Livewire::test(ContractBlueprint::class, ['contract' => $this->draft->slug]);
         $page->call('saveDetails', 'staff_details')->assertNotified('Staff details saved');
 
-        $step = collect(stepsOf($page))->firstWhere('key', 'staff_details');
+        $step = collect(honestStepsOf($page))->firstWhere('key', 'staff_details');
         $publisher = inContract($this->draft, fn () => array_keys(app(ContractPublisher::class)->missing()));
 
         expect($step['done'])->toBeTrue()->and($step['reasons'])->toBe([])->and(json_encode($publisher))->not->toContain('Staff details');
@@ -108,9 +108,12 @@ describe('older contracts get the required field groups', function () {
         Livewire::test(ContractBlueprint::class, ['contract' => $this->draft->slug]);
 
         $names = collect(Livewire::test(ContractBlueprint::class, ['contract' => $this->draft->slug])->instance()->board()['cards'])->pluck('name')->all();
-        $natural = collect(ComponentCatalogue::all())->pluck('label')->filter(fn (string $label): bool => in_array($label, $names, true))->values()->all();
+        // Catalogue order, except that a card inside another (Sites inside People and places) follows it straight after.
+        $natural = collect(ComponentCatalogue::all())->reject(fn (array $component): bool => isset($component['within']))
+            ->flatMap(fn (array $component, string $key): array => [$component['label'], ...collect(ComponentCatalogue::all())->filter(fn (array $inner): bool => ($inner['within'] ?? null) === $key)->pluck('label')->all()])
+            ->filter(fn (string $label): bool => in_array($label, $names, true))->values()->all();
 
-        expect($names)->toBe($natural)->and($names[0])->toBe('Client details');
+        expect($names)->toBe($natural)->and($names[0])->toBe('Client details')->and(array_slice($names, array_search('People and places', $names, true), 2))->toBe(['People and places', 'Sites']);
     });
 
     it('adds nothing when a person who may only look opens the contract', function () {

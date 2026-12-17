@@ -101,12 +101,14 @@ final class BlueprintConnections
             }
 
             $built = ComponentCatalogue::engineFields($component);
+            $retired = ComponentCatalogue::find($component)['retired'] ?? [];
             $present = [];
 
             foreach ($card['block']['data']['fields'] as $field) {
                 $engine = $field['engine'] ?? null;
 
-                if ($engine === null) {
+                // A built-in field the catalogue moved elsewhere stays on a card stored before the move until RequiredFieldGroups::ensure takes it off.
+                if ($engine === null || in_array($engine, $retired, true)) {
                     continue;
                 }
 
@@ -119,8 +121,9 @@ final class BlueprintConnections
                 $present[$engine] = true;
             }
 
+            // A built-in field the catalogue gained later may be missing from a card stored before it: RequiredFieldGroups::ensure adds it.
             foreach ($built as $key => $locked) {
-                if (! ($locked['reserved'] ?? false) && ! isset($present[$key])) {
+                if (! ($locked['reserved'] ?? false) && ! ($locked['added_later'] ?? false) && ! isset($present[$key])) {
                     throw new ContractRulesRefused("“{$name} › {$locked['label']}” is built in, so it can’t be removed.");
                 }
             }

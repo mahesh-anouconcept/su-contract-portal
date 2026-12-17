@@ -117,8 +117,9 @@ it('puts the access ceiling in the version, where the client checks read it', fu
     completeContract($this->by);
     $version = publishContract();
 
-    expect(ContractSnapshot::ceiling($version->snapshot))->toBe(['orders.place-own', 'people.view'])
-        ->and(app(ClientAccess::class)->ceiling())->toBe(['orders.place-own', 'people.view']);
+    // Who can order is "both" (completeContract), so ordering for other people is added from it (piece 2: asked once).
+    expect(ContractSnapshot::ceiling($version->snapshot))->toBe(['orders.place-own', 'orders.place-for-others', 'people.view'])
+        ->and(app(ClientAccess::class)->ceiling())->toBe(['orders.place-own', 'orders.place-for-others', 'people.view']);
 });
 
 it('refuses to publish when a part changed after the dialog opened, and publishes nothing', function () {

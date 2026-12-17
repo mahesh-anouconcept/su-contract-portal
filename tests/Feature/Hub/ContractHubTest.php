@@ -345,7 +345,7 @@ describe('importing people from a CSV', function () {
 
         $result = importAs($this->a, $csv, staffWith(HUB_PEOPLE));
 
-        expect($result)->toBe(['created' => 2, 'invited' => 2, 'held' => 0, 'errors' => []]);
+        expect($result)->toBe(['created' => 2, 'invited' => 2, 'held' => 0, 'without_login' => 0, 'errors' => []]);
         $ann = User::query()->where('email', 'ann@example.test')->firstOrFail();
         Notification::assertSentTo($ann, ClientInvited::class);
         $membership = inContract($this->a, fn () => Membership::query()->where('user_id', $ann->id)->firstOrFail());

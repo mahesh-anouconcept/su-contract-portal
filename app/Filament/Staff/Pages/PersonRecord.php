@@ -19,12 +19,15 @@ use App\Orders\StaffOrderReader;
 use App\People\Leavers;
 use App\People\PersonalData;
 use App\People\PersonFieldValues;
+use App\People\StaffDetailLists;
 use App\Support\ContractContext;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\View;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Locked;
 use Lunar\Admin\Models\Staff;
 use UnitEnum;
@@ -103,8 +106,9 @@ class PersonRecord extends Page
     }
 
     /**
-     * The values of the fields people added to Staff details, for this person (Task CF). Needs the permission to update contracts; the
-     * save checks it again, and the person is found again through the staff reader.
+     * The person's Staff details: their department, job title and employment type, picked from the contract's lists (a list left empty is
+     * not asked), then the values of the fields people added (Task CF). Needs the permission to update contracts; each save checks it again,
+     * and the person is found again through the staff reader. The built-in details are kept apart (`staff.*`) from the added fields' keys.
      */
     private function editDetailsAction(): Action
     {
@@ -112,22 +116,57 @@ class PersonRecord extends Page
             ->label('Edit details')
             ->icon('heroicon-m-pencil-square')
             ->color('gray')
-            ->visible(fn (): bool => $this->mayEditDetails() && ($person = $this->person()) !== null && $person->personal_data_removed_at === null && app(PersonFieldValues::class)->fields() !== [])
+            ->visible(fn (): bool => $this->mayEditDetails() && ($person = $this->person()) !== null && $person->personal_data_removed_at === null
+                && (app(PersonFieldValues::class)->fields() !== [] || app(StaffDetailLists::class)->lists() !== []))
             ->modalHeading(fn (): string => 'Details for '.($this->person()?->user->name ?? 'this person'))
             ->modalSubmitActionLabel('Save')
             ->fillForm(function (): array {
-                $stored = (array) $this->person()?->field_values;
+                $person = $this->person();
+                $stored = (array) $person?->field_values;
+                $staff = collect(app(StaffDetailLists::class)->lists())->mapWithKeys(fn (array $list, string $column): array => [$column => $person?->getAttribute($column)])->all();
 
-                return collect(app(PersonFieldValues::class)->fields())->mapWithKeys(fn (array $field): array => [$field['key'] => FieldValueInputs::state($field, $stored[$field['key']] ?? null)])->all();
+                return ['staff' => $staff, ...collect(app(PersonFieldValues::class)->fields())->mapWithKeys(fn (array $field): array => [$field['key'] => FieldValueInputs::state($field, $stored[$field['key']] ?? null)])->all()];
             })
-            ->schema(fn (): array => array_map(fn (array $field) => FieldValueInputs::make($field), app(PersonFieldValues::class)->fields()))
+            ->schema(fn (): array => [...$this->staffDetailInputs(), ...array_map(fn (array $field) => FieldValueInputs::make($field), app(PersonFieldValues::class)->fields())])
             ->action(function (array $data): void {
                 abort_unless($this->mayEditDetails(), 403);
                 $person = $this->person() ?? abort(404);
                 $values = collect(app(PersonFieldValues::class)->fields())->mapWithKeys(fn (array $field): array => [$field['key'] => FieldValueInputs::value($field, $data[$field['key']] ?? null)])->all();
+                $staff = array_intersect_key((array) ($data['staff'] ?? []), app(StaffDetailLists::class)->lists());
 
-                Outcome::run(fn () => app(PersonFieldValues::class)->save($person, $values, $this->staff()), 'Details saved');
+                Outcome::run(function () use ($person, $staff, $values): void {
+                    DB::transaction(function () use ($person, $staff, $values): void {
+                        $staff === [] || app(StaffDetailLists::class)->save($person, $staff, $this->staff());
+                        $values === [] || app(PersonFieldValues::class)->save($person, $values, $this->staff());
+                    });
+                }, 'Details saved');
             });
+    }
+
+    /**
+     * One pick list for each Staff details list the contract uses. A value the person holds that has since left the list stays offered,
+     * marked, so saving other details never drops it silently.
+     *
+     * @return list<Select>
+     */
+    private function staffDetailInputs(): array
+    {
+        $person = $this->person();
+        $inputs = [];
+
+        foreach (app(StaffDetailLists::class)->lists() as $column => $list) {
+            $options = array_combine($list, $list);
+            $current = $person?->getAttribute($column);
+
+            if (is_string($current) && $current !== '' && ! in_array(mb_strtolower($current), array_map('mb_strtolower', $list), true)) {
+                $options[$current] = $current.' (no longer on the list)';
+            }
+
+            $inputs[] = Select::make('staff.'.$column)->label(StaffDetailLists::DETAILS[$column]['label'])->options($options)->placeholder('Not set')
+                ->helperText('From this contract’s '.StaffDetailLists::DETAILS[$column]['label'].' list on Staff details.');
+        }
+
+        return $inputs;
     }
 
     private function mayEditDetails(): bool
@@ -143,8 +182,14 @@ class PersonRecord extends Page
     private function detailLines(Membership $person): array
     {
         $stored = (array) $person->field_values;
+        $staff = [];
 
-        return array_map(function (array $field) use ($stored): array {
+        foreach (array_keys(app(StaffDetailLists::class)->lists()) as $column) {
+            $value = $person->getAttribute($column);
+            $staff[] = ['label' => StaffDetailLists::DETAILS[$column]['label'], 'value' => is_string($value) && $value !== '' ? $value : 'Not set'];
+        }
+
+        return [...$staff, ...array_map(function (array $field) use ($stored): array {
             $value = $stored[$field['key']] ?? null;
             $money = $field['type'] === 'number' && ($field['unit'] ?? null) === 'cents';
 
@@ -155,7 +200,7 @@ class PersonRecord extends Page
                 $money => OrderSummary::dollars((int) $value),
                 default => (string) $value,
             }];
-        }, app(PersonFieldValues::class)->fields());
+        }, app(PersonFieldValues::class)->fields())];
     }
 
     /** "Sign in as this person" (R7): a reason and a fresh code, then the client portal with the banner. */

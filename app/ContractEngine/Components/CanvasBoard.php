@@ -62,11 +62,45 @@ final class CanvasBoard
         usort($out, fn (array $a, array $b): int => [$a['order'], $a['at']] <=> [$b['order'], $b['at']]);
 
         return [
-            'cards' => array_column($out, 'card'),
+            'cards' => self::nest(array_column($out, 'card')),
             'library' => self::library($cards, $library),
             'types' => array_map(fn (array $type): array => ['key' => $type[0], 'name' => $type[1], 'about' => $type[2], 'color' => $type[3]], self::TYPES),
             'canEdit' => $canEdit,
         ];
+    }
+
+    /**
+     * A card that sits inside another (Sites inside People and places) follows it straight after, with `within` naming it, so the two read
+     * as one section. With no such card on the contract it stands on its own.
+     *
+     * @param  list<array<string, mixed>>  $cards
+     * @return list<array<string, mixed>>
+     */
+    private static function nest(array $cards): array
+    {
+        $idOf = [];
+
+        foreach ($cards as $card) {
+            $card['component'] === null || $idOf[$card['component']] ??= $card['id'];
+        }
+
+        $inner = [];
+        $top = [];
+
+        foreach ($cards as $card) {
+            $parent = $idOf[ComponentCatalogue::within($card['component']) ?? ''] ?? null;
+            $card['within'] = $parent;
+            $parent === null ? $top[] = $card : $inner[$parent][] = $card;
+        }
+
+        $out = [];
+
+        foreach ($top as $card) {
+            $out[] = $card;
+            array_push($out, ...($inner[$card['id']] ?? []));
+        }
+
+        return $out;
     }
 
     /**

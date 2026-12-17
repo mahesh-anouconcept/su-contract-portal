@@ -50,6 +50,12 @@ const SCREENS_EXPECTED_REFUSED = ['admin' => ['pages.recycle-bin'], 'employee' =
     'pages.spend-summary', 'pages.team-allowances', 'pages.team-orders', 'resources.people.index', 'resources.roles.index',
 ]];
 
+/**
+ * Where Who can order is “People order for themselves”, the publish leaves ordering for other people out of the ceiling (piece 2:
+ * it is asked once, in Who can order), so the main admin is refused the bulk order page as well.
+ */
+const SCREENS_EXPECTED_REFUSED_BY_CONTRACT = ['Demo Allowance' => ['admin' => ['pages.bulk-order']], 'Demo Employee Pays' => ['admin' => ['pages.bulk-order']]];
+
 /** Pages skipped because the person has no such record: contract name => role => route names. */
 const SCREENS_EXPECTED_SKIPPED = [
     'Demo Employer Pays' => ['admin' => ['pages.order-confirmation-page', 'pages.returns.slip'], 'employee' => []],
@@ -265,7 +271,7 @@ it('opens every declared screen for each demo role, and refuses the ones a role 
 
             screenSignIn($user->fresh(), 'web');
             $result = screenOpenAll(SCREENS_CLIENT_PREFIX, $clientRoutes, [screenRecords($contract, $membership)]);
-            screenAssertRefused($label, $result, SCREENS_EXPECTED_REFUSED[$role], SCREENS_EXPECTED_SKIPPED[$contract->name][$role] ?? []);
+            screenAssertRefused($label, $result, [...SCREENS_EXPECTED_REFUSED[$role], ...(SCREENS_EXPECTED_REFUSED_BY_CONTRACT[$contract->name][$role] ?? [])], SCREENS_EXPECTED_SKIPPED[$contract->name][$role] ?? []);
             expect(count($result['opened']) + count($result['refused']) + count($result['skipped']))->toBe(count($clientRoutes));
 
             // Contract A's people are refused the records of the other two contracts, by id.

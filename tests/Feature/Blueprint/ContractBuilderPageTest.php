@@ -151,7 +151,7 @@ describe('add a component', function () {
         $board = builderCall($this->page, 'reload')['board'];
         $names = array_column(array_filter($board['library'], fn (array $item): bool => ! $item['used']), 'name');
 
-        expect($names)->toContain('Staff details')->toContain('Uniform sizes')->toContain('Client details')->toContain('Account structure');
+        expect($names)->toContain('Staff details')->toContain('Uniform sizes')->toContain('Client details')->toContain('People and places');
 
         $added = builderCall($this->page, 'addComponent', 'c:staff_details')['board'];
         expect(array_column(array_filter($added['library'], fn (array $item): bool => ! $item['used']), 'name'))->not->toContain('Staff details');
@@ -512,11 +512,11 @@ describe('remove a field and a component', function () {
     });
 
     it('removes a component from this contract, and its engine block goes with it', function () {
-        $sites = boardCardNamed(builderCall($this->page, 'addComponent', 'c:sites')['board'], 'Sites');
-        $result = builderCall($this->page, 'removeCard', $sites['id']);
+        $allowance = boardCardNamed(builderCall($this->page, 'addComponent', 'c:allowance')['board'], 'Allowance');
+        $result = builderCall($this->page, 'removeCard', $allowance['id']);
 
         expect($result['ok'])->toBeTrue()->and(boardNames($result['board']))->toBe(['Uniform sizes'])
-            ->and(collect(ContractPart::query()->where('part', 'people_accounts')->first()?->blocks ?? [])->pluck('type')->all())->not->toContain('branches');
+            ->and(collect(ContractPart::query()->where('part', 'ordering')->first()?->blocks ?? [])->pluck('type')->all())->not->toContain('allowance');
     });
 
     it('keeps a component that every contract needs', function () {

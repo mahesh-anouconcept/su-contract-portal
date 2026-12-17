@@ -19,6 +19,7 @@ final class GoLiveChecklist
     private const NEEDS = [
         'client_details' => 'enter Client name',
         'access_ceiling' => 'choose what they can do',
+        'structure_limits' => 'choose who signs in and orders',
     ];
 
     public function __construct(private readonly BlockRegistry $registry, private readonly ContractBoards $boards, private readonly ContractPublisher $publisher) {}

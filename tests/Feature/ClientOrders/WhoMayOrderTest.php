@@ -69,6 +69,7 @@ describe('who_orders = people', function () {
     });
 
     it('refuses bulk orders and adding recipients', function () {
+        publishFrozenWhoOrders('people');
         actAs($this->w['eastAdmin']);
 
         expect(fn () => app(BulkOrders::class)->place([['wearer_id' => $this->w['eastUser']->id, 'items' => [['variant_id' => $this->w['tops']->id, 'quantity' => 1]]]], [], (string) Str::uuid()))
@@ -234,15 +235,28 @@ function publishWhoOrders(string $who): void
     publishContractVersion([...orderRuleParts(whoOrders: $who), 'delivery' => contractParts(['branch'])['delivery']]);
 }
 
+/**
+ * Publishes, straight to the versions table, a version whose ceiling still allows ordering for other people under any rule. Versions
+ * frozen before "who orders for whom" was asked only in Who can order look like this (piece 2), so the order rules must refuse on their own.
+ */
+function publishFrozenWhoOrders(string $who): void
+{
+    publishSnapshotDirect([...orderRuleParts(whoOrders: $who), 'delivery' => contractParts(['branch'])['delivery']]);
+}
+
 describe('each step refuses on its own, against the live rule at the time', function () {
     beforeEach(fn () => $this->w = whoWorld('both'));
 
     it('refuses the checkout preview after the rule changes under a full cart', function () {
         // The admin may still use the cart under "people" (they may order for themselves), so only the checkout rule can refuse.
         stockCart($this->w['eastAdmin'], $this->w['tops'], 1);
-        publishWhoOrders('people');
+        publishFrozenWhoOrders('people');
 
         expect(fn () => app(Checkout::class)->preview($this->w['eastUser']))->toThrow(OrderRefused::class, 'for themselves');
+
+        // Published today, "people" leaves ordering for others out of the ceiling, so the permission check refuses first.
+        publishWhoOrders('people');
+        expect(fn () => app(Checkout::class)->preview($this->w['eastUser']))->toThrow(AuthorizationException::class);
     });
 
     it('refuses to place the order after the rule changes under a full cart, and writes nothing', function () {
@@ -335,6 +349,9 @@ describe('the screens offer only what the block allows', function () {
     it('offers nobody in a bulk order under people, and the people below under others and both', function () {
         $item = fn ($w) => [['wearer_id' => $w['eastUser']->id, 'items' => [['variant_id' => $w['tops']->id, 'quantity' => 1]]]];
         $w = whoWorld('people');
+        actAs($w['eastAdmin']);
+        Livewire::test(BulkOrder::class)->assertForbidden(); // published today, "people" leaves ordering for others out of the ceiling
+        publishFrozenWhoOrders('people');
         actAs($w['eastAdmin']);
         Livewire::test(BulkOrder::class)->fillForm(['rows' => $item($w)])->call('place')->assertHasFormErrors();
 

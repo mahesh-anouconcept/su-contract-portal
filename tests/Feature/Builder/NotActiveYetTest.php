@@ -68,9 +68,12 @@ describe('decoration', function () {
 it('says in the builder which blocks are not active yet', function () {
     $registry = app(BlockRegistry::class);
 
-    foreach ([[ContractPartName::Delivery, 'freight'], [ContractPartName::ProductsPrices, 'decoration'], [ContractPartName::PeopleAccounts, 'staff_details']] as [$part, $type]) {
+    foreach ([[ContractPartName::Delivery, 'freight'], [ContractPartName::ProductsPrices, 'decoration']] as [$part, $type]) {
         expect($registry->find($part, $type)->description())->toContain('Not active yet');
     }
+
+    // Piece 2: people now pick their department, job title and employment type from these lists, so it no longer says so.
+    expect($registry->find(ContractPartName::PeopleAccounts, 'staff_details')->description())->not->toContain('Not active yet')->toContain('picked from these lists');
 });
 
 it('no longer keeps a price_display setting', function () {

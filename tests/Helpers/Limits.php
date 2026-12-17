@@ -5,10 +5,10 @@ use App\Models\ClientRole;
 use App\Models\Membership;
 use App\Models\User;
 
-/** A "Structure and limits" block's data, with no limits unless given. */
+/** A "Structure and limits" block's data, with no limits unless given. Who signs in and orders is "Both", as in builderBlocks(). */
 function limitsBlock(array $over = []): array
 {
-    return ['levels' => 5, 'level_names' => [], 'clients_add_branches' => true, 'max_branches' => null, 'max_users' => null, 'max_users_per_branch' => null, ...$over];
+    return ['levels' => 5, 'level_names' => [], 'clients_add_branches' => true, 'max_branches' => null, 'max_users' => null, 'max_users_per_branch' => null, 'who_orders' => 'both', ...$over];
 }
 
 /** Saves the block into the draft of the current contract (no version yet), or publishes it as a live version. */

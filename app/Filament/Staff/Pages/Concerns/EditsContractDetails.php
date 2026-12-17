@@ -2,12 +2,15 @@
 
 namespace App\Filament\Staff\Pages\Concerns;
 
+use App\Auth\ClientPermissions;
+use App\ContractEngine\Blocks\AccessCeilingBlock;
 use App\ContractEngine\Blocks\Block;
 use App\ContractEngine\Blocks\BlockRegistry;
 use App\ContractEngine\Blocks\BlueprintBlock;
 use App\ContractEngine\Blocks\ContractDatesBlock;
 use App\ContractEngine\Blocks\CustomFieldsBlock;
 use App\ContractEngine\Blocks\ProductsBlock;
+use App\ContractEngine\Blocks\StructureLimitsBlock;
 use App\ContractEngine\Components\ComponentCatalogue;
 use App\ContractEngine\Components\FieldSettings;
 use App\ContractEngine\Components\FieldValues;
@@ -69,6 +72,7 @@ trait EditsContractDetails
                 ->schema([
                     ...($block instanceof ContractDatesBlock ? [$this->startLine()] : []),
                     ...$block->fields(),
+                    ...($block instanceof AccessCeilingBlock ? [$this->orderingForOthersLine()] : []),
                     ...($block instanceof ProductsBlock ? [$this->catalogueLink()] : []),
                 ])
                 ->disabled(! $canEdit);
@@ -243,7 +247,8 @@ trait EditsContractDetails
         $missing = app(GoLiveChecklist::class)->items();
         $stored = $this->storedBlocks();
         $entries = array_column($this->detailEntries(), null, 'type');
-        $steps = [];
+        $groups = [];
+        $stepOfCard = [];
 
         foreach ($this->board()['cards'] as $card) {
             $type = ComponentCatalogue::find($card['component'])['block'] ?? null;
@@ -255,8 +260,24 @@ trait EditsContractDetails
             }
 
             $type !== null && $entry !== null && $entries[$type] = null;
-            $steps[] = $this->stepOf($entry === null ? (string) $card['id'] : $entry['type'], (string) $card['name'], $entry === null ? [] : [$entry], $group === null ? [] : [$group], $missing, $stored, [(string) (ComponentCatalogue::find($card['component'])['label'] ?? '')]);
+            $name = (string) (ComponentCatalogue::find($card['component'])['label'] ?? '');
+            $at = $stepOfCard[(string) ($card['within'] ?? '')] ?? null;
+
+            // A card inside another (Sites inside People and places) is filled in on its step: one section, one step.
+            if ($at !== null) {
+                $entry === null || $groups[$at]['entries'][] = $entry;
+                $group === null || $groups[$at]['added'][] = $group;
+                $groups[$at]['names'][] = (string) $card['name'];
+                $groups[$at]['names'][] = $name;
+
+                continue;
+            }
+
+            $stepOfCard[(string) $card['id']] = count($groups);
+            $groups[] = ['key' => $entry === null ? (string) $card['id'] : $entry['type'], 'label' => (string) $card['name'], 'entries' => $entry === null ? [] : [$entry], 'added' => $group === null ? [] : [$group], 'names' => [$name]];
         }
+
+        $steps = array_map(fn (array $step): array => $this->stepOf($step['key'], $step['label'], $step['entries'], $step['added'], $missing, $stored, $step['names']), $groups);
 
         foreach ($entries as $entry) {
             $entry === null || $steps[] = $this->stepOf($entry['type'], $entry['title'], [$entry], [], $missing, $stored);
@@ -279,7 +300,7 @@ trait EditsContractDetails
         $reasons = [];
 
         foreach ($missing as $item) {
-            in_array($item['group'], $names, true) && ($item['where'] ?? null) !== 'people' && $reasons[] = ['group' => $item['group'], 'text' => ucfirst($item['text'])];
+            in_array($item['group'], $names, true) && $item['where'] !== 'people' && $reasons[] = ['group' => $item['group'], 'text' => ucfirst($item['text'])];
         }
 
         foreach ($entries as $entry) {
@@ -530,6 +551,19 @@ trait EditsContractDetails
         $wanted = $this->step !== '' ? $this->step : (string) request()->query('step', '');
 
         return collect($steps)->firstWhere('key', $wanted) ?? ($steps[0] ?? null);
+    }
+
+    /** Main admin does not ask about ordering for other people: it follows "Who signs in and orders?" in People and places. The line says what it is now. */
+    private function orderingForOthersLine(): Text
+    {
+        $who = $this->storedBlocks()[StructureLimitsBlock::TYPE]['data'][StructureLimitsBlock::WHO_ORDERS] ?? $this->storedBlocks()['who_can_order']['data']['who_orders'] ?? null;
+        $answer = is_string($who) ? (StructureLimitsBlock::WHO_SIGNS_IN[$who] ?? null) : null;
+        $allowed = AccessCeilingBlock::withOrderingFrom([], $answer === null ? null : $who) === [ClientPermissions::ORDER_FOR_OTHERS];
+
+        return Text::make($answer === null
+            ? 'Order for other people: follows “Who signs in and orders?” in People and places, which is not answered yet.'
+            : 'Order for other people: '.($allowed ? 'allowed' : 'not allowed').', from People and places (“'.$answer.'”).')
+            ->color('gray');
     }
 
     /** When orders open: the first version's start on a live contract; on a draft it is chosen in the Go live dialog. */

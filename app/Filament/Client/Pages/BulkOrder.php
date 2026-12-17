@@ -7,6 +7,7 @@ use App\Auth\ClientPermissions;
 use App\Auth\Recipients;
 use App\ContractEngine\CheckoutFields;
 use App\ContractEngine\ContractVersions;
+use App\ContractEngine\StructureLimits;
 use App\Enums\CheckoutFieldType;
 use App\Filament\Outcome;
 use App\Lunar\Cart\CartRefused;
@@ -176,7 +177,7 @@ class BulkOrder extends Page implements HasSchemas
             ->mapWithKeys(fn (Membership $person): array => [$person->getKey() => (string) $person->user?->name])->sort()->all();
     }
 
-    /** @return array<int, string> sub-agent accounts (and what is under them) this person may add recipients to */
+    /** @return array<int, string> sub-agent accounts (and what is under them) this person may add recipients to; every account of theirs when only managers log in */
     private function recipientAccounts(): array
     {
         $me = app(ClientAccess::class)->current();
@@ -188,6 +189,11 @@ class BulkOrder extends Page implements HasSchemas
 
         $accounts = Account::query()->get(['id', 'name', 'parent_id', 'is_sub_agent'])->keyBy('id');
         $mine = app(ClientAccess::class)->subtreeOf($me);
+
+        // With only managers signing in, staff have no sign-in anywhere, so any of this person's own accounts may hold them.
+        if (app(StructureLimits::class)->managersOnly()) {
+            return $accounts->filter(fn (Account $account): bool => in_array($account->id, $mine, true))->map(fn (Account $account): string => $account->name)->all();
+        }
 
         return $accounts->filter(function (Account $account) use ($accounts, $mine): bool {
             for ($up = $account, $seen = []; $up !== null && ! in_array($up->id, $seen, true); $seen[] = $up->id, $up = $accounts->get($up->parent_id)) {

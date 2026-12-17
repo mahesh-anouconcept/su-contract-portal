@@ -59,3 +59,13 @@ The ready-made field groups link to each other inside the engine. They are decla
 ## Not in this task
 
 Locks, Templates, Guided start, the Relationships diagram, Details and People and sites (BP3), and an engine-level test that proves each sentence by behaviour (they are checked against the catalogue only).
+
+## Piece 2: People and places (17/12/2026)
+
+| Button or setting | What and why | Who | How to reverse | Tested in |
+|---|---|---|---|---|
+| People and places section (Structure, Details) | One built-in section: organisation shape (levels, limits), Sites inside it, and "Who signs in and orders?" (Everyone orders for themselves / Only managers, for their staff / Both), asked only here. Older contracts are mapped when an editor opens them (draft side, audited, once): "Account structure" is renamed, the question takes the old Who can order answer, and Who can order gives up its "Who places orders" field. No answer to carry: the step stays To do. | Staff with Update contracts | Change the answer and publish; the card name and fields are draft changes, visible in History | `tests/Feature/Blueprint/PeopleAndPlacesTest.php` |
+| Only managers, for their staff | Staff have no sign-in. Staff add them with "Add a person without a sign-in" or an import row with no email; managers order for them. The publish copies the answer into the version's Who can order (people / others / both). | Staff with Create memberships; client admins who may order for others | Choose another answer and publish; people already added stay | same |
+| Main admin: Order for other people | No longer ticked. The publish sets it from the answer (only managers or both: allowed). Published versions keep their ceiling until the next publish. | Staff who publish | Change the answer and publish | same, `tests/Feature/Builder/PublishTest.php` |
+| People import: columns this contract doesn't have | Listed with how many rows hold a value before anything is saved. Add it makes a per-person text field in Staff details (needs Update contracts); Ignore it imports the rest. The import refuses until every column is answered. | Staff with Create memberships (Add it: also Update contracts) | Remove the added field on Structure | `PeopleAndPlacesTest.php` |
+| People record: Edit details (Department, Job title, Employment type) | Picked from the contract's Staff details lists (as saved on Details). An empty list is not asked. The import checks the same lists. | Staff with Update contracts | Edit again or clear | `PeopleAndPlacesTest.php` |

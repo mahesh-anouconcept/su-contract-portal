@@ -389,7 +389,8 @@ class ContractBlueprint extends Page
         $urls = [];
 
         foreach ($this->board()['cards'] as $card) {
-            $type = ComponentCatalogue::find($card['component'])['block'] ?? null;
+            // A card inside another is filled in on that card's step.
+            $type = ComponentCatalogue::find(ComponentCatalogue::within($card['component']) ?? $card['component'])['block'] ?? null;
             $type === null || $urls[(string) $card['component']] = static::getUrl(['contract' => $slug, 'tab' => self::DETAILS, 'step' => $type]);
         }
 
