@@ -891,7 +891,7 @@ trait EditsContractDetails
 
         foreach ($card === null ? [] : $this->board()['cards'] as $other) {
             foreach ($other['fields'] as $field) {
-                $field['pickable'] && $other['id'] !== $card && $sources[] = ['card' => (string) $other['id'], 'field' => (string) $field['id'], 'label' => (string) $field['label']];
+                $field['pickable'] && $other['id'] !== $card && $sources[] = ['card' => (string) $other['id'], 'field' => (string) $field['id'], 'label' => (string) (($field['list'] && ($other['listWord'] ?? null) !== null) ? $other['listWord'] : $field['label'])];
             }
         }
 

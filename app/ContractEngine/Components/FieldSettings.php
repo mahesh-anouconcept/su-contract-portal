@@ -95,6 +95,10 @@ final class FieldSettings
 
         $filledBy = FieldFilledBy::tryFrom((string) ($input['filled_by'] ?? ''));
 
+        if ($filledBy === FieldFilledBy::Orderer && ($field['engine'] ?? null) === null && is_array($input['shows_on'] ?? null) && ! in_array('order_form', $input['shows_on'], true)) {
+            throw new ContractRulesRefused('A field the person ordering fills in must be asked on the order form.');
+        }
+
         if ($filledBy !== null && ($field['engine'] ?? null) === null) {
             $field['filled_by'] = $filledBy->value;
             $field['shows_on'] = $filledBy === FieldFilledBy::Orderer ? array_values(array_unique([...($field['shows_on'] ?? []), 'order_form'])) : ($field['shows_on'] ?? []);

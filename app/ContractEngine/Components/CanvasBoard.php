@@ -4,6 +4,7 @@ namespace App\ContractEngine\Components;
 
 use App\ContractEngine\Blocks\BlueprintBlock;
 use App\ContractEngine\CanvasLayout;
+use Illuminate\Support\Str;
 
 /**
  * What the Contract builder page shows: one plain array for the screen, worked out from the stored parts, the cards derived for a
@@ -224,6 +225,7 @@ final class CanvasBoard
             'renamable' => $component === null,
             'renameWhy' => $component === null ? null : ComponentLibrary::KEEPS_NAME,
             'about' => ComponentCatalogue::about($component),
+            'listWord' => $component === 'sites' ? Str::plural((string) (($engineData['label'] ?? '') ?: 'Branch')) : null,
             'fields' => $fields,
         ];
     }

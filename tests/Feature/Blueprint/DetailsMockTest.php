@@ -147,7 +147,7 @@ describe('+ Add a field', function () {
         $view = (new ReflectionMethod($page->instance(), 'addFieldView'))->invoke($page->instance());
         $labels = array_column($view['sources'], 'label');
 
-        expect($labels)->toContain('Department')->toContain('Job title')->toContain('Employment type')->toContain('Site name')
+        expect($labels)->toContain('Department')->toContain('Job title')->toContain('Employment type')->toContain('Branches')->not->toContain('Site name')
             ->not->toContain('What they can do')->not->toContain('Who pays')->not->toContain('Who approves')->not->toContain('Deliver to')
             ->not->toContain('Freight')->not->toContain('Reasons')->not->toContain('How often')->not->toContain('Who signs in and orders');
 
@@ -177,6 +177,15 @@ describe('+ Add a field', function () {
         expect(array_keys(FieldFilledBy::options()))->toBe(['southern_uniforms', 'client_admin', 'orderer'])
             ->and(FieldFilledBy::options()['client_admin'])->toBe('The main admin')
             ->and(FieldFilledBy::tips())->each->not->toBe('');
+    });
+
+    it('refuses "the person ordering" on a field that is not asked on the order form', function () {
+        signedIn($this->admin);
+
+        $page = dmAdd(dmPage($this->a, 'delivery'), 'delivery', 'Sneaky order field', ['filled_by' => 'orderer', 'shows_on' => []]);
+
+        expect(dmStoredField($this->a, 'Sneaky order field'))->toBeNull()
+            ->and(dmPage($this->a, 'delivery')->html())->toContain('Only for fields asked on the order form');
     });
 
     it('names the two kinds of pick list plainly, with an (i) for each', function () {

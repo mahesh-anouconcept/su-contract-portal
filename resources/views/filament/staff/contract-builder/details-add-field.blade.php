@@ -7,9 +7,9 @@
             <div x-show="open" x-cloak class="cbd-overlay" @click.self="open = false">
                 <div role="dialog" aria-modal="true" aria-label="Add a field" style="background:#fff;border-radius:14px;width:100%;max-width:640px;padding:22px;box-sizing:border-box;display:flex;flex-direction:column;gap:16px;font-family:inherit;color:#111827">
                     <div style="font-size:18px;font-weight:600">Add a field to {{ $step }}</div>
-                    <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">
+                    <div style="display:flex;gap:8px;flex-wrap:wrap">
                         <template x-for="t in types" :key="t[0]">
-                            <span style="display:flex;align-items:center;gap:2px"><button type="button" @click="ty = t[0]" :class="ty === t[0] ? 'cbd-pill on' : 'cbd-pill'" style="padding:12px 8px;flex:1" x-text="t[1]"></button><span class="cbd-tip" tabindex="0" role="img" aria-label="About this choice"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg><span class="cbd-bubble" x-text="t[2]"></span></span></span>
+                            <span role="button" tabindex="0" :class="ty === t[0] ? 'cbd-pill on' : 'cbd-pill'" style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap" @click="ty = t[0]"><span x-text="t[1]"></span><span class="cbd-tip" tabindex="0" role="img" aria-label="About this choice" style="color:inherit"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg><span class="cbd-bubble" x-text="t[2]"></span></span></span>
                         </template>
                     </div>
                     <label style="display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:500">Name
@@ -46,7 +46,7 @@
                     <div style="display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:500" >Who provides it
                         <div style="display:flex;gap:6px;flex-wrap:wrap">
                             <template x-for="(label, key) in provideChoices()" :key="key">
-                                <span style="display:inline-flex;align-items:center;gap:2px"><button type="button" @click="by = key" :disabled="key === 'orderer' && does !== 'order_form'" :class="by === key ? 'cbd-pill on' : 'cbd-pill'" x-text="label"></button><span class="cbd-tip" tabindex="0" role="img" aria-label="About this choice"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg><span class="cbd-bubble" x-text="cfg.providesTips[key]"></span></span></span>
+                                <span role="button" tabindex="0" :class="by === key ? 'cbd-pill on' : 'cbd-pill'" :style="'display:inline-flex;align-items:center;gap:6px;white-space:nowrap;' + (off(key) ? 'opacity:.5;cursor:not-allowed' : '')" :aria-disabled="off(key)" @click="if (!off(key)) { by = key; }"><span x-text="label"></span><span class="cbd-tip" tabindex="0" role="img" aria-label="About this choice" style="color:inherit"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg><span class="cbd-bubble" x-text="off(key) ? 'Only for fields asked on the order form' : cfg.providesTips[key]"></span></span></span>
                             </template>
                         </div>
                     </div>
@@ -71,6 +71,7 @@
             show() { this.error = ''; this.name = ''; this.open = true; this.$nextTick(() => this.$refs.nameBox && this.$refs.nameBox.focus()); },
             pickDoes(key) { this.does = key; if (key === 'order_form') { this.by = 'orderer'; } else if (this.by === 'orderer') { this.by = 'southern_uniforms'; } },
             provideChoices() { return cfg.provides; },
+            off(key) { return key === 'orderer' && this.does !== 'order_form'; },
             async add() {
                 this.error = '';
                 const from = this.ty === 'from';

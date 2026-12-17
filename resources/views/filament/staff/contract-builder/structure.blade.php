@@ -121,9 +121,9 @@
     <div class="st-ov" x-show="add.open" x-cloak @click.self="add.open = false">
         <form class="st-dlg" role="dialog" aria-modal="true" aria-label="Add a field" @submit.prevent="save()">
             <h2 x-text="(add.id ? 'Edit a field in ' : 'Add a field to ') + (cur ? cur.name : '')"></h2>
-            <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
                 <template x-for="t in typePills" :key="t.name">
-                    <span style="display:flex;align-items:center;gap:2px"><button type="button" class="st-pill-btn" style="padding:12px 8px;flex:1" :class="{on: add.ty === t.name}" :disabled="!!add.id && add.ty !== t.name" @click="add.ty = t.name; touch()" x-text="t.name"></button><button type="button" class="st-tip" aria-label="About this choice" tabindex="0"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg><span class="bubble" x-text="t.tip"></span></button></span>
+                    <span class="st-pill-btn" role="button" tabindex="0" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap" :class="{on: add.ty === t.name}" :style="(!!add.id && add.ty !== t.name) ? 'opacity:.5;cursor:not-allowed' : ''" @click="if (!add.id || add.ty === t.name) { add.ty = t.name; touch(); }"><span x-text="t.name"></span><span class="st-tip" tabindex="0" role="img" aria-label="About this choice" style="color:inherit"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg><span class="bubble" x-text="t.tip"></span></span></span>
                 </template>
             </div>
             <label class="st-lbl">Name<input type="text" class="st-in" x-model="add.name" maxlength="60" x-ref="addName"></label>
@@ -136,14 +136,14 @@
             </div>
             <div class="st-lbl">What does this field do?
                 <div style="display:flex;gap:6px;flex-wrap:wrap">
-                    <template x-for="d in doesList" :key="d.key"><button type="button" class="st-pill-btn" :class="{on: add.does === d.key}" @click="add.does = d.key; touch()" x-text="d.label"></button></template>
+                    <template x-for="d in doesList" :key="d.key"><button type="button" class="st-pill-btn" :class="{on: add.does === d.key}" @click="add.does = d.key; if (d.key !== 'order' && add.who === 'orderer') { add.who = 'southern_uniforms'; } touch()" x-text="d.label"></button></template>
                     <span style="display:inline-flex;align-items:center;gap:2px;white-space:nowrap"><span class="st-pill-btn" style="opacity:.5;cursor:not-allowed">Only for certain products</span>
                     <button type="button" class="st-tip" aria-label="Coming later"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg><span class="bubble">Coming later: a field that is asked only when an order has certain products.</span></button></span>
                 </div>
             </div>
             <div class="st-lbl">Who provides it?
                 <div style="display:flex;gap:6px;flex-wrap:wrap">
-                    <template x-for="w in whoList" :key="w.key"><span style="display:inline-flex;align-items:center;gap:2px"><button type="button" class="st-pill-btn" :class="{on: add.who === w.key}" :disabled="w.key === 'orderer' && add.does !== 'order'" @click="add.who = w.key" x-text="w.label"></button><button type="button" class="st-tip" aria-label="About this choice" tabindex="0"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg><span class="bubble" x-text="w.tip"></span></button></span></template>
+                    <template x-for="w in whoList" :key="w.key"><span class="st-pill-btn" role="button" tabindex="0" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap" :class="{on: add.who === w.key}" :style="(w.key === 'orderer' && add.does !== 'order') ? 'opacity:.5;cursor:not-allowed' : ''" :aria-disabled="w.key === 'orderer' && add.does !== 'order'" @click="if (!(w.key === 'orderer' && add.does !== 'order')) { add.who = w.key; }"><span x-text="w.label"></span><span class="st-tip" tabindex="0" role="img" aria-label="About this choice" style="color:inherit"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg><span class="bubble" x-text="(w.key === 'orderer' && add.does !== 'order') ? 'Only for fields asked on the order form' : w.tip"></span></span></span></template>
                 </div>
             </div>
             <div class="st-used">Where it is used: <span x-text="usedLine()"></span></div>
@@ -218,7 +218,7 @@ window.structurePage = function (cfg) {
         get locked() { const k = this.cur && this.cur.control; return !!k && k.groupLocked && !k.lockedByMe; },
         get lists() {
             const out = [];
-            this.cards.forEach(c => { if (!this.cur || c.id === this.cur.id) { return; } c.fields.forEach(f => { if (f.pickable) { out.push({card: c.id, field: f.id, label: f.label}); } }); });
+            this.cards.forEach(c => { if (!this.cur || c.id === this.cur.id) { return; } c.fields.forEach(f => { if (f.pickable) { out.push({card: c.id, field: f.id, label: (f.list && c.listWord) ? c.listWord : f.label}); } }); });
             return out;
         },
         card(id) { return this.cards.find(c => c.id === id); },
