@@ -891,7 +891,7 @@ trait EditsContractDetails
 
         foreach ($card === null ? [] : $this->board()['cards'] as $other) {
             foreach ($other['fields'] as $field) {
-                $field['type'] === 'choice' && $other['id'] !== $card && $sources[] = ['card' => (string) $other['id'], 'field' => (string) $field['id'], 'label' => (string) $field['label']];
+                $field['pickable'] && $other['id'] !== $card && $sources[] = ['card' => (string) $other['id'], 'field' => (string) $field['id'], 'label' => (string) $field['label']];
             }
         }
 
@@ -905,6 +905,8 @@ trait EditsContractDetails
             'showsOn' => FieldUse::SHOWS_ON,
             'later' => FieldUse::LATER,
             'provides' => FieldFilledBy::options(),
+            'providesTips' => FieldFilledBy::tips(),
+            'typePills' => FieldUse::TYPE_PILLS,
         ];
     }
 

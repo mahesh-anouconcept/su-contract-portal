@@ -46,7 +46,7 @@
     .st-err{color:#b91c1c;font-size:13px;margin:0}
 </style>
 
-<div class="st" x-data="structurePage(@js(['board' => $board, 'contractName' => $contractName, 'stale' => $stale, 'fillUrls' => (object) $fillUrls]))" wire:ignore x-cloak
+<div class="st" x-data="structurePage(@js(['board' => $board, 'contractName' => $contractName, 'stale' => $stale, 'fillUrls' => (object) $fillUrls, 'typePills' => \App\ContractEngine\Components\FieldUse::TYPE_PILLS, 'provides' => \App\Enums\FieldFilledBy::options(), 'providesTips' => \App\Enums\FieldFilledBy::tips()]))" wire:ignore x-cloak
      @keydown.escape.window="closeAll()" @field-group-controls-changed.window="refresh()">
     <div class="cb-stale" x-show="stale" role="alert"><span x-text="staleText"></span> <button type="button" class="cb-btn" @click="refresh()">Reload</button></div>
 
@@ -122,13 +122,13 @@
         <form class="st-dlg" role="dialog" aria-modal="true" aria-label="Add a field" @submit.prevent="save()">
             <h2 x-text="(add.id ? 'Edit a field in ' : 'Add a field to ') + (cur ? cur.name : '')"></h2>
             <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">
-                <template x-for="t in typePills" :key="t">
-                    <button type="button" class="st-pill-btn" style="padding:12px 8px" :class="{on: add.ty === t}" :disabled="!!add.id && add.ty !== t" @click="add.ty = t; touch()" x-text="t"></button>
+                <template x-for="t in typePills" :key="t.name">
+                    <span style="display:flex;align-items:center;gap:2px"><button type="button" class="st-pill-btn" style="padding:12px 8px;flex:1" :class="{on: add.ty === t.name}" :disabled="!!add.id && add.ty !== t.name" @click="add.ty = t.name; touch()" x-text="t.name"></button><button type="button" class="st-tip" aria-label="About this choice" tabindex="0"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg><span class="bubble" x-text="t.tip"></span></button></span>
                 </template>
             </div>
             <label class="st-lbl">Name<input type="text" class="st-in" x-model="add.name" maxlength="60" x-ref="addName"></label>
-            <div x-show="add.ty === 'Pick list'" class="st-lbl">Choices (one per line)<textarea class="st-in" rows="3" x-model="add.choices"></textarea></div>
-            <div x-show="add.ty === 'Pick from a list'" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px">
+            <div x-show="add.ty === OWN" class="st-lbl">Choices (one per line)<textarea class="st-in" rows="3" x-model="add.choices"></textarea></div>
+            <div x-show="add.ty === FROM" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px">
                 <template x-for="k in ['Pick one', 'Pick several']" :key="k"><button type="button" class="st-pill-btn" :class="{on: add.kind === k}" @click="add.kind = k" x-text="k"></button></template>
                 <span>from</span>
                 <template x-for="(l, i) in lists" :key="i"><button type="button" class="st-pill-btn" :class="{on: add.list === i}" @click="add.list = i" x-text="l.label"></button></template>
@@ -143,7 +143,7 @@
             </div>
             <div class="st-lbl">Who provides it?
                 <div style="display:flex;gap:6px;flex-wrap:wrap">
-                    <template x-for="w in whoList" :key="w.key"><button type="button" class="st-pill-btn" :class="{on: add.who === w.key}" :disabled="w.key === 'orderer' && add.does !== 'order'" @click="add.who = w.key" x-text="w.label"></button></template>
+                    <template x-for="w in whoList" :key="w.key"><span style="display:inline-flex;align-items:center;gap:2px"><button type="button" class="st-pill-btn" :class="{on: add.who === w.key}" :disabled="w.key === 'orderer' && add.does !== 'order'" @click="add.who = w.key" x-text="w.label"></button><button type="button" class="st-tip" aria-label="About this choice" tabindex="0"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg><span class="bubble" x-text="w.tip"></span></button></span></template>
                 </div>
             </div>
             <div class="st-used">Where it is used: <span x-text="usedLine()"></span></div>
@@ -193,15 +193,17 @@
 <script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">
 @verbatim
 window.structurePage = function (cfg) {
-    const TYPE_KEYS = {'Text': 'text', 'Number': 'number', 'Money': 'money', 'Date': 'date', 'Yes or no': 'yes_no', 'Pick list': 'choice', 'Pick from a list': 'choice', 'File': 'file'};
+    const PILLS = Object.entries(cfg.typePills).map(([key, pill]) => ({key: key, name: pill[0], tip: pill[1]}));
+    const OWN = cfg.typePills.choice[0]; const FROM = cfg.typePills.from[0];
+    const TYPE_KEYS = Object.fromEntries(PILLS.map(p => [p.name, p.key === 'from' ? 'choice' : p.key]));
     const TYPE_NAMES = {text: 'Text', number: 'Number', money: 'Money', date: 'Date', yes_no: 'Yes or no', file: 'File', long_text: 'Long text', email: 'Email', phone: 'Phone', colour: 'Colour', relation: 'Relation', component: 'Component'};
     const SHOWS = {order: ['order_form'], invoice: ['invoice'], label: ['packing_slip'], record: []};
     const USED = {record: 'Stored only: nothing uses it yet', order: 'Asked on the order form', invoice: 'Printed on the invoice', label: 'Printed on the delivery label'};
     return {
         cards: [], library: [], canEdit: false, sel: null, busy: false, stale: false, staleText: cfg.stale, toastText: '', toastBad: false, _t: null,
-        typePills: ['Text', 'Number', 'Money', 'Date', 'Yes or no', 'Pick list', 'Pick from a list', 'File'],
+        typePills: PILLS, OWN: OWN, FROM: FROM,
         doesList: [{key: 'record', label: 'Stored only'}, {key: 'order', label: 'Asked on the order form'}, {key: 'invoice', label: 'Printed on the invoice'}, {key: 'label', label: 'Printed on the delivery label'}],
-        whoList: [{key: 'southern_uniforms', label: 'Southern Uniforms'}, {key: 'client_admin', label: 'Client admin'}, {key: 'orderer', label: 'Orderer'}],
+        whoList: Object.entries(cfg.provides).map(([key, label]) => ({key: key, label: label, tip: cfg.providesTips[key]})),
         add: {open: false, id: null, ty: 'Text', name: '', kind: 'Pick one', list: 0, does: 'record', who: 'southern_uniforms', choices: '', error: '', keep: null},
         ren: {open: false, group: false, id: null, name: '', error: ''}, del: {open: false, id: null, label: '', error: ''}, create: {open: false, error: ''},
 
@@ -216,7 +218,7 @@ window.structurePage = function (cfg) {
         get locked() { const k = this.cur && this.cur.control; return !!k && k.groupLocked && !k.lockedByMe; },
         get lists() {
             const out = [];
-            this.cards.forEach(c => { if (!this.cur || c.id === this.cur.id) { return; } c.fields.forEach(f => { if (f.type === 'choice' || f.list) { out.push({card: c.id, field: f.id, label: f.label}); } }); });
+            this.cards.forEach(c => { if (!this.cur || c.id === this.cur.id) { return; } c.fields.forEach(f => { if (f.pickable) { out.push({card: c.id, field: f.id, label: f.label}); } }); });
             return out;
         },
         card(id) { return this.cards.find(c => c.id === id); },
@@ -238,7 +240,7 @@ window.structurePage = function (cfg) {
             if (f.type === 'choice') {
                 const base = (f.settings && f.settings.multiple) ? 'Pick several' : 'Pick one';
                 if (f.from) { const src = this.card(f.from.card); const sf = src && src.fields.find(x => x.id === f.from.field); return base + ' from ' + (sf ? sf.label : 'a list'); }
-                return base;
+                return f.from ? base : OWN;
             }
             return TYPE_NAMES[f.type] || f.type;
         },
@@ -273,7 +275,7 @@ window.structurePage = function (cfg) {
         openAdd() { this.add = {open: true, id: null, ty: 'Text', name: '', kind: 'Pick one', list: 0, does: 'record', who: 'southern_uniforms', choices: '', error: ''}; this.$nextTick(() => this.$refs.addName && this.$refs.addName.focus()); },
         openEdit(f) {
             const s = f.showsOn || []; const does = s.includes('order_form') ? 'order' : (s.includes('invoice') ? 'invoice' : (s.includes('packing_slip') ? 'label' : 'record'));
-            const ty = f.type === 'choice' ? (f.from ? 'Pick from a list' : 'Pick list') : (TYPE_NAMES[f.type] || 'Text');
+            const ty = f.type === 'choice' ? (f.from ? FROM : OWN) : (TYPE_NAMES[f.type] || 'Text');
             const at = f.from ? this.lists.findIndex(l => l.card === f.from.card && l.field === f.from.field) : 0;
             this.add = {open: true, id: f.id, ty: ty, name: f.label, kind: (f.settings && f.settings.multiple) ? 'Pick several' : 'Pick one', list: at < 0 ? 0 : at, does: does, who: f.filledBy || 'southern_uniforms', choices: (f.choices || []).join('\n'), error: '', keep: f};
         },
@@ -281,7 +283,7 @@ window.structurePage = function (cfg) {
             const a = this.add; const name = a.name.trim();
             if (name === '') { a.error = 'Give the field a name.'; return; }
             const key = a.keep ? a.keep.type : TYPE_KEYS[a.ty];
-            const isFrom = a.ty === 'Pick from a list'; const pick = isFrom ? this.lists[a.list] : null;
+            const isFrom = a.ty === FROM; const pick = isFrom ? this.lists[a.list] : null;
             if (isFrom && !pick) { a.error = 'There is no list to pick from yet.'; return; }
             const settings = key === 'choice' ? {multiple: isFrom && a.kind === 'Pick several', display: 'dropdown'} : (key === 'file' ? {types: ['pdf', 'image'], max_mb: 5, multiple: false} : (a.keep ? {...(a.keep.settings || {})} : {}));
             const input = {type: key, label: name, required: a.keep ? a.keep.required : false, unique: false, private: false, filled_by: a.who, shows_on: SHOWS[a.does], settings: settings,

@@ -103,7 +103,7 @@ describe('required field groups', function () {
         $text = collect($items)->map(fn ($item) => $item['group'].': '.$item['text'])->implode("\n");
 
         expect($publisher)->not->toBeEmpty()->and($items)->not->toBeEmpty()
-            ->and($text)->toContain('Client details: enter the client name')->toContain('Products: add at least one product')->toContain('Main admin: choose the main admin')
+            ->and($text)->toContain('Client details: enter the client name')->toContain('Products: add at least one product')->toContain('Main admin: choose who it is')->toContain('Invoices: choose how often, and who gets them')
             ->and(strtolower($text))->not->toContain('block')->not->toContain('ceiling')->not->toContain('people and accounts')
             ->and(collect($items)->firstWhere('group', 'Client details')['where'])->toBe('details')
             ->and(collect($items)->firstWhere('group', 'Products')['where'])->toBe('catalogue');
@@ -128,12 +128,12 @@ describe('required field groups', function () {
 describe('go live reasons', function () {
     it('write a field group once, with its reasons in one line', function () {
         $lines = GoLiveChecklist::grouped([
-            ['group' => 'Main admin', 'text' => 'choose what they can do', 'where' => 'details'],
+            ['group' => 'Main admin', 'text' => 'choose who it is', 'where' => 'people'],
             ['group' => 'Products', 'text' => 'add at least one product', 'where' => 'catalogue'],
-            ['group' => 'Main admin', 'text' => 'choose the main admin', 'where' => 'people'],
+            ['group' => 'Main admin', 'text' => 'choose what they can do', 'where' => 'details'],
         ]);
 
-        expect(array_column($lines, 'text'))->toBe(['choose what they can do and the main admin', 'add at least one product'])
+        expect(array_column($lines, 'text'))->toBe(['choose who it is and what they can do', 'add at least one product'])
             ->and(array_column($lines, 'group'))->toBe(['Main admin', 'Products']);
     });
 });

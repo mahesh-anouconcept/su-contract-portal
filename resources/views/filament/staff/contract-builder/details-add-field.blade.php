@@ -1,6 +1,6 @@
 {{-- "+ Add a field" at the bottom of a Details step, and its "Add a field to <step>" window. Saving calls addStepField, the same engine path as Structure. --}}
 @if ($can)
-    <div wire:ignore x-data="cbdAddField(@js(['card' => $card, 'sources' => $sources, 'uses' => $uses, 'names' => $names, 'showsOn' => $showsOn, 'later' => $later, 'provides' => $provides]))" @keydown.escape.window="open = false">
+    <div wire:ignore x-data="cbdAddField(@js(['card' => $card, 'sources' => $sources, 'uses' => $uses, 'names' => $names, 'showsOn' => $showsOn, 'later' => $later, 'provides' => $provides, 'providesTips' => $providesTips, 'typePills' => $typePills]))" @keydown.escape.window="open = false">
         <button type="button" class="cbd-addlink" @click="show()">+ Add a field</button>
 
         <template x-teleport="body">
@@ -9,7 +9,7 @@
                     <div style="font-size:18px;font-weight:600">Add a field to {{ $step }}</div>
                     <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">
                         <template x-for="t in types" :key="t[0]">
-                            <button type="button" @click="ty = t[0]" :class="ty === t[0] ? 'cbd-pill on' : 'cbd-pill'" style="padding:12px 8px" x-text="t[1]"></button>
+                            <span style="display:flex;align-items:center;gap:2px"><button type="button" @click="ty = t[0]" :class="ty === t[0] ? 'cbd-pill on' : 'cbd-pill'" style="padding:12px 8px;flex:1" x-text="t[1]"></button><span class="cbd-tip" tabindex="0" role="img" aria-label="About this choice"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg><span class="cbd-bubble" x-text="t[2]"></span></span></span>
                         </template>
                     </div>
                     <label style="display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:500">Name
@@ -43,10 +43,10 @@
                             </template>
                         </div>
                     </div>
-                    <div style="display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:500" x-show="does !== 'order_form'">Who provides it
+                    <div style="display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:500" >Who provides it
                         <div style="display:flex;gap:6px;flex-wrap:wrap">
                             <template x-for="(label, key) in provideChoices()" :key="key">
-                                <button type="button" @click="by = key" :class="by === key ? 'cbd-pill on' : 'cbd-pill'" x-text="label"></button>
+                                <span style="display:inline-flex;align-items:center;gap:2px"><button type="button" @click="by = key" :disabled="key === 'orderer' && does !== 'order_form'" :class="by === key ? 'cbd-pill on' : 'cbd-pill'" x-text="label"></button><span class="cbd-tip" tabindex="0" role="img" aria-label="About this choice"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg><span class="cbd-bubble" x-text="cfg.providesTips[key]"></span></span></span>
                             </template>
                         </div>
                     </div>
@@ -67,10 +67,10 @@
         return {
             open: false, busy: false, error: '', name: '', ty: 'text', kind: 'one', source: 0, choices: '', does: 'record', by: 'southern_uniforms',
             sources: cfg.sources, uses: cfg.uses, names: cfg.names, later: cfg.later,
-            types: [['text', 'Text'], ['number', 'Number'], ['money', 'Money'], ['date', 'Date'], ['yes_no', 'Yes or no'], ['choice', 'Pick list'], ['from', 'Pick from a list'], ['file', 'File']],
+            types: Object.entries(cfg.typePills).map(([key, pill]) => [key, pill[0], pill[1]]),
             show() { this.error = ''; this.name = ''; this.open = true; this.$nextTick(() => this.$refs.nameBox && this.$refs.nameBox.focus()); },
             pickDoes(key) { this.does = key; if (key === 'order_form') { this.by = 'orderer'; } else if (this.by === 'orderer') { this.by = 'southern_uniforms'; } },
-            provideChoices() { const out = {}; Object.keys(cfg.provides).filter(k => k !== 'orderer').forEach(k => out[k] = cfg.provides[k]); return out; },
+            provideChoices() { return cfg.provides; },
             async add() {
                 this.error = '';
                 const from = this.ty === 'from';
@@ -78,7 +78,7 @@
                 if (from && !pick) { this.error = 'Pick which list this field takes its choices from.'; return; }
                 const type = from ? 'choice' : this.ty;
                 const input = {
-                    type, label: this.name, required: false, filled_by: this.does === 'order_form' ? 'orderer' : this.by, shows_on: cfg.showsOn[this.does],
+                    type, label: this.name, required: false, filled_by: this.by, shows_on: cfg.showsOn[this.does],
                     mode: type === 'choice' ? (from ? 'from' : 'type') : 'keep', choices: this.choices, source: pick ? {card: pick.card, field: pick.field} : null,
                     settings: from ? {multiple: this.kind === 'several'} : (type === 'file' ? {types: ['pdf', 'image'], max_mb: 5} : {}),
                 };

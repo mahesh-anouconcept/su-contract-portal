@@ -187,6 +187,7 @@ final class CanvasBoard
                 'engine' => $engine !== null,
                 'list' => ComponentCatalogue::isList($component, $engine),
                 'dimension' => ComponentCatalogue::dimensionOf($component, $engine) !== null,
+                'pickable' => ComponentCatalogue::isPickSource($component, $engine, self::typeOf($field)),
                 'varyOnly' => $setting !== null && isset($setting['varies_by']),
                 'fixed' => $setting !== null && ! isset($setting['sync']) && ($field['type'] ?? null) === 'choice',
                 'choices' => array_values($choices),

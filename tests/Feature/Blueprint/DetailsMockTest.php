@@ -3,8 +3,10 @@
 use App\Auth\StaffRoles;
 use App\ContractEngine\AccountTree;
 use App\ContractEngine\Components\BranchFieldValues;
+use App\ContractEngine\Components\FieldUse;
 use App\ContractEngine\Components\RequiredFieldGroups;
 use App\Enums\ContractStatus;
+use App\Enums\FieldFilledBy;
 use App\Filament\Staff\Pages\ContractBlueprint;
 use App\Lunar\Models\Product;
 use App\Lunar\Models\ProductVariant;
@@ -137,6 +139,53 @@ describe('+ Add a field', function () {
 
         $stored = dmStoredField($this->a, 'Gate site');
         expect($stored['type'])->toBe('choice')->and($stored['from'])->not->toBeNull()->and($stored['settings']['multiple'])->toBeTrue();
+    });
+
+    it('offers only lists of people and places to pick from, and the server refuses any other source', function () {
+        signedIn($this->admin);
+        $page = dmPage($this->a, 'delivery');
+        $view = (new ReflectionMethod($page->instance(), 'addFieldView'))->invoke($page->instance());
+        $labels = array_column($view['sources'], 'label');
+
+        expect($labels)->toContain('Department')->toContain('Job title')->toContain('Employment type')->toContain('Site name')
+            ->not->toContain('What they can do')->not->toContain('Who pays')->not->toContain('Who approves')->not->toContain('Deliver to')
+            ->not->toContain('Freight')->not->toContain('Reasons')->not->toContain('How often')->not->toContain('Who signs in and orders');
+
+        $board = collect($page->instance()->board()['cards']);
+        $find = fn (string $label) => $board->flatMap(fn ($card) => collect($card['fields'])->map(fn ($field) => [...$field, 'cardId' => $card['id']]))->firstWhere('label', $label);
+
+        foreach (['Reasons', 'What they can do', 'How often', 'Freight', 'Who signs in and orders'] as $i => $engine) {
+            $source = $find($engine);
+            expect($source)->not->toBeNull();
+            dmAdd(dmPage($this->a, 'delivery'), 'delivery', 'From engine '.$i, ['type' => 'choice', 'mode' => 'from', 'source' => ['card' => $source['cardId'], 'field' => $source['id']]]);
+            expect(dmStoredField($this->a, 'From engine '.$i))->toBeNull();
+        }
+
+        $department = $find('Department');
+        dmAdd(dmPage($this->a, 'delivery'), 'delivery', 'From department', ['type' => 'choice', 'mode' => 'from', 'source' => ['card' => $department['cardId'], 'field' => $department['id']]]);
+        expect(dmStoredField($this->a, 'From department')['from'])->not->toBeNull();
+    });
+
+    it('saves each of the three "who provides it" choices', function () {
+        signedIn($this->admin);
+
+        foreach (['southern_uniforms' => [], 'client_admin' => [], 'orderer' => ['order_form']] as $by => $shows) {
+            dmAdd(dmPage($this->a, 'delivery'), 'delivery', 'Provided by '.$by, ['filled_by' => $by, 'shows_on' => $shows]);
+            expect(dmStoredField($this->a, 'Provided by '.$by)['filled_by'])->toBe($by);
+        }
+
+        expect(array_keys(FieldFilledBy::options()))->toBe(['southern_uniforms', 'client_admin', 'orderer'])
+            ->and(FieldFilledBy::options()['client_admin'])->toBe('The main admin')
+            ->and(FieldFilledBy::tips())->each->not->toBe('');
+    });
+
+    it('names the two kinds of pick list plainly, with an (i) for each', function () {
+        signedIn($this->admin);
+        $html = dmPage($this->a, 'delivery')->html();
+
+        expect($html)->toContain('Your own choices')->toContain('From a list')->not->toContain('Pick from a list')->not->toContain('>Pick list<')
+            ->and(FieldUse::TYPE_PILLS['choice'])->toBe(['Your own choices', 'Type the choices yourself.'])
+            ->and(FieldUse::TYPE_PILLS['from'])->toBe(['From a list', 'Picks from departments, job titles, sites…']);
     });
 
     it('is refused for a person who may not change contracts, and for another contract’s field group', function () {

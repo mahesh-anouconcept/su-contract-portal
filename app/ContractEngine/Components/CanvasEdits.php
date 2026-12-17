@@ -527,11 +527,14 @@ final class CanvasEdits
     /**
      * The card and the field an answer names. Both must be in this contract, and the card must not be the field's own.
      *
+     * With $pickOnly, only a list of people or places, or a pick list of this contract, is accepted (or the one the field already has, $keep).
+     *
+     * @param  array<string, mixed>|null  $keep
      * @return array{block: string, field: string}
      *
      * @throws ContractRulesRefused
      */
-    private function target(mixed $source, string $ownCard): array
+    private function target(mixed $source, string $ownCard, ?array $keep = null, bool $pickOnly = false): array
     {
         $card = is_array($source) ? (string) ($source['card'] ?? '') : '';
         $field = is_array($source) ? (string) ($source['field'] ?? '') : '';
@@ -539,7 +542,16 @@ final class CanvasEdits
         $field = $this->alias[$field] ?? $field;
         $ownCard = $this->alias[$ownCard] ?? $ownCard;
         [$part, $at] = $this->locateCard($card);
-        $this->locateField($this->parts[$part][$at], $field);
+        $row = $this->locateField($this->parts[$part][$at], $field);
+
+        if ($pickOnly) {
+            $held = $keep !== null && ($keep['block'] ?? null) === $card && ($keep['field'] ?? null) === $field;
+            $target = $this->parts[$part][$at]['data']['fields'][$row];
+
+            if (! $held && ! ComponentCatalogue::isPickSource($this->parts[$part][$at]['data']['component'] ?? null, $target['engine'] ?? null, CanvasBoard::typeOf($target))) {
+                throw new ContractRulesRefused('A field can only take its choices from a list of people or places, or from a pick list of this contract.');
+            }
+        }
 
         if ($card === $ownCard) {
             throw new ContractRulesRefused('A field can’t take its answer from its own component. Pick a field of another component.');
@@ -616,7 +628,7 @@ final class CanvasEdits
         }
 
         if ($mode === 'from') {
-            $field['from'] = $this->target($input['source'] ?? null, $cardId);
+            $field['from'] = $this->target($input['source'] ?? null, $cardId, $field['from'] ?? null, true);
             $field['choices'] = [];
 
             return $field;

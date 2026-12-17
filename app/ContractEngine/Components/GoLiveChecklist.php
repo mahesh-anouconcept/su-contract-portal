@@ -24,6 +24,14 @@ final class GoLiveChecklist
         'client_details' => 'enter the client name',
         'access_ceiling' => 'choose what they can do',
         'structure_limits' => 'choose who signs in and orders',
+        'invoice_schedule' => 'choose how often, and who gets them',
+        'contract_dates' => 'choose the last day of ordering',
+        'staff_details' => 'choose the departments and job titles',
+        'branches' => 'enter the site name and address',
+        'allowance' => 'choose how much each person may order',
+        'who_can_order' => 'choose how long an order can be changed',
+        'delivery' => 'choose where orders go and how freight is charged',
+        'returns' => 'choose the days to return and the reasons',
     ];
 
     public function __construct(private readonly BlockRegistry $registry, private readonly ContractBoards $boards, private readonly ContractPublisher $publisher) {}
@@ -117,7 +125,9 @@ final class GoLiveChecklist
                     $items[] = ['group' => 'Products', 'text' => 'add at least one product to this contract’s catalogue', 'where' => 'catalogue'];
                 }
             } else {
-                $items[] = ['group' => 'Main admin', 'text' => 'choose the main admin', 'where' => 'people'];
+                // First in its group, so the line reads "choose who it is and what they can do".
+                $first = array_search('Main admin', array_column($items, 'group'), true);
+                array_splice($items, $first === false ? count($items) : $first, 0, [['group' => 'Main admin', 'text' => 'choose who it is', 'where' => 'people']]);
             }
         }
 
@@ -125,7 +135,7 @@ final class GoLiveChecklist
     }
 
     /**
-     * One entry per field group, so a group named twice reads as one line: "choose what they can do and the main admin". The other keys of
+     * One entry per field group, so a group named twice reads as one line: "choose who it is and what they can do". The other keys of
      * the group's first entry are kept.
      *
      * @template T of array{group: string, text: string}
