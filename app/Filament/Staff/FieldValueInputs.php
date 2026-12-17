@@ -5,11 +5,11 @@ namespace App\Filament\Staff;
 use App\ContractEngine\Blocks\BlueprintBlock;
 use Filament\Forms\Components\ColorPicker;
 use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Field;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
-use Filament\Schemas\Components\Component;
 
 /**
  * The input a value of a field people added is typed into (Task CF), by the field's type: the one place the contract's Details step and
@@ -21,7 +21,7 @@ final class FieldValueInputs
     /**
      * @param  array<string, mixed>  $field  a stored blueprint field
      */
-    public static function make(array $field, bool $editable = true): Component
+    public static function make(array $field, bool $editable = true): Field
     {
         $name = (string) $field['key'];
         $label = (string) $field['label'];

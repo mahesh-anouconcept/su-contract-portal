@@ -279,7 +279,7 @@ trait EditsContractDetails
         $reasons = [];
 
         foreach ($missing as $item) {
-            in_array($item['group'], $names, true) && $reasons[] = ['group' => $item['group'], 'text' => ucfirst($item['text'])];
+            in_array($item['group'], $names, true) && ($item['where'] ?? null) !== 'people' && $reasons[] = ['group' => $item['group'], 'text' => ucfirst($item['text'])];
         }
 
         foreach ($entries as $entry) {

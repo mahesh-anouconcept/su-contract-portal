@@ -82,6 +82,8 @@ describe('honest status', function () {
 });
 
 describe('older contracts get the required field groups', function () {
+    beforeEach(fn () => config(['ops.add_required_groups_on_open' => true])); // off by default: the owner decides when it runs on real data
+
     it('adds them when a staff member who may edit opens the contract, once, audited as that person', function () {
         $other = Contract::factory()->create(['status' => ContractStatus::Draft]);
         $otherAudits = auditCount($other);
