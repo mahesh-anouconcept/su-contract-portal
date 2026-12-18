@@ -29,25 +29,53 @@ final class StructureCode
     }
 
     /**
-     * Checks the code and spends it. Call it last, after every other rule has said yes, so a refusal does not use a code up.
+     * Step 1 of a structural change: checks the code now, so a wrong one is refused before any form opens. The code is not spent yet. The
+     * right to make one change is held for this person, this session and this contract (5 minutes) and is spent once by spend().
      *
      * @throws ContractRulesRefused
      */
-    public function spend(?int $contractId, #[SensitiveParameter] ?string $code): void
+    public function verify(?int $contractId, #[SensitiveParameter] ?string $code): void
     {
         if (blank($code)) {
-            throw new ContractRulesRefused('Enter a code from your authenticator app to make this change.');
+            throw new ContractRulesRefused('Enter the 6-digit code from your authenticator app.');
         }
 
         try {
-            $granted = $this->stepUp->confirm(StaffRoles::GUARD, self::ACTION, self::target($contractId), (string) $code)
-                && $this->stepUp->consume(StaffRoles::GUARD, self::ACTION, self::target($contractId));
+            $granted = $this->stepUp->confirm(StaffRoles::GUARD, self::ACTION, self::target($contractId), (string) $code);
         } catch (ThrottleRequestsException) {
             throw new ContractRulesRefused('Too many wrong codes. Wait a few minutes and try again.');
         }
 
         if (! $granted) {
             throw new ContractRulesRefused(self::WRONG);
+        }
+    }
+
+    /** Throws away a verified code that was not used (the person cancelled after step 1). */
+    public function release(?int $contractId): void
+    {
+        $this->stepUp->consume(StaffRoles::GUARD, self::ACTION, self::target($contractId));
+    }
+
+    /**
+     * Spends the code for one change. With a code, it is checked here (the one-step way). With none, the change spends what verify() granted:
+     * a grant works once. Call it last, after every other rule has said yes, so a refusal does not use a code up.
+     *
+     * @throws ContractRulesRefused
+     */
+    public function spend(?int $contractId, #[SensitiveParameter] ?string $code): void
+    {
+        try {
+            $granted = blank($code)
+                ? $this->stepUp->consume(StaffRoles::GUARD, self::ACTION, self::target($contractId))
+                : $this->stepUp->confirm(StaffRoles::GUARD, self::ACTION, self::target($contractId), (string) $code)
+                    && $this->stepUp->consume(StaffRoles::GUARD, self::ACTION, self::target($contractId));
+        } catch (ThrottleRequestsException) {
+            throw new ContractRulesRefused('Too many wrong codes. Wait a few minutes and try again.');
+        }
+
+        if (! $granted) {
+            throw new ContractRulesRefused(blank($code) ? 'Enter a code from your authenticator app to make this change.' : self::WRONG);
         }
     }
 }

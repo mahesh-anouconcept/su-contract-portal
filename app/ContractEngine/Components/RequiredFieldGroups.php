@@ -60,7 +60,7 @@ final class RequiredFieldGroups
     /**
      * @return list<string> the names of the field groups that were added or brought up to date
      */
-    public function ensure(Staff $by): array
+    public function ensure(Staff $by, bool $keepRemoved = false): array
     {
         // The tokens are read before the parts, so a change made by someone else in between makes the save refuse (stale) rather than be overwritten.
         $tokens = [];
@@ -75,7 +75,8 @@ final class RequiredFieldGroups
 
         // A group with no default block (Client details, Contract period, Main admin, Invoices) is added as structure only: the card is there,
         // its values come later and the publisher lists them as missing. Nothing is made up.
-        $missing = $this->lacking($work);
+        // On open ($keepRemoved), a group a person took off on purpose stays off; Go live still lists it as missing.
+        $missing = array_values(array_diff($this->lacking($work), $keepRemoved ? app(FieldGroupControls::class)->removedComponents() : []));
         $edits = new CanvasEdits($work, [...$this->layout->read(), ...$derived['layout']], CanvasEdits::highestRef($work) + 1, [], $this->library->names());
         $added = array_map(fn (string $key): string => $edits->addComponent($key, [], true), $missing);
         // Placed by card id (the names above are for the caller): each added card goes to its natural place, not the end.

@@ -4,6 +4,8 @@ namespace App\ContractEngine\Components;
 
 use App\Enums\FieldFilledBy;
 
+use function Filament\Support\generate_icon_html;
+
 /**
  * What the one "Add a field" window needs, for Structure and for a Details step alike (plan 1d): the field types, the field groups the
  * field can go into, every list the contract has, and the words. One place, so both screens offer exactly the same choices.
@@ -15,6 +17,21 @@ final class AddFieldWindow
 
     /** @var array<string, string> the lists the engine can read for any contract, by key */
     public const ENGINE_LISTS = ['products' => 'Products', 'sites' => 'Sites', 'cost_centres' => 'Cost centres'];
+
+    /** @var array<string, string> the heroicon of each field type, as the type grid and the fields table show it */
+    public const ICONS = [
+        'text' => 'heroicon-o-bars-3-bottom-left', 'long_text' => 'heroicon-o-document-text', 'phone' => 'heroicon-o-phone', 'file' => 'heroicon-o-paper-clip',
+        'colour' => 'heroicon-o-swatch', 'choice' => 'heroicon-o-list-bullet', 'number' => 'heroicon-o-hashtag', 'money' => 'heroicon-o-currency-dollar',
+        'date' => 'heroicon-o-calendar', 'yes_no' => 'heroicon-o-check-circle', 'email' => 'heroicon-o-at-symbol', 'relation' => 'heroicon-o-link', 'component' => 'heroicon-o-squares-2x2',
+    ];
+
+    /**
+     * @return array<string, string> the icon of each field type as ready markup
+     */
+    public static function icons(): array
+    {
+        return array_map(fn (string $icon): string => generate_icon_html($icon)?->toHtml() ?? '', self::ICONS);
+    }
 
     /**
      * @param  array<string, mixed>  $board  the contract's board (ContractBoards::board)
@@ -51,6 +68,7 @@ final class AddFieldWindow
             'groups' => $groups,
             'lists' => $lists,
             'types' => $board['types'],
+            'typeIcons' => self::icons(),
             'libraryNames' => array_values(app(ComponentLibrary::class)->names()),
             'about' => array_map(fn (string $key): array => ['key' => $key, 'name' => FieldUse::ABOUT[$key][0], 'tip' => FieldUse::ABOUT[$key][1]], array_keys(FieldUse::ABOUT)),
             'aboutLater' => FieldUse::ABOUT_LATER,

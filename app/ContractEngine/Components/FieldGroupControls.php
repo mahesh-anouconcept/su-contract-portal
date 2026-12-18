@@ -33,6 +33,9 @@ final class FieldGroupControls
 
     public const CONTROLS = ['lock', 'disable', 'required'];
 
+    /** The key prefix of the note that a person removed a required group on purpose (see markRemoved). */
+    private const REMOVED = 'removed:';
+
     public function __construct(private readonly ContractContext $context, private readonly ContractBoards $boards, private readonly StepUp $stepUp) {}
 
     /** The step-up target for one group of the contract in context. */
@@ -58,6 +61,28 @@ final class FieldGroupControls
         $library = LibraryBlock::query()->where('optional', true)->whereNull('retired_at')->whereNotNull('component')->pluck('component')->all();
 
         return array_values(array_unique([...$own, ...$library]));
+    }
+
+    /**
+     * Notes that a person took a field group the engine needs off this contract on purpose, so opening the contract does not put it back.
+     * Go live still names it as missing. Adding it again clears the note.
+     */
+    public function markRemoved(string $component): void
+    {
+        $row = FieldGroupControl::query()->where('group_key', self::REMOVED.$component)->first() ?? new FieldGroupControl;
+        $row->exists || $this->fresh($row, self::REMOVED.$component, $component);
+        $row->save();
+    }
+
+    public function clearRemoved(string $component): void
+    {
+        FieldGroupControl::query()->where('group_key', self::REMOVED.$component)->get()->each->delete();
+    }
+
+    /** @return list<string> the ready-made groups a person took off this contract on purpose */
+    public function removedComponents(): array
+    {
+        return array_values(FieldGroupControl::query()->where('group_key', 'like', self::REMOVED.'%')->pluck('component')->filter()->all());
     }
 
     /** Why a group's Required switch is greyed, or null when it can be changed (or does not apply). */

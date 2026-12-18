@@ -4,6 +4,8 @@ namespace App\Filament\Staff\Pages;
 
 use App\Audit\ActivityLog;
 use App\Auth\PanelAccess;
+use App\Auth\StaffRoles;
+use App\Auth\StepUp;
 use App\Auth\StaffContracts;
 use App\ContractEngine\BlockLibrary;
 use App\ContractEngine\Components\AddFieldWindow;
@@ -48,6 +50,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\View\View as ViewContract;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
 use Lunar\Admin\Models\Staff;
@@ -205,7 +208,7 @@ class ContractBlueprint extends Page
 
         foreach ([RequiredFieldGroups::class => 'ensure', RetiredCustomFields::class => 'move', DecorationPayerMove::class => 'move', NotesStaffOnly::class => 'move'] as $class => $method) {
             try {
-                app($class)->{$method}($this->staff());
+                $class === RequiredFieldGroups::class ? app($class)->ensure($this->staff(), true) : app($class)->{$method}($this->staff());
             } catch (ContractRulesRefused|AuthorizationException|ValidationException $e) {
                 // Nothing is changed and the page still opens; it is tried again the next time. The failure is logged so it is not invisible.
                 report($e);
@@ -505,6 +508,7 @@ class ContractBlueprint extends Page
 
         $board = app(FieldGroupControls::class)->decorate($board, self::permits(FieldGroupControls::PERMISSION), $this->staff());
         $board['canLibrary'] = self::permits(ComponentLibrary::PERMISSION);
+        $board['canControl'] = self::permits(FieldGroupControls::PERMISSION);
 
         return $board;
     }
@@ -541,6 +545,45 @@ class ContractBlueprint extends Page
                 $done = Outcome::run(fn () => app(FieldGroupControls::class)->set($this->staff(), $group, (string) ($arguments['control'] ?? ''), (bool) ($arguments['on'] ?? false)), 'Saved');
                 $done && $this->dispatch('field-group-controls-changed');
             });
+    }
+
+    /**
+     * Step 1 of Lock, Disable or Required: checks the one-time code for this group now. The change itself spends it (FieldGroupControls::set).
+     *
+     * @return array{ok: bool, message: string}
+     */
+    public function verifyControlCode(string $group, string $code): array
+    {
+        abort_unless(self::permits(FieldGroupControls::PERMISSION), 403);
+        $this->enterContract();
+        $this->skipRender();
+
+        try {
+            $ok = app(StepUp::class)->confirm(StaffRoles::GUARD, FieldGroupControls::STEP_UP, FieldGroupControls::target($this->contractId, $group), $code);
+        } catch (ThrottleRequestsException) {
+            return ['ok' => false, 'message' => 'Too many wrong codes. Wait a few minutes and try again.'];
+        }
+
+        return $ok ? ['ok' => true, 'message' => ''] : ['ok' => false, 'message' => StructureCode::WRONG];
+    }
+
+    /**
+     * Step 2 of Lock, Disable or Required: the change, spending the code verifyControlCode granted.
+     *
+     * @return array{ok: bool, message: string, board: array<string, mixed>}
+     */
+    public function changeControl(string $group, string $control, bool $on): array
+    {
+        abort_unless(self::permits(FieldGroupControls::PERMISSION), 403);
+        $this->enterContract();
+
+        try {
+            app(FieldGroupControls::class)->set($this->staff(), $group, $control, $on);
+        } catch (Refusal|AuthorizationException $refused) {
+            return $this->answer(false, $refused->getMessage());
+        }
+
+        return $this->answer(true, 'Saved');
     }
 
     // ---- changes: each one is worked out on a copy of the stored parts, then saved through saveMany ----
@@ -581,6 +624,7 @@ class ContractBlueprint extends Page
         }, fn (string $name): string => "Added “{$name}” to this contract", $code !== self::PAID, $code);
 
         if ($answer['ok']) {
+            str_starts_with($ref, 'c:') && app(FieldGroupControls::class)->clearRemoved(substr($ref, 2));
             $this->recordCreated($before, $answer['board']);
             $answer['board'] = $this->board();
         }
@@ -704,7 +748,20 @@ class ContractBlueprint extends Page
      */
     public function removeCard(string $card, ?string $code = null): array
     {
-        return $this->lockRefusal($card) ?? $this->change(fn (CanvasEdits $edits): string => $edits->removeCard($card), fn (string $name): string => "Removed “{$name}” from this contract", true, $code);
+        $component = null;
+
+        foreach ($this->board()['cards'] as $each) {
+            $each['id'] === $card && $component = $each['component'];
+        }
+
+        $answer = $this->lockRefusal($card) ?? $this->change(fn (CanvasEdits $edits): string => $edits->removeCard($card), fn (string $name): string => "Removed “{$name}” from this contract", true, $code);
+
+        // A group the engine needs, taken off on purpose: opening the contract must not put it back. Go live names it as missing.
+        if ($answer['ok'] && is_string($component) && in_array($component, RequiredFieldGroups::keys(), true)) {
+            app(FieldGroupControls::class)->markRemoved($component);
+        }
+
+        return $answer;
     }
 
     /**

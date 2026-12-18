@@ -47,6 +47,36 @@ trait EditsContractBoard
     abstract private function answer(bool $ok, string $message): array;
 
     /**
+     * Step 1 of every structural change: checks the person's one-time code now. A wrong code changes nothing and no form opens.
+     * The right to make one change is kept on the server for this person and this contract, and the change itself spends it.
+     *
+     * @return array{ok: bool, message: string}
+     */
+    public function verifyStructureCode(string $code): array
+    {
+        $this->requireUpdate();
+        $this->enterContract();
+        $this->skipRender();
+
+        try {
+            app(StructureCode::class)->verify($this->contractId, $code);
+        } catch (Refusal $refused) {
+            return ['ok' => false, 'message' => $refused->getMessage()];
+        }
+
+        return ['ok' => true, 'message' => ''];
+    }
+
+    /** The person cancelled after step 1: the verified code is thrown away, so it cannot serve a later change. */
+    public function discardStructureCode(): void
+    {
+        $this->requireUpdate();
+        $this->enterContract();
+        $this->skipRender();
+        app(StructureCode::class)->release($this->contractId);
+    }
+
+    /**
      * One change: the stored parts and the derived cards are copied, the change is made on the copy, and the result is saved.
      *
      * @param  Closure(CanvasEdits): string  $make  makes the change and names what it touched
@@ -66,7 +96,7 @@ trait EditsContractBoard
         $work = ContractBoards::merge($stored, $derived['blocks']);
 
         try {
-            $make(new CanvasEdits($work, $positions, CanvasEdits::highestRef($work) + 1, [], $names, $optional));
+            $make(new CanvasEdits($work, $positions, CanvasEdits::highestRef($work) + 1, [], $names, $optional, self::permits(FieldGroupControls::PERMISSION)));
         } catch (Refusal $refused) {
             return $this->answer(false, $refused->getMessage());
         }
@@ -95,7 +125,7 @@ trait EditsContractBoard
             $work = $stored;
         }
 
-        $edits = new CanvasEdits($work, $positions, CanvasEdits::highestRef($work) + 1, $alias, $names, $optional);
+        $edits = new CanvasEdits($work, $positions, CanvasEdits::highestRef($work) + 1, $alias, $names, $optional, self::permits(FieldGroupControls::PERMISSION));
 
         try {
             $name = $make($edits);

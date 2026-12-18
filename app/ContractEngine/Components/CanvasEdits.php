@@ -36,7 +36,7 @@ final class CanvasEdits
      * @param  array<string, string>  $libraryNames  the library's component names, lower case => as written: what a relation or component field may point at
      * @param  list<string>  $optional  ready-made components this contract has made optional (FieldGroupControls), so they can be removed
      */
-    public function __construct(private array $parts, private readonly array $positions, private int $next, private readonly array $alias = [], private readonly array $libraryNames = [], private readonly array $optional = []) {}
+    public function __construct(private array $parts, private readonly array $positions, private int $next, private readonly array $alias = [], private readonly array $libraryNames = [], private readonly array $optional = [], private readonly bool $mayRemoveBuiltIn = false) {}
 
     /** @return array<string, Blocks> */
     public function parts(): array
@@ -251,8 +251,8 @@ final class CanvasEdits
         $row = $this->locateField($this->parts[$part][$at], $fieldId);
         $field = $this->parts[$part][$at]['data']['fields'][$row];
 
-        if (($field['engine'] ?? null) !== null) {
-            throw new ContractRulesRefused("“{$field['label']}” is built in, so it can’t be removed.");
+        if (($field['engine'] ?? null) !== null && ! $this->mayRemoveBuiltIn) {
+            throw new ContractRulesRefused("“{$field['label']}” is built in. Only someone who controls field groups can remove it.");
         }
 
         array_splice($this->parts[$part][$at]['data']['fields'], $row, 1);
@@ -273,8 +273,8 @@ final class CanvasEdits
         $component = $block['data']['component'] ?? null;
         $definition = ComponentCatalogue::find($component);
 
-        if ($definition !== null && $definition['required'] && ! in_array($component, $this->optional, true)) {
-            throw new ContractRulesRefused("“{$definition['label']}” is needed by every contract, so it can’t be removed.");
+        if ($definition !== null && $definition['required'] && ! in_array($component, $this->optional, true) && ! $this->mayRemoveBuiltIn) {
+            throw new ContractRulesRefused("“{$definition['label']}” is needed by every contract. Only someone who controls field groups can remove it.");
         }
 
         array_splice($this->parts[$part], $at, 1);
