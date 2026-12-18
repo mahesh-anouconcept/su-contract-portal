@@ -1,0 +1,70 @@
+<?php
+
+namespace App\ContractEngine\Components;
+
+use App\Enums\FieldFilledBy;
+
+/**
+ * What the one "Add a field" window needs, for Structure and for a Details step alike (plan 1d): the field types, the field groups the
+ * field can go into, every list the contract has, and the words. One place, so both screens offer exactly the same choices.
+ */
+final class AddFieldWindow
+{
+    /** The card name a field's choices carry when they come from something the engine reads itself, not from a field. */
+    public const ENGINE = 'engine';
+
+    /** @var array<string, string> the lists the engine can read for any contract, by key */
+    public const ENGINE_LISTS = ['products' => 'Products', 'sites' => 'Sites', 'cost_centres' => 'Cost centres'];
+
+    /**
+     * @param  array<string, mixed>  $board  the contract's board (ContractBoards::board)
+     * @return array<string, mixed>
+     */
+    public static function config(array $board, ?string $card): array
+    {
+        $groups = [];
+        $lists = [];
+
+        foreach ($board['cards'] as $each) {
+            $groups[] = ['id' => (string) $each['id'], 'name' => (string) $each['name'], 'component' => $each['component']];
+
+            foreach ($each['fields'] as $field) {
+                if ($field['pickable']) {
+                    $lists[] = ['card' => (string) $each['id'], 'field' => (string) $field['id'], 'label' => (string) (($field['list'] && ($each['listWord'] ?? null) !== null) ? $each['listWord'] : $field['label'])];
+                }
+            }
+        }
+
+        $has = array_filter(array_column($board['cards'], 'component'));
+        $sitesListed = array_filter($board['cards'], fn (array $each): bool => $each['component'] === 'sites');
+
+        foreach (array_keys(self::ENGINE_LISTS) as $key) {
+            if (($key === 'cost_centres' && ! in_array('cost_centre', $has, true)) || ($key === 'sites' && $sitesListed !== [])) {
+                continue;
+            }
+
+            $lists[] = ['card' => self::ENGINE, 'field' => $key, 'label' => self::ENGINE_LISTS[$key]];
+        }
+
+        return [
+            'card' => $card,
+            'groups' => $groups,
+            'lists' => $lists,
+            'types' => $board['types'],
+            'libraryNames' => array_values(app(ComponentLibrary::class)->names()),
+            'about' => array_map(fn (string $key): array => ['key' => $key, 'name' => FieldUse::ABOUT[$key][0], 'tip' => FieldUse::ABOUT[$key][1]], array_keys(FieldUse::ABOUT)),
+            'aboutLater' => FieldUse::ABOUT_LATER,
+            'provides' => FieldFilledBy::options(),
+            'providesTips' => FieldFilledBy::tips(),
+            'uses' => FieldUse::LINES,
+            'names' => FieldUse::NAMES,
+            'showsOn' => FieldUse::SHOWS_ON,
+            'later' => FieldUse::LATER,
+            'fileTypes' => array_map(fn (array $type): string => $type[0], FieldSettings::FILE_TYPES),
+            'fileSizes' => FieldSettings::FILE_SIZES,
+            'displays' => FieldSettings::DISPLAYS,
+            'relations' => FieldSettings::RELATIONS,
+            'uniqueTypes' => ['text', 'number', 'money', 'date', 'email', 'phone'],
+        ];
+    }
+}

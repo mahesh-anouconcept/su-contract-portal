@@ -48,7 +48,7 @@ final class ContractDatesBlock extends Block
     public function fields(): array
     {
         return [
-            DatePicker::make('ends_on')->label('Last day of ordering')->native(false)->displayFormat('j M Y')->helperText('Optional. Without an end date the contract continues until someone ends it. The contract starts on the day its first version starts. The date can’t be before the day a version starts, and it can’t move earlier than the newest version’s end date without the permission to end a contract and a fresh one-time code.'),
+            DatePicker::make('ends_on')->label('Last day of ordering')->native(false)->displayFormat('j M Y')->hintIcon('heroicon-o-information-circle', tooltip: 'Optional. Without an end date the contract continues until someone ends it. The contract starts on the day its first version starts. The date can’t be before the day a version starts, and it can’t move earlier than the newest version’s end date without the permission to end a contract and a fresh one-time code.'),
         ];
     }
 }

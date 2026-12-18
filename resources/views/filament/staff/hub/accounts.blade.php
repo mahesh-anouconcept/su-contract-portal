@@ -154,6 +154,9 @@
                     <div class="flex flex-col gap-2 px-5 pb-5 pt-2" data-test="selected-invite">
                         <span class="text-[13px] font-medium leading-[18px] text-[#0e1726] dark:text-white">People</span>
                         <button type="button" @disabled($limits['users_full']) @if (! $limits['users_full']) wire:click="mountAction('invitePeople', { account: {{ $selected->id }} })" @endif data-test="invite-button" @class([$button, 'w-full border', 'border-[#d0d5dd] bg-white text-[#0e1726] hover:bg-[#f6f7f9]' => ! $limits['users_full'], 'cursor-not-allowed border-[#e4e7ec] bg-[#f6f7f9] text-[#98a2b3]' => $limits['users_full']])><x-filament::icon icon="heroicon-m-envelope" class="size-4" /> Invite people</button>
+                        @if ($managersOnly ?? false)
+                            <button type="button" wire:click="mountAction('addWithoutLogin', { account: {{ $selected->id }} })" data-test="add-without-login" title="Only managers sign in to this contract. Staff are added without a sign-in, and their manager orders for them." class="{{ $button }} w-full border border-[#d0d5dd] bg-white text-[#0e1726] hover:bg-[#f6f7f9]"><x-filament::icon icon="heroicon-m-user-plus" class="size-4" /> Add a person without a sign-in</button>
+                        @endif
                         @if ($limits['users_full'])<p class="text-xs font-medium leading-4 text-[#b42323]" data-test="invite-paused">Invites are paused. The contract is at its {{ $limits['max_users'] }} user limit.</p>@endif
                         <span class="text-xs font-medium leading-4 text-[#667085]">{{ ($invitesHeld ?? false) ? 'They get a sign-in link when you publish. You can do this later.' : 'They get a sign-in link by email straight away.' }}</span>
                     </div>

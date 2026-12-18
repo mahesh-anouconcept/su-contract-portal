@@ -51,7 +51,7 @@ final class ClientDetailsBlock extends Block
     public function fields(): array
     {
         return [
-            TextInput::make('client_name')->label('Client name')->required()->maxLength(120)->helperText('The company’s trading name, as its people know it.'),
+            TextInput::make('client_name')->label('Client name')->required()->maxLength(120)->hintIcon('heroicon-o-information-circle', tooltip: 'The company’s trading name, as its people know it.'),
             TextInput::make('contact_name')->label('Main contact')->maxLength(100),
             TextInput::make('contact_email')->label('Contact email')->email()->maxLength(150),
             TextInput::make('contact_phone')->label('Contact phone')->tel()->maxLength(30),

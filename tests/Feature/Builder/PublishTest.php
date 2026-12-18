@@ -88,6 +88,7 @@ it('refuses to publish without an approval block: the ordering part lists it as 
 
 it('publishes once every part is complete: a 12C version, the contract goes live', function () {
     completeContract($this->by, [
+        'payments' => [['type' => 'who_pays', 'data' => ['payer_model' => 'employer', 'card_extras_allowed' => false]]], // a client admin approves every order only when the company pays everything
         'ordering' => [
             ['type' => 'who_can_order', 'data' => ['who_orders' => 'both', 'order_edit_hours' => 48]],
             ['type' => 'approval', 'data' => ['mode' => 'client_admin', 'expiry_days' => 7]],
@@ -117,8 +118,9 @@ it('puts the access ceiling in the version, where the client checks read it', fu
     completeContract($this->by);
     $version = publishContract();
 
-    expect(ContractSnapshot::ceiling($version->snapshot))->toBe(['orders.place-own', 'people.view'])
-        ->and(app(ClientAccess::class)->ceiling())->toBe(['orders.place-own', 'people.view']);
+    // Who can order is "both" (completeContract), so ordering for other people is added from it (piece 2: asked once).
+    expect(ContractSnapshot::ceiling($version->snapshot))->toBe(['orders.place-own', 'orders.place-for-others', 'people.view'])
+        ->and(app(ClientAccess::class)->ceiling())->toBe(['orders.place-own', 'orders.place-for-others', 'people.view']);
 });
 
 it('refuses to publish when a part changed after the dialog opened, and publishes nothing', function () {

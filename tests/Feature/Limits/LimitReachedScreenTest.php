@@ -4,6 +4,7 @@ use App\Auth\ClientAccessRefused;
 use App\ContractEngine\AccountsRefused;
 use App\Enums\ContractPartName;
 use App\Exceptions\Refusal;
+use App\Filament\Staff\Pages\ContractBlueprint;
 use App\Filament\Staff\Pages\ContractBuilder;
 use App\Filament\Staff\Pages\ContractSetup;
 use App\Models\Account;
@@ -58,7 +59,7 @@ it('disables Import people and Invite at the user limit, with the message and a 
         ->assertSeeHtml('data-test="import-disabled"')
         ->assertSee('Invites are paused. The contract is at its 1 user limit.')
         ->assertDontSeeHtml('data-test="add-disabled"')
-        ->assertSeeHtml(ContractBuilder::getUrl(['contract' => $this->a->slug]));
+        ->assertSeeHtml(ContractBlueprint::urlFor($this->a->slug, 'people_accounts'));
 });
 
 it('keeps Add account on until the branch limit is reached, then disables it', function () {

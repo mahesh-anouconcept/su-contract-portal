@@ -45,6 +45,19 @@ Only edit files inside your task's paths. Shared files (`composer.json`, `routes
 | D1 | Demo data and owner testing guide | Claude | Codex | Merged (PR #50) 11/12/2026 and (PR #58) 12/12/2026. Loaded on local `su_portal` | Owner tests with `docs/demo/testing-guide.md` |
 | 11 | Back office for Southern Uniforms staff (scope: launch scope map, PR #14) | Claude | Codex | Split into 11A and 11B (see above) | See 11A, 11B |
 | 6B | Cart pricing stage and cart guards | Claude | Codex | Merged (PR #22) 10/12/2026 | GST mode becomes a super-admin setting with audited price conversion (Task 15) |
+| LR | Late return exception (owner, 16/12/2026): staff accept one return past its window, for that one order line only. Needs the permission `Override:ReturnWindow`, which only a super admin grants, on a role or when creating a staff account. Each use needs a fresh MFA code (existing `StepUp`) and a written reason. Audited. Shown on the return and in Activity. The window itself never changes. | Claude | Codex | Not started. Reuses `ReturnRules::window()`, `StepUp` and the returns desk | Plan and Fable review after BP2b. Tests: refused without the permission, refused without a fresh code, refused for another contract's order, works once only. |
+| MA | Money allowances (ledger and payer split): allowances in dollars as well as items, with reserve, release and refund (owner, 16/12/2026) | Claude | Codex | Not started. Money-reviewed (Opus). Reserved by the BP2 plan (`docs/plans/task-bp2-contract-canvas.md` §4) | Plan and Fable review. Must be done before BP3 Fill completes. |
+| CV | Contract view for staff (owner, 16/12/2026): each contract page has an Overview tab (key numbers and recent activity) plus its own Orders, People, Products, Approvals, Returns and Invoices tabs, scoped to that contract. The global Orders, People, Returns and Invoices pages list all contracts, with a contract filter and a link back into the contract. One flow both ways. | Claude | Codex | Not started. **Before launch.** Reuses the existing desks and the old contract hub overview | Research (Shopify B2B company page, Stripe customer page), then plan, then build after option A. Tests: contract-scoped staff see only their contracts on both paths. |
+| IM | Act as a client user (owner, 16/12/2026): permitted admin staff sign in as a client user to order or check things for them. Payments are never allowed while acting as someone else. | Claude | Codex | Not started. After the contract module | Research (a maintained impersonation package versus building it; Fable package review), then plan. Security: permission plus fresh MFA, a "Signed in as…" banner with Exit, every action audited as staff-acting-as-user, payment and card routes refused, a time limit, the same contract scope. Tests in both directions. |
+| AC | Actions and coupons, after launch (owner, 16/12/2026): ready-made behaviours you attach in plain words (for example, a coupon "adds Amount to allowance"), plus approved-coupon lists. Research behaviour patterns first (Shopify Flow, HubSpot workflows). | Claude | Codex | Not started. **After 10/01/2027** | Research, then plan, then Fable review. Not needed for launch. |
+| CF | Values for fields people add to a field group (owner, 17/12/2026, Grace Care demo): a field added in Structure must show where it is filled in. "Filled in by Southern Uniforms" on the Details step; "the client admin" on each person (People record, Import column, client portal); "the person ordering" on the order form. Needs where values are stored and their audit. | Claude | Codex | Phase 1 built on `claude/blueprint-builder`: Details inputs for contract-level added fields, per-person values on the People record and import column, orderer line; custom-only field groups are Details steps. 795 tests pass. **Before launch** | Phase 2: client portal person form (client admin fills per-person fields); file fields; pick lists that take choices from another field. Fable/Opus review of the diff. |
+| LK | Super admin controls on field groups (owner, 17/12/2026): unlock a locked field with a fresh one-time code (rename, remove, edit choices; never change the type of a field an action reads); delete a field group, kept in the recycle bin for restore; "Created by" and "Changed by" on every field group, field, relationship and contract. | Claude | Codex | Phase 1 built on `claude/blueprint-builder`: Details inputs for contract-level added fields, per-person values on the People record and import column, orderer line; custom-only field groups are Details steps. 795 tests pass. **Before launch** | Phase 2: client portal person form (client admin fills per-person fields); file fields; pick lists that take choices from another field. Fable/Opus review of the diff. |
+| DG | Relationships diagram, phase 2 (owner, 17/12/2026): a picture of how fields link, as a second view of the Relationships list. The disabled "Diagram" button is removed until then. | Claude | Codex | Not started. **After 10/01/2027** | Research diagram views (Strapi, Directus, Airtable). A drawing library needs a package review first. |
+| P1 | Honest status (contract-builder one plan, piece 1): reasons under To do, wrong rules dropped, required groups added to older contracts | Claude | Fresh review | Built, tests pass; pushed on `claude/blueprint-builder` | Owner checks Grace Care (dry run: `herd php artisan contracts:ensure-required-groups`; apply with `--apply --as=<email>`), then piece 2 |
+| P2 | People and places (contract-builder one plan, piece 2): one section for organisation shape, sites and who logs in (managers only adds staff without a login, ordered for); "who orders" asked only in Who can order (Main admin no longer ticks it; the publish sets it); Staff details lists picked on the People record and checked in the import | Claude | Fresh review | Built, tests pass; pushed on `claude/blueprint-builder` | Owner checks Grace Care (opening it maps Account structure and Sites onto People and places; dry run `herd php artisan contracts:ensure-required-groups`). Owner to decide the 2 demo contracts whose ticks disagree with Who can order (see PR). Then piece 3 |
+| P3 | Built-in fields like Strapi's User fields (contract-builder one plan, piece 3): rename, hide, require and help tip on a built-in field, stored on the card's field (`label`, `hidden`, `required`, `tip`) and carried by the snapshot; type and delete stay locked; only fields the engine can run without are hideable (Contact phone, the three Staff details lists) | Claude | Fresh review | Built, tests pass; pushed on `claude/blueprint-builder` | Owner checks Grace Care: Structure > Staff details > a built-in field (Basic: name and help tip; Advanced: Required, Hide). Then piece 4 |
+| P4 | Every step finished inside the step (contract-builder one plan, piece 4): Main admin (choose a person already in the contract or invite by email, placed in the head office, ticks in the same step), Sites (add, rename, address, remove inside People and places), Products and prices (pick from the catalogue, price in integer cents) and Embroidery (addable from Structure, set up in its own step); the decoration payer answer moves to Who pays on open (idempotent, audited) | Claude | Fresh review | Built; tests in `tests/Feature/Blueprint/StepsFinishedInsideTest.php`; pushed on `claude/blueprint-builder` | Owner checks Grace Care: Details > Main admin, People and places, Products and prices. Then piece 5 |
+| P5a | Guided new-contract assistant (contract-builder one plan, piece 5, first half): New contract screen with three starts (Copy disabled, Coming later), one question at a time with replies, Change, Set up so far and per-option (i); Create builds the draft through the engine's own audited save paths. Gaps go to a Notes field group: money limits, limit by something else, itemised branch invoices, set-date and head-office delivery | Claude | Fresh review | Built, tests pass. Pushed on `claude/blueprint-builder` | `docs/features/task-p5a-guided-start.md`. Next: piece 7 adds "Anything else this contract needs?" |
 
 Paths per task are listed in each task's pull request plan.
 
@@ -292,3 +305,46 @@ Paths per task are listed in each task's pull request plan.
 - Merged: #60 (picker modals, refund button), #63 (spend report net of refunds, Codex), #62 Redesign R1 (theme and shell), #65 Redesign R2 (dashboard and inboxes), #64 Redesign R4b (contract price grid, Codex).
 - Codex workspace is out of credits (12/12/2026). Claude builds alone, one lane, until the owner refills it.
 - Next: Redesign R3a (contract hub, people CSV import) on `claude/redesign-r3a-hub`; then R3b, R5, R7, R9, R8a, R6a, R4a, R8b (plan section 10).
+
+### Progress, 16/12/2026: BP1 Blueprint builder (PR #85, `claude/blueprint-builder`)
+
+- **Owner decisions 16/12/2026:**
+  - The contract builder becomes Blueprint (structure) then Fill (data).
+  - Blocks work like Strapi's Content-Type Builder: fields, the "+ Add another field" dialog, relations 1→1, 1→∞ and ∞↔∞, and a global block library.
+  - Build it fresh. Reuse backend logic. Never interlink old screens.
+  - Two real hard-copy contracts are to be modelled as a test once Blueprint is ready. Afterwards: per-contract FAQ and static pages, like Aeralife's.
+- **Plan:** `docs/plans/task-bp1-blueprint-builder.md`, closed after 4 review rounds (2 Fable, 2 Opus). The decision record is in its section 9.
+- **BP1a (backend):**
+  - Done and pushed: the `blueprint_block` type, relations, the library tables and the `Manage:BlockLibrary` permission.
+  - Opus code review fixes applied.
+  - Full suite (parallel, 4 processes): 3037 of 3042 passed. RawSql and BuilderScreens were then fixed.
+  - Environmental only: ShellNavigation and StaffInvitation fail while the owner's Vite dev server runs (`public/hot`).
+  - The TOTP-step test is time-flaky.
+- **BP1b (Blueprint page `/admin/contracts/{slug}/blueprint`):**
+  - Built, and walked in a real browser on a live contract. Each of these works: create block, add fields, relation, refusal with the right reason, rename on blur, move, and drag from the library.
+  - There is no browser-test package in the repo. Adding one needs a rule 7 review.
+- **Next step:**
+  1. Show the owner, and get a verdict.
+  2. Show refusal messages in one place only (they appear 3 times today).
+  3. A fresh Opus code review of BP1b. Its scope edits go beyond the plan: `ContractHub`, `StaffNavigation`, `BlockRegistry` messages.
+  4. BP1c: the library page, save back, publish check.
+  5. Then BP2 (Fill).
+
+### Progress, 16/12/2026 (later): BP2 contract canvas (PR #85, `claude/blueprint-builder`)
+
+- **Owner model:** Blueprint is the foundation, built in its own menu area, "Contract builder". The contract tabs that gather data are generated from the blueprint (BP3). The client dashboard is generated from blueprint plus data.
+- **Plan:** `docs/plans/task-bp2-contract-canvas.md`, after 3 reviews. §14.x (MFA plus `Edit:ContractBlueprint`) is deferred by the owner; its WIP is on `claude/blueprint-mfa`.
+- **BP2a backend:** built, and Opus review fixes applied. The fixes sit in commit 181732c by mistake; a fresh re-review is still due.
+- **BP2b Contract builder (Strapi-style, replaces the canvas):**
+  - `/admin/contract-builder` (left panel), `/admin/contract-builder/{slug}` (components in order), `/admin/contract-builder/components/{slug}` (library component). Docs: `docs/features/task-bp2b-contract-builder.md`.
+  - Four new library components (Client details, Contract period, Main admin, Account structure); 13 field types; types checkout cannot ask are left out of `customFields()`.
+  - Not built: "Where used", component locks. "End on a later date" is a disabled placeholder until BP3.
+- **BP2e Contracts area (owner-approved option A, 16/12/2026):** one menu item, Contracts, with child items All contracts, Templates, Field groups, Relationships. List at `/admin/contracts`; contract page `/admin/contract-builder/{slug}` with tabs Details, People and sites (placeholders), Structure, History, and a Setup guide with Go live on drafts; settings under `/admin/contract-settings`. Built-in links of the ready-made field groups are declared in `ComponentCatalogue` and shown read only. Docs: `docs/features/task-bp2e-contracts-area.md`.
+- **Next step:**
+  0. Details and People and sites tabs are now real (17/12/2026, branch `claude/blueprint-builder`): Details edits each engine block through ContractParts::save, People and sites reuses the accounts view. Next: owner verdict and a fresh review of both tabs; custom (own) field groups still have no values to fill. Then BP2d (Templates, Guided start).
+  1. Owner verdict on the canvas.
+  2. One fresh Opus code review covering BP2a fixes plus BP2b.
+  3. BP2c, the Components tab.
+  4. BP2d, Guided or Custom start.
+  5. BP3 plan: generated contract tabs.
+  6. Later: LR (late return exception), MA (money allowances), MFA §14.x.

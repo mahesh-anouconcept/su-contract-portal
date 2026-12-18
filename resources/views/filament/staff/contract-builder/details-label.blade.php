@@ -1,0 +1,1 @@
+<div class="cbd-label">{{ $label }}@if ($required ?? false)<span class="cbd-star"> *</span>@endif @include('filament.staff.contract-builder._tip', ['tip' => $tip ?? '', 'label' => 'About '.$label])</div>

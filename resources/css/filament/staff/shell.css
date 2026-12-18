@@ -610,3 +610,9 @@
 .fi-topbar .fi-user-menu {
     margin-inline-start: 6px;
 }
+
+/* Lunar's bundled panel CSS was built for an older Filament date picker and makes the calendar itself a 7-column grid. Filament 4.17
+   puts each week in its own 7-column row, so the calendar must be one column, or every day lands in one line. */
+.fi-fo-date-time-picker .fi-fo-date-time-picker-calendar {
+    grid-template-columns: minmax(0, 1fr);
+}

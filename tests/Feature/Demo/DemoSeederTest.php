@@ -228,7 +228,7 @@ it('uses an ABN that passes the checksum', function () {
 });
 
 it('leaves other contracts, the shipment bookmark and the invoice run alone', function () {
-    $world = orderWorld();
+    $world = orderWorld(legacy: true);
     $orderId = orderUnderCycle($world, 14);
     $other = $world['contract'];
 

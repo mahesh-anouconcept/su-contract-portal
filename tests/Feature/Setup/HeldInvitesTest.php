@@ -270,7 +270,7 @@ describe('roll back and required blocks', function () {
         $super = signedIn(staffWith([...HELD_STAFF, ContractVersions::ROLL_BACK_PERMISSION]));
 
         expect(fn () => app(ContractPublisher::class)->rollBack($stale, now('Australia/Sydney')->toDateString(), $super))
-            ->toThrow(ContractRulesRefused::class, 'only orders past the allowance')
+            ->toThrow(ContractRulesRefused::class, '“Only orders over the limit need approval” has no meaning')
             ->and(ContractVersion::query()->count())->toBe($count);
     });
 

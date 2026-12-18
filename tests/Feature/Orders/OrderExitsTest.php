@@ -48,7 +48,7 @@ function releases(): int
 }
 
 beforeEach(function () {
-    $this->w = orderWorld(approvals: ['mode' => 'su']);
+    $this->w = orderWorld(approvals: ['mode' => 'su'], legacy: true);
     FakeSessions::use();
     $this->tops = fn (): array => figures($this->w['eastUser'], $this->w['tops']);
     $this->staff = fn (): Staff => signedIn(staffWith(['Cancel:Order']));

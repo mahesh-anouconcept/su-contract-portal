@@ -55,6 +55,25 @@ function allowanceGroup(string $name, array $productIds = [], array $rules = [['
 }
 
 /**
+ * A money limit in the current contract, saved directly (set-up permissions are tested through AllowanceRules itself): one group counted in
+ * dollars, covering every product, with a rule of $cents for everyone unless other rules are given (each: kind, amount_cents and a dimension).
+ *
+ * @param  list<array<string, mixed>>|null  $rules
+ */
+function moneyLimit(int $cents = 5000, ?array $rules = null, string $name = 'Spending limit'): AllowanceGroup
+{
+    $group = new AllowanceGroup;
+    $group->forceFill(['name' => $name, 'unit' => AllowanceGroup::MONEY])->save();
+
+    foreach ($rules ?? [['kind' => 'replacement', 'amount_cents' => $cents]] as $rule) {
+        $model = new AllowanceRule;
+        $model->forceFill(['allowance_group_id' => $group->id, 'quantity' => 0, ...$rule])->save();
+    }
+
+    return $group;
+}
+
+/**
  * Sets the current contract's allowance settings the one way the engine reads them: publishes a new
  * version, starting today, whose `allowance` block holds them. Keys: reset_basis, anchor_date,
  * period_months, cover_window_days. Every other block stays as the live version has it.

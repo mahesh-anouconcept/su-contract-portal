@@ -28,12 +28,12 @@ function lifecyclePublishAs(Contract $contract, ?string $ends, array $permission
     return inContract($contract, fn () => publishContractVersion([
         ...orderRuleParts(approvals: ['mode' => 'su']),
         'basic_info' => [['type' => 'client_details', 'data' => ['client_name' => 'Alpha']], ['type' => 'contract_dates', 'data' => ['ends_on' => $ends]]],
-    ], on: $on, by: $by));
+    ], on: $on, by: $by, legacy: true));
 }
 
 beforeEach(function () {
     lifecycleClock('2026-12-10 10:00');
-    $this->w = orderWorld(approvals: ['mode' => 'su']);
+    $this->w = orderWorld(approvals: ['mode' => 'su'], legacy: true);
     $this->c = $this->w['contract'];
     lifecycleSetDates($this->c, '2027-06-30'); // the live version ends on 30/06/2027
     $this->base = inContract($this->c, fn () => ContractVersion::query()->max('number'));
@@ -72,7 +72,7 @@ describe('the end date of a new version', function () {
         $publish = fn () => inContract($this->c, fn () => publishContractVersion([
             ...orderRuleParts(approvals: ['mode' => 'su']),
             'basic_info' => [['type' => 'client_details', 'data' => ['client_name' => 'Alpha']], ['type' => 'contract_dates', 'data' => ['ends_on' => '2027-01-31']]],
-        ], by: $by));
+        ], by: $by, legacy: true));
 
         expect($publish()->number)->toBe($this->base + 1);
 
@@ -80,7 +80,7 @@ describe('the end date of a new version', function () {
         expect(fn () => inContract($this->c, fn () => publishContractVersion([
             ...orderRuleParts(approvals: ['mode' => 'su']),
             'basic_info' => [['type' => 'client_details', 'data' => ['client_name' => 'Alpha']], ['type' => 'contract_dates', 'data' => ['ends_on' => '2027-01-15']]],
-        ], by: $by)))->toThrow(ContractRulesRefused::class, 'fresh code');
+        ], by: $by, legacy: true)))->toThrow(ContractRulesRefused::class, 'fresh code');
     });
 
     it('does not need End:Contract or a code to keep, extend or clear the end date', function () {

@@ -11,10 +11,12 @@ use App\Branding\SignInBrand;
 use App\ContractEngine\AccountTree;
 use App\ContractEngine\ContractDates;
 use App\ContractEngine\ContractLifecycle;
+use App\ContractEngine\ContractParts;
 use App\ContractEngine\ContractPublisher;
 use App\ContractEngine\ContractSetupProgress;
 use App\ContractEngine\ContractVersions;
 use App\ContractEngine\TimeWindows;
+use App\Enums\ContractPartName;
 use App\Enums\ContractStatus;
 use App\Filament\Outcome;
 use App\Filament\Staff\Hub\OverviewCards;
@@ -22,6 +24,7 @@ use App\Filament\Staff\Pages\Concerns\ManagesContractAccounts;
 use App\Lunar\Models\ContractProduct;
 use App\Models\Account;
 use App\Models\Contract;
+use App\Models\ContractPart;
 use App\Models\ContractVersion;
 use App\Models\Membership;
 use App\Models\OrderDetail;
@@ -31,6 +34,7 @@ use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Textarea;
 use Filament\Pages\Page;
 use Filament\Panel;
@@ -148,7 +152,7 @@ class ContractHub extends Page implements HasTable
         $found = ctype_digit($contract) ? StaffContracts::find((int) $contract) : StaffContracts::findBySlug($contract);
         abort_if($found === null, 404);
 
-        $url = $isOldHub ? static::getUrl(['contract' => $found->slug]) : ContractBuilder::getUrl(['contract' => $found->slug]);
+        $url = $isOldHub ? static::getUrl(['contract' => $found->slug]) : ContractBlueprint::urlFor($found->slug);
         $query = request()->getQueryString();
 
         throw new HttpResponseException(new RedirectResponse($url.($query === null ? '' : '?'.$query), 301));
@@ -307,10 +311,6 @@ class ContractHub extends Page implements HasTable
                 ->label('Guided set-up')->icon('heroicon-m-list-bullet')->color('gray')
                 ->visible(fn (): bool => ContractSetup::canAccess() && $this->contract()->status === ContractStatus::Draft)
                 ->url(fn (): string => ContractSetup::getUrl(['contract' => $this->contract()->slug])),
-            Action::make('editRules')
-                ->label('Edit rules')->icon('heroicon-o-pencil-square')->color('gray')
-                ->visible(fn (): bool => ContractBuilder::canAccess())
-                ->url(fn (): string => ContractBuilder::getUrl(['contract' => $this->contract()->slug])),
             $this->invitePeopleAction()->icon('heroicon-o-envelope'),
             ActionGroup::make([$pin, $this->importAction(), $this->suspendAction(), $this->resumeAction(), $this->endLaterAction(), $this->endAction()])->label('More actions')->icon('heroicon-m-ellipsis-horizontal')->color('gray')->iconButton(),
         ];
@@ -366,17 +366,53 @@ class ContractHub extends Page implements HasTable
             });
     }
 
-    /** "End on a later date": the end date is a contract rule, so this points to the builder. */
+    /**
+     * "End on a later date": the end date is the Contract dates block of the contract's rules. It is saved to the draft through
+     * ContractParts (which checks Update:Contract and the contract again) and takes effect when a version is published.
+     */
     private function endLaterAction(): Action
     {
         return Action::make('endContractLater')
             ->label('End on a later date')->icon('heroicon-m-calendar-days')->color('gray')
-            ->authorize(fn (): bool => self::permits(ContractLifecycle::END_PERMISSION) && ContractBuilder::canAccess())
+            ->authorize(fn (): bool => self::permits(ContractLifecycle::END_PERMISSION) && PanelAccess::staffCan(ContractList::VIEW_PERMISSION))
             ->visible(fn (): bool => in_array($this->contract()->status, [ContractStatus::Live, ContractStatus::Ending, ContractStatus::Suspended], true))
             ->modalHeading('End on a later date')
-            ->modalDescription('To end on a later date, or to extend, change the end date in the contract rules and publish.')
-            ->modalSubmitActionLabel('Open the contract rules')
-            ->action(fn () => $this->redirect(ContractBuilder::getUrl(['contract' => $this->contract()->slug, 'tab' => 'basic_info'])));
+            ->modalDescription('The last day people can order. Leave it empty for no end date. It takes effect when you publish.')
+            ->modalSubmitActionLabel('Save the end date')
+            ->fillForm(function (): array {
+                $this->enterContract();
+                $dates = collect($this->basicInfoBlocks())->firstWhere('type', 'contract_dates');
+
+                return ['ends_on' => $dates['data']['ends_on'] ?? null];
+            })
+            ->schema([DatePicker::make('ends_on')->label('Last day of ordering')->native(false)->displayFormat('d/m/Y')])
+            ->action(function (array $data): void {
+                $this->enterContract();
+                $blocks = $this->basicInfoBlocks();
+                $found = false;
+
+                foreach ($blocks as $index => $block) {
+                    if ($block['type'] === 'contract_dates') {
+                        $blocks[$index]['data'] = [...$block['data'], 'ends_on' => $data['ends_on'] ?: null];
+                        $found = true;
+                    }
+                }
+
+                if (! $found) {
+                    $blocks[] = ['type' => 'contract_dates', 'key' => null, 'data' => ['ends_on' => $data['ends_on'] ?: null]];
+                }
+
+                $parts = app(ContractParts::class);
+                Outcome::run(fn () => app(ContractParts::class)->save(ContractPartName::BasicInfo, $blocks, $this->staff(), $parts->token(ContractPartName::BasicInfo)), 'End date saved. It takes effect when you publish.');
+            });
+    }
+
+    /** @return list<array{type: string, key: string|null, data: array<string, mixed>}> */
+    private function basicInfoBlocks(): array
+    {
+        $part = ContractPart::query()->where('part', ContractPartName::BasicInfo->value)->first();
+
+        return $part === null ? [] : $part->blocks;
     }
 
     /** @param  \Closure(): void  $change */
@@ -545,7 +581,6 @@ class ContractHub extends Page implements HasTable
             'recent' => $recent,
             'ordersUrl' => $canOrders ? $this->filtered(OrdersDesk::getUrl()) : null,
             'rules' => $cards->rules(),
-            'rulesUrl' => ContractBuilder::canAccess() ? ContractBuilder::getUrl(['contract' => $this->contract()->slug]) : null,
             'billing' => $canInvoices ? $cards->billing() : [],
             'showAdmins' => self::canSeePeople(),
             'admins' => $admins->map(fn (Membership $admin): array => [

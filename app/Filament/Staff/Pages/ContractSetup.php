@@ -229,13 +229,6 @@ class ContractSetup extends Page
         $this->getSchema('form')?->fill($this->clientState());
     }
 
-    /** Cancels one person's held invitation. The engine checks the permission and that it is this contract's. */
-    public function cancelHeldInvitation(int $membershipId): void
-    {
-        $this->enterContract();
-        Outcome::run(fn () => app(ClientInvitations::class)->cancelHeld($this->openContract(), $membershipId, $this->staff()), 'Held invitation cancelled');
-    }
-
     /** @return list<array{type: string, key: string, data: array<string, mixed>}> */
     private function basicInfoBlocks(): array
     {
@@ -284,7 +277,7 @@ class ContractSetup extends Page
         $slug = $this->contract()->slug;
         $copy = [
             'catalogue' => ['Catalogue and prices', 'Southern Uniforms decides which products this client can order and at what price. Staff only see what you add here.', 'Open the price grid', ContractCatalogue::canAccess() ? ContractCatalogue::getUrl(['contract' => $slug]) : null],
-            'rules' => ['Contract rules', 'The rules say who pays, who approves, where orders go and how the client is invoiced. Each part must be complete before you can publish.', 'Open the builder', ContractBuilder::canAccess() ? ContractBuilder::getUrl(['contract' => $slug]) : null],
+            'rules' => ['Contract rules', 'The rules say who pays, who approves, where orders go and how the client is invoiced. Each part must be complete before you can publish.', 'Open the blueprint', ContractBlueprint::canAccess() ? ContractBlueprint::urlFor($slug) : null],
             'branding' => ['Branding and emails', 'The logo, colours and help contact make the portal feel like the client’s own. People see them on the sign-in page and in the shop.', 'Open branding', ContractBrandPage::canAccess() ? ContractBrandPage::getUrl(['contract' => $slug]) : null],
         ];
         [$title, $why, $label, $url] = $copy[$step] ?? ['Publish', '', '', null];
@@ -292,7 +285,7 @@ class ContractSetup extends Page
         return [
             'title' => $title, 'why' => $why, 'label' => $label, 'url' => $url,
             'overview' => $overview,
-            'builderUrl' => ContractBuilder::canAccess() ? ContractBuilder::getUrl(['contract' => $slug]) : null,
+            'builderUrl' => ContractBlueprint::canAccess() ? ContractBlueprint::urlFor($slug) : null,
             'slug' => $slug,
             'holds' => app(ClientInvitations::class)->holdsInvitations(),
             'stepUrls' => collect(SetupOverview::STEPS)->mapWithKeys(fn (string $label, string $key): array => [$key => static::getUrl(['contract' => $slug, 'step' => $key])])->all(),
@@ -315,11 +308,6 @@ class ContractSetup extends Page
             'saved' => $this->savedAgo(),
             'saveClient' => $step === 'client' && self::permits(ContractParts::UPDATE_PERMISSION),
         ];
-    }
-
-    protected function partFixUrl(string $part): string
-    {
-        return ContractBuilder::getUrl(['contract' => $this->contract()->slug, 'tab' => $part]);
     }
 
     protected function afterPublished(): void

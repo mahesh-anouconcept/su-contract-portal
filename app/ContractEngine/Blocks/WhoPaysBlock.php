@@ -2,6 +2,8 @@
 
 namespace App\ContractEngine\Blocks;
 
+use App\ContractEngine\Components\DecorationPayerMove;
+use App\ContractEngine\Guided\SetupChoices;
 use App\Enums\ContractPartName;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Toggle;
@@ -13,11 +15,10 @@ use Illuminate\Validation\Rule;
  */
 final class WhoPaysBlock extends Block
 {
-    public const MODELS = [
-        'allowance' => 'The company pays the allowance; the person pays the rest',
-        'employer' => 'The company pays for everything',
-        'person' => 'The person pays for everything',
-    ];
+    public const MODELS = SetupChoices::PAYS;
+
+    /** What each answer means and does, shown in its (i) tooltip. */
+    public const TIPS = SetupChoices::PAYS_TIPS;
 
     public function type(): string
     {
@@ -55,6 +56,8 @@ final class WhoPaysBlock extends Block
             'payer_model' => ['required', Rule::in(array_keys(self::MODELS))],
             // Card is the only way a person pays for everything, so that model needs no answer here.
             'card_extras_allowed' => ['required_unless:payer_model,person', 'boolean'],
+            // Moved here from Embroidery: the company pays for decoration whatever the choice above says.
+            'employer_pays_decoration' => ['sometimes', 'boolean'],
         ];
     }
 
@@ -72,15 +75,13 @@ final class WhoPaysBlock extends Block
     public function fields(): array
     {
         return [
-            Radio::make('payer_model')->label('Who pays?')->options(self::MODELS)->default('allowance')->required()->live()
-                ->descriptions([
-                    'allowance' => 'Each person has an allowance. Items it covers are paid by the company, and the person pays the rest.',
-                    'employer' => 'An order still goes through the person’s allowance first for the products it covers (entitlement, then approval, and the company pays). The company pays the rest, and nobody pays by card. The person’s allowance balance falls as they order.',
-                    'person' => 'The person pays for everything by card. Allowances are not used.',
-                ]),
-            Toggle::make('card_extras_allowed')->label('People may pay by card for what the company doesn’t cover')->default(true)
+            Radio::make('payer_model')->label('Who pays?')->options(OptionHints::options(self::MODELS, self::TIPS))->default('allowance')->required()->live(),
+            Toggle::make('card_extras_allowed')->label(SetupChoices::CARD)->default(true)
                 ->visible(fn ($get): bool => $get('payer_model') !== 'person')
-                ->helperText('Used only when the company pays an allowance. Off means an order past the allowance is refused.'),
+                ->hintIcon('heroicon-o-information-circle', tooltip: 'Used only when the company pays up to a limit. Off means an order past the limit is refused.'),
+            Toggle::make('employer_pays_decoration')->label('The employer always pays for decoration')->default(false)
+                ->visible(fn (): bool => DecorationPayerMove::contractHasDecoration())
+                ->hintIcon('heroicon-o-information-circle', tooltip: 'Off means decoration follows the choice above. Decoration is not charged at checkout yet, so this is recorded for when it is.'),
         ];
     }
 }

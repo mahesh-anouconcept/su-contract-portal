@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Allowances\Periods;
 use App\Models\Concerns\AuditsOwnContract;
 use App\Models\Concerns\BelongsToContract;
 use App\Models\Contracts\ContractOwned;
@@ -34,6 +35,12 @@ class AllowanceAccount extends Model implements AuditableContract, ContractOwned
 
     /** @var list<string> */
     protected $fillable = [];
+
+    /** Does this account's allowance never reset (no end date)? */
+    public function neverResets(): bool
+    {
+        return $this->period_end->format('Y-m-d') === Periods::NEVER;
+    }
 
     /** @return array<string, string> */
     protected function casts(): array

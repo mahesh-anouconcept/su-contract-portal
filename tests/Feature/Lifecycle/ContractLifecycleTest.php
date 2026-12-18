@@ -26,7 +26,7 @@ use Tests\Support\FakeSessions;
 
 beforeEach(function () {
     lifecycleClock('2026-12-10 10:00');
-    $this->w = orderWorld(approvals: ['mode' => 'su']);
+    $this->w = orderWorld(approvals: ['mode' => 'su'], legacy: true);
     $this->c = $this->w['contract'];
     FakeSessions::use();
 });
@@ -324,7 +324,7 @@ describe('open orders at the end', function () {
     });
 
     it('never touches another contract’s orders', function () {
-        $other = orderWorld(approvals: ['mode' => 'su']);
+        $other = orderWorld(approvals: ['mode' => 'su'], legacy: true);
         $theirs = submitOrder($other['eastUser'], $other['eastUser'], [plannedLine($other['product'], 1, group: $other['tops']->id)]);
         app(ContractContext::class)->clear();
 

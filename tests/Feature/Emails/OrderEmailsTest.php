@@ -127,7 +127,7 @@ describe('order confirmation', function () {
 
 describe('approval request', function () {
     beforeEach(function () {
-        $this->w = orderWorld(approvals: ['mode' => 'client_admin']);
+        $this->w = orderWorld(approvals: ['mode' => 'client_admin'], legacy: true);
     });
 
     it('goes to the active approvers who may decide, and to nobody else', function () {
@@ -136,7 +136,8 @@ describe('approval request', function () {
         $id = fundedOrder();
 
         $sent = collect(drainOrderEmails())->filter(fn (string $line): bool => str_contains($line, 'Approval needed'))->sort()->values()->all();
-        $expected = collect([$this->w['eastAdmin'], $this->w['owner']])->map(fn (Membership $m): string => emailOf($m)." | Approval needed: order #{$id}")->sort()->values()->all();
+        // Only the main admin decides the client step, so only the main admin is asked.
+        $expected = collect([$this->w['owner']])->map(fn (Membership $m): string => emailOf($m)." | Approval needed: order #{$id}")->sort()->values()->all();
 
         expect($sent)->toBe($expected)
             ->and(implode(' ', $sent))->not->toContain(emailOf($pending))
@@ -159,25 +160,25 @@ describe('approval request', function () {
 
     it('sends another contract’s approvers nothing', function () {
         $other = clientWorld();
-        $this->w = orderWorld(approvals: ['mode' => 'client_admin']);
+        $this->w = orderWorld(approvals: ['mode' => 'client_admin'], legacy: true);
         fundedOrder();
 
         expect(implode(' ', drainOrderEmails()))->not->toContain(emailOf($other['owner']))->not->toContain(emailOf($other['eastAdmin']));
     });
 
     it('sends nothing for a Southern Uniforms step', function () {
-        $this->w = orderWorld(approvals: ['mode' => 'su']);
+        $this->w = orderWorld(approvals: ['mode' => 'su'], legacy: true);
         fundedOrder();
 
         expect(collect(drainOrderEmails())->filter(fn (string $line): bool => str_contains($line, 'Approval needed'))->all())->toBe([]);
     });
 
     it('sends nothing for the second step of two when that step is Southern Uniforms', function () {
-        $this->w = orderWorld(approvals: ['mode' => 'both']);
+        $this->w = orderWorld(approvals: ['mode' => 'both'], legacy: true);
         $id = fundedOrder();
         drainOrderEmails();
-        actAs($this->w['eastAdmin']);
-        app(OrderApprovals::class)->approve($id, $this->w['eastAdmin']);
+        actAs($this->w['owner']);
+        app(OrderApprovals::class)->approve($id, $this->w['owner']);
 
         // Step 2 is Southern Uniforms: nothing is queued, and the buyer hears nothing yet.
         expect(DB::table('jobs')->count())->toBe(0);
@@ -186,12 +187,12 @@ describe('approval request', function () {
 
 describe('approval result', function () {
     it('goes to the buyer once, on the final approval only', function () {
-        $this->w = orderWorld(approvals: ['mode' => 'both']);
+        $this->w = orderWorld(approvals: ['mode' => 'both'], legacy: true);
         $id = fundedOrder();
         drainOrderEmails();
 
-        actAs($this->w['eastAdmin']);
-        app(OrderApprovals::class)->approve($id, $this->w['eastAdmin']);
+        actAs($this->w['owner']);
+        app(OrderApprovals::class)->approve($id, $this->w['owner']);
         expect(DB::table('jobs')->count())->toBe(0);
 
         app(OrderApprovals::class)->approve($id, signedIn(staffWith(['Approve:Order'])));
@@ -200,7 +201,7 @@ describe('approval result', function () {
     });
 
     it('says rejected when the order is rejected, and is off when the contract switched it off', function () {
-        $this->w = orderWorld(approvals: ['mode' => 'su']);
+        $this->w = orderWorld(approvals: ['mode' => 'su'], legacy: true);
         $id = fundedOrder();
         drainOrderEmails();
         app(OrderApprovals::class)->reject($id, signedIn(staffWith(['Approve:Order'])), 'Not needed');
@@ -216,7 +217,7 @@ describe('approval result', function () {
     });
 
     it('is not sent when the decision is rolled back', function () {
-        $this->w = orderWorld(approvals: ['mode' => 'su']);
+        $this->w = orderWorld(approvals: ['mode' => 'su'], legacy: true);
         $id = fundedOrder();
         drainOrderEmails();
         $staff = signedIn(staffWith(['Approve:Order']));
@@ -235,7 +236,7 @@ describe('approval result', function () {
 
     it('sends another contract’s people nothing', function () {
         $other = clientWorld();
-        $this->w = orderWorld(approvals: ['mode' => 'su']);
+        $this->w = orderWorld(approvals: ['mode' => 'su'], legacy: true);
         $id = fundedOrder();
         drainOrderEmails();
         app(OrderApprovals::class)->approve($id, signedIn(staffWith(['Approve:Order'])));
@@ -296,7 +297,7 @@ describe('card receipt', function () {
 
 describe('refund notice', function () {
     beforeEach(function () {
-        $this->w = orderWorld(approvals: ['mode' => 'su']);
+        $this->w = orderWorld(approvals: ['mode' => 'su'], legacy: true);
         FakeSessions::use();
         $id = cardOrder();
         app(OrderPayments::class)->received($id);

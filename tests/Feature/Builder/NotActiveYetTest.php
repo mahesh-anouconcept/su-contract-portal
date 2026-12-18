@@ -1,10 +1,7 @@
 <?php
 
 use App\ContractEngine\Blocks\BlockRegistry;
-use App\ContractEngine\ContractParts;
-use App\ContractEngine\ContractPublisher;
 use App\ContractEngine\ContractRulesRefused;
-use App\Enums\AllowanceMode;
 use App\Enums\ContractPartName;
 use App\Enums\ContractStatus;
 use App\Models\Contract;
@@ -23,7 +20,7 @@ beforeEach(function () {
     $this->by = builderStaff();
     $this->product = builderProduct('Chef jacket');
     ensurePublishable();
-    $this->publish = fn () => asStaff($this->by, fn () => app(ContractPublisher::class)->publish(now('Australia/Sydney')->toDateString(), AllowanceMode::NextReset, $this->by, app(ContractParts::class)->stateToken()));
+    $this->publish = fn () => publishStoredParts($this->by);
     $this->decoration = fn (int $price) => ['type' => 'decoration', 'data' => ['decorations' => [['name' => 'Logo', 'position' => 'back', 'method' => 'print']],
         'applies' => [['product_id' => $this->product, 'decoration' => 'Logo', 'mandatory' => true, 'price_cents' => $price]], 'lead_time_days' => 0, 'no_change_of_mind_returns' => true, 'employer_always_pays' => false]];
 });
@@ -68,9 +65,12 @@ describe('decoration', function () {
 it('says in the builder which blocks are not active yet', function () {
     $registry = app(BlockRegistry::class);
 
-    foreach ([[ContractPartName::Delivery, 'freight'], [ContractPartName::ProductsPrices, 'decoration'], [ContractPartName::PeopleAccounts, 'staff_details']] as [$part, $type]) {
+    foreach ([[ContractPartName::Delivery, 'freight'], [ContractPartName::ProductsPrices, 'decoration']] as [$part, $type]) {
         expect($registry->find($part, $type)->description())->toContain('Not active yet');
     }
+
+    // Piece 2: people now pick their department, job title and employment type from these lists, so it no longer says so.
+    expect($registry->find(ContractPartName::PeopleAccounts, 'staff_details')->description())->not->toContain('Not active yet')->toContain('picked from these lists');
 });
 
 it('no longer keeps a price_display setting', function () {

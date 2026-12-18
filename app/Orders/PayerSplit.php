@@ -18,6 +18,9 @@ use App\Models\Membership;
  *
  * - An item that counts against an allowance group is employer-funded while the wearer's
  *   allowance lasts (never when the contract says the person pays everything). A quantity over what is left splits into a funded line and a rest line.
+ * - A money limit (one group a contract, counted in cents, GST included) covers every product. Where an item also has an items group,
+ *   both must have enough: whole units are funded while each unit fits in what is left of both.
+ * - Past the limit, a contract that names an approver for it plans the rest as an over-the-limit line the company pays after approval.
  * - The rest is paid by the person's card if the contract allows card extras, by the employer if
  *   the contract says the employer pays everything, and otherwise the order is refused.
  * - An item with no allowance group is the person's, or the employer's under the same two rules.
@@ -43,22 +46,40 @@ final class PayerSplit
 
         $this->assertSoldByContract($items);
         $pays = OrderRules::whoPays($version);
+        $overLimit = OrderRules::overLimitApprover($version) !== null;
+        // The money limit applies only where the company pays up to a limit; it never limits "the company pays everything" or "each person pays".
+        $moneyGroup = $pays['employer_pays_all'] || $pays['person_pays_all'] ? null : $this->rules->moneyGroup();
         $left = $this->allowanceLeft($wearer);
         $plan = [];
 
         foreach ($items as $item) {
             $this->assertItem($item);
-            $group = $this->rules->groupOfProduct($item->productId);
-            $funded = $group === null || $pays['person_pays_all'] ? 0 : min($item->quantity, $left[$group] ?? 0);
+            $itemsGroup = $this->rules->groupOfProduct($item->productId);
+            $group = $itemsGroup ?? $moneyGroup;
+            $funded = 0;
+            $moneyBound = false;
+
+            if ($group !== null && ! $pays['person_pays_all']) {
+                $funded = $itemsGroup === null ? $item->quantity : min($item->quantity, $left[$itemsGroup] ?? 0);
+
+                // Both limits apply together: whole units only, as many as the money left pays for.
+                if ($moneyGroup !== null && $item->unitCents > 0) {
+                    $byMoney = intdiv($left[$moneyGroup] ?? 0, $item->unitCents);
+                    $moneyBound = $byMoney < $funded;
+                    $funded = min($funded, $byMoney);
+                }
+            }
+
             $rest = $item->quantity - $funded;
 
             if ($funded > 0) {
-                $left[$group] -= $funded;
+                $itemsGroup === null || $left[$itemsGroup] -= $funded;
+                $moneyGroup === null || $left[$moneyGroup] -= $funded * $item->unitCents;
                 $plan[] = new PlannedLine($item->productId, $item->label, $funded, Payer::Employer, $group, $item->unitCents, $item->unitGstCents, $item->variantId, 'product', $item->taxPercent);
             }
 
             if ($rest > 0) {
-                $plan[] = $this->restLine($item, $rest, $group, $funded, $pays);
+                $plan[] = $this->restLine($item, $rest, $group, $funded, $pays, $overLimit, $moneyBound);
             }
         }
 
@@ -85,22 +106,29 @@ final class PayerSplit
     }
 
     /** @param  array{card_extras: bool, employer_pays_all: bool, person_pays_all: bool}  $pays */
-    private function restLine(PricedItem $item, int $rest, ?int $group, int $funded, array $pays): PlannedLine
+    private function restLine(PricedItem $item, int $rest, ?int $group, int $funded, array $pays, bool $overLimit, bool $moneyBound): PlannedLine
     {
         if ($pays['employer_pays_all']) {
             return new PlannedLine($item->productId, $item->label, $rest, Payer::Employer, null, $item->unitCents, $item->unitGstCents, $item->variantId, 'product', $item->taxPercent);
         }
 
+        // Over the limit, and the contract names who may approve that: the company pays it once the approver says yes (never the card).
+        if ($overLimit && ! $pays['card_extras']) {
+            return new PlannedLine($item->productId, $item->label, $rest, Payer::Employer, null, $item->unitCents, $item->unitGstCents, $item->variantId, 'product', $item->taxPercent, overLimit: true);
+        }
+
         if (! $pays['card_extras']) {
             throw new OrderRefused($group === null
                 ? "{$item->label} isn’t covered by an allowance, and this contract doesn’t allow paying by card. Remove it to continue."
-                : "You have {$funded} left in your ".AllowanceGroup::query()->whereKey($group)->value('name')." allowance. Remove {$rest} {$item->label} to continue.");
+                : ($moneyBound
+                    ? "This is over your spending limit. Remove {$rest} {$item->label} to continue."
+                    : "You have {$funded} left in your ".AllowanceGroup::query()->whereKey($group)->value('name')." allowance. Remove {$rest} {$item->label} to continue."));
         }
 
         return new PlannedLine($item->productId, $item->label, $rest, Payer::Employee, null, $item->unitCents, $item->unitGstCents, $item->variantId, 'product', $item->taxPercent);
     }
 
-    /** @return array<int, int> group id => units available now */
+    /** @return array<int, int> group id => what is available now: units in an items group, cents in the money group */
     private function allowanceLeft(Membership $wearer): array
     {
         $left = [];

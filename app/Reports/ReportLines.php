@@ -3,6 +3,7 @@
 namespace App\Reports;
 
 use App\Audit\ActivityLog;
+use App\Lunar\Staff\Cents;
 use App\Models\Contract;
 use App\Models\Membership;
 use App\Models\RefundRequest;
@@ -49,12 +50,14 @@ final class ReportLines
     }
 
     /**
-     * @param  array{contract: string, group: string, people: int, available: int, reserved: int, used: int}  $row
+     * @param  array{contract: string, group: string, money?: bool, people: int, available: int, reserved: int, used: int}  $row
      * @return list<string>
      */
     public static function allowance(array $row): array
     {
-        return [$row['contract'], $row['group'], (string) $row['people'], (string) $row['available'], (string) $row['reserved'], (string) $row['used']];
+        $show = fn (int $amount): string => ($row['money'] ?? false) ? Cents::format($amount) : (string) $amount;
+
+        return [$row['contract'], $row['group'], (string) $row['people'], $show($row['available']), $show($row['reserved']), $show($row['used'])];
     }
 
     /**

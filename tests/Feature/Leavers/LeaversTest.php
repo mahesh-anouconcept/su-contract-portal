@@ -201,8 +201,8 @@ describe('orders and money', function () {
         $paid = leaverOrder($w, $w['eastUser']);
         $unpaid = leaverOrder($w, $w['eastUser'], paid: false, funded: 0);
         $approvedId = leaverOrder($w, $w['eastUser'], funded: 0);
-        actAs($w['eastAdmin']);
-        app(OrderApprovals::class)->approve($approvedId, $w['eastAdmin']);
+        actAs($w['owner']);
+        app(OrderApprovals::class)->approve($approvedId, $w['owner']);
 
         expect(($this->tops)($w['eastUser']))->toBe([4, 2, 0]);
 

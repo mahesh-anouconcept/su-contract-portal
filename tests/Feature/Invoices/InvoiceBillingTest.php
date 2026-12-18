@@ -136,7 +136,7 @@ describe('what is billed', function () {
         // A second order under a newer version with another recipient and terms.
         $parts = orderRuleParts();
         $parts['invoices'] = [['type' => 'invoice_schedule', 'data' => ['billing_cycle_days' => 14, 'recipient_name' => 'New AP', 'recipient_email' => 'new@example.com', 'payment_terms_days' => 30]]];
-        $version = publishContractVersion($parts);
+        $version = publishContractVersion($parts, legacy: true); // the orders under it were placed in a contract where the company pays up to a limit and every order is approved
         $second = submitOrder($w['world']['eastUser'], $w['world']['eastUser'], [plannedLine($w['world']['product'], 1, group: $w['world']['tops']->id)]);
         deliverOrder($second, $w['contract']);
         setLine(lineIdOf($w['orderId']), ['shipped' => 1]);

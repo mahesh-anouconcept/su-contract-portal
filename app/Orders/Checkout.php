@@ -10,6 +10,7 @@ use App\ContractEngine\ContractRulesRefused;
 use App\ContractEngine\ContractVersions;
 use App\ContractEngine\DeliveryChoice;
 use App\ContractEngine\DeliveryRules;
+use App\ContractEngine\Guided\SetupChoices;
 use App\Enums\ApprovalMode;
 use App\Enums\OrderState;
 use App\Lunar\Cart\CartRefused;
@@ -282,10 +283,10 @@ final class Checkout
     {
         return match (OrderRules::approvalMode($version)) {
             ApprovalMode::None => null,
-            ApprovalMode::Su => 'This order needs approval from Southern Uniforms before it is sent.',
-            ApprovalMode::ClientAdmin => 'This order needs approval from a client admin before it is sent.',
-            ApprovalMode::Both => 'This order needs approval from a client admin and from Southern Uniforms before it is sent.',
-            ApprovalMode::OverAllocationOnly => OrderRules::pastAllowance($version, array_map(fn (PlannedLine $line): ?int => $line->allowanceGroupId, array_filter($plan, fn (PlannedLine $line): bool => $line->type === 'product'))) ? 'This order goes beyond the allowance, so it needs approval before it is sent.' : null,
+            ApprovalMode::Su => 'This order needs approval from '.SetupChoices::approverIn('su').' before it is sent.',
+            ApprovalMode::ClientAdmin => 'This order needs approval from '.SetupChoices::approverIn('client_admin').' before it is sent.',
+            ApprovalMode::Both => 'This order needs approval from '.SetupChoices::approverIn('client_admin').' and from '.SetupChoices::approverIn('su').' before it is sent.',
+            ApprovalMode::OverAllocationOnly => OrderRules::pastAllowance($version, array_map(fn (PlannedLine $line): ?int => $line->allowanceGroupId, array_filter($plan, fn (PlannedLine $line): bool => $line->type === 'product'))) ? 'This order goes over the limit, so it needs approval before it is sent.' : null,
         };
     }
 }

@@ -141,5 +141,5 @@ function rollBackPublish(?string $ends): ContractVersion
     return publishContractVersion([
         ...orderRuleParts(approvals: ['mode' => 'su']),
         'basic_info' => [['type' => 'client_details', 'data' => ['client_name' => 'Charlie']], ['type' => 'contract_dates', 'data' => ['ends_on' => $ends]]],
-    ]);
+    ], legacy: true);
 }

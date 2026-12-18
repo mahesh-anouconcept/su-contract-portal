@@ -56,7 +56,8 @@ describe('contract lists, pickers and links', function () {
         signedIn(leakStaff());
 
         Livewire::test(ContractList::class)->assertCanSeeTableRecords([$this->a])->assertCanNotSeeTableRecords([$this->b]);
-        $this->get("/admin/contracts/{$this->a->slug}/rules")->assertOk();
+        $this->get("/admin/contract-builder/{$this->a->slug}")->assertOk();
+        $this->get("/admin/contract-builder/{$this->b->slug}")->assertNotFound();
         $this->get("/admin/contracts/{$this->b->slug}/rules")->assertNotFound();
         $this->get("/admin/contracts/{$this->b->id}")->assertNotFound();
     });
@@ -249,7 +250,7 @@ describe('creating a contract', function () {
     it('lets a limited person open the contract they just created, and nobody else’s', function () {
         $staff = signedIn(leakStaff());
 
-        Livewire::test(ContractList::class)->callAction('create', ['name' => 'Fresh contract']);
+        newBlankContract('Fresh contract');
         $fresh = Contract::query()->where('name', 'Fresh contract')->firstOrFail();
 
         expect(StaffContracts::allows($staff->fresh(), $fresh->id))->toBeTrue()->and(StaffContracts::allows($staff->fresh(), $this->b->id))->toBeFalse();

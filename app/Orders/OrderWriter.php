@@ -90,6 +90,7 @@ final class OrderWriter
             'contract_version_id' => $version->getKey(),
             'payer' => $planned->payer->value,
             'allowance_group_id' => $planned->allowanceGroupId,
+            'over_limit' => $planned->overLimit,
             'purchasable_type' => $variant?->getMorphClass(),
             'purchasable_id' => $variant?->getKey(),
             'type' => 'physical',

@@ -2,17 +2,27 @@
 
 namespace App\ContractEngine;
 
+use App\Allowances\AllowanceLimits;
+use App\Allowances\Allowances;
 use App\Auth\ClientInvitations;
+use App\ContractEngine\Blocks\AccessCeilingBlock;
 use App\ContractEngine\Blocks\ApprovalBlock;
 use App\ContractEngine\Blocks\BlockRegistry;
+use App\ContractEngine\Blocks\InvoiceScheduleBlock;
+use App\ContractEngine\Blocks\StructureLimitsBlock;
+use App\ContractEngine\Components\AllowanceDrift;
+use App\ContractEngine\Components\ComponentCatalogue;
+use App\ContractEngine\Guided\SetupChoices;
 use App\Enums\AllowanceMode;
 use App\Enums\ContractPartName;
 use App\Enums\ContractStatus;
+use App\Enums\WhoOrders;
 use App\Lunar\Models\ContractProduct;
 use App\Models\Contract;
 use App\Models\ContractPart;
 use App\Models\ContractVersion;
 use App\Models\Membership;
+use App\Orders\OrderApprovals;
 use App\Support\ContractContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -55,6 +65,13 @@ final class ContractPublisher
             if ($reasons !== []) {
                 $missing[$part->value] = $reasons;
             }
+        }
+
+        $invoices = collect($stored->get(ContractPartName::Invoices->value)->blocks ?? [])->firstWhere('type', 'invoice_schedule');
+        $client = collect($stored->get(ContractPartName::BasicInfo->value)->blocks ?? [])->firstWhere('type', 'client_details');
+
+        if ($invoices !== null && InvoiceScheduleBlock::lacksContactEmail((array) $invoices['data'], (array) ($client['data'] ?? []))) {
+            $missing[ContractPartName::Invoices->value][] = InvoiceScheduleBlock::NO_CONTACT_EMAIL;
         }
 
         return $missing;
@@ -122,6 +139,10 @@ final class ContractPublisher
             $parts = ContractPart::query()->get()->mapWithKeys(fn (ContractPart $part): array => [$part->part->value => $part->blocks])->all();
             $parts = $this->recheck($parts);
             $version = $this->versions->publish($parts, $this->windows($parts), $effectiveOn, $allowanceMode, $by);
+            // Moving between "never resets" and a periodic allowance re-windows the open accounts (a later-dated version does it the day it starts).
+            app(Allowances::class)->alignPeriodsToTerms();
+            // The client step is the main admin's alone: a step waiting on anyone else goes to Southern Uniforms now, not at the next hourly run.
+            app(OrderApprovals::class)->rerouteAllWithoutApprover();
 
             if ($contract->status === ContractStatus::Draft) {
                 $contract->forceFill(['status' => ContractStatus::Live]);
@@ -168,6 +189,7 @@ final class ContractPublisher
 
             $this->recheckFrozen($source->snapshot['parts'] ?? []);
             $version = $this->versions->rollBackTo($source, $effectiveOn, $by, $reason);
+            app(Allowances::class)->alignPeriodsToTerms();
             $endedNow = $this->settle($contract);
             $contract->save();
             app(ClientInvitations::class)->releaseHeld();
@@ -220,7 +242,64 @@ final class ContractPublisher
             }
         }
 
+        $parts = self::withWhoOrdersFromPeopleAndPlaces($parts);
         $this->recheckAcrossBlocks($parts);
+        $this->refuseDrift($parts);
+
+        return $parts;
+    }
+
+    /**
+     * "Who signs in and orders?" is asked only in People and places (plan 1b and 3, piece 2). At publish its answer is copied into the
+     * version's Who can order block (who_orders, which OrderRules reads), and the version's ceiling allows ordering for other people
+     * exactly when admins order for others (others or both). Main admin never ticks it.
+     *
+     * A contract whose People and places has no answer yet keeps the value in its Who can order block (tests and contracts saved before
+     * the question moved); with no value in either, the publish is refused. Only a publish sets these, so a version already published
+     * keeps what it was frozen with.
+     *
+     * @param  array<string, Blocks>  $parts
+     * @return array<string, Blocks>
+     *
+     * @throws ContractRulesRefused
+     */
+    public static function withWhoOrdersFromPeopleAndPlaces(array $parts): array
+    {
+        $valid = fn (mixed $value): ?string => is_string($value) && WhoOrders::tryFrom($value) !== null ? $value : null;
+        $asked = null;
+        $stored = null;
+        $hasWhoCanOrder = false;
+
+        foreach ($parts as $blocks) {
+            foreach ($blocks as $block) {
+                if ($block['type'] === StructureLimitsBlock::TYPE) {
+                    $asked ??= $valid($block['data'][StructureLimitsBlock::WHO_ORDERS] ?? null);
+                }
+
+                if ($block['type'] === 'who_can_order') {
+                    $hasWhoCanOrder = true;
+                    $stored ??= $valid($block['data']['who_orders'] ?? null);
+                }
+            }
+        }
+
+        $whoOrders = $asked ?? $stored;
+
+        if ($hasWhoCanOrder && $whoOrders === null) {
+            throw new ContractRulesRefused('In People and places, choose who signs in and orders.');
+        }
+
+        foreach ($parts as $name => $blocks) {
+            foreach ($blocks as $index => $block) {
+                if ($block['type'] === 'who_can_order') {
+                    $parts[$name][$index]['data']['who_orders'] = $whoOrders;
+                }
+
+                if ($block['type'] === 'access_ceiling') {
+                    $parts[$name][$index]['data']['permissions'] = AccessCeilingBlock::withOrderingFrom(array_values(array_filter((array) ($block['data']['permissions'] ?? []), 'is_string')), $whoOrders);
+                }
+            }
+        }
 
         return $parts;
     }
@@ -242,7 +321,7 @@ final class ContractPublisher
             }
         }
 
-        $this->recheckAcrossBlocks($parts);
+        $this->recheckAcrossBlocks($parts, frozen: true);
     }
 
     /**
@@ -250,14 +329,50 @@ final class ContractPublisher
      *
      * @throws ContractRulesRefused
      */
-    private function recheckAcrossBlocks(array $parts): void
+    private function recheckAcrossBlocks(array $parts, bool $frozen = false): void
     {
+        BlueprintConnections::check($parts, [], $frozen);
         $data = $this->dataByType($parts);
         $this->refuseChargesTheShopCannotMakeYet($data);
 
         if (($data['who_pays']['payer_model'] ?? null) === 'person' && ($data['approval']['mode'] ?? null) === 'over_allocation_only') {
-            throw new ContractRulesRefused('When the person pays for everything, “only orders past the allowance” has no meaning. In Approval, choose one of: '.collect(ApprovalBlock::MODES)->except('over_allocation_only')->implode('; ').'.');
+            throw new ContractRulesRefused('When each person pays for everything, “'.SetupChoices::APPROVAL_OVER.'” has no meaning. In Approval, '.SetupChoices::chooseOne(collect(ApprovalBlock::MODES)->except('over_allocation_only')->all()).'.');
         }
+
+        // A new version holds only current choices (SetupChoices), the same ones the go-live checklist names. A frozen version being
+        // rolled back is not re-judged here: it was valid when it was published.
+        if (! $frozen) {
+            foreach (SetupChoices::problems($data, AllowanceLimits::isSet()) as $problem) {
+                throw new ContractRulesRefused(ComponentCatalogue::all()[$problem['component']]['label'].': '.$problem['text'].'.');
+            }
+        }
+    }
+
+    /**
+     * The Allowance card and the real allowance rules must agree (AllowanceDrift). Runs at publish, not on rollback: the rules are live data,
+     * not part of a snapshot.
+     *
+     * @param  array<string, Blocks>  $parts
+     *
+     * @throws ContractRulesRefused
+     */
+    private function refuseDrift(array $parts): void
+    {
+        $problems = AllowanceDrift::problems($parts);
+
+        if ($problems !== []) {
+            throw new ContractRulesRefused($problems[0]);
+        }
+    }
+
+    /**
+     * What the Allowance card says that the real allowance rules do not match, in plain words. The "Before it can go live" panel shows it.
+     *
+     * @return list<string>
+     */
+    public function drift(): array
+    {
+        return AllowanceDrift::problems(ContractPart::query()->get()->mapWithKeys(fn (ContractPart $part): array => [$part->part->value => $part->blocks])->all());
     }
 
     /**

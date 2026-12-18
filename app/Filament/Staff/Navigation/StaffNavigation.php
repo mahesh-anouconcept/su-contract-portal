@@ -4,14 +4,17 @@ namespace App\Filament\Staff\Navigation;
 
 use App\Auth\PanelAccess;
 use App\Filament\Staff\Pages\ContractList;
+use App\Filament\Staff\Pages\FieldGroupList;
 use App\Filament\Staff\Pages\InvoicesPage;
 use App\Filament\Staff\Pages\OrderApprovalsPage;
 use App\Filament\Staff\Pages\OrdersDesk;
 use App\Filament\Staff\Pages\RecycleBinPage;
+use App\Filament\Staff\Pages\RelationshipList;
 use App\Filament\Staff\Pages\ReturnsDesk;
 use App\Filament\Staff\Pages\SettingsHub;
 use App\Filament\Staff\Pages\StaffActivityLog;
 use App\Filament\Staff\Pages\StaffReports;
+use App\Filament\Staff\Pages\TemplatesPage;
 use App\Filament\Staff\Resources\Products\ProductResource;
 use App\Lunar\StaffDashboard;
 use App\Reports\DashboardPeriod;
@@ -23,7 +26,7 @@ use Filament\Navigation\NavigationItem;
 use Filament\Resources\Resource;
 
 /**
- * The staff sidebar, exactly as in Figma 13:2: Home, then Work, Manage and Admin with ten items in all. An item
+ * The staff sidebar: Home, then Work, Contracts, Manage and Admin. Contracts is a heading only (owner, 17/12/2026); its four pages sit under it. An item
  * is listed only when the person may open its page (canAccess), and a heading with no items is left out.
  * The count badges come from the same readers as the dashboard tiles, so they count only what the person may see.
  * Pages the design drops from the sidebar sit under Settings (SettingsCards).
@@ -40,8 +43,13 @@ final class StaffNavigation
                 self::item('Returns', ReturnsDesk::class, 'returns', ['pages.returns-desk', 'pages.returns-desk.*'], badge: fn (): int => self::counts()['returns_to_inspect']),
                 self::item('Invoices', InvoicesPage::class, 'invoices', ['pages.invoices', 'pages.invoices.*']),
             ],
+            'Contracts' => [
+                self::item('All contracts', ContractList::class, 'contracts', ['pages.contracts', 'pages.contract-builder-list', 'pages.contract-blueprint']),
+                self::item('Templates', TemplatesPage::class, 'templates', ['pages.contract-templates']),
+                self::item('Field groups', FieldGroupList::class, 'field-groups', ['pages.field-groups', 'pages.contract-component']),
+                self::item('Relationships', RelationshipList::class, 'relationships', ['pages.relationships']),
+            ],
             'Manage' => [
-                self::item('Contracts', ContractList::class, 'contracts', ['pages.contracts', 'pages.contract-hub', 'pages.contract-hub-old', 'pages.contract-builder', 'pages.contract-setup', 'pages.contract-versions', 'pages.contract-branding', 'pages.contract-overview', 'pages.contract-emails', 'pages.accounts', 'pages.delivery-addresses', 'pages.people-addresses', 'pages.allowances.setup', 'pages.allowances.people', 'pages.staff-contract-access']),
                 self::item('Products', ProductResource::class, 'products', ['resources.catalogue-products.*']),
                 self::item('Reports', StaffReports::class, 'reports', ['pages.reports']),
             ],

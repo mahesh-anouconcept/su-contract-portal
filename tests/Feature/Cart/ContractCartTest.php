@@ -405,8 +405,9 @@ it('allows members who may order and refuses everyone else on every cart action'
     signedIn(staffMember());
     $refusedEach(null);
 
-    // The contract's ceiling no longer allows ordering: the cart's own member and the main admin are refused.
-    setCeiling($world['contract'], [P::VIEW_PEOPLE]);
+    // The contract no longer allows ordering: the ceiling has no own orders, and Who can order is "People order for themselves",
+    // so the publish leaves ordering for others out too. The cart's own member and the main admin are refused.
+    inContract($world['contract'], fn () => publishContractVersion([...orderRuleParts(whoOrders: 'people'), 'client_access' => [['type' => 'access_ceiling', 'data' => ['permissions' => [P::VIEW_PEOPLE]]]]], legacy: true));
     $refusedEach($world['eastUser']);
     $refusedEach($world['owner']);
 

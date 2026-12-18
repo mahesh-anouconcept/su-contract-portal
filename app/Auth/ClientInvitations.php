@@ -100,6 +100,46 @@ final class ClientInvitations
     }
 
     /**
+     * Southern Uniforms staff make a person already in the contract its main admin, and place them in the chosen account (the head office
+     * by default on the screen). The same permission, contract lock order and one-main-admin rule as inviteMainAdmin(); nothing is emailed,
+     * because the person already has their invitation or sign-in. Only an active person who signs in qualifies, never a recipient who has
+     * no sign-in, someone who has left or someone who is deactivated.
+     */
+    public function chooseMainAdmin(Contract $contract, int $membershipId, int $accountId, Staff $by): Membership
+    {
+        return $this->context->run($contract, fn (): Membership => DB::transaction(function () use ($membershipId, $accountId, $by, $contract): Membership {
+            $this->staffWhoMayInvite($by, $contract);
+
+            // Lock order: contract row, then account row (as AccountTree), then the person.
+            if (! AccountLock::exists($accountId)) {
+                throw new ClientAccessRefused('Choose one of this contract’s accounts.');
+            }
+
+            if (! app(AccountTree::class)->allowsSignIn($accountId)) {
+                throw new ClientAccessRefused('People can’t sign in under a sub-agent account. Choose another account.');
+            }
+
+            if (Membership::query()->where('is_main_admin', true)->whereNull('deactivated_at')->exists()) {
+                throw new ClientAccessRefused('This contract already has a main admin.');
+            }
+
+            $person = Membership::query()->whereKey($membershipId)->lockForWrite()->first() ?? throw new ClientAccessRefused('That person isn’t in this contract.');
+
+            if ($person->is_recipient || $person->left_on !== null || ! $person->isActive()) {
+                throw new ClientAccessRefused('Choose a person who can sign in: not someone who has left, been deactivated or has no sign-in.');
+            }
+
+            if ((int) $person->account_id !== $accountId) {
+                app(StructureLimits::class)->assertCanAddUser($accountId, (int) $person->getKey());
+            }
+
+            $person->forceFill(['is_main_admin' => true, 'account_id' => $accountId])->save();
+
+            return $person;
+        }));
+    }
+
+    /**
      * Southern Uniforms staff add a person to a contract (never the main admin) and, when asked,
      * send their invitation. The account must be one of the contract's and must allow people to
      * sign in (a sub-agent's customers are recipients, not logins). The role is one of the

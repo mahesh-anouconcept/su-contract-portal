@@ -8,6 +8,7 @@ use App\Enums\ContractStatus;
 use App\Filament\Staff\Pages\ContractBuilder;
 use App\Filament\Staff\Pages\ContractList;
 use App\Filament\Staff\Pages\ContractVersionHistory;
+use App\Filament\Staff\Pages\NewContractAssistant;
 use App\Models\Account;
 use App\Models\Audit;
 use App\Models\ClientRole;
@@ -28,7 +29,7 @@ beforeEach(function () {
     $this->b = Contract::factory()->create(['name' => 'Bravo', 'status' => ContractStatus::Draft]);
 });
 
-function builderPage(Contract $contract): Testable
+function builderScreenPage(Contract $contract): Testable
 {
     return Livewire::test(ContractBuilder::class, ['contract' => $contract->slug]);
 }
@@ -36,7 +37,7 @@ function builderPage(Contract $contract): Testable
 it('renders every part tab for staff who can see contracts', function () {
     signedIn(staffWith(['ViewAny:Contract']));
 
-    $page = $this->get("/admin/contracts/{$this->a->slug}/rules")->assertOk();
+    $page = builderScreenPage($this->a);
 
     foreach (ContractPartName::cases() as $part) {
         $page->assertSee($part->label());
@@ -63,7 +64,12 @@ describe('who can open the pages', function () {
         $this->flushSession();
         signedIn(staffMember());
         $this->get(str_replace('{id}', $this->a->slug, $path))->assertForbidden();
-    })->with(['list' => '/admin/contracts', 'builder' => '/admin/contracts/{id}/rules', 'hub' => '/admin/contracts/{id}']);
+    })->with(['list' => '/admin/contracts', 'hub' => '/admin/contracts/{id}']);
+
+    it('closes the old builder address for everyone: it answers 404, the Blueprint is the one editor', function () {
+        signedIn(staffWith(['ViewAny:Contract', 'Update:Contract', 'Publish:Contract']));
+        $this->get("/admin/contracts/{$this->a->slug}/rules")->assertNotFound();
+    });
 
     it('sends guests to sign in and staff without MFA to set it up', function (string $path) {
         $this->get($path)->assertRedirect('/admin');
@@ -86,26 +92,25 @@ describe('who can open the pages', function () {
 });
 
 describe('the contracts list', function () {
-    it('shows name, client, status and end date, with an empty state when there are none', function () {
+    it('shows name, template, status and last day of ordering, with an empty state when there are none', function () {
         signedIn(staffWith(['ViewAny:Contract']));
 
-        Livewire::test(ContractList::class)->searchTable('no such contract at all')->assertSee('No contracts yet')->assertSee('Create the first one');
+        Livewire::test(ContractList::class)->searchTable('no such contract at all')->assertSee('No contracts yet')->assertSee('Start the first one');
 
         $live = Contract::factory()->create(['name' => 'Harbour', 'status' => ContractStatus::Live]);
         DB::table('contracts')->where('id', $live->id)->update(['client_name' => 'Harbour Hotels Pty Ltd']);
-        inContract($live, fn () => publishContractVersion([...orderRuleParts(), 'basic_info' => [['type' => 'client_details', 'data' => ['client_name' => 'Harbour Hotels Pty Ltd']], ['type' => 'contract_dates', 'data' => ['ends_on' => '2028-06-30']]]]));
+        inContract($live, fn () => publishContractVersion([...orderRuleParts(), 'basic_info' => [['type' => 'client_details', 'data' => ['client_name' => 'Harbour Hotels Pty Ltd']], ['type' => 'contract_dates', 'data' => ['ends_on' => '2028-06-30']]]], legacy: true));
 
-        Livewire::test(ContractList::class)->assertSee('Harbour Hotels Pty Ltd')->assertSee('Live')->assertSee('30 Jun 2028')->assertCanSeeTableRecords([$live]);
+        Livewire::test(ContractList::class)->assertSee('Harbour')->assertSee('Live')->assertSee('30/06/2028')->assertSee('Custom')->assertCanSeeTableRecords([$live]);
     });
 
-    it('searches by name and client, and filters by status', function () {
+    it('searches by name, and filters by status', function () {
         signedIn(staffWith(['ViewAny:Contract']));
         $live = Contract::factory()->create(['name' => 'Zq-Zeta', 'status' => ContractStatus::Live]);
         DB::table('contracts')->where('id', $live->id)->update(['client_name' => 'Zq-Zebra Foods']);
 
         Livewire::test(ContractList::class)
             ->searchTable('zq-zeta')->assertCanSeeTableRecords([$live])->assertCanNotSeeTableRecords([$this->a, $this->b])
-            ->searchTable('zq-zebra')->assertCanSeeTableRecords([$live])->assertCanNotSeeTableRecords([$this->a])
             ->searchTable('')->filterTable('status', 'live')->assertCanSeeTableRecords([$live])->assertCanNotSeeTableRecords([$this->a, $this->b]);
     });
 
@@ -138,9 +143,8 @@ describe('the contracts list', function () {
     it('creates a draft contract only for staff who may', function () {
         signedIn(staffWith(['ViewAny:Contract', 'Create:Contract']));
 
-        Livewire::test(ContractList::class)
-            ->callAction('create', ['name' => "  Fresh\x00 contract "])
-            ->assertHasNoActionErrors()
+        newBlankContract("  Fresh\x00 contract ")
+            ->assertHasNoErrors()
             ->assertRedirect();
 
         $fresh = Contract::query()->where('name', 'Fresh contract')->sole();
@@ -149,14 +153,14 @@ describe('the contracts list', function () {
 
         $this->flushSession();
         signedIn(staffWith(['ViewAny:Contract']));
-        assertHeaderActionRefused(ContractList::class, 'create', ['name' => 'Sneaky']);
+        Livewire::test(NewContractAssistant::class)->assertForbidden();
         expect(Contract::query()->where('name', 'Sneaky')->exists())->toBeFalse();
     });
 
     it('needs a name', function () {
         signedIn(staffWith(['ViewAny:Contract', 'Create:Contract']));
 
-        Livewire::test(ContractList::class)->callAction('create', ['name' => ''])->assertHasActionErrors(['name' => 'required']);
+        newBlankContract('')->assertHasErrors(['blankName']);
     });
 });
 
@@ -164,7 +168,7 @@ describe('saving a tab', function () {
     it('saves blocks from the form, with new keys, and refills the form from the saved part', function () {
         signedIn(builderStaff());
 
-        $page = builderPage($this->a)
+        $page = builderScreenPage($this->a)
             ->set('data.returns', formBlocks([['type' => 'returns', 'data' => ['return_days' => 21, 'reasons' => ['Faulty', 'Wrong size']]]]))
             ->call('savePart', 'returns')
             ->assertNotified('Returns saved');
@@ -177,7 +181,7 @@ describe('saving a tab', function () {
 
     it('converts dollars to integer cents and repeater rows to lists', function () {
         signedIn(builderStaff());
-        $page = builderPage($this->a)
+        $page = builderScreenPage($this->a)
             ->set('data.delivery', formBlocks([
                 ['type' => 'delivery', 'data' => ['destinations' => ['branch'], 'default_destination' => 'branch']],
                 ['type' => 'freight', 'data' => ['mode' => 'employer', 'charge_basis' => 'weight_band', 'weight_bands' => ['row-b' => ['up_to_grams' => 5000, 'price_cents' => '15.50'], 'row-a' => ['up_to_grams' => 500, 'price_cents' => '8']], 'free_over_cents' => '200']],
@@ -193,7 +197,7 @@ describe('saving a tab', function () {
     it('refuses a save when someone else changed the tab after this screen loaded it', function () {
         $by = builderStaff();
         signedIn($by);
-        $page = builderPage($this->a);
+        $page = builderScreenPage($this->a);
 
         app(ContractContext::class)->set($this->a);
         saveBuilderPart('returns', [['type' => 'returns', 'data' => ['return_days' => 10, 'reasons' => ['Faulty']]]], $by);
@@ -208,7 +212,7 @@ describe('saving a tab', function () {
     it('tells the person why a save was refused and saves nothing', function () {
         signedIn(builderStaff());
 
-        builderPage($this->a)
+        builderScreenPage($this->a)
             ->set('data.returns', formBlocks([['type' => 'returns', 'data' => ['return_days' => 9999, 'reasons' => ['Faulty']]]]))
             ->call('savePart', 'returns');
 
@@ -218,13 +222,13 @@ describe('saving a tab', function () {
     it('refuses a part name it does not know', function () {
         signedIn(builderStaff());
 
-        builderPage($this->a)->call('savePart', 'secrets')->assertNotFound();
+        builderScreenPage($this->a)->call('savePart', 'secrets')->assertNotFound();
     });
 
     it('refuses a view-only person, on the page and by a crafted call', function () {
         signedIn(staffWith(['ViewAny:Contract']));
 
-        builderPage($this->a)
+        builderScreenPage($this->a)
             ->assertDontSee('Save Returns')
             ->set('data.returns', formBlocks([['type' => 'returns', 'data' => ['return_days' => 21, 'reasons' => ['Faulty']]]]))
             ->call('savePart', 'returns')
@@ -235,7 +239,7 @@ describe('saving a tab', function () {
 
     it('audits a reorder through the page with the blocks before and after, keeping each block’s key', function () {
         signedIn(builderStaff());
-        $page = builderPage($this->a)
+        $page = builderScreenPage($this->a)
             ->set('data.ordering', formBlocks([
                 ['type' => 'who_can_order', 'data' => ['who_orders' => 'both', 'order_edit_hours' => 24]],
                 ['type' => 'approval', 'data' => ['mode' => 'su', 'expiry_days' => 14]],
@@ -256,7 +260,7 @@ describe('two contracts', function () {
     it('cannot switch contract by changing the page state', function () {
         signedIn(builderStaff());
 
-        builderPage($this->a)->set('contractId', $this->b->id);
+        builderScreenPage($this->a)->set('contractId', $this->b->id);
     })->throws(CannotUpdateLockedPropertyException::class);
 
     it('refuses another contract’s block key in the payload, and changes neither contract', function () {
@@ -265,7 +269,7 @@ describe('two contracts', function () {
         inContract($this->b, fn () => saveBuilderPart('returns', [['type' => 'returns', 'data' => ['return_days' => 7, 'reasons' => ['Faulty']]]], $by));
         $bKey = inContract($this->b, fn () => ContractPart::query()->sole()->blocks[0]['key']);
 
-        builderPage($this->a)
+        builderScreenPage($this->a)
             ->set('data.returns', formBlocks([['key' => $bKey, 'type' => 'returns', 'data' => ['return_days' => 60, 'reasons' => ['Faulty']]]]))
             ->call('savePart', 'returns')
             ->assertNotified('Not changed');
@@ -279,8 +283,8 @@ describe('two contracts', function () {
         signedIn($by);
         inContract($this->b, fn () => saveBuilderPart('invoices', [['type' => 'custom_fields', 'data' => ['fields' => [['label' => 'Bravo secret', 'type' => 'text', 'filled_by' => 'orderer']]]]], $by));
 
-        builderPage($this->a)->assertDontSee('Bravo secret');
-        builderPage($this->b)->assertSee('Bravo secret');
+        builderScreenPage($this->a)->assertDontSee('Bravo secret');
+        builderScreenPage($this->b)->assertSee('Bravo secret');
     });
 
     it('refuses a forged field key from another contract at the engine', function () {
@@ -304,7 +308,7 @@ describe('plain text only', function () {
     });
 
     it('shows a <script> label escaped in the block header', function () {
-        $html = builderPage($this->a)->assertSeeHtml('&lt;script&gt;alert(1)&lt;/script&gt;')->html();
+        $html = builderScreenPage($this->a)->assertSeeHtml('&lt;script&gt;alert(1)&lt;/script&gt;')->html();
 
         expect($html)->not->toContain('<script>alert(1)</script>');
     });
@@ -316,7 +320,7 @@ describe('plain text only', function () {
         ]]);
         inContract($this->a, fn () => ensurePublishable());
 
-        builderPage($this->a)
+        builderScreenPage($this->a)
             ->mountAction('publish')
             ->assertMountedActionModalSeeHtml('&lt;script&gt;alert(1)&lt;/script&gt;')
             ->assertMountedActionModalDontSeeHtml('<script>alert(1)</script>');
@@ -331,7 +335,7 @@ describe('check and publish', function () {
         completeContract($by);
         DB::table('contract_parts')->where('part', 'returns')->delete();
 
-        $page = builderPage($this->a)->mountAction('publish');
+        $page = builderScreenPage($this->a)->mountAction('publish');
 
         $page->assertMountedActionModalSee('can’t go live yet')
             ->assertMountedActionModalSee('A contract can’t go live without a returns rule.')
@@ -349,12 +353,12 @@ describe('check and publish', function () {
         contractProduct();
         $on = now('Australia/Sydney')->addDays(3);
 
-        builderPage($this->a)->mountAction('publish')->setActionData(['effective_on' => $on->toDateString(), 'allowance_mode' => 'next_reset'])
+        builderScreenPage($this->a)->mountAction('publish')->setActionData(['effective_on' => $on->toDateString(), 'allowance_mode' => 'next_reset'])
             ->assertMountedActionModalDontSee('This contract has ended');
 
         Contract::query()->findOrFail($this->a->id)->forceFill(['status' => ContractStatus::Ended, 'ended_at' => now()->subDay(), 'ended_reason' => 'date'])->save();
 
-        builderPage($this->a)->mountAction('publish')->setActionData(['effective_on' => $on->toDateString(), 'allowance_mode' => 'next_reset'])
+        builderScreenPage($this->a)->mountAction('publish')->setActionData(['effective_on' => $on->toDateString(), 'allowance_mode' => 'next_reset'])
             ->assertMountedActionModalSee('This contract has ended. Publishing reopens sign-in and ordering from '.$on->format('d/m/Y').'.');
     });
 
@@ -369,7 +373,7 @@ describe('check and publish', function () {
         clientMember($account, ClientRole::factory()->create(['name' => 'User', 'level' => 10, 'permissions' => []]));
         contractProduct(); // the first publish needs a product (G2)
 
-        builderPage($this->a)
+        builderScreenPage($this->a)
             ->mountAction('publish')
             ->assertMountedActionModalSee('Every part is complete.')
             ->assertMountedActionModalSee('2 people with an active account in this contract will be able to sign in.')
@@ -392,17 +396,17 @@ describe('check and publish', function () {
         $account = Account::factory()->create(['name' => 'Head office']);
         clientMember($account, null, mainAdmin: true);
         contractProduct();
-        $publish = fn (array $data) => builderPage($this->a)->mountAction('publish')->setActionData(['effective_on' => now('Australia/Sydney')->toDateString(), 'allowance_mode' => 'next_reset', ...$data])->callMountedAction();
+        $publish = fn (array $data) => builderScreenPage($this->a)->mountAction('publish')->setActionData(['effective_on' => now('Australia/Sydney')->toDateString(), 'allowance_mode' => 'next_reset', ...$data])->callMountedAction();
 
         // The first publish ends on 31/12/2028 and needs no code.
         $publish([])->assertNotified('Contract published');
 
         // A draft with the same end date needs none either.
-        builderPage($this->a)->mountAction('publish')->assertFormFieldIsHidden('code');
+        builderScreenPage($this->a)->mountAction('publish')->assertFormFieldIsHidden('code');
 
         // An earlier end date does.
         saveBuilderPart('basic_info', [builderBlocks()['basic_info'][0], ['type' => 'contract_dates', 'data' => ['ends_on' => '2027-06-30']]], $by);
-        builderPage($this->a)->mountAction('publish')->assertFormFieldIsVisible('code');
+        builderScreenPage($this->a)->mountAction('publish')->assertFormFieldIsVisible('code');
         $publish([])->assertHasActionErrors(['code' => 'required']);
         $publish(['code' => '000000'])->assertNotified('Code not accepted');
         expect(inContract($this->a, fn () => ContractVersion::query()->max('number')))->toBe(1);
@@ -419,7 +423,7 @@ describe('check and publish', function () {
         completeContract($by);
         ensurePublishable();
 
-        $page = builderPage($this->a)->mountAction('publish');
+        $page = builderScreenPage($this->a)->mountAction('publish');
 
         app(ContractContext::class)->set($this->a);
         saveBuilderPart('returns', [['type' => 'returns', 'data' => ['return_days' => 7, 'reasons' => ['Faulty']]]], $by);
@@ -437,7 +441,7 @@ describe('check and publish', function () {
         completeContract($by);
 
         signedIn(staffWith(['ViewAny:Contract', 'Update:Contract']));
-        $page = builderPage($this->a);
+        $page = builderScreenPage($this->a);
         $page->assertActionHidden('publish');
 
         $page->call('mountAction', 'publish');
@@ -450,10 +454,10 @@ describe('check and publish', function () {
         signedIn(builderStaff());
 
         $this->a->forceFill(['status' => ContractStatus::Ended])->save();
-        builderPage($this->a)->assertActionVisible('publish');
+        builderScreenPage($this->a)->assertActionVisible('publish');
 
         $this->a->forceFill(['status' => ContractStatus::Archived])->save();
-        builderPage($this->a)->assertActionHidden('publish');
+        builderScreenPage($this->a)->assertActionHidden('publish');
     });
 });
 
@@ -464,7 +468,7 @@ describe('query budget', function () {
         $measure = function (Contract $contract): int {
             DB::flushQueryLog();
             DB::enableQueryLog();
-            builderPage($contract)->assertSuccessful();
+            builderScreenPage($contract)->assertSuccessful();
 
             return count(DB::getQueryLog());
         };
@@ -508,7 +512,7 @@ describe('every block', function () {
             ],
         ]);
 
-        $page = builderPage($this->a);
+        $page = builderScreenPage($this->a);
 
         foreach (['Client details', 'Contract dates', 'Staff details to collect', 'Branches', 'Access ceiling', 'Product selection and prices', 'Embroidery and decoration', 'Who can order', 'Yearly allowance per person', 'Approval', 'Add your own fields', 'PO number (List of choices)', 'Who pays', 'Delivery', 'Freight', 'Returns window and reasons', 'Invoice schedule and recipient'] as $label) {
             $page->assertSee($label);
@@ -536,15 +540,15 @@ describe('every block', function () {
 
         expect(array_keys($types))->toEqualCanonicalizing([
             'client_details', 'contract_dates', 'help_contact', 'staff_details', 'branches', 'structure_limits', 'access_ceiling', 'products', 'decoration', 'who_can_order',
-            'allowance', 'approval', 'who_pays', 'delivery', 'freight', 'returns', 'invoice_schedule', 'custom_fields',
+            'allowance', 'approval', 'who_pays', 'delivery', 'freight', 'returns', 'invoice_schedule', 'custom_fields', 'blueprint_block',
         ]);
     });
 });
 
-it('links the contract versions page to the builder, which no longer has its own publish form', function () {
+it('keeps the contract versions page free of builder links, and of a publish form', function () {
     signedIn(builderStaff());
 
     Livewire::withQueryParams(['contract' => $this->a->slug])->test(ContractVersionHistory::class)
-        ->assertActionVisible('openBuilder')
+        ->assertActionDoesNotExist('openBuilder')
         ->assertActionDoesNotExist('publish');
 });

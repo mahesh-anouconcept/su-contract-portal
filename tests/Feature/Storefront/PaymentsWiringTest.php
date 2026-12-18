@@ -181,7 +181,7 @@ describe('a payment arrives', function () {
     });
 
     it('starts approval instead of approving when the contract needs it', function () {
-        $this->w = shopWorld(approvals: ['mode' => 'su']);
+        $this->w = shopWorld(approvals: ['mode' => 'su'], legacy: true);
         $this->person = $this->w['eastUser'];
         $order = ($this->mixed)();
 

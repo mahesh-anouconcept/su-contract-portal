@@ -29,21 +29,24 @@ final class AllowanceMeter
         }
 
         $balances = app(Allowances::class)->balances($accounts->modelKeys());
-        $left = (int) $accounts->sum(fn (AllowanceAccount $account): int => $balances[$account->getKey()]->available);
-        $used = (int) $accounts->sum(fn (AllowanceAccount $account): int => $balances[$account->getKey()]->used + $balances[$account->getKey()]->reserved);
+        // The meter counts items. A money limit is in dollars, so it is listed beside them, never added to them.
+        $items = $accounts->reject(fn (AllowanceAccount $account): bool => $account->group->isMoney());
+        $left = (int) $items->sum(fn (AllowanceAccount $account): int => $balances[$account->getKey()]->available);
+        $used = (int) $items->sum(fn (AllowanceAccount $account): int => $balances[$account->getKey()]->used + $balances[$account->getKey()]->reserved);
         $total = $left + $used;
         $start = $accounts->min('period_start');
         $end = $accounts->max('period_end');
-        $years = $start->format('Y') === $end->format('Y') ? $start->format('Y') : $start->format('Y').'–'.$end->format('y');
+        $never = $accounts->contains(fn (AllowanceAccount $account): bool => $account->neverResets());
+        $years = $never ? '' : ($start->format('Y') === $end->format('Y') ? $start->format('Y') : $start->format('Y').'–'.$end->format('y'));
 
         return [
             'left' => $left,
             'total' => $total,
             'used' => $used,
             'percent' => $total === 0 ? 0 : (int) round($left / $total * 100),
-            'label' => "Your allowance {$years}",
-            'resets' => $end->format('d/m/Y'),
-            'groups' => $accounts->map(fn (AllowanceAccount $account): string => $account->group->name.': '.$balances[$account->getKey()]->available.' left')->implode(' · '),
+            'label' => trim("Your allowance {$years}"),
+            'resets' => $never ? 'Never resets' : 'Resets on '.$end->format('d/m/Y'),
+            'groups' => $accounts->map(fn (AllowanceAccount $account): string => $account->group->name.': '.$account->group->show($balances[$account->getKey()]->available).' left')->implode(' · '),
         ];
     }
 }

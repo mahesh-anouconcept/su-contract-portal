@@ -5,6 +5,7 @@ use App\Auth\ClientInvitations;
 use App\Auth\Notifications\ClientInvited;
 use App\Auth\PeopleCsvImport;
 use App\ContractEngine\ContractSetupProgress;
+use App\Filament\Staff\Pages\ContractBlueprint;
 use App\Filament\Staff\Pages\ContractHub;
 use App\Filament\Staff\Pages\ContractList;
 use App\Models\Account;
@@ -96,10 +97,10 @@ describe('opening the hub', function () {
         $page->call('setTab', 'people')->assertNotFound();
     });
 
-    it('is where a contract list row leads', function () {
+    it('is where a contract list row leads (the contract page of the Contracts area)', function () {
         signedIn(staffWith(HUB_VIEW));
 
-        Livewire::test(ContractList::class)->assertTableActionHasUrl('open', ContractHub::getUrl(['contract' => $this->a->slug]), $this->a);
+        Livewire::test(ContractList::class)->assertCanSeeTableRecords([$this->a])->assertSee(ContractBlueprint::urlFor((string) $this->a->slug), false);
     });
 
     it('shows every tab to a super admin and only the allowed ones to others', function () {
@@ -344,7 +345,7 @@ describe('importing people from a CSV', function () {
 
         $result = importAs($this->a, $csv, staffWith(HUB_PEOPLE));
 
-        expect($result)->toBe(['created' => 2, 'invited' => 2, 'held' => 0, 'errors' => []]);
+        expect($result)->toBe(['created' => 2, 'invited' => 2, 'held' => 0, 'without_login' => 0, 'errors' => []]);
         $ann = User::query()->where('email', 'ann@example.test')->firstOrFail();
         Notification::assertSentTo($ann, ClientInvited::class);
         $membership = inContract($this->a, fn () => Membership::query()->where('user_id', $ann->id)->firstOrFail());

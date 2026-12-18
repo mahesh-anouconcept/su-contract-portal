@@ -146,7 +146,7 @@ describe('what the desk lists', function () {
     });
 
     it('shows the delivery date and the billable-from date, and “Cycle not set” for an old version', function () {
-        $c = orderWorld(allowance: 10);
+        $c = orderWorld(allowance: 10, legacy: true);
         $order = inContract($c['contract'], fn () => orderUnderCycle($c, 14));
         deliverOrder($order, $c['contract'], '2027-03-01 02:00:00');
         $none = inContract($c['contract'], fn () => orderUnderCycle($c, null));

@@ -21,7 +21,7 @@ use Livewire\Livewire;
 beforeEach(function () {
     Notification::fake();
     usePanel('portal');
-    $this->w = orderWorld(approvals: ['mode' => 'client_admin'], allowance: 6);
+    $this->w = orderWorld(approvals: ['mode' => 'client_admin'], allowance: 6, legacy: true);
     giveAddress($this->w['east'], subAgent: true);
     grantClientPermissions($this->w['branchAdminRole'], [P::ORDER_FOR_OTHERS]);
     actAs($this->w['eastAdmin']);
@@ -51,17 +51,17 @@ it('never waits for a recipient to approve', function () {
 
 it('does not count an approver who has not activated, or has no app code', function () {
     $this->recipient->forceFill(['is_recipient' => false, 'deactivated_at' => now()])->save();
-    $this->w['owner']->forceFill(['deactivated_at' => now()])->save();
+    $this->w['eastAdmin']->forceFill(['deactivated_at' => now()])->save(); // a branch admin is no approver anyway: only the main admin decides the step
 
-    $this->w['eastAdmin']->user->forceFill(['activated_at' => null])->save(); // invited, not yet activated
+    $this->w['owner']->user->forceFill(['activated_at' => null])->save(); // invited, not yet activated
     $first = submitOrder($this->w['eastUser'], $this->w['eastUser'], [plannedLine($this->w['product'], 1, group: $this->w['tops']->id)]);
 
-    $this->w['eastAdmin']->user->forceFill(['activated_at' => now(), 'app_authentication_secret' => null])->save(); // no MFA
+    $this->w['owner']->user->forceFill(['activated_at' => now(), 'app_authentication_secret' => null])->save(); // no MFA
     $second = submitOrder($this->w['eastUser'], $this->w['eastUser'], [plannedLine($this->w['product'], 1, group: $this->w['tops']->id)]);
 
     expect(stepsOf($first))->toBe(['1:su:pending'])->and(stepsOf($second))->toBe(['1:su:pending']);
 
-    $this->w['eastAdmin']->user->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+    $this->w['owner']->user->forceFill(['app_authentication_secret' => 'JBSWY3DPEHPK3PXP'])->save();
     $third = submitOrder($this->w['eastUser'], $this->w['eastUser'], [plannedLine($this->w['product'], 1, group: $this->w['tops']->id)]);
     expect(stepsOf($third))->toBe(['1:client_admin:pending']);
 });

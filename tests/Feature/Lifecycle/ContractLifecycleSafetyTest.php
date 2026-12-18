@@ -21,7 +21,7 @@ use Illuminate\Support\Str;
 
 beforeEach(function () {
     $this->travelTo(now('Australia/Sydney')->setDate(2026, 12, 10)->setTime(10, 0));
-    $this->w = shopWorld(approvals: ['mode' => 'su']);
+    $this->w = shopWorld(approvals: ['mode' => 'su'], legacy: true);
     $this->person = $this->w['eastUser'];
     $this->stockOf = fn (): int => (int) DB::table('lunar_product_variants')->where('id', $this->w['tops']->id)->value('stock');
 });
@@ -106,11 +106,11 @@ it('still lets staff reject an order that waited through the end', function () {
 });
 
 it('takes the contract row before any membership row when an order is approved, and rejects without needing it', function () {
-    $w = shopWorld(approvals: ['mode' => 'client_admin']);
+    $w = shopWorld(approvals: ['mode' => 'client_admin'], legacy: true);
     $order = placeShopOrder($w['eastUser'], $w['eastUser'], $w['tops'], 1);
-    actAs($w['eastAdmin']);
+    actAs($w['owner']);
 
-    $taken = locksTaken(fn () => app(OrderApprovals::class)->approve($order->order_id, $w['eastAdmin']));
+    $taken = locksTaken(fn () => app(OrderApprovals::class)->approve($order->order_id, $w['owner']));
 
     expectLockOrder($taken, ['contract', 'people', 'order']);
     expect($taken[0])->toBe('contract');
@@ -118,8 +118,8 @@ it('takes the contract row before any membership row when an order is approved, 
     // A rejection does not take the contract row, so it still works once the contract has ended.
     $second = placeShopOrder($w['eastUser'], $w['eastUser'], $w['topsM'], 1);
     Contract::query()->findOrFail($w['contract']->id)->forceFill(['status' => ContractStatus::Ended])->save();
-    actAs($w['eastAdmin']);
-    $takenOnReject = locksTaken(fn () => app(OrderApprovals::class)->reject($second->order_id, $w['eastAdmin'], 'Contract ended'));
+    actAs($w['owner']);
+    $takenOnReject = locksTaken(fn () => app(OrderApprovals::class)->reject($second->order_id, $w['owner'], 'Contract ended'));
 
     expect($takenOnReject)->not->toContain('contract')->and(DB::table('order_details')->where('order_id', $second->order_id)->value('state'))->toBe('rejected');
 });

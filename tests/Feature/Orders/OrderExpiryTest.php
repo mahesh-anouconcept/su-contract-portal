@@ -43,7 +43,7 @@ function stuckOrder(int $minutes): int
 
 beforeEach(function () {
     $this->travelTo(CarbonImmutable::parse('2026-12-10 10:00', 'Australia/Sydney'));
-    $this->w = orderWorld(approvals: ['mode' => 'su']);
+    $this->w = orderWorld(approvals: ['mode' => 'su'], legacy: true);
     FakeSessions::use();
 });
 

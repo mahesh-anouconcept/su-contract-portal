@@ -47,7 +47,7 @@
         @foreach ($missing as $part)
             <section>
                 <h3 class="font-semibold">
-                    <a href="{{ $part['url'] }}" class="text-primary-600 underline dark:text-primary-400">{{ $part['label'] }}</a>
+                    @if ($part['url'])<a href="{{ $part['url'] }}" class="text-primary-600 underline dark:text-primary-400">{{ $part['label'] }}</a>@else{{ $part['label'] }}@endif
                 </h3>
                 <ul class="mt-1 list-disc space-y-1 ps-5">
                     @foreach ($part['reasons'] as $reason)

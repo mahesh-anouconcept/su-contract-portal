@@ -14,7 +14,7 @@ use Livewire\Livewire;
  */
 
 beforeEach(function () {
-    $this->w = shopWorld(approvals: ['mode' => 'client_admin']);
+    $this->w = shopWorld(approvals: ['mode' => 'client_admin'], legacy: true);
     giveAddress($this->w['west']);
     usePanel('portal');
     grantClientPermissions($this->w['branchAdminRole'], [P::VIEW_REPORTS, P::VIEW_ALLOWANCES]);
@@ -67,7 +67,7 @@ describe('what each person sees', function () {
         $tiles = collect(app(ClientFigures::class)->for($this->w['eastAdmin'])['tiles'])->mapWithKeys(fn (array $tile) => [$tile[0] => $tile[1]]);
 
         expect($tiles['Employer paid this year'])->toBe('$22.00')->and($tiles['Paid by card this year'])->toBe('$0.00')
-            ->and($tiles['Orders waiting for your approval'])->toBe('1')
+            ->and($tiles)->not->toHaveKey('Orders waiting for your approval') // only the main admin decides the client step
             ->and($tiles['People in your team with an allowance'])->toBe('1')->and($tiles['Team allowance units left'])->toBe('0');
     });
 
@@ -83,7 +83,8 @@ describe('what each person sees', function () {
         actAs($this->w['owner']);
         $tiles = collect(app(ClientFigures::class)->for($this->w['owner'])['tiles'])->mapWithKeys(fn (array $tile) => [$tile[0] => $tile[1]]);
 
-        expect($tiles['Employer paid this year'])->toBe('$33.00')->and($tiles['Paid by card this year'])->toBe('$0.00');
+        expect($tiles['Employer paid this year'])->toBe('$33.00')->and($tiles['Paid by card this year'])->toBe('$0.00')
+            ->and($tiles)->toHaveKey('Orders waiting for your approval');
         Livewire::test(ClientOverview::class)->assertSee('$33.00')->assertDontSee('$44.00');
     });
 

@@ -51,11 +51,13 @@ it('uses only the audited product, variant and media classes in the staff catalo
  * is the allowed way. The only other writes are the model calls named here, each with its reason.
  */
 const SCREEN_WRITE_ALLOW_LIST = [
-    'app/Filament/Staff/Pages/ContractList.php' => [
-        '$contract->save();' => 'Creates one draft contract through Eloquent, so the model audit runs. Gated by the create permission just above.',
-    ],
     'app/Filament/Staff/Pages/ContractBuilder.php' => [
         'if (Outcome::run(fn () => $parts->save($name, $blocks, $by, $this->loaded[$name->value] ?? \'\'), "{$name->label()} saved")) {' => '$parts is the ContractParts service (a writer), not a model.',
+    ],
+    'app/Filament/Staff/Pages/Concerns/EditsContractDetails.php' => [
+        '$parts->save($part, $given, $this->staff(), $this->loaded[$part->value] ?? \'\');' => '$parts is the ContractParts service (a writer: lock, stale token, permission, audit), not a model.',
+        '$service->save($membership, $values, $this->staff());' => '$service is the PersonFieldValues service (a writer: permission, contract and ownership re-checked, row lock, audit), not a model.',
+        '$parts->save($part, [...$stored, [\'type\' => \'products\', \'key\' => null, \'data\' => []]], $this->staff(), $parts->token($part));' => '$parts is the ContractParts service (a writer), adding the empty product-selection block through the audited path.',
     ],
     'app/Filament/Auth/AuditedAppAuthentication.php' => [
         '$person->forceFill([\'session_version\' => $version])->save();' => 'Saves one Eloquent user or staff model, so the model audit runs. It ends the person\'s other sessions after a two-step code change, under a row lock.',

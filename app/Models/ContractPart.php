@@ -36,11 +36,18 @@ class ContractPart extends Model implements AuditableContract, ContractOwned
     /** @var list<string> */
     protected $fillable = [];
 
+    /**
+     * Keys the server minted for new blocks and fields in the save in progress (ContractParts::saveMany). Never read from the browser.
+     *
+     * @var list<string>
+     */
+    public array $issuedKeys = [];
+
     protected static function booted(): void
     {
         static::saving(function (self $part): void {
             if (! $part->exists || $part->isDirty('blocks')) {
-                $part->blocks = app(BlockRegistry::class)->normalise($part->part, $part->blocks, $part->exists ? (array) $part->getOriginal('blocks') : []);
+                $part->blocks = app(BlockRegistry::class)->normalise($part->part, $part->blocks, $part->exists ? (array) $part->getOriginal('blocks') : [], $part->issuedKeys);
             }
 
             $status = Contract::query()->whereKey($part->contract_id)->value('status');

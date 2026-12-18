@@ -106,6 +106,22 @@ final class OrderRules
         return false;
     }
 
+    /**
+     * Who approves an order that goes over the limit, when the contract answers "over the limit" with an approver: the company pays up to
+     * the limit, there is no card, and an order past it waits for the named approver (the main admin or Southern Uniforms). Null for every
+     * other contract (card extras, refusal, or the company pays everything), where nothing past the limit is ever planned.
+     */
+    public static function overLimitApprover(ContractVersion $version): ?string
+    {
+        $pays = self::block($version, self::WHO_PAYS_BLOCK);
+
+        if (($pays['payer_model'] ?? null) !== 'allowance' || ($pays['card_extras_allowed'] ?? null) !== false) {
+            return null;
+        }
+
+        return self::approvalMode($version) === ApprovalMode::OverAllocationOnly ? self::overAllocationApprover($version) : null;
+    }
+
     /** Who approves an `over_allocation_only` order: Southern Uniforms by default, and always for a person-pays contract. */
     public static function overAllocationApprover(ContractVersion $version): string
     {

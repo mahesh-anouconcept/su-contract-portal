@@ -2,6 +2,7 @@
 
 namespace App\Orders;
 
+use App\ContractEngine\Guided\SetupChoices;
 use App\Enums\Payer;
 use App\Models\AllowanceGroup;
 use App\Models\OrderApproval;
@@ -70,7 +71,7 @@ final class OrderSummary
         }
 
         foreach (OrderApproval::query()->with('decidedByMember.user')->where('order_id', $orderId)->orderBy('round')->orderBy('step')->get() as $step) {
-            $who = $step->kind === OrderApproval::SU ? 'Southern Uniforms' : 'Client admin';
+            $who = SetupChoices::approverIn($step->kind === OrderApproval::SU ? 'su' : 'client_admin');
             $by = $step->decided_by_staff_id !== null
                 ? Staff::query()->find($step->decided_by_staff_id)?->full_name
                 : $step->decidedByMember?->user->name;

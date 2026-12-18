@@ -39,11 +39,11 @@ describe('employer pays, a client admin approves, invoiced every 14 days', funct
         $steps = OrderApproval::query()->where('order_id', $order->order_id)->get();
         expect($steps->map(fn ($s): string => "{$s->kind}:{$s->decision}")->all())->toBe(['client_admin:pending']);
 
-        // The branch admin approves from the approvals page.
-        actAs($w['eastAdmin']);
+        // The main admin approves from the approvals page.
+        actAs($w['owner']);
         Livewire::test(OrderApprovalsInbox::class)->callTableAction('approve', orderOf($order->order_id), data: ['note' => 'Approved for the new starters'])->assertNotified('Order approved');
         expect(stateOf($order->order_id))->toBe('approved')
-            ->and(OrderApproval::query()->where('order_id', $order->order_id)->sole()->decided_by_membership_id)->toBe($w['eastAdmin']->id);
+            ->and(OrderApproval::query()->where('order_id', $order->order_id)->sole()->decided_by_membership_id)->toBe($w['owner']->id);
 
         demoShipAndDeliver($w, $this->fake, $order->order_id);
         [$funded, $extraPolo, $cap] = array_keys(demoLines($order->order_id));

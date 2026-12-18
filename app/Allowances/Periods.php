@@ -36,6 +36,24 @@ final class Periods
         return $person->started_on === null ? self::today() : self::date($person->started_on);
     }
 
+    /** The end date of an allowance that never resets: the "next period" never comes. */
+    public const NEVER = '9999-12-31';
+
+    /**
+     * The period an account holds on $date: the one that contains it, or, for an allowance that never resets, the whole contract from the
+     * anchor (the person's start date) with no end.
+     *
+     * @return array{CarbonImmutable, CarbonImmutable}
+     */
+    public static function window(AllowanceTerms $terms, CarbonImmutable $anchor, CarbonImmutable $date): array
+    {
+        if ($terms->neverResets()) {
+            return [$anchor->lessThanOrEqualTo($date) ? $anchor : $date, self::date(self::NEVER)];
+        }
+
+        return self::containing($anchor, $terms->periodMonths, $date);
+    }
+
     /**
      * The period containing $date: [start, end), where end is the next period's first day.
      *

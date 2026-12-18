@@ -166,7 +166,7 @@ describe('end contract', function () {
     });
 
     it('cancels the orders waiting for approval when it ends the contract, and keeps the approved ones', function () {
-        $w = orderWorld(approvals: ['mode' => 'su']);
+        $w = orderWorld(approvals: ['mode' => 'su'], legacy: true);
         $waiting = submitOrder($w['eastUser'], $w['eastUser'], [plannedLine($w['product'], 1, group: $w['tops']->id)]);
         $approved = submitOrder($w['eastUser'], $w['eastUser'], [plannedLine($w['product'], 1, group: $w['tops']->id)]);
         forceState($approved, 'approved');
@@ -204,10 +204,11 @@ describe('end contract', function () {
         inContract($draft, fn () => expect(fn () => app(ContractLifecycle::class)->endNow($staff))->toThrow(ContractRulesRefused::class, 'live or suspended'));
     });
 
-    it('offers "End on a later date", which points to the contract rules and changes nothing', function () {
-        signedIn(staffWith([...LIFECYCLE_VIEW, 'End:Contract', 'Update:Contract']));
+    it('offers "End on a later date", which saves the end date to the draft rules and does not end the contract', function () {
+        $staff = signedIn(staffWith([...LIFECYCLE_VIEW, 'End:Contract', 'Update:Contract']));
+        inContract($this->a, fn () => completeContract($staff));
 
-        lifecycleHub($this->a)->assertActionVisible('endContractLater')->callAction('endContractLater')->assertRedirect();
+        inContract($this->a, fn () => lifecycleHub($this->a)->assertActionVisible('endContractLater')->callAction('endContractLater', ['ends_on' => '2027-06-30'])->assertNotified('End date saved. It takes effect when you publish.'));
         expect(lifecycleStatus($this->a))->toBe(ContractStatus::Live);
     });
 

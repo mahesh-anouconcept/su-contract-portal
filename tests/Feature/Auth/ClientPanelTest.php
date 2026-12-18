@@ -3,6 +3,7 @@
 use App\Filament\Auth\Login;
 use App\Models\User;
 use Filament\Facades\Filament;
+use Illuminate\Support\Facades\Route;
 use Livewire\Livewire;
 
 it('registers the client panel on the web guard with sign-in, password reset and required MFA, but no registration', function () {
@@ -19,7 +20,9 @@ it('registers the client panel on the web guard with sign-in, password reset and
     $this->get('/login')->assertOk();
     $this->get('/password-reset/request')->assertOk();
     expect(Filament::getPanel('lunar')->getLoginUrl())->toEndWith('/admin');
-    $this->get('/register')->assertNotFound();
+    // No registration route exists; a guest asking for one gets the sign-in page, like any unknown address.
+    expect(collect(Route::getRoutes()->getRoutes())->contains(fn ($route) => str_contains($route->uri(), 'register')))->toBeFalse();
+    $this->get('/register')->assertRedirect('/login');
 });
 
 it('sends guests and staff (a different guard) to the client sign-in', function (string $identity) {

@@ -260,7 +260,7 @@ describe('checkout and confirmation', function () {
     });
 
     it('shows the contract’s own fields and marks the wrong ones', function () {
-        $w = shopWorld(fields: [orderField('po_number', required: true)], approvals: ['mode' => 'su']);
+        $w = shopWorld(fields: [orderField('po_number', required: true)], approvals: ['mode' => 'su'], legacy: true);
         stockCart($w['eastUser'], $w['cap'], 1);
         ($this->openAs)($w['eastUser']);
 
@@ -270,14 +270,14 @@ describe('checkout and confirmation', function () {
     });
 
     it('tells the person when an over-allowance order needs approval, for every way of going past it', function (array $whoPays, string $variant, int $quantity, bool $needsNote) {
-        $w = shopWorld(whoPays: $whoPays, approvals: ['mode' => 'over_allocation_only']);
+        $w = shopWorld(whoPays: $whoPays, approvals: ['mode' => 'over_allocation_only'], legacy: true);
         stockCart($w['eastUser'], $w[$variant], $quantity);
         ($this->openAs)($w['eastUser']);
 
         $page = Livewire::test(CheckoutPage::class);
 
         $needsNote
-            ? $page->assertSee('This order goes beyond the allowance, so it needs approval before it is sent.')
+            ? $page->assertSee('This order goes over the limit, so it needs approval before it is sent.')
             : $page->assertDontSee('needs approval');
     })->with([
         'employer, within the allowance' => [['payer_model' => 'employer', 'card_extras_allowed' => false], 'tops', 1, false],

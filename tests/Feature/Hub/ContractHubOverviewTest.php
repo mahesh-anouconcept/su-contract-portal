@@ -102,17 +102,17 @@ describe('needs attention: orders waiting for approval', function () {
 describe('how this contract works and billing', function () {
     it('writes the live version’s rules as plain sentences and links Edit to the builder', function () {
         inContract($this->a, fn () => publishContractVersion([...orderRuleParts(['payer_model' => 'allowance', 'card_extras_allowed' => true], ['mode' => 'su']),
-            'invoices' => [['type' => 'invoice_schedule', 'data' => ['billing_cycle_days' => 30, 'recipient_name' => 'Accounts', 'recipient_email' => 'ap@client.test', 'payment_terms_days' => 14]]]]));
+            'invoices' => [['type' => 'invoice_schedule', 'data' => ['billing_cycle_days' => 30, 'recipient_name' => 'Accounts', 'recipient_email' => 'ap@client.test', 'payment_terms_days' => 14]]]], legacy: true));
         signedIn(staffWith(['ViewAny:Contract', 'ViewAny:Invoice', 'Update:Contract']));
 
-        overview($this->a)->assertSee('How this contract works')->assertSee('The company pays for uniforms up to each person’s allowance.')
+        overview($this->a)->assertSee('How this contract works')->assertSee('The company pays up to each person’s limit.')
             ->assertSee('Southern Uniforms approves every order.')->assertSee('invoiced every 30 days after delivery')
             ->assertSee('Billing')->assertSee('ap@client.test')->assertSee('14 days')->assertSee('Every 30 days after delivery');
     });
 
     it('shows the billing card only to invoice holders', function () {
         inContract($this->a, fn () => publishContractVersion([...orderRuleParts(),
-            'invoices' => [['type' => 'invoice_schedule', 'data' => ['billing_cycle_days' => 14, 'recipient_name' => 'Accounts', 'recipient_email' => 'ap@client.test', 'payment_terms_days' => 7]]]]));
+            'invoices' => [['type' => 'invoice_schedule', 'data' => ['billing_cycle_days' => 14, 'recipient_name' => 'Accounts', 'recipient_email' => 'ap@client.test', 'payment_terms_days' => 7]]]], legacy: true));
         signedIn(staffWith(['ViewAny:Contract']));
 
         overview($this->a)->assertSee('How this contract works')->assertDontSee('ap@client.test')->assertDontSeeHtml('data-test="hub-billing"');
@@ -120,7 +120,7 @@ describe('how this contract works and billing', function () {
 
     it('reads each contract’s own version (two-client)', function () {
         inContract($this->b, fn () => publishContractVersion([...orderRuleParts(),
-            'invoices' => [['type' => 'invoice_schedule', 'data' => ['billing_cycle_days' => 14, 'recipient_name' => 'B', 'recipient_email' => 'b-only@client.test', 'payment_terms_days' => 7]]]]));
+            'invoices' => [['type' => 'invoice_schedule', 'data' => ['billing_cycle_days' => 14, 'recipient_name' => 'B', 'recipient_email' => 'b-only@client.test', 'payment_terms_days' => 7]]]], legacy: true));
         app(ContractContext::class)->clear();
         signedIn(superAdmin());
 

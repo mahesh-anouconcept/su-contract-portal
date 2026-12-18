@@ -29,8 +29,9 @@ it('still refuses an unknown model', function () {
     expect(fn () => $this->block->validate(['payer_model' => 'union', 'card_extras_allowed' => true]))->toThrow(ValidationException::class);
 });
 
-it('explains that an employer contract uses the allowance first', function () {
+it('explains, in the option’s (i) tooltip, that an employer contract uses the allowance first', function () {
     $radio = collect($this->block->fields())->first(fn ($field): bool => $field instanceof Radio);
 
-    expect($radio->getDescriptions()['employer'])->toContain('allowance first')->toContain('company pays');
+    expect($radio->getDescriptions())->toBe([])
+        ->and((string) $radio->getOptions()['employer'])->toContain('allowance first')->toContain('company pays');
 });

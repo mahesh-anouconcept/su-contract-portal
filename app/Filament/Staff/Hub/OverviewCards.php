@@ -3,7 +3,9 @@
 namespace App\Filament\Staff\Hub;
 
 use App\Allowances\AllowanceTerms;
+use App\ContractEngine\Blocks\InvoiceScheduleBlock;
 use App\ContractEngine\ContractVersions;
+use App\ContractEngine\Guided\SetupChoices;
 use App\ContractEngine\TimeWindows;
 use App\Enums\DeliveryDestination;
 use App\Invoicing\Billables;
@@ -71,6 +73,10 @@ final class OverviewCards
         $total = 0;
 
         foreach ($this->reports->allowanceUse($staff, $contractId) as $row) {
+            if ($row['money']) {
+                continue; // the meter counts items; a money limit is in dollars
+            }
+
             $used += $row['used'];
             $total += $row['available'] + $row['reserved'] + $row['used'];
         }
@@ -132,13 +138,7 @@ final class OverviewCards
         $model = $pays['payer_model'] ?? null;
 
         if ($model !== null) {
-            $card = ($pays['card_extras_allowed'] ?? true) === true ? ' Anything over that, people pay by card.' : '';
-            $lines[] = match ($model) {
-                'allowance' => 'The company pays for uniforms up to each person’s allowance.'.$card,
-                'employer' => 'The company pays for every order.',
-                'person' => 'People pay for every order by card.',
-                default => null,
-            };
+            $lines[] = SetupChoices::payerLine(is_string($model) ? $model : null, ($pays['card_extras_allowed'] ?? true) === true);
         }
 
         $allowance = $this->block(AllowanceTerms::BLOCK);
@@ -147,17 +147,11 @@ final class OverviewCards
             $when = ($allowance['reset_basis'] ?? null) === AllowanceTerms::FIXED_DATE && is_string($allowance['fixed_reset_date'] ?? null)
                 ? 'on '.CarbonImmutable::parse($allowance['fixed_reset_date'])->format('d/m').' each period'
                 : 'on each person’s start-date anniversary';
-            $lines[] = 'Allowances last '.$allowance['period_months'].' months and reset '.$when.'.';
+            $lines[] = $allowance['period_months'] === 0 ? 'Allowances never reset: one for the whole contract.' : 'Allowances last '.$allowance['period_months'].' months and reset '.$when.'.';
         }
 
-        $lines[] = match ($this->block('approval')['mode'] ?? null) {
-            'none' => 'Orders go straight through, with no approval.',
-            'su' => 'Southern Uniforms approves every order.',
-            'client_admin' => 'A client admin approves every order.',
-            'both' => 'A client admin approves first, then Southern Uniforms.',
-            'over_allocation_only' => 'Orders past the allowance need approval from '.(($this->block('approval')['over_allocation_approver'] ?? null) === 'client_admin' ? 'a client admin' : 'Southern Uniforms').'.',
-            default => null,
-        };
+        $approval = $this->block('approval');
+        $lines[] = SetupChoices::approvalLine(is_string($approval['mode'] ?? null) ? $approval['mode'] : null, is_string($approval['over_allocation_approver'] ?? null) ? $approval['over_allocation_approver'] : null);
 
         $places = array_filter(array_map(fn (mixed $value): ?string => is_string($value) ? DeliveryDestination::tryFrom($value)?->label() : null, $this->block('delivery')['destinations'] ?? []));
         $lines[] = $places === [] ? null : 'Orders can go to '.implode('; ', array_map(mb_strtolower(...), $places)).'.';
@@ -186,7 +180,7 @@ final class OverviewCards
         return array_values(array_filter([
             is_int($data['billing_cycle_days'] ?? null) ? ['Cycle', 'Every '.$data['billing_cycle_days'].' days after delivery'] : null,
             is_int($data['billing_cycle_days'] ?? null) ? ['Next invoice', $next === null ? 'Nothing delivered to bill yet' : $next->format('d/m/Y')] : null,
-            is_string($data['recipient_email'] ?? null) && $data['recipient_email'] !== '' ? ['Sent to', $data['recipient_email']] : null,
+            ($sendTo = InvoiceScheduleBlock::recipient($data, $this->block('client_details') ?? [])['email']) !== null ? ['Sent to', $sendTo] : null,
             is_int($data['payment_terms_days'] ?? null) ? ['Payment terms', $data['payment_terms_days'].' days'] : null,
         ]));
     }

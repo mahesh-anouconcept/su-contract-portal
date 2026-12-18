@@ -81,7 +81,7 @@
                     @unless ($homeOffered)
                         <div class="pt-choice is-off" aria-disabled="true">
                             <span class="pt-radio" aria-hidden="true"></span>
-                            <span class="pt-choice__text"><span class="pt-choice__name">Home address</span><span class="pt-choice__addr">Not offered in your contract</span></span>
+                            <span class="pt-choice__text"><span class="pt-choice__name">{{ \App\ContractEngine\Guided\SetupChoices::DELIVERY['person'] }}</span><span class="pt-choice__addr">Not offered in your contract</span></span>
                         </div>
                     @endunless
                     @error('delivery')<div class="sf-error">{{ $message }}</div>@enderror

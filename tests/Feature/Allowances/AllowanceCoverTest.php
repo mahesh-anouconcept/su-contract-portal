@@ -2,6 +2,7 @@
 
 use App\Allowances\AllowanceRefused;
 use App\Allowances\AllowanceRequests;
+use App\Allowances\AllowanceRules;
 use App\Allowances\Allowances;
 use App\Models\AllowanceEntry;
 use Carbon\CarbonImmutable;
@@ -198,4 +199,42 @@ it('cannot cover another contract’s line', function () {
 
     inContract($this->w['contract'], fn () => expect(fn () => $this->allowances->cover($theirLine, 1, 'Approved by Jo Bloggs', $this->staff))
         ->toThrow(ModelNotFoundException::class));
+});
+
+it('covers against the money limit too, one entry per unit at the unit price, and refuses when the money is short', function () {
+    $money = moneyLimit(1500);
+    $this->allowances->start($this->person); // opens the money account, which the first start came before
+    ($this->give)(2);
+    $line = ($this->paid)(['unit_cents' => 1100, 'gst_cents' => 100]);
+
+    // $15.00 does not cover two units at $11.00: refused, and nothing changes (the items allowance is not spent either).
+    $before = allowanceData();
+    expect(fn () => $this->allowances->cover($line, 2, 'Approved by Jo Bloggs', $this->staff))->toThrow(AllowanceRefused::class, 'spending limit')
+        ->and(allowanceData())->toBe($before)
+        ->and(StubOrderLines::$covered)->toBe([]);
+
+    $covered = $this->allowances->cover($line, 1, 'Approved by Jo Bloggs', $this->staff);
+
+    expect($covered)->toHaveCount(2)
+        ->and($covered->pluck('quantity')->sort()->values()->all())->toBe([-1100, -1])
+        ->and(figures($this->person, $money)[0])->toBe(400)
+        ->and(StubOrderLines::$covered)->toHaveCount(1)
+        ->and(StubOrderLines::$covered[0]['entries'])->toHaveCount(1);
+});
+
+it('never covers more units than the line holds, even when the rules change so the first leg is another account', function () {
+    $line = ($this->paid)(['unit_cents' => 1000]);
+    ($this->give)(3);
+    $this->allowances->cover($line, 1, 'Approved by Jo Bloggs (client HR) by phone', $this->staff);
+
+    // The product leaves the items group and a money limit takes over: the first leg is now the money account.
+    app(AllowanceRules::class)->saveGroup($this->tops, 'Tops', [], signedIn(staffWith(['Update:Contract'])));
+    $money = moneyLimit(10000);
+    $this->allowances->start($this->person);
+    signedIn($this->staff);
+
+    expect(fn () => $this->allowances->cover($line, 3, 'Approved by Jo Bloggs (client HR) by phone', $this->staff))->toThrow(AllowanceRefused::class, 'between 1 and 2')
+        ->and($this->allowances->cover($line, 2, 'Approved by Jo Bloggs (client HR) by phone', $this->staff))->not->toBeEmpty()
+        ->and(fn () => $this->allowances->cover($line, 1, 'Approved by Jo Bloggs (client HR) by phone', $this->staff))->toThrow(AllowanceRefused::class, 'already covered')
+        ->and(AllowanceEntry::query()->where('order_line_id', $line)->where('type', 'cover')->distinct()->count('unit_no'))->toBe(3);
 });

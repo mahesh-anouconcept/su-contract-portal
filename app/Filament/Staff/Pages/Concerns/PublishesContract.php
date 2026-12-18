@@ -13,7 +13,7 @@ use App\Enums\AllowanceMode;
 use App\Enums\ContractPartName;
 use App\Enums\ContractStatus;
 use App\Filament\Outcome;
-use App\Filament\Staff\Pages\ContractBuilder;
+use App\Filament\Staff\Pages\ContractBlueprint;
 use App\Models\ContractPart;
 use App\Models\Membership;
 use App\Restore\RecycleBin;
@@ -43,7 +43,7 @@ trait PublishesContract
     /** @var array<string, list<string>>|null */
     private ?array $missing = null;
 
-    protected function publishAction(): Action
+    public function publishAction(): Action
     {
         $ready = fn (): bool => $this->missing() === [] && $this->blockers() === [];
 
@@ -163,10 +163,10 @@ trait PublishesContract
         return app(ContractPublisher::class)->blockers();
     }
 
-    /** Where the “fix this” link for a part goes. The builder opens the part's tab. */
-    protected function partFixUrl(string $part): string
+    /** Where the “fix this” link for a part goes: the Blueprint, at that part's card. Without access to it there is no link, only the reason. */
+    protected function partFixUrl(string $part): ?string
     {
-        return ContractBuilder::getUrl(['contract' => $this->contract()->slug, 'tab' => $part]);
+        return ContractBlueprint::canAccess() ? ContractBlueprint::urlFor($this->contract()->slug, $part) : null;
     }
 
     /** Called once after a successful publish. */

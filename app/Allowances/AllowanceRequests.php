@@ -32,8 +32,15 @@ final class AllowanceRequests
             [$actor, $target] = $this->access->lockActorAndTarget($by, $person, ClientPermissions::REQUEST_ALLOWANCES);
             $reason = trim($reason);
 
-            if (! AllowanceGroup::query()->whereKey($groupId)->exists()) {
+            $group = AllowanceGroup::query()->whereKey($groupId)->first();
+
+            if ($group === null) {
                 throw new AllowanceRefused('Choose one of this contract’s allowance groups.');
+            }
+
+            // A money limit can't be adjusted by hand (Allowances::adjust refuses it), so a request for one could never be applied.
+            if ($group->isMoney()) {
+                throw new AllowanceRefused('A spending limit can’t be changed by a request. Southern Uniforms changes its rules instead.');
             }
 
             if ($quantity === 0 || abs($quantity) > 999) {

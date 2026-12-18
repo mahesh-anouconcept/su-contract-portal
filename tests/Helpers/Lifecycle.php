@@ -47,7 +47,7 @@ function lifecycleSetDates(Contract $contract, ?string $ends, ?string $on = null
     inContract($contract, fn () => publishContractVersion([
         ...orderRuleParts(approvals: ['mode' => 'su']),
         'basic_info' => [['type' => 'client_details', 'data' => ['client_name' => 'Alpha']], ['type' => 'contract_dates', 'data' => ['ends_on' => $ends]]],
-    ], on: $on, by: $by));
+    ], on: $on, by: $by, legacy: true)); // an older stored version: the company pays up to a limit, and every order needs approval
 }
 
 /** Staff with End:Contract confirm a fresh code and end the contract now. Returns the orders cancelled. */

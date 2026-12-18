@@ -120,6 +120,7 @@ class OrdersDesk extends Page implements HasTable
             ->filters([
                 SelectFilter::make('contract')->label('Contract')
                     ->options(fn (): array => StaffContracts::query()->orderBy('name')->pluck('name', 'id')->all())
+                    ->default(fn (): ?int => StaffContracts::findBySlug(request()->query('contract'))?->id)
                     ->query(fn (Builder $query, array $data): Builder => app(StaffOrderReader::class)->filtered($query, $data['value'] ?? null, null)),
                 SelectFilter::make('state')->label('Status')->options(self::stateOptions())
                     ->query(fn (Builder $query, array $data): Builder => app(StaffOrderReader::class)->filtered($query, null, $data['value'] ?? null)),

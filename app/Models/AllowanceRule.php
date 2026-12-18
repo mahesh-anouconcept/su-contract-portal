@@ -22,7 +22,8 @@ use OwenIt\Auditing\Contracts\Auditable as AuditableContract;
  * @property string|null $employment_type
  * @property string|null $job_role
  * @property int|null $account_id
- * @property int $quantity
+ * @property int $quantity items given (0 in a money group)
+ * @property int|null $amount_cents money given, in cents (a money group only)
  */
 class AllowanceRule extends Model implements AuditableContract, ContractOwned
 {
@@ -44,7 +45,7 @@ class AllowanceRule extends Model implements AuditableContract, ContractOwned
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['quantity' => 'integer', 'account_id' => 'integer'];
+        return ['quantity' => 'integer', 'account_id' => 'integer', 'amount_cents' => 'integer'];
     }
 
     /** @return BelongsTo<AllowanceGroup, $this> */
@@ -57,6 +58,12 @@ class AllowanceRule extends Model implements AuditableContract, ContractOwned
     public function account(): BelongsTo
     {
         return $this->belongsTo(Account::class);
+    }
+
+    /** What the rule gives: cents in a money group, items otherwise. */
+    public function amount(): int
+    {
+        return $this->amount_cents ?? $this->quantity;
     }
 
     /** How many dimensions the rule sets: more is more specific. */

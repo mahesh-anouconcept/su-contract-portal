@@ -51,8 +51,8 @@ final class ReturnsBlock extends Block
     public function fields(): array
     {
         return [
-            TextInput::make('return_days')->label('Returns accepted for (days after delivery)')->integer()->minValue(0)->maxValue(365)->default(30)->required()->helperText('Counted on the Sydney calendar. 0 means no returns.'),
-            TagsInput::make('reasons')->label('Reasons people can give')->default(['Wrong size', 'Faulty item'])->required()->helperText('Type one and press Enter. Faulty items can always be returned.'),
+            TextInput::make('return_days')->label('Returns accepted for (days after delivery)')->integer()->minValue(0)->maxValue(365)->default(30)->required()->hintIcon('heroicon-o-information-circle', tooltip: 'Counted on the Sydney calendar. 0 means no returns.'),
+            TagsInput::make('reasons')->label('Reasons people can give')->default(['Wrong size', 'Faulty item'])->required()->hintIcon('heroicon-o-information-circle', tooltip: 'Type one and press Enter. Faulty items can always be returned.'),
         ];
     }
 }

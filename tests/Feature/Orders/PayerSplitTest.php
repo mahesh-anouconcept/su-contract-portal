@@ -24,7 +24,7 @@ function item(int $product, int $quantity, int $unit = 1100, int $gst = 100): Pr
 }
 
 beforeEach(function () {
-    $this->w = orderWorld();
+    $this->w = orderWorld(legacy: true);
     $this->person = $this->w['eastUser'];
     $this->split = fn (array $items, $version = null) => app(PayerSplit::class)->plan($this->person, $items, $version ?? $this->w['version']);
 });
@@ -70,14 +70,14 @@ describe('the split', function () {
     });
 
     it('refuses card lines when the contract doesn’t allow card extras, saying what to remove', function () {
-        $version = publishContractVersion(orderRuleParts(['payer_model' => 'allowance', 'card_extras_allowed' => false]));
+        $version = publishContractVersion(orderRuleParts(['payer_model' => 'allowance', 'card_extras_allowed' => false]), legacy: true);
 
         expect(fn () => ($this->split)([item($this->w['product'], 3)], $version))
             ->toThrow(OrderRefused::class, 'You have 2 left in your Tops allowance. Remove 1 Polo shirt to continue.');
     });
 
     it('refuses an item with no allowance group when card extras are off', function () {
-        $version = publishContractVersion(orderRuleParts(['payer_model' => 'allowance', 'card_extras_allowed' => false]));
+        $version = publishContractVersion(orderRuleParts(['payer_model' => 'allowance', 'card_extras_allowed' => false]), legacy: true);
 
         expect(fn () => ($this->split)([item(contractProduct(), 1)], $version))->toThrow(OrderRefused::class, 'doesn’t allow paying by card');
     });
@@ -203,7 +203,7 @@ describe('submitting an order', function () {
     });
 
     it('refuses card lines on a contract that doesn’t allow them, even if the lines were saved', function () {
-        publishContractVersion(orderRuleParts(['payer_model' => 'allowance', 'card_extras_allowed' => false]));
+        publishContractVersion(orderRuleParts(['payer_model' => 'allowance', 'card_extras_allowed' => false]), legacy: true);
         $id = placeOrder($this->person, $this->person, [plannedLine($this->w['product'], 1, Payer::Employee)]);
 
         expect(fn () => app(OrderSubmission::class)->submit($id, $this->person))->toThrow(OrderRefused::class, 'doesn’t allow paying by card');

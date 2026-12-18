@@ -63,8 +63,10 @@ it('registers the staff panel with sign-in, password reset and required MFA, but
         ->and(Artisan::all())->not->toHaveKey('lunar:install')
         ->and(Livewire::getPersistentMiddleware())->toContain(StaffPanelAccess::class);
 
-    $this->get('/admin/register')->assertNotFound();
-    $this->get('/admin/pdf/download')->assertNotFound();
+    // No registration route exists; a signed-out visitor to the unknown address is sent to sign-in, like any real page (OWASP WSTG-INFO-04).
+    expect(collect(Route::getRoutes()->getRoutes())->contains(fn ($route) => str_contains($route->uri(), 'register')))->toBeFalse();
+    $this->get('/admin/register')->assertRedirect('/admin');
+    $this->get('/admin/pdf/download')->assertRedirect('/admin');
 });
 
 it('sends guests and client users to the staff sign-in, and refuses their Livewire updates', function (string $identity) {

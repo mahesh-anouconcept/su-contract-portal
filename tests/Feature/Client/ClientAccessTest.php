@@ -28,10 +28,11 @@ it('limits permissions to the contract ceiling, at check time', function () {
     expect($this->access->can($w['eastAdmin'], P::INVITE_PEOPLE))->toBeTrue()
         ->and($this->access->permissionsOf($w['owner']))->toBe(P::all());
 
+    // Who can order is "Both" in the builder's defaults, so the publish adds ordering for other people (asked once, in Who can order).
     setCeiling($w['contract'], [P::ORDER_OWN]);
 
     expect($this->access->can($w['eastAdmin'], P::INVITE_PEOPLE))->toBeFalse()
-        ->and($this->access->permissionsOf($w['owner']))->toBe([P::ORDER_OWN])
+        ->and($this->access->permissionsOf($w['owner']))->toBe([P::ORDER_OWN, P::ORDER_FOR_OTHERS])
         ->and($this->access->permissionsOf($w['eastUser']))->toBe([P::ORDER_OWN]);
 
     setCeiling($w['contract'], null);
@@ -50,7 +51,7 @@ it('keeps the ceiling in force until a newer version starts, then switches on it
     $this->travelTo(now('Australia/Sydney')->addDay()->startOfDay()->utc()->addMinute());
     $this->access->forgetCeilings();
 
-    expect($this->access->ceiling())->toBe([P::ORDER_OWN])
+    expect($this->access->ceiling())->toBe([P::ORDER_OWN, P::ORDER_FOR_OTHERS]) // Who can order is "Both" in the builder's defaults
         ->and($this->access->can($w['eastAdmin'], P::INVITE_PEOPLE))->toBeFalse();
 });
 

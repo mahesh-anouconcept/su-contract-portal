@@ -21,7 +21,7 @@ use Lunar\Admin\Models\Staff;
  */
 function invoiceWorld(?int $cycle = 14, bool $paidByCard = true, string $deliveredAt = '2027-03-01 02:00:00'): array
 {
-    $world = orderWorld();
+    $world = orderWorld(legacy: true);
     $orderId = orderUnderCycle($world, $cycle, $paidByCard);
     deliverOrder($orderId, $world['contract'], $deliveredAt);
 

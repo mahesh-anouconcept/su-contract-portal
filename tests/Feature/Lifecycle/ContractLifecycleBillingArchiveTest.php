@@ -120,7 +120,7 @@ describe('archive', function () {
         inContract($w['contract'], fn () => setLine(lineIdOf($w['orderId']), ['shipped' => 1]));
         inContract($w['contract'], fn () => setLine(lineIdOf($w['orderId']), ['shipped' => 1]));
         lifecycleBillAndClear($w['contract']);
-        $other = orderWorld();
+        $other = orderWorld(legacy: true);
         inContract($other['contract'], fn () => submitOrder($other['eastUser'], $other['eastUser'], [plannedLine($other['product'], 1, group: $other['tops']->id)]));
         app(ContractContext::class)->clear();
 

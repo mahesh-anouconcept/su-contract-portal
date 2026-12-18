@@ -53,7 +53,7 @@ beforeEach(function () {
 
 describe('each approval mode', function () {
     it('su: Southern Uniforms staff approve, and the step expires after the contract’s window', function () {
-        $this->w = orderWorld(approvals: ['mode' => 'su']);
+        $this->w = orderWorld(approvals: ['mode' => 'su'], legacy: true);
         $id = eastOrder();
 
         expect(stateOf($id))->toBe('awaiting_approval')
@@ -69,24 +69,31 @@ describe('each approval mode', function () {
             ->and(OrderStateChange::query()->where('to_state', 'approved')->sole()->actor_id)->toBe($staff->id);
     });
 
-    it('client_admin: the branch admin approves, and the main admin may too', function () {
-        $this->w = orderWorld(approvals: ['mode' => 'client_admin']);
+    it('client_admin: only the main admin approves; a branch manager with the permission, the buyer and the wearer are refused', function () {
+        // A current combination (the company pays everything, the main admin approves every order), through the real publisher.
+        $this->w = orderWorld(['payer_model' => 'employer', 'card_extras_allowed' => false], approvals: ['mode' => 'client_admin']);
         $id = eastOrder();
         expect(approvalSteps($id))->toBe(['1:client_admin:pending']);
 
+        // The label says "the main admin approves": a branch admin who holds Approve orders is refused, and nothing changes.
         actAs($this->w['eastAdmin']);
-        app(OrderApprovals::class)->approve($id, $this->w['eastAdmin']);
-        expect(stateOf($id))->toBe('approved')
-            ->and(OrderApproval::query()->sole()->decided_by_membership_id)->toBe($this->w['eastAdmin']->id);
+        $before = orderData();
+        expect(fn () => app(OrderApprovals::class)->approve($id, $this->w['eastAdmin']))->toThrow(AuthorizationException::class)
+            ->and(fn () => app(OrderApprovals::class)->reject($id, $this->w['eastAdmin'], 'Not this month'))->toThrow(AuthorizationException::class);
 
-        $second = eastOrder();
+        // The buyer (also the wearer) can't approve their own order.
+        actAs($this->w['eastUser']);
+        expect(fn () => app(OrderApprovals::class)->approve($id, $this->w['eastUser']))->toThrow(OrderRefused::class, 'own order')
+            ->and(orderData())->toBe($before)->and(stateOf($id))->toBe('awaiting_approval');
+
         actAs($this->w['owner']);
-        app(OrderApprovals::class)->approve($second, $this->w['owner']);
-        expect(stateOf($second))->toBe('approved');
+        app(OrderApprovals::class)->approve($id, $this->w['owner']);
+        expect(stateOf($id))->toBe('approved')
+            ->and(OrderApproval::query()->sole()->decided_by_membership_id)->toBe($this->w['owner']->id);
     });
 
     it('both: client admin first, then Southern Uniforms, each step’s window counting from its own start', function () {
-        $this->w = orderWorld(approvals: ['mode' => 'both']);
+        $this->w = orderWorld(approvals: ['mode' => 'both'], legacy: true);
         $id = eastOrder();
         expect(approvalSteps($id))->toBe(['1:client_admin:pending']);
 
@@ -95,15 +102,15 @@ describe('each approval mode', function () {
         expect(fn () => app(OrderApprovals::class)->approve($id, $staff))->toThrow(AuthorizationException::class);
 
         $this->travelTo(CarbonImmutable::parse('2026-12-12 09:00', 'Australia/Sydney'));
-        actAs($this->w['eastAdmin']);
-        app(OrderApprovals::class)->approve($id, $this->w['eastAdmin']);
+        actAs($this->w['owner']);
+        app(OrderApprovals::class)->approve($id, $this->w['owner']);
 
         expect(stateOf($id))->toBe('awaiting_approval')
             ->and(approvalSteps($id))->toBe(['1:client_admin:approved', '2:su:pending'])
             ->and(OrderApproval::query()->where('step', 2)->sole()->expires_at->toIso8601String())->toBe(CarbonImmutable::parse('2026-12-26 09:00', 'Australia/Sydney')->utc()->toIso8601String());
 
         // The client admin can't decide the Southern Uniforms step.
-        expect(fn () => app(OrderApprovals::class)->approve($id, $this->w['eastAdmin']))->toThrow(AuthorizationException::class);
+        expect(fn () => app(OrderApprovals::class)->approve($id, $this->w['owner']))->toThrow(AuthorizationException::class);
 
         $staff = signedIn(staffWith(['Approve:Order']));
         app(OrderApprovals::class)->approve($id, $staff);
@@ -111,7 +118,7 @@ describe('each approval mode', function () {
     });
 
     it('over_allocation_only: an order inside the allowance needs no approval; one with a card line goes to Southern Uniforms by default', function () {
-        $this->w = orderWorld(approvals: ['mode' => 'over_allocation_only']);
+        $this->w = orderWorld(approvals: ['mode' => 'over_allocation_only'], legacy: true);
         $inside = eastOrder(2);
         expect(stateOf($inside))->toBe('approved')->and(approvalSteps($inside))->toBe([]);
 
@@ -123,7 +130,7 @@ describe('each approval mode', function () {
     });
 
     it('over_allocation_only: the contract can name the client admin as the approver', function () {
-        $this->w = orderWorld(approvals: ['mode' => 'over_allocation_only', 'over_allocation_approver' => 'client_admin']);
+        $this->w = orderWorld(approvals: ['mode' => 'over_allocation_only', 'over_allocation_approver' => 'client_admin'], legacy: true);
         $over = submitOrder($this->w['eastUser'], $this->w['eastUser'], [plannedLine($this->w['product'], 1, Payer::Employee)]);
         app(OrderPayments::class)->received($over);
 
@@ -131,7 +138,7 @@ describe('each approval mode', function () {
     });
 
     it('starts the approval window when payment arrives, not when the order is placed', function () {
-        $this->w = orderWorld(approvals: ['mode' => 'su']);
+        $this->w = orderWorld(approvals: ['mode' => 'su'], legacy: true);
         $id = submitOrder($this->w['eastUser'], $this->w['eastUser'], [plannedLine($this->w['product'], 1, Payer::Employee)]);
         expect(approvalSteps($id))->toBe([]);
 
@@ -144,15 +151,15 @@ describe('each approval mode', function () {
 
 describe('which mode applies', function () {
     it('reads each approval mode the builder writes, and over_allocation_approver', function () {
-        $this->w = orderWorld(approvals: ['mode' => 'su']);
-        $mode = fn (array $approvals): string => OrderRules::approvalMode(publishContractVersion(orderRuleParts(approvals: $approvals)))->value;
+        $this->w = orderWorld(approvals: ['mode' => 'su'], legacy: true);
+        $mode = fn (array $approvals): string => OrderRules::approvalMode(publishContractVersion(orderRuleParts(approvals: $approvals), legacy: $approvals['mode'] !== 'none'))->value;
 
         foreach (['none', 'su', 'client_admin', 'both', 'over_allocation_only'] as $each) {
             expect($mode(['mode' => $each]))->toBe($each);
         }
 
-        $client = publishContractVersion(orderRuleParts(approvals: ['mode' => 'over_allocation_only', 'over_allocation_approver' => 'client_admin']));
-        $su = publishContractVersion(orderRuleParts(approvals: ['mode' => 'over_allocation_only', 'over_allocation_approver' => 'su']));
+        $client = publishContractVersion(orderRuleParts(approvals: ['mode' => 'over_allocation_only', 'over_allocation_approver' => 'client_admin']), legacy: true);
+        $su = publishContractVersion(orderRuleParts(approvals: ['mode' => 'over_allocation_only', 'over_allocation_approver' => 'su']), legacy: true);
 
         expect(OrderRules::overAllocationApprover($client))->toBe('client_admin')->and(OrderRules::overAllocationApprover($su))->toBe('su');
     });
@@ -169,7 +176,7 @@ describe('which mode applies', function () {
     });
 
     it('uses the version the order was placed under, not a newer one', function () {
-        $this->w = orderWorld(approvals: ['mode' => 'su']);
+        $this->w = orderWorld(approvals: ['mode' => 'su'], legacy: true);
         $id = eastOrder();
         publishContractVersion(orderRuleParts(approvals: ['mode' => 'none']));
 
@@ -182,7 +189,7 @@ describe('which mode applies', function () {
 describe('when no client approver is eligible', function () {
     it('sends the main admin’s own order to Southern Uniforms under client_admin and both', function () {
         foreach (['client_admin', 'both'] as $mode) {
-            $this->w = orderWorld(approvals: ['mode' => $mode]);
+            $this->w = orderWorld(approvals: ['mode' => $mode], legacy: true);
             $id = submitOrder($this->w['owner'], $this->w['owner'], [plannedLine($this->w['product'], 1, group: $this->w['tops']->id)]);
 
             expect(approvalSteps($id))->toBe(['1:su:pending']);
@@ -196,7 +203,7 @@ describe('when no client approver is eligible', function () {
         useStubOrders();
         $parts = orderRuleParts(approvals: ['mode' => 'client_admin']);
         $parts['client_access'] = [['type' => 'access_ceiling', 'data' => ['permissions' => array_values(array_diff(P::all(), [P::APPROVE_ORDERS]))]]];
-        publishContractVersion($parts);
+        publishContractVersion($parts, legacy: true);
         $this->w['product'] = contractProduct();
         $this->w['tops'] = allowanceGroup('Tops', [$this->w['product']]);
         app(Allowances::class)->start($this->w['eastUser']);
@@ -206,7 +213,7 @@ describe('when no client approver is eligible', function () {
     });
 
     it('doesn’t count the buyer’s own wearer, a peer or someone below as an approver', function () {
-        $this->w = orderWorld(approvals: ['mode' => 'client_admin']);
+        $this->w = orderWorld(approvals: ['mode' => 'client_admin'], legacy: true);
         // The east admin orders; the only people able to approve are above them: the main admin.
         $id = submitOrder($this->w['eastAdmin'], $this->w['eastAdmin'], [plannedLine($this->w['product'], 1, group: $this->w['tops']->id)]);
         expect(approvalSteps($id))->toBe(['1:client_admin:pending']);
@@ -222,7 +229,7 @@ describe('when no client approver is eligible', function () {
 
 describe('who may decide a client step', function () {
     beforeEach(function () {
-        $this->w = orderWorld(approvals: ['mode' => 'client_admin']);
+        $this->w = orderWorld(approvals: ['mode' => 'client_admin'], legacy: true);
         $this->id = eastOrder();
         $this->try = function (Membership $by, bool $approve = true) {
             actAs($by);
@@ -291,7 +298,7 @@ describe('who may decide a client step', function () {
 
 describe('who may decide a Southern Uniforms step', function () {
     beforeEach(function () {
-        $this->w = orderWorld(approvals: ['mode' => 'su']);
+        $this->w = orderWorld(approvals: ['mode' => 'su'], legacy: true);
         $this->id = eastOrder();
     });
 
@@ -318,7 +325,7 @@ describe('who may decide a Southern Uniforms step', function () {
 
 describe('deciding twice, and out of order', function () {
     beforeEach(function () {
-        $this->w = orderWorld(approvals: ['mode' => 'su']);
+        $this->w = orderWorld(approvals: ['mode' => 'su'], legacy: true);
         $this->id = eastOrder();
     });
 
@@ -369,10 +376,10 @@ describe('deciding twice, and out of order', function () {
 });
 
 it('writes an audit for every approval step and decision', function () {
-    $this->w = orderWorld(approvals: ['mode' => 'both']);
+    $this->w = orderWorld(approvals: ['mode' => 'both'], legacy: true);
     $id = eastOrder();
-    actAs($this->w['eastAdmin']);
-    app(OrderApprovals::class)->approve($id, $this->w['eastAdmin']);
+    actAs($this->w['owner']);
+    app(OrderApprovals::class)->approve($id, $this->w['owner']);
 
     $type = (new OrderApproval)->getMorphClass();
     $step1 = OrderApproval::query()->where('step', 1)->sole();
@@ -383,7 +390,7 @@ it('writes an audit for every approval step and decision', function () {
 });
 
 it('refuses, in the database, a step decided by the wrong kind of person', function () {
-    $this->w = orderWorld(approvals: ['mode' => 'su']);
+    $this->w = orderWorld(approvals: ['mode' => 'su'], legacy: true);
     $id = eastOrder();
     $step = OrderApproval::query()->where('order_id', $id)->sole();
     $staff = superAdmin();
@@ -397,7 +404,7 @@ it('refuses, in the database, a step decided by the wrong kind of person', funct
 });
 
 it('rejects an order paid by card: releases the allowance and requests a full refund', function () {
-    $this->w = orderWorld(approvals: ['mode' => 'su']);
+    $this->w = orderWorld(approvals: ['mode' => 'su'], legacy: true);
     $id = submitOrder($this->w['eastUser'], $this->w['eastUser'], [
         plannedLine($this->w['product'], 2, group: $this->w['tops']->id),
         plannedLine($this->w['product'], 1, Payer::Employee),
