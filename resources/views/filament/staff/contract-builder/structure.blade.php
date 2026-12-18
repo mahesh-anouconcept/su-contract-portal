@@ -15,7 +15,8 @@
     .st-gn small{font-size:12px;color:#6b7280;font-weight:400;margin-left:6px}
     .st-ib{border:0;background:none;color:#6b7280;padding:5px;border-radius:6px;display:inline-grid;place-items:center;line-height:0}
     .st-ib:hover:not(:disabled),.st-ib:focus-visible{background:#e5e7eb;color:#111827;outline:0}
-    .st-ib:disabled{opacity:.35;cursor:not-allowed}
+    .st-ib:disabled{cursor:not-allowed}
+    .st-ib:disabled:not([aria-pressed]){opacity:.35}
     .st-ib.on{color:#262056}
     .st-handle{cursor:grab;color:#9ca3af;display:inline-grid;place-items:center;padding:4px 2px;border:0;background:none}
     .st-search{width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #d1d5db;border-radius:8px;font-size:13px;margin-bottom:6px}
@@ -27,6 +28,9 @@
     .st-chips{display:inline-flex;align-items:center;gap:6px;margin-left:10px;font-weight:400}
     .st-chip{display:inline-flex;align-items:center;gap:4px;border:1px solid #e5e7eb;background:#fff;color:#9ca3af;border-radius:999px;padding:3px 9px;font-size:12px;line-height:1.2;position:relative}
     .st-chip.on{color:#262056;border-color:#cfd0e6}
+    .st-tip.st-chip{width:auto;height:auto;white-space:nowrap;border:1px solid #e5e7eb;padding:3px 9px}
+    td.c{white-space:nowrap}
+    td.c .st-tip,td.c .st-ib{vertical-align:middle}
     button.st-chip:disabled{opacity:.5;cursor:not-allowed}
     .st-pill{font-size:12px;font-weight:400;border:1px solid #d1d5db;border-radius:6px;padding:2px 7px;color:#4b5563;margin-left:6px}
     .st-btns{display:flex;gap:8px;align-items:center}

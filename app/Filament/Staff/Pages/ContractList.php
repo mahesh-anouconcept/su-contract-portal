@@ -59,7 +59,7 @@ class ContractList extends Page implements HasTable
 
     public function getSubheading(): ?string
     {
-        return 'Every contract you can see. Open one to set it up, or start a new one.';
+        return null;
     }
 
     /**
