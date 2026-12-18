@@ -6,6 +6,7 @@ use App\Auth\StaffRoles;
 use App\Auth\StepUp;
 use App\ContractEngine\ContractRulesRefused;
 use App\ContractEngine\StaffActor;
+use App\Models\Audit;
 use App\Models\Contract;
 use App\Models\FieldGroupControl;
 use App\Models\LibraryBlock;
@@ -237,6 +238,8 @@ final class FieldGroupControls
         $ids = array_values(array_filter(array_unique(array_merge(...array_map(fn (FieldGroupControl $row): array => [$row->created_by, $row->locked_by], array_values($rows))) ?: [])));
         $names = $ids === [] ? [] : Staff::query()->whereIn('id', $ids)->get()->mapWithKeys(fn (Staff $staff): array => [$staff->getKey() => trim($staff->first_name.' '.$staff->last_name)])->all();
 
+        $maker = $this->contractMaker($contract);
+
         $off = LibraryBlock::query()->where('disabled', true)->whereNull('retired_at')->get();
         $offComponents = $off->pluck('component')->filter()->all();
         $offIds = $off->pluck('id')->all();
@@ -245,7 +248,7 @@ final class FieldGroupControls
             $row = $rows[$card['id']] ?? null;
             $optional = $row !== null && $row->optional;
             $why = self::optionalWhy($card['component']);
-            $made = $row?->created_by === null ? null : ($names[$row->created_by] ?? null);
+            $made = $row?->created_by === null ? $maker : ($names[$row->created_by] ?? null);
             $created = $row !== null ? $row->created_at : $contract?->created_at;
             $when = $created?->timezone('Australia/Sydney')->format('d/m/Y');
 
@@ -261,11 +264,25 @@ final class FieldGroupControls
                 'requiredWhy' => $why,
                 'createdBy' => $made,
                 'createdOn' => $when,
-                'withContract' => $row?->created_by === null,
+                'withContract' => $row?->created_by === null && $maker === null,
             ];
         }
 
         return $board;
+    }
+
+    /** Who made the contract, from the audit row written when it was made (a contract made by the system has no person). */
+    private function contractMaker(?Contract $contract): ?string
+    {
+        if ($contract === null) {
+            return null;
+        }
+
+        $audit = Audit::query()->where('auditable_type', $contract->getMorphClass())->where('auditable_id', $contract->getKey())->where('event', 'created')->orderBy('id')->first();
+        $who = $audit?->getAttribute('user_id');
+        $staff = $audit === null || $who === null || $audit->getAttribute('user_type') !== (new Staff)->getMorphClass() ? null : Staff::query()->find($who);
+
+        return $staff === null ? null : trim($staff->first_name.' '.$staff->last_name);
     }
 
     /**

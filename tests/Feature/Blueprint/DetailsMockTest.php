@@ -3,7 +3,6 @@
 use App\Auth\StaffRoles;
 use App\ContractEngine\AccountTree;
 use App\ContractEngine\Components\BranchFieldValues;
-use App\ContractEngine\Components\FieldUse;
 use App\ContractEngine\Components\RequiredFieldGroups;
 use App\Enums\ContractStatus;
 use App\Enums\FieldFilledBy;
@@ -64,7 +63,7 @@ function dmAdd(Testable $page, string $step, string $label, array $extra = []): 
 {
     $card = dmStep($page, $step)['card'];
 
-    return $page->call('addStepField', $card, ['type' => 'text', 'label' => $label, 'required' => false, 'filled_by' => 'southern_uniforms', 'shows_on' => [], 'mode' => 'keep', 'choices' => '', 'source' => null, 'settings' => [], ...$extra]);
+    return $page->call('addStepField', $card, ['type' => 'text', 'label' => $label, 'required' => false, 'filled_by' => 'southern_uniforms', 'shows_on' => [], 'mode' => 'keep', 'choices' => '', 'source' => null, 'settings' => [], ...$extra], structureCode());
 }
 
 function dmStoredField(Contract $contract, string $label): ?array
@@ -131,7 +130,7 @@ describe('+ Add a field', function () {
         signedIn($this->admin);
         $page = dmPage($this->a, 'delivery');
         $staffCard = dmStep(dmPage($this->a, 'staff_details'), 'staff_details')['card'];
-        $page->call('saveField', $staffCard, null, ['type' => 'choice', 'label' => 'Site code', 'mode' => 'type', 'choices' => "A\nB", 'filled_by' => 'southern_uniforms', 'shows_on' => []]);
+        $page->call('saveField', $staffCard, null, ['type' => 'choice', 'label' => 'Site code', 'mode' => 'type', 'choices' => "A\nB", 'filled_by' => 'southern_uniforms', 'shows_on' => []], structureCode());
         $source = collect(dmPage($this->a, 'delivery')->instance()->board()['cards'])->firstWhere('id', $staffCard)['fields'];
         $pick = collect($source)->firstWhere('label', 'Site code');
 
@@ -145,16 +144,16 @@ describe('+ Add a field', function () {
         signedIn($this->admin);
         $page = dmPage($this->a, 'delivery');
         $view = (new ReflectionMethod($page->instance(), 'addFieldView'))->invoke($page->instance());
-        $labels = array_column($view['sources'], 'label');
+        $labels = array_column($view['afw']['lists'], 'label');
 
         expect($labels)->toContain('Department')->toContain('Job title')->toContain('Employment type')->toContain('Branches')->not->toContain('Site name')
             ->not->toContain('What they can do')->not->toContain('Who pays')->not->toContain('Who approves')->not->toContain('Deliver to')
-            ->not->toContain('Freight')->not->toContain('Reasons')->not->toContain('How often')->not->toContain('Who signs in and orders');
+            ->not->toContain('Freight')->not->toContain('How often')->not->toContain('Who signs in and orders');
 
         $board = collect($page->instance()->board()['cards']);
         $find = fn (string $label) => $board->flatMap(fn ($card) => collect($card['fields'])->map(fn ($field) => [...$field, 'cardId' => $card['id']]))->firstWhere('label', $label);
 
-        foreach (['Reasons', 'What they can do', 'How often', 'Freight', 'Who signs in and orders'] as $i => $engine) {
+        foreach (['What they can do', 'How often', 'Freight', 'Who signs in and orders'] as $i => $engine) {
             $source = $find($engine);
             expect($source)->not->toBeNull();
             dmAdd(dmPage($this->a, 'delivery'), 'delivery', 'From engine '.$i, ['type' => 'choice', 'mode' => 'from', 'source' => ['card' => $source['cardId'], 'field' => $source['id']]]);
@@ -175,17 +174,18 @@ describe('+ Add a field', function () {
         }
 
         expect(array_keys(FieldFilledBy::options()))->toBe(['southern_uniforms', 'client_admin', 'orderer'])
-            ->and(FieldFilledBy::options()['client_admin'])->toBe('The main admin')
+            ->and(FieldFilledBy::options()['client_admin'])->toBe('The client admin')
             ->and(FieldFilledBy::tips())->each->not->toBe('');
     });
 
-    it('refuses "the person ordering" on a field that is not asked on the order form', function () {
+    it('takes "the person ordering" for any field and asks it on the order form automatically (never greyed)', function () {
         signedIn($this->admin);
 
-        $page = dmAdd(dmPage($this->a, 'delivery'), 'delivery', 'Sneaky order field', ['filled_by' => 'orderer', 'shows_on' => []]);
+        dmAdd(dmPage($this->a, 'delivery'), 'delivery', 'Order note', ['filled_by' => 'orderer', 'shows_on' => []]);
 
-        expect(dmStoredField($this->a, 'Sneaky order field'))->toBeNull()
-            ->and(dmPage($this->a, 'delivery')->html())->toContain('Only for fields asked on the order form');
+        expect(dmStoredField($this->a, 'Order note')['filled_by'])->toBe('orderer')
+            ->and(dmStoredField($this->a, 'Order note')['shows_on'])->toBe(['order_form'])
+            ->and(dmPage($this->a, 'delivery')->html())->not->toContain('Only for fields asked on the order form');
     });
 
     it('names the two kinds of pick list plainly, with an (i) for each', function () {
@@ -193,20 +193,19 @@ describe('+ Add a field', function () {
         $html = dmPage($this->a, 'delivery')->html();
 
         expect($html)->toContain('Your own choices')->toContain('From a list')->not->toContain('Pick from a list')->not->toContain('>Pick list<')
-            ->and(FieldUse::TYPE_PILLS['choice'])->toBe(['Your own choices', 'Type the choices yourself.'])
-            ->and(FieldUse::TYPE_PILLS['from'])->toBe(['From a list', 'Picks from departments, job titles, sites…']);
+            ->and($html)->toContain('Type the choices yourself, or take them from a list this contract already has.');
     });
 
     it('is refused for a person who may not change contracts, and for another contract’s field group', function () {
         signedIn($this->admin);
         $theirs = dmStep(dmPage($this->b, 'delivery'), 'delivery')['card'];
-        dmPage($this->a, 'delivery')->call('addStepField', $theirs, ['type' => 'text', 'label' => 'Sneaky'])->assertNotFound();
+        dmPage($this->a, 'delivery')->call('addStepField', $theirs, ['type' => 'text', 'label' => 'Sneaky'], structureCode())->assertNotFound();
         expect(dmStoredField($this->b, 'Sneaky'))->toBeNull()->and(dmStoredField($this->a, 'Sneaky'))->toBeNull();
 
         $mine = dmStep(dmPage($this->a, 'delivery'), 'delivery')['card'];
         signedIn($this->viewer);
         $page = dmPage($this->a, 'delivery')->assertDontSee('Add a field');
-        $page->call('addStepField', $mine, ['type' => 'text', 'label' => 'Nope'])->assertForbidden();
+        $page->call('addStepField', $mine, ['type' => 'text', 'label' => 'Nope'], structureCode())->assertForbidden();
         expect(dmStoredField($this->a, 'Nope'))->toBeNull();
     });
 });

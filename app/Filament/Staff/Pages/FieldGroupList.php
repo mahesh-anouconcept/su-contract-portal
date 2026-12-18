@@ -4,9 +4,12 @@ namespace App\Filament\Staff\Pages;
 
 use App\Auth\PanelAccess;
 use App\ContractEngine\Components\ComponentLibrary;
+use App\ContractEngine\Components\FieldGroupControls;
 use App\ContractEngine\Components\FieldGroupUsage;
 use App\ContractEngine\Components\RequiredFieldGroups;
+use App\ContractEngine\Components\StructureCode;
 use App\Exceptions\Refusal;
+use App\Filament\Outcome;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\TextInput;
@@ -15,6 +18,7 @@ use Filament\Pages\Page;
 use Filament\Panel;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Schema;
+use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
@@ -83,13 +87,15 @@ class FieldGroupList extends Page implements HasTable
                 ->authorize(fn (): bool => self::canAccess())
                 ->modalHeading('New field group')
                 ->modalSubmitActionLabel('Create')
-                ->schema([TextInput::make('name')->label('Name')->required()->maxLength(60)->placeholder('e.g. Uniform sizes')])
+                ->schema([TextInput::make('name')->label('Name')->required()->maxLength(60)->placeholder('e.g. Uniform sizes'), Outcome::codeField(fn (): bool => true)])
                 ->action(function (array $data) {
                     $by = Filament::auth()->user();
                     abort_unless($by instanceof Staff && self::canAccess(), 403);
 
                     try {
-                        $block = app(ComponentLibrary::class)->create((string) $data['name'], $by);
+                        $name = app(ComponentLibrary::class)->assertCanCreate((string) $data['name'], $by);
+                        app(StructureCode::class)->spend(null, $data['code'] ?? null);
+                        $block = app(ComponentLibrary::class)->create($name, $by);
                     } catch (Refusal|AuthorizationException $refused) {
                         Notification::make()->title($refused->getMessage())->danger()->send();
 
@@ -112,10 +118,14 @@ class FieldGroupList extends Page implements HasTable
             ->records(function (?string $search): Collection {
                 abort_unless(self::canAccess(), 403);
                 $used = app(FieldGroupUsage::class)->all();
+                $by = Filament::auth()->user();
+                abort_unless($by instanceof Staff, 403);
+                $can = ContractBlueprint::permits(FieldGroupControls::PERMISSION);
                 $needle = mb_strtolower(trim((string) $search));
 
                 return collect(app(ComponentLibrary::class)->all())
                     ->map(fn (array $entry): array => [
+                        ...self::controlsOf($entry, $can, $by),
                         'slug' => $entry['slug'],
                         'name' => $entry['name'],
                         'stage' => $entry['stageName'],
@@ -149,6 +159,10 @@ class FieldGroupList extends Page implements HasTable
                     }),
                 TextColumn::make('stage')->label('Stage')->badge()->color('gray'),
                 TextColumn::make('fields')->label('Fields')->badge()->color('gray')->limitList(4)->expandableLimitedList()->placeholder('No fields yet'),
+                TextColumn::make('created')->label('Created by')->limit(30),
+                IconColumn::make('locked')->label('Locked')->icon('heroicon-o-lock-closed')->color('primary')->alignCenter()->tooltip('Every field group is locked. Each change asks for a fresh one-time code, for that change only.'),
+                IconColumn::make('enabled')->label('Enabled')->boolean()->trueIcon('heroicon-o-check-circle')->falseIcon('heroicon-o-minus-circle')->alignCenter()->tooltip(fn (array $record): string => $record['enabled'] ? 'Enabled: offered to new contracts.' : 'Disabled: not offered to new contracts. Contracts that use it keep it.'),
+                IconColumn::make('required')->label('Required')->boolean()->trueIcon('heroicon-o-check-circle')->falseIcon('heroicon-o-minus-circle')->alignCenter()->tooltip(fn (array $record): string => $record['requiredWhy'] ?? ($record['required'] ? 'Required: every contract needs it.' : 'Optional.')),
                 TextColumn::make('used')->label('Used in')->formatStateUsing(fn (int $state): string => "Used in ({$state})"),
             ])
             ->recordUrl(fn (array $record): string => ComponentPage::urlFor($record['slug']))
@@ -159,5 +173,25 @@ class FieldGroupList extends Page implements HasTable
             ->emptyStateHeading('No field groups found')
             ->emptyStateDescription('Try a different search.')
             ->emptyStateIcon('heroicon-o-squares-2x2');
+    }
+
+    /**
+     * Who made a field group and when, and its three controls, as the library table shows them.
+     *
+     * @param  array<string, mixed>  $entry
+     * @return array<string, mixed>
+     */
+    private static function controlsOf(array $entry, bool $can, Staff $by): array
+    {
+        $controls = app(FieldGroupControls::class)->libraryControls($entry, $can, $by);
+        $made = $controls['builtIn'] ? 'Built in' : ($controls['createdBy'] ?? 'Created');
+
+        return [
+            'created' => $made.($controls['createdOn'] ? ' on '.$controls['createdOn'] : ''),
+            'locked' => true,
+            'enabled' => ! $controls['disabled'],
+            'required' => $controls['required'] ?? false,
+            'requiredWhy' => $controls['required'] === null ? 'Not needed by every contract.' : $controls['requiredWhy'],
+        ];
     }
 }

@@ -8,6 +8,7 @@ use App\ContractEngine\Components\CanvasEdits;
 use App\ContractEngine\Components\ComponentLibrary;
 use App\ContractEngine\Components\ContractBoards;
 use App\ContractEngine\Components\FieldGroupControls;
+use App\ContractEngine\Components\StructureCode;
 use App\ContractEngine\ContractParts;
 use App\Enums\ContractPartName;
 use App\Exceptions\Refusal;
@@ -50,9 +51,10 @@ trait EditsContractBoard
      *
      * @param  Closure(CanvasEdits): string  $make  makes the change and names what it touched
      * @param  Closure(string): string  $done  the message for a saved change
+     * @param  bool  $needsCode  a structural change: it also needs a fresh one-time code (`$code`), spent once the change is known to be allowed
      * @return array<string, mixed>
      */
-    protected function change(Closure $make, Closure $done): array
+    protected function change(Closure $make, Closure $done, bool $needsCode = false, ?string $code = null): array
     {
         $this->requireUpdate();
         $this->enterContract();
@@ -67,6 +69,14 @@ trait EditsContractBoard
             $make(new CanvasEdits($work, $positions, CanvasEdits::highestRef($work) + 1, [], $names, $optional));
         } catch (Refusal $refused) {
             return $this->answer(false, $refused->getMessage());
+        }
+
+        if ($needsCode) {
+            try {
+                app(StructureCode::class)->spend($this->contractId, $code);
+            } catch (Refusal $refused) {
+                return $this->answer(false, $refused->getMessage());
+            }
         }
 
         // The first change by an editor stores the derived cards, then makes the change on the stored cards (so a field added to a

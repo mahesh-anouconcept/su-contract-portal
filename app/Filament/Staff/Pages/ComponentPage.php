@@ -8,6 +8,7 @@ use App\ContractEngine\Components\ComponentLibrary;
 use App\ContractEngine\Components\FieldGroupControls;
 use App\ContractEngine\Components\FieldGroupHistory;
 use App\ContractEngine\Components\FieldGroupUsage;
+use App\ContractEngine\Components\StructureCode;
 use App\Exceptions\Refusal;
 use App\Filament\Outcome;
 use Filament\Actions\Action;
@@ -176,47 +177,47 @@ class ComponentPage extends Page
     /**
      * @return array{ok: bool, message: string, entry: array<string, mixed>}
      */
-    public function renameComponent(string $name): array
+    public function renameComponent(string $name, ?string $code = null): array
     {
         return $this->write(function (Staff $by) use ($name): string {
             $this->library()->rename($this->componentSlug, $name, $by);
 
             return 'Saved';
-        });
+        }, $code);
     }
 
     /**
      * @param  array<string, mixed>  $input  type, label, required, unique, private, settings, mode, source
      * @return array{ok: bool, message: string, entry: array<string, mixed>}
      */
-    public function saveField(?string $field, array $input): array
+    public function saveField(?string $field, array $input, ?string $code = null): array
     {
         return $this->write(function (Staff $by) use ($field, $input): string {
             $label = $this->library()->saveField($this->componentSlug, $field, $input, $this->version, $by);
 
             return $field === null || $field === '' ? "Added “{$label}”" : "Saved “{$label}”";
-        });
+        }, $code);
     }
 
     /**
      * @return array{ok: bool, message: string, entry: array<string, mixed>}
      */
-    public function removeField(string $field): array
+    public function removeField(string $field, ?string $code = null): array
     {
-        return $this->write(fn (Staff $by): string => 'Removed “'.$this->library()->removeField($this->componentSlug, $field, $this->version, $by).'”');
+        return $this->write(fn (Staff $by): string => 'Removed “'.$this->library()->removeField($this->componentSlug, $field, $this->version, $by).'”', $code);
     }
 
     /**
      * @param  list<string>  $ids
      * @return array{ok: bool, message: string, entry: array<string, mixed>}
      */
-    public function reorderFields(array $ids): array
+    public function reorderFields(array $ids, ?string $code = null): array
     {
         return $this->write(function (Staff $by) use ($ids): string {
             $this->library()->reorderFields($this->componentSlug, array_map('strval', $ids), $this->version, $by);
 
             return 'Saved';
-        });
+        }, $code);
     }
 
     /**
@@ -232,16 +233,19 @@ class ComponentPage extends Page
     // ---- helpers ----
 
     /**
+     * A change to the shared library's structure: it needs a fresh one-time code, for that change only (owner decision Q-03).
+     *
      * @param  callable(Staff): string  $do
      * @return array{ok: bool, message: string, entry: array<string, mixed>}
      */
-    private function write(callable $do): array
+    private function write(callable $do, ?string $code): array
     {
         abort_unless(ContractBlueprint::permits(ComponentLibrary::PERMISSION), 403);
         $by = Filament::auth()->user();
         abort_unless($by instanceof Staff, 403);
 
         try {
+            app(StructureCode::class)->spend(null, $code);
             $message = $do($by);
         } catch (ValidationException $invalid) {
             return $this->answer(false, (string) collect($invalid->errors())->flatten()->first());

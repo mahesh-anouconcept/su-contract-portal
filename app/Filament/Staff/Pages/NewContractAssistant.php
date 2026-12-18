@@ -415,7 +415,7 @@ class NewContractAssistant extends Page
         abort_unless($by instanceof Staff, 403);
         $contract = null;
         $made = Outcome::run(function () use (&$contract, $name, $by): void {
-            $contract = app(NewContract::class)->create($name, $by);
+            $contract = app(NewContract::class)->create($name, $by, blank: true);
         }, 'Contract created');
 
         // Blank starts in Structure, where the field groups are built; staff who can't change set-up open Details instead.

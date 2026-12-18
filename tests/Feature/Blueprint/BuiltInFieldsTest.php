@@ -66,7 +66,7 @@ function bfSave(Testable $page, string $card, string $field, array $input): arra
     $at = collect($cards)->firstWhere('name', $card);
     $row = collect($at['fields'])->firstWhere('label', $field) ?? collect($at['fields'])->firstWhere('original', $field);
     $result = [];
-    $page->call('saveField', $at['id'], $row['id'], ['type' => $row['type'], 'label' => $row['label'], ...$input])->assertReturned(function (array $returned) use (&$result): bool {
+    $page->call('saveField', $at['id'], $row['id'], ['type' => $row['type'], 'label' => $row['label'], ...$input], structureCode())->assertReturned(function (array $returned) use (&$result): bool {
         $result = $returned;
 
         return true;
@@ -207,12 +207,12 @@ describe('hide', function () {
         expect($allowance['ok'])->toBeTrue();
 
         // An Allowance card whose Items per year is different for each Department.
-        $page->call('addComponent', 'c:allowance');
+        $page->call('addComponent', 'c:allowance', structureCode());
         $cards = bfPage($this->a)->instance()->board()['cards'];
         $items = collect(collect($cards)->firstWhere('name', 'Allowance')['fields'])->firstWhere('label', 'Items per year');
         $department = collect($staff['fields'])->firstWhere('label', 'Department');
         $saved = [];
-        bfPage($this->a)->call('saveField', collect($cards)->firstWhere('name', 'Allowance')['id'], $items['id'], ['type' => 'number', 'label' => 'Items per year', 'mode' => 'vary', 'source' => ['card' => $staff['id'], 'field' => $department['id']]])->assertReturned(function (array $returned) use (&$saved): bool {
+        bfPage($this->a)->call('saveField', collect($cards)->firstWhere('name', 'Allowance')['id'], $items['id'], ['type' => 'number', 'label' => 'Items per year', 'mode' => 'vary', 'source' => ['card' => $staff['id'], 'field' => $department['id']]], structureCode())->assertReturned(function (array $returned) use (&$saved): bool {
             $saved = $returned;
 
             return true;
@@ -294,7 +294,7 @@ describe('they are still built in', function () {
         $card = collect($page->instance()->board()['cards'])->firstWhere('name', 'Staff details');
         $field = collect($card['fields'])->firstWhere('label', 'Department');
         $removed = [];
-        $page->call('removeField', $card['id'], $field['id'])->assertReturned(function (array $returned) use (&$removed): bool {
+        $page->call('removeField', $card['id'], $field['id'], structureCode())->assertReturned(function (array $returned) use (&$removed): bool {
             $removed = $returned;
 
             return true;
@@ -315,7 +315,7 @@ describe('who may change them, and where', function () {
         $card = collect($page->instance()->board()['cards'])->firstWhere('name', 'Staff details');
         $field = collect($card['fields'])->firstWhere('label', 'Department');
 
-        $page->call('saveField', $card['id'], $field['id'], ['type' => 'choice', 'label' => 'Section', 'hidden' => true])->assertForbidden();
+        $page->call('saveField', $card['id'], $field['id'], ['type' => 'choice', 'label' => 'Section', 'hidden' => true], structureCode())->assertForbidden();
 
         expect(bfStoredField($this->a, 'staff_details', 'department')['label'])->toBe('Department');
     });

@@ -222,8 +222,8 @@ final class CanvasBoard
             'source' => $source,
             'derived' => ($block['key'] ?? null) === null,
             'locked' => $definition !== null && $definition['required'],
-            'renamable' => $component === null,
-            'renameWhy' => $component === null ? null : ComponentLibrary::KEEPS_NAME,
+            'renamable' => true,
+            'renameWhy' => null,
             'about' => ComponentCatalogue::about($component),
             'listWord' => $component === 'sites' ? Str::plural((string) (($engineData['label'] ?? '') ?: 'Branch')) : null,
             'fields' => $fields,
@@ -256,7 +256,7 @@ final class CanvasBoard
 
         foreach ($library as $entry) {
             $definition = ComponentCatalogue::find($entry['key']);
-            $needsSetup = $entry['kind'] === 'ready' && $definition !== null && $definition['placeable'] && $definition['defaults'] === null && $definition['block'] !== null && ! isset($hasBlock[$definition['block']]);
+            $needsSetup = $entry['kind'] === 'ready' && ! in_array($entry['key'], RequiredFieldGroups::keys(), true) && $definition !== null && $definition['placeable'] && $definition['defaults'] === null && $definition['block'] !== null && ! isset($hasBlock[$definition['block']]);
             $used = $entry['kind'] === 'ready' ? isset($ready[$entry['key']]) : isset($shared[(int) $entry['id']]);
 
             $items[] = [

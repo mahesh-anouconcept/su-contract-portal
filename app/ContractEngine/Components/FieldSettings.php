@@ -95,18 +95,21 @@ final class FieldSettings
 
         $filledBy = FieldFilledBy::tryFrom((string) ($input['filled_by'] ?? ''));
 
-        if ($filledBy === FieldFilledBy::Orderer && ($field['engine'] ?? null) === null && is_array($input['shows_on'] ?? null) && ! in_array('order_form', $input['shows_on'], true)) {
-            throw new ContractRulesRefused('A field the person ordering fills in must be asked on the order form.');
-        }
+        $own = ($field['engine'] ?? null) === null;
 
-        if ($filledBy !== null && ($field['engine'] ?? null) === null) {
+        if ($filledBy !== null && $own) {
             $field['filled_by'] = $filledBy->value;
-            $field['shows_on'] = $filledBy === FieldFilledBy::Orderer ? array_values(array_unique([...($field['shows_on'] ?? []), 'order_form'])) : ($field['shows_on'] ?? []);
         }
 
         // "What does this field do?": where the field is used. Only a field people added sets it; the valid places are FieldShowsOn's.
-        if (is_array($input['shows_on'] ?? null) && ($field['engine'] ?? null) === null) {
+        // It is chosen freely.
+        if (is_array($input['shows_on'] ?? null) && $own) {
             $field['shows_on'] = array_values(array_unique(array_intersect(array_map('strval', $input['shows_on']), array_keys(FieldShowsOn::options()))));
+        }
+
+        // A field the person ordering fills in is asked on the order form, so the order form is added when it is not there yet.
+        if ($filledBy === FieldFilledBy::Orderer && $own) {
+            $field['shows_on'] = array_values(array_unique([...($field['shows_on'] ?? []), FieldShowsOn::OrderForm->value]));
         }
 
         if (is_array($input['settings'] ?? null)) {

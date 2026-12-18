@@ -4,6 +4,7 @@ use App\ContractEngine\Components\ComponentCatalogue;
 use App\ContractEngine\ContractParts;
 use App\Enums\ContractPartName;
 use App\Models\ContractPart;
+use Illuminate\Support\Facades\Cache;
 use Lunar\Admin\Models\Staff;
 
 /**
@@ -141,4 +142,15 @@ function saveManyParts(array $blocksByPart, array $layout, Staff $by, array $tok
     }
 
     return asStaff($by, fn () => app(ContractParts::class)->saveMany($changes, $layout, $by));
+}
+
+/**
+ * A fresh one-time code for the signed-in staff member, for one structural change (a code works once, so the replay record is cleared first).
+ */
+function structureCode(?Staff $by = null): string
+{
+    $by ??= auth('staff')->user();
+    Cache::flush();
+
+    return totp($by);
 }

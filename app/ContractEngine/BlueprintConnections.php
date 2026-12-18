@@ -3,6 +3,7 @@
 namespace App\ContractEngine;
 
 use App\ContractEngine\Blocks\BlueprintBlock;
+use App\ContractEngine\Components\AddFieldWindow;
 use App\ContractEngine\Components\ComponentCatalogue;
 use App\Enums\CheckoutFieldType;
 
@@ -159,6 +160,10 @@ final class BlueprintConnections
                             throw new ContractRulesRefused("{$here} can’t be set in Allowance set-up.");
                         }
 
+                        continue;
+                    }
+
+                    if ($target['block'] === AddFieldWindow::ENGINE) {
                         continue;
                     }
 

@@ -50,7 +50,7 @@ class Contract extends Model implements AuditableContract
     use RefusesDeletion;
 
     /** @var list<string> */
-    protected $fillable = ['name', 'status'];
+    protected $fillable = ['name', 'status', 'started_blank'];
 
     protected static function booted(): void
     {
@@ -89,6 +89,7 @@ class Contract extends Model implements AuditableContract
     {
         return [
             'status' => ContractStatus::class,
+            'started_blank' => 'boolean',
             'ended_at' => 'datetime',
             'archived_at' => 'datetime',
         ];

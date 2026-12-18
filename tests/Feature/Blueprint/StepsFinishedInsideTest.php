@@ -343,7 +343,7 @@ describe('Embroidery', function () {
         // The library tile is offered as ready (the "Add a field" window says "Coming later" only for its product-only option).
         expect($library['disabled'])->toBeFalse()->and($library['hint'])->toBe('');
 
-        $added = $structure->instance()->addComponent($library['ref']);
+        $added = $structure->instance()->addComponent($library['ref'], structureCode());
         expect($added['ok'])->toBeTrue()->and(ComponentCatalogue::find('embroidery')['placeable'])->toBeTrue();
 
         $page = stepPage($this->a, 'decoration')->assertSee('Embroidery')->assertSee('Logos and decorations')->assertSee('Which products carry which decoration');

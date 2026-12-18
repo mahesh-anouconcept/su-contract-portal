@@ -144,7 +144,8 @@ final class CanvasEdits
     }
 
     /**
-     * Renames a component that belongs to this contract's library copy. A ready-made component keeps its name.
+     * Renames a field group of this contract, ready-made or its own. Only this contract's copy is renamed (the engine finds a ready-made
+     * group by its component, never by its name).
      *
      * @throws ContractRulesRefused
      */
@@ -152,10 +153,6 @@ final class CanvasEdits
     {
         [$part, $at] = $this->locateCard($cardId);
         $name = trim($name);
-
-        if ($this->parts[$part][$at]['data']['component'] ?? null) {
-            throw new ContractRulesRefused(ComponentLibrary::KEEPS_NAME);
-        }
 
         if ($name === '' || mb_strlen($name) > 60) {
             throw new ContractRulesRefused('Give the component a name of up to 60 characters.');
@@ -541,6 +538,18 @@ final class CanvasEdits
         $card = $this->alias[$card] ?? $card;
         $field = $this->alias[$field] ?? $field;
         $ownCard = $this->alias[$ownCard] ?? $ownCard;
+
+        // A list the engine reads itself (the contract's products, sites or cost centres) is not a field of any card.
+        if ($card === AddFieldWindow::ENGINE) {
+            $hasCostCentres = collect($this->cards())->contains(fn (array $each): bool => ($each['data']['component'] ?? null) === 'cost_centre');
+
+            if (! $pickOnly || ! isset(AddFieldWindow::ENGINE_LISTS[$field]) || ($field === 'cost_centres' && ! $hasCostCentres)) {
+                throw new ContractRulesRefused('A field can only take its choices from a list of this contract.');
+            }
+
+            return ['block' => $card, 'field' => $field];
+        }
+
         [$part, $at] = $this->locateCard($card);
         $row = $this->locateField($this->parts[$part][$at], $field);
 
@@ -549,7 +558,7 @@ final class CanvasEdits
             $target = $this->parts[$part][$at]['data']['fields'][$row];
 
             if (! $held && ! ComponentCatalogue::isPickSource($this->parts[$part][$at]['data']['component'] ?? null, $target['engine'] ?? null, CanvasBoard::typeOf($target))) {
-                throw new ContractRulesRefused('A field can only take its choices from a list of people or places, or from a pick list of this contract.');
+                throw new ContractRulesRefused('A field can only take its choices from a list of this contract.');
             }
         }
 

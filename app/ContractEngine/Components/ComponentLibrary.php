@@ -108,21 +108,37 @@ final class ComponentLibrary
     }
 
     /**
+     * Would a new component of this name be allowed? Reads only: the permission, the name and the library's size.
+     *
+     * @return string the clean name
+     *
+     * @throws ContractRulesRefused
+     */
+    public function assertCanCreate(string $name, Staff $by): string
+    {
+        StaffActor::require($by, self::PERMISSION);
+        $name = $this->cleanName($name);
+
+        if (LibraryBlock::query()->count() >= self::MAX_COMPONENTS) {
+            throw new ContractRulesRefused('The library holds at most '.self::MAX_COMPONENTS.' components.');
+        }
+
+        $this->assertNameFree($name, null);
+
+        return $name;
+    }
+
+    /**
      * A new component of the library's own, with no fields yet.
      *
      * @throws ContractRulesRefused
      */
     public function create(string $name, Staff $by): LibraryBlock
     {
-        StaffActor::require($by, self::PERMISSION);
-        $name = $this->cleanName($name);
+        $name = $this->assertCanCreate($name, $by);
 
         return DB::transaction(function () use ($name, $by): LibraryBlock {
-            if (LibraryBlock::query()->count() >= self::MAX_COMPONENTS) {
-                throw new ContractRulesRefused('The library holds at most '.self::MAX_COMPONENTS.' components.');
-            }
-
-            $this->assertNameFree($name, null);
+            $this->assertCanCreate($name, $by);
             $block = new LibraryBlock(['name' => $name, 'icon' => 'tag', 'component' => null]);
             $block->save();
             (new LibraryBlockVersion(['library_block_id' => $block->getKey(), 'number' => 1, 'fields' => [], 'created_by' => $by->getKey()]))->save();

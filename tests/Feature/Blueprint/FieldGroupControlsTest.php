@@ -64,8 +64,9 @@ describe('who sees the controls', function () {
         signedIn($this->boss);
 
         $this->get(ContractBlueprint::tabUrl($this->a->slug, 'structure'))->assertOk()
-            ->assertSee('FIELD GROUPS')->assertSee('Create field group')->assertSee('+ Add another field', false)
-            ->assertSee('Where it is used')->assertSee('Coming later')->assertSee('Who provides it?')
+            ->assertSee('FIELD GROUPS')->assertSee('Create new field group')->assertSee('+ Add another field', false)
+            ->assertSee('Coming later')->assertSee('Who provides it?')->assertSee('What is it about?')
+            ->assertDontSee('<th>Where it is used', false)
             ->assertDontSee('Super admin')->assertDontSee('super_admin');
     });
 });
@@ -171,11 +172,11 @@ describe('a locked group', function () {
         $field = $this->card['fields'][0]['id'];
 
         foreach ([
-            fn () => $page->call('saveField', $this->card['id'], null, ['type' => 'text', 'label' => 'Extra', 'filled_by' => 'southern_uniforms']),
-            fn () => $page->call('saveField', $this->card['id'], $field, ['type' => 'text', 'label' => 'Renamed']),
-            fn () => $page->call('removeField', $this->card['id'], $field),
-            fn () => $page->call('renameCard', $this->card['id'], 'Another name'),
-            fn () => $page->call('removeCard', $this->card['id']),
+            fn () => $page->call('saveField', $this->card['id'], null, ['type' => 'text', 'label' => 'Extra', 'filled_by' => 'southern_uniforms'], structureCode()),
+            fn () => $page->call('saveField', $this->card['id'], $field, ['type' => 'text', 'label' => 'Renamed'], structureCode()),
+            fn () => $page->call('removeField', $this->card['id'], $field, structureCode()),
+            fn () => $page->call('renameCard', $this->card['id'], 'Another name', structureCode()),
+            fn () => $page->call('removeCard', $this->card['id'], structureCode()),
         ] as $change) {
             $change()->assertReturned(fn (array $answer): bool => $answer['ok'] === false && str_contains($answer['message'], 'locked'));
         }
@@ -187,7 +188,7 @@ describe('a locked group', function () {
         $this->flushSession();
         signedIn($this->boss);
 
-        structurePage($this->a)->call('saveField', $this->card['id'], null, ['type' => 'text', 'label' => 'Extra', 'filled_by' => 'southern_uniforms'])
+        structurePage($this->a)->call('saveField', $this->card['id'], null, ['type' => 'text', 'label' => 'Extra', 'filled_by' => 'southern_uniforms'], structureCode())
             ->assertReturned(fn (array $answer): bool => $answer['ok'] === true);
 
         $second = builderStaff([FieldGroupControls::PERMISSION]);
@@ -205,14 +206,14 @@ describe('add a field through the window', function () {
         $card = structureCard($this->a, 'Badges');
 
         $page = structurePage($this->a)->call('saveField', $card['id'], null, ['type' => 'yes_no', 'label' => 'Wears a badge', 'required' => false, 'unique' => false, 'private' => false,
-            'filled_by' => 'orderer', 'shows_on' => ['order_form'], 'settings' => [], 'mode' => 'keep', 'choices' => '', 'source' => null]);
+            'filled_by' => 'orderer', 'shows_on' => ['order_form'], 'settings' => [], 'mode' => 'keep', 'choices' => '', 'source' => null], structureCode());
         $page->assertReturned(fn (array $answer): bool => $answer['ok'] === true);
 
         $field = collect(structureCard($this->a, 'Badges')['fields'])->firstWhere('label', 'Wears a badge');
         expect($field['type'])->toBe('yes_no')->and($field['showsOn'])->toBe(['order_form'])->and($field['filledBy'])->toBe('orderer');
 
         // "Stored only": it is used nowhere.
-        structurePage($this->a)->call('saveField', $card['id'], null, ['type' => 'text', 'label' => 'Locker', 'filled_by' => 'southern_uniforms', 'shows_on' => [], 'settings' => [], 'mode' => 'keep', 'choices' => '', 'source' => null]);
+        structurePage($this->a)->call('saveField', $card['id'], null, ['type' => 'text', 'label' => 'Locker', 'filled_by' => 'southern_uniforms', 'shows_on' => [], 'settings' => [], 'mode' => 'keep', 'choices' => '', 'source' => null], structureCode());
         expect(collect(structureCard($this->a, 'Badges')['fields'])->firstWhere('label', 'Locker')['showsOn'])->toBe([]);
     });
 
@@ -222,9 +223,9 @@ describe('add a field through the window', function () {
         $source = addBlueprintBlock('ordering', 'Places', [bpList('Place', ['North', 'South'])], $this->boss);
         $from = ['card' => $source['key'], 'field' => $source['data']['fields'][0]['key']];
 
-        structurePage($this->a)->call('saveField', $badges['id'], null, ['type' => 'choice', 'label' => 'Home place', 'filled_by' => 'southern_uniforms', 'shows_on' => [], 'settings' => ['multiple' => true, 'display' => 'dropdown'], 'mode' => 'from', 'choices' => '', 'source' => $from])
+        structurePage($this->a)->call('saveField', $badges['id'], null, ['type' => 'choice', 'label' => 'Home place', 'filled_by' => 'southern_uniforms', 'shows_on' => [], 'settings' => ['multiple' => true, 'display' => 'dropdown'], 'mode' => 'from', 'choices' => '', 'source' => $from], structureCode())
             ->assertReturned(fn (array $answer): bool => $answer['ok'] === true);
-        structurePage($this->a)->call('saveField', $badges['id'], null, ['type' => 'choice', 'label' => 'Size', 'filled_by' => 'southern_uniforms', 'shows_on' => [], 'settings' => ['multiple' => false, 'display' => 'dropdown'], 'mode' => 'type', 'choices' => "Small\nLarge", 'source' => null])
+        structurePage($this->a)->call('saveField', $badges['id'], null, ['type' => 'choice', 'label' => 'Size', 'filled_by' => 'southern_uniforms', 'shows_on' => [], 'settings' => ['multiple' => false, 'display' => 'dropdown'], 'mode' => 'type', 'choices' => "Small\nLarge", 'source' => null], structureCode())
             ->assertReturned(fn (array $answer): bool => $answer['ok'] === true);
 
         $fields = collect(structureCard($this->a, 'Badges')['fields']);
@@ -234,7 +235,7 @@ describe('add a field through the window', function () {
     it('records who added a new field group and shows it as created by them', function () {
         signedIn($this->boss);
         $page = structurePage($this->a);
-        $answer = $page->instance()->addComponent('c:approval');
+        $answer = $page->instance()->addComponent('c:approval', structureCode());
 
         expect($answer['ok'])->toBeTrue();
         $added = collect($answer['board']['cards'])->firstWhere('name', 'Approval');
@@ -254,9 +255,9 @@ describe('two clients', function () {
         $board = $page->instance()->board();
         expect(array_column($board['cards'], 'name'))->not->toContain('Badges B');
 
-        $page->call('saveField', $bBadges['key'], null, ['type' => 'text', 'label' => 'Planted', 'filled_by' => 'southern_uniforms', 'shows_on' => [], 'settings' => [], 'mode' => 'keep', 'choices' => '', 'source' => null])
+        $page->call('saveField', $bBadges['key'], null, ['type' => 'text', 'label' => 'Planted', 'filled_by' => 'southern_uniforms', 'shows_on' => [], 'settings' => [], 'mode' => 'keep', 'choices' => '', 'source' => null], structureCode())
             ->assertReturned(fn (array $answer): bool => $answer['ok'] === false);
-        $page->call('removeField', $bBadges['key'], $bBadges['data']['fields'][0]['key'])->assertReturned(fn (array $answer): bool => $answer['ok'] === false);
+        $page->call('removeField', $bBadges['key'], $bBadges['data']['fields'][0]['key'], structureCode())->assertReturned(fn (array $answer): bool => $answer['ok'] === false);
 
         // Controls: A's contract cannot lock a group of B (not found in this contract), even with a confirmed code.
         expect(fn () => app(ContractContext::class)->run($this->a, function () use ($bBadges) {

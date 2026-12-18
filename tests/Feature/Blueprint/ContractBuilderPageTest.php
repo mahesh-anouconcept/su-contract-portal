@@ -40,6 +40,8 @@ function builderPage(Contract $contract): Testable
 function builderCall(Testable $page, string $method, mixed ...$args): array
 {
     $result = [];
+    // Every structural change asks for a fresh one-time code (owner decision Q-03); the code is the last argument.
+    $args = $method === 'reload' ? $args : [...$args, structureCode()];
     $page->call($method, ...$args)->assertHasNoErrors()->assertReturned(function (array $returned) use (&$result): bool {
         $result = $returned;
 
@@ -87,7 +89,7 @@ describe('who can open the page', function () {
         signedIn($this->viewer);
 
         $this->get("/admin/contract-builder/{$this->a->slug}?tab=structure")->assertOk()
-            ->assertSee('FIELD GROUPS')->assertSee('Create field group')->assertSee('Rename contract')
+            ->assertSee('FIELD GROUPS')->assertSee('Create new field group')->assertSee('Rename contract')
             ->assertDontSee('Contract basics')->assertDontSee('Before it can go live')->assertDontSee('Drop a field here');
     });
 
@@ -200,7 +202,7 @@ describe('add a component', function () {
             ->and($twice['ok'])->toBeFalse()->and($twice['message'])->toContain('already on this contract');
     });
 
-    it('refuses what the library does not hold, and a component that needs set-up first', function (string $ref, string $message) {
+    it('refuses what the library does not hold', function (string $ref, string $message) {
         $result = builderCall($this->page, 'addComponent', $ref);
 
         expect($result['ok'])->toBeFalse()->and($result['message'])->toContain($message)->and(ContractPart::query()->count())->toBe(0);
@@ -208,14 +210,13 @@ describe('add a component', function () {
         'a ref that is neither ready-made nor library' => ['x:nothing', 'isn’t in the library'],
         'a ready-made key that does not exist' => ['c:nothing', 'isn’t one the portal knows'],
         'a library slug that does not exist' => ['l:no-such-component', 'isn’t in the library'],
-        'Client details, which needs its set-up first' => ['c:client_details', 'set-up first'],
     ]);
 
     it('is refused for staff who cannot change contracts, and saves nothing', function () {
         $this->flushSession();
         signedIn($this->viewer);
 
-        builderPage($this->a)->call('addComponent', 'c:returns')->assertForbidden();
+        builderPage($this->a)->call('addComponent', 'c:returns', structureCode())->assertForbidden();
         expect(ContractPart::query()->count())->toBe(0);
     });
 });
@@ -271,7 +272,7 @@ describe('drag to reorder', function () {
         $this->flushSession();
         signedIn($this->viewer);
 
-        builderPage($this->a)->call('reorder', array_reverse($this->ids))->assertForbidden();
+        builderPage($this->a)->call('reorder', array_reverse($this->ids), structureCode())->assertForbidden();
     });
 
     it('keeps two editors’ components apart: a move in contract A never moves contract B', function () {
@@ -297,11 +298,12 @@ describe('edit the name', function () {
         expect(boardNames($board))->toBe(['Sizes'])->and(app(ComponentLibrary::class)->find('uniform-sizes')['name'])->toBe('Uniform sizes');
     });
 
-    it('keeps a ready-made component’s name, and refuses an empty or very long one', function () {
+    it('renames a ready-made component for this contract too, and refuses an empty or very long name', function () {
         $card = boardCardNamed(builderCall($this->page, 'addComponent', 'c:returns')['board'], 'Returns')['id'];
         $sizes = addedCard($this->page);
 
-        expect(builderCall($this->page, 'renameCard', $card, 'Giveaways')['message'])->toContain('keep their name')
+        expect(boardNames(builderCall($this->page, 'renameCard', $card, 'Giveaways')['board']))->toContain('Giveaways')
+            ->and(app(ComponentLibrary::class)->find('returns')['name'])->toBe('Returns')
             ->and(builderCall($this->page, 'renameCard', $sizes, '   ')['ok'])->toBeFalse()
             ->and(builderCall($this->page, 'renameCard', $sizes, str_repeat('x', 61))['ok'])->toBeFalse();
     });

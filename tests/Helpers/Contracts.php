@@ -9,6 +9,7 @@ use App\ContractEngine\ContractRulesRefused;
 use App\ContractEngine\ContractSnapshot;
 use App\ContractEngine\ContractVersions;
 use App\ContractEngine\Guided\SetupChoices;
+use App\ContractEngine\NewContract;
 use App\Enums\AllowanceMode;
 use App\Enums\ContractPartName;
 use App\Enums\ContractStatus;
@@ -404,6 +405,12 @@ function contractWithVersion(): Contract
 }
 
 /** Starts a contract blank on the New contract screen, the way a person does, and returns the screen. */
+/** A contract made the usual way: it starts with the field groups every contract needs (unlike one started blank). */
+function newStartedContract(string $name): Contract
+{
+    return app(NewContract::class)->create($name, auth('staff')->user());
+}
+
 function newBlankContract(string $name): Testable
 {
     return Livewire::test(NewContractAssistant::class)->call('chooseStart', 'blank')->set('blankName', $name)->call('createBlank');
